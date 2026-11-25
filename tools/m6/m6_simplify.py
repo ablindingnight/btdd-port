@@ -97,14 +97,21 @@ def main():
     ap.add_argument('--only')
     ap.add_argument('--tries', type=int, default=2)
     ap.add_argument('--shard', default='0/1', help='i/n: only routines with (bank*0x10000+addr) %% n == i')
+    ap.add_argument('--round', type=int, default=1, help='round R: routines whose R-1 earlier readability rounds '
+                    'were all accepted (round 1: never tried); a rejected rewrite ends the rounds of that routine')
     a = ap.parse_args()
     info = m6_lint.routine_info()
-    done_before = set()  # routines that already had a readability try: kept or replaced, not asked again
+    rounds, accepted = {}, {}  # readability series per routine, and how many of them were accepted
     if os.path.isfile(m6_run.LOG):
         import json
         for line in open(m6_run.LOG, encoding='utf-8'):
             if '"simplify"' in line:
-                done_before.add(json.loads(line).get('routine'))
+                e = json.loads(line)
+                n = e.get('routine')
+                if e.get('try') == 1:
+                    rounds[n] = rounds.get(n, 0) + 1
+                if e.get('result') == 'pass' and e.get('lint_after') is not None and e['lint_after'] < e['lint_before']:
+                    accepted[n] = accepted.get(n, 0) + 1
     rows = []
     for f in os.listdir(m6_test.PRIVATE):
         name = os.path.splitext(f)[0]
@@ -113,7 +120,8 @@ def main():
         if a.only and name not in a.only.split(','):
             continue
         text = open(os.path.join(m6_test.PRIVATE, f), encoding='utf-8').readline()
-        if 'Simplified' in text or (name in done_before and not a.only):
+        if not a.only and (rounds.get(name, 0) != a.round - 1 or accepted.get(name, 0) != a.round - 1 or
+                           (a.round == 1 and 'Simplified' in text)):
             continue
         bank, addr, insns, mem = info[name]
         si, sn = (int(x) for x in a.shard.split('/'))
