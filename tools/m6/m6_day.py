@@ -46,7 +46,7 @@ def shard(i, a, deadline, log, env, plan):
     for phase, spec in plan:
         out = os.path.join(m6_test.M6, 'day_s%d_%s.log' % (i, phase))
         m6_overnight.say(log, 'shard %d: phase %s (routines %s)' % (i, phase, spec))
-        rnd, round_accepted, failures = 1, 0, 0
+        rnd, round_accepted, failures, round_chunks = 1, 0, 0, 0
         while time.time() < deadline - 120:
             before = os.path.getsize(out) if os.path.isfile(out) else 0
             n0 = m6_overnight.passing()
@@ -54,7 +54,9 @@ def shard(i, a, deadline, log, env, plan):
             if not m6_overnight.run(cmd, out, deadline, dict(env, **extra)):
                 m6_overnight.say(log, 'shard %d: stopped at the deadline (phase %s)' % (i, phase))
                 return
-            text = open(out, encoding='utf-8', errors='replace').read()[before:]
+            with open(out, 'rb') as f:  # `before` is a byte offset: slice bytes, then decode
+                f.seek(before)
+                text = f.read().decode('utf-8', errors='replace')
             if phase == 'simplify':
                 line = next((l.strip() for l in text.splitlines() if l.startswith('replaced ')), None)
                 m6_overnight.say(log, 'shard %d: simplify round %d chunk: %s' % (i, rnd, line or 'no summary'))
@@ -66,10 +68,12 @@ def shard(i, a, deadline, log, env, plan):
                     time.sleep(60)
                     continue
                 failures = 0
+                round_chunks += 1
                 if line == 'replaced 0/0':  # round finished: another round only if this one changed something
-                    if round_accepted == 0:
+                    # (an empty first chunk in round 1 means round 1 was done in an earlier run: go on to round 2)
+                    if round_accepted == 0 and not (rnd == 1 and round_chunks == 1):
                         break
-                    rnd, round_accepted = rnd + 1, 0
+                    rnd, round_accepted, round_chunks = rnd + 1, 0, 0
                     m6_overnight.say(log, 'shard %d: simplify round %d' % (i, rnd))
                     continue
                 round_accepted += int(line.split()[1].split('/')[0])
