@@ -146,6 +146,7 @@ def selftest(folder, rom):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', default=os.path.join(BATTLE, 'release'))
+    ap.add_argument('--suffix', default='', help='added after the date, e.g. b for a second build that day')
     ap.add_argument('--skip-build', action='store_true')
     ap.add_argument('--rom')
     ap.add_argument('--no-test', action='store_true')
@@ -159,7 +160,7 @@ def main():
     print('staged:', dest)
     ok &= audit(dest)
     ok &= deps_ok(dest)
-    zpath = os.path.join(a.out, 'PondToPavement-tester-%s.zip' % date)
+    zpath = os.path.join(a.out, 'PondToPavement-tester-%s%s.zip' % (date, a.suffix))
     if os.path.exists(zpath):
         os.remove(zpath)
     with zipfile.ZipFile(zpath, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
