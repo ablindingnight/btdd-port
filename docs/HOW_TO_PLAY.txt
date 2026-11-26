@@ -16,6 +16,7 @@ Controls (change them in the settings, Esc -> Controls; gamepads work too)
   Player 1: arrows move, X = A (jump), Z = B (attack), Enter = Start, Right Shift = Select
   Player 2: W A S D move, H = A, G = B, Y = Start, T = Select
   Two players on one PC: just plug in two gamepads (or share the keyboard). No online setup needed.
+  Gamepads can be plugged in at any time, also during a game. Online, every gamepad on your PC plays for you.
 
 In the game
   Esc         settings menu (save states, display, graphics, sound, controls, online, quit)
