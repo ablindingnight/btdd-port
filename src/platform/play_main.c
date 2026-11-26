@@ -31,6 +31,7 @@
 #include "platform/console.h"
 #include "platform/menu.h"
 #include "platform/udp.h"
+#include "platform/jukebox.h"
 #include "platform/upnp.h"
 #include "platform/nethost.h"
 #include "net/joincode.h"
@@ -1047,7 +1048,7 @@ static int net_add_peer_code(const char *code, char *msg, size_t len)
  * state; changes apply at once and are saved to btdd.cfg when the menu closes ---- */
 
 enum {
-    PG_MAIN, PG_STATES, PG_DISPLAY, PG_GRAPHICS, PG_AUDIO, PG_CONTROLS, PG_KEYS1, PG_KEYS2, PG_GAMEPLAY, PG_MODS, PG_CHEATS, PG_NET,
+    PG_MAIN, PG_STATES, PG_DISPLAY, PG_GRAPHICS, PG_AUDIO, PG_CONTROLS, PG_KEYS1, PG_KEYS2, PG_GAMEPLAY, PG_MODS, PG_CHEATS, PG_NET, PG_EXTRAS,
 };
 enum {
     ID_RESUME = 1, ID_RESET, ID_POWER, ID_QUIT, ID_SLOT, ID_SAVE, ID_LOAD, ID_SCALE, ID_FULLSCREEN, ID_ASPECT,
@@ -1055,6 +1056,7 @@ enum {
     ID_EVEN, ID_CROP, ID_CRT_CURVE, ID_CRT_CORNERS, ID_CRT_SCAN, ID_CRT_MASK, ID_CRT_BRIGHT,
     ID_NET_HOST, ID_NET_ADDR, ID_NET_JOIN, ID_NET_DELAY, ID_NET_LEAVE, ID_NET_RESYNC, ID_NET_JOINCODE,
     ID_NET_COPY, ID_NET_PEERCODE, ID_NET_CHECK, ID_NET_SHOWCODE,
+    ID_JB_SONG, ID_JB_PLAY, ID_JB_SFX, ID_JB_SFX_PLAY, ID_JB_STOP,
     ID_KEY_BASE = 100, /* + player * BTN_COUNT + button */
     ID_MOD_BASE = 200, /* + mod index */
 };
@@ -1075,6 +1077,34 @@ typedef struct PlayCtx {
 } PlayCtx;
 
 static Menu menu;
+
+/* ---- Extras: sound test (src/platform/jukebox.c: the game's own driver in a sandboxed machine) ---- */
+static Jukebox jbox;
+static int jb_ready, jb_playing, jb_song = 0x0E, jb_sfx;
+
+static void jb_stop(SDL_AudioStream *audio)
+{
+    if (jb_playing) {
+        jukebox_stop(&jbox);
+        jb_playing = 0;
+        if (audio)
+            SDL_ClearAudioStream(audio);
+    }
+}
+
+/* Keeps about 4 frames of jukebox sound queued while the Extras page is open (the game itself is paused). */
+static void jb_feed(SDL_AudioStream *audio)
+{
+    static float buf[AUDIO_RATE / 10];
+    int guard = 0;
+    if (!jb_playing || !audio)
+        return;
+    while (SDL_GetAudioStreamQueued(audio) < (int)(4 * AUDIO_RATE / 60 * sizeof(float)) && guard++ < 8) {
+        size_t n = jukebox_frame(&jbox, buf, sizeof buf / sizeof buf[0]);
+        if (n)
+            SDL_PutAudioStreamData(audio, buf, (int)(n * sizeof(float)));
+    }
+}
 static const int rewind_choices[] = {0, 10, 30, 60, 120, 300};
 
 static const char *onoff(int v)
@@ -1249,6 +1279,20 @@ static void build_page(Menu *m, PlayCtx *c)
 #endif
         add_back(m);
         break;
+    case PG_EXTRAS:
+        menu_begin(m, "EXTRAS: SOUND TEST");
+        snprintf(v, sizeof v, "$%02X %s", jb_song, jukebox_song_name(jb_song));
+        menu_add(m, ITEM_CHOICE, ID_JB_SONG, "Song", v,
+                 jukebox_song_unused(jb_song) ? "unused: the game never plays it" : "Left/Right to choose");
+        menu_add(m, ITEM_ACTION, ID_JB_PLAY, "Play song", "", "");
+        snprintf(v, sizeof v, "%d of %d", jb_sfx + 1, JUKEBOX_SFX);
+        menu_add(m, ITEM_CHOICE, ID_JB_SFX, "Sound effect", v, "");
+        menu_add(m, ITEM_ACTION, ID_JB_SFX_PLAY, "Play sound effect", "", "");
+        menu_add(m, ITEM_ACTION, ID_JB_STOP, "Stop", "", "");
+        menu_add(m, ITEM_INFO, 0, "Played by the game's own sound", "", "");
+        menu_add(m, ITEM_INFO, 0, "driver; the game stays paused.", "", "");
+        add_back(m);
+        break;
     default:
         menu_begin(m, "SETTINGS");
         menu_add(m, ITEM_ACTION, ID_RESUME, "Resume", "", "Esc closes this menu");
@@ -1261,6 +1305,7 @@ static void build_page(Menu *m, PlayCtx *c)
         menu_add(m, ITEM_PAGE, PG_MODS, "Mods", "", "");
         menu_add(m, ITEM_PAGE, PG_CHEATS, "Cheats", "", "the game's own codes, entered for you");
         menu_add(m, ITEM_PAGE, PG_NET, "Online 2-player", "", "play with a friend over the internet");
+        menu_add(m, ITEM_PAGE, PG_EXTRAS, "Extras", "", "sound test");
         menu_add(m, ITEM_INFO, 0, "", "", "");
         menu_add(m, ITEM_ACTION, ID_RESET, "Reset", "", "F1 in game");
         menu_add(m, ITEM_ACTION, ID_POWER, "Power cycle", "", "Ctrl+F1 in game");
@@ -1442,6 +1487,32 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         cfg->shader = wrap(cfg->shader + dir, 0, GPU_PRESET_COUNT - 1);
         c->video->preset = cfg->shader;
         c->dirty = 1;
+        break;
+    case ID_JB_SONG:
+        jb_song = wrap(jb_song + (dir ? dir : 1), 1, JUKEBOX_SONGS - 1);
+        break;
+    case ID_JB_SFX:
+        jb_sfx = wrap(jb_sfx + (dir ? dir : 1), 0, JUKEBOX_SFX - 1);
+        break;
+    case ID_JB_PLAY:
+    case ID_JB_SFX_PLAY:
+        if (!jb_ready)
+            jb_ready = jukebox_init(&jbox, &rom, AUDIO_RATE) == 0;
+        if (!jb_ready || !c->audio) {
+            say(c->audio ? "sound test unavailable" : "no audio device");
+            break;
+        }
+        if (id == ID_JB_PLAY) {
+            jukebox_stop(&jbox);
+            SDL_ClearAudioStream(c->audio);
+            jukebox_play_song(&jbox, jb_song);
+        } else {
+            jukebox_play_sfx(&jbox, jb_sfx);
+        }
+        jb_playing = 1;
+        break;
+    case ID_JB_STOP:
+        jb_stop(c->audio);
         break;
     case ID_VOLUME: {
         int v = (int)(cfg->volume * 10.0f + 0.5f) + dir;
@@ -2017,8 +2088,13 @@ int main(int argc, char **argv)
             }
         }
         if (hold) { /* paused, redefining keys or in the settings: keep drawing the last picture with the overlay */
-            if (audio)
-                SDL_ClearAudioStream(audio);
+            if (menu.open && menu.page == PG_EXTRAS && jb_playing)
+                jb_feed(audio); /* sound test */
+            else {
+                jb_stop(audio);
+                if (audio)
+                    SDL_ClearAudioStream(audio);
+            }
             if (net_on) { /* online: keep talking so the other player does not see a dropped connection */
                 net_conn_tick(&cfg);
                 net_idle(&net);
