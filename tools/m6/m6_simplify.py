@@ -75,11 +75,12 @@ def simplify(name, bank, addr, insns, mem, tries):
         print('  try %d: %s, lint %.1f -> %s (%s tokens, %.0f s) %s' % (
             t + 1, result, old_score, '-' if new_score is None else '%.1f' % new_score,
             usage.get('completion_tokens'), secs, msg[:110]))
-        if rc == 0 and new_score < old_score:
+        if rc == 0 and new_score <= old_score - 1.0:  # a real improvement, not noise
             shutil.copy(current, os.path.join(work, 'before_simplify.c'))
             header = old_text.splitlines()[0].rstrip()
             if header.endswith('*/'):
                 header = header[:-2].rstrip()
+            header = header.split(' Simplified, lint')[0]  # one note, the latest
             with open(current, 'w', newline='\n') as f:
                 f.write('%s Simplified, lint %.1f -> %.1f. */\n' % (header, old_score, new_score))
                 f.write(code)
