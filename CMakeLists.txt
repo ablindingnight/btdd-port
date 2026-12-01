@@ -47,6 +47,7 @@ btdd_warnings(btdd_core)
 # Display layer without SDL: picture from the PPU, palette, PNG (M2)
 add_library(btdd_screen STATIC
     src/platform/screen.c
+    src/platform/lagspr.c
     src/platform/png.c
     src/platform/rewind.c
     src/platform/wide.c
@@ -92,6 +93,7 @@ add_library(btdd_mods STATIC
     src/mods/mods.c
     src/mods/mod_lives.c
     src/mods/mod_nolimit.c
+    src/mods/mod_lagfix.c
     src/mods/mod_wide.c
     src/mods/mod_cheats.c
 )

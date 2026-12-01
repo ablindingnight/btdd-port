@@ -47,6 +47,7 @@ enum {
     MODS_DISPLAY_WIDE_SPRITES = 4,
     MODS_DISPLAY_WIDE_HUD = 8,
     MODS_DISPLAY_WIDE_FADE = 16,
+    MODS_DISPLAY_LAG_SPRITES = 32, /* mod "lagfix": src/platform/lagspr.h */
 };
 
 int mods_count(void);

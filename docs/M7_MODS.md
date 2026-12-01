@@ -8,6 +8,7 @@ addresses; a display mod only changes how the picture is built. Mods never conta
 |---|---|---|---|
 | `nolimit` | F8 | `mod_nolimit = on` | no sprite flicker: every sprite on every line is drawn (the NES shows 8 per line). Picture only |
 | `lives` | F9 | `mod_lives = 5` (1-9; `off`) | start, and continue, with N lives instead of 3 |
+| `lagfix` | launcher: Graphics -> "Fix sprite flicker on lag frames" | `mod_lagfix = on` | on lag frames, draw the last complete sprite table instead of the half-rewritten one (pieces of sprites no longer jump for a frame). Picture only, off by default |
 
 F8/F9 apply at once and are saved to btdd.cfg. Command lines: `btdd_play --mod nolimit --mod lives=7`, the same
 `--mod` for `btdd_headless` and `btdd_shot`. A changed `lives` value takes effect the next time a player starts.
@@ -61,7 +62,24 @@ New-PPU model: the PPU's picture already has 8 sprites and no background-transpa
 added where the picture shows the backdrop color (a background pixel of exactly that color counts as transparent).
 Not done: undoing the game's rotation for a stable overlap order (needs the game's OAM layout; see M9).
 
+**lagfix** (display, `src/platform/lagspr.c` + `screen.c`): the game builds its sprite table in RAM `$0200-$02FF` in
+bank 6 (`loc_80d9` -> `sub_8c15` per entity, then `loc_8168` / `sub_81eb`). When the frame's work runs long the NMI
+copies the table (OAM DMA) in the middle of that build: one frame shows a mix of this frame's and last frame's
+sprites (GAME_FACTS.md). At every NMI the mod reads where the main program was interrupted (the PC the CPU just
+pushed, through `Cpu.vector_hook`, and the mapped PRG bank): inside bank 6 `$80D9-$8243` or `$8C15-$8E9E` = torn;
+the coming frame is then composed from the last complete table (taken from RAM at the previous untorn NMI), first 8
+sprites per line in OAM order like the PPU (all of them with `nolimit`). Otherwise the RAM table becomes the new last
+complete one. The PPU still receives and evaluates the real table (sprite-0 hit, overflow, timing), nothing is
+written, and `Nes`/`Cpu` are unchanged (save states and netplay as before). 2P TAS: 615 torn tables in 59,351 frames
+(the GAME_FACTS check counted 574 frames whose table differs from the last finished one), including the known
+flashing frames 3773 and 24534. Old-PPU model only (the new model draws sprites into its own picture). A state
+load or rewind can leave the saved table from another moment for at most the next torn frame.
+
 ## Checks
+- `mods_test` lagfix: two consoles in lockstep over 20,000 frames of the 2P movie, one with the fix: RAM identical
+  on every frame; pictures differ on 42 frames, all of them torn; frame 3773 is one.
+- Picture: `btdd_shot --mod lagfix` vs without at 3773 and 24534 (`LAGSPR_LIST=1` prints every torn frame):
+  only those frames change (1,156 and 1,354 pixels); the frames before and after are identical.
 - `mods_test` (in `tools/check_all.py` as `mods-test`):
   - lives off: no hook installed, 3/3; `lives=7`: 7/7, the after-hook ran twice (two players);
   - a test before-hook on `$9888` ran twice; a test replace-hook (our code, 6 lives) leaves the run on the same
