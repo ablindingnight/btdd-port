@@ -23,7 +23,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import m6_test  # noqa: E402
 
-KINDS = 'leaf,calls,tail,alt,far,dispatch'
+KINDS = 'leaf,calls,tail,alt,far,dispatch,unknown'
 LOCK = threading.Lock()
 
 
