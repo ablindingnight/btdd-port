@@ -285,6 +285,19 @@ def gate_netpad(build):
     return g
 
 
+def gate_rejoin(build):
+    """M13: a stray sender and a joiner that vanishes must not lock the host: a new joiner (new port) retries with
+    the same address and plays 600 frames equal to the solo run (tests/net/rejoin_test.c)."""
+    def g():
+        code, o = run([exe(build, 'rejoin_test'), ROM, M2P])
+        lines = o.strip().splitlines()
+        if code != 0 or not lines or lines[-1] != 'PASS':
+            bad = [x for x in lines if x.startswith('FAIL')]
+            return 'FAIL', ((bad or lines or ['no output'])[0])[:200]
+        return 'PASS', 'stray sender, joiner gone without goodbye, retry from a new port: host waits again, 600 frames == solo'
+    return g
+
+
 def gate_netplay(build):
     """M13: two rollback peers over a simulated 100 ms / 20 ms jitter / 5 % loss link play the whole 2P movie; every
     confirmed frame on both peers must equal the solo run."""
@@ -479,6 +492,7 @@ def main():
                   ('rewind-2p', gate_rewind(m, out)),
                   ('mods-test', gate_mods(m)),
                   ('netplay', gate_netplay(m)),
+                  ('rejoin', gate_rejoin(m)),
                   ('netpad', gate_netpad(m)),
                   ('joincode', gate_joincode(m)),
                   ('native-lockstep', gate_native(m, out)),
