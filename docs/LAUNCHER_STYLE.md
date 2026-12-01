@@ -49,7 +49,7 @@ or shape.
 | labels | Barlow Condensed 700-800, caps, +0.08-0.14 em | 21 (row value) / 17 (nav) / 15 (row label) / 13 (badge) |
 | body | Barlow 500 | 15 / 13 (hints under a setting) |
 | mono | JetBrains Mono 400-600 | 30 (join code) / 13 (paths, versions, log) |
-| in-game | 8x8 pixel font (Press Start 2P baked to an atlas, or our own 8x8) | 1 NES pixel = 1 font pixel |
+| in-game | 8x8 pixel font: Press Start 2P (OFL), the unmodified TTF rasterised at 8 px at run time (src/platform/pixfont.c; SDL debug font if missing) | 1 NES pixel = 1 font pixel |
 Scale steps used: 13, 15, 17, 21, 22, 30, 44, 66, 96. Line height 0.95 for display, 1.1-1.2 for labels, 1.45 body.
 
 ## Spacing, lines, angles

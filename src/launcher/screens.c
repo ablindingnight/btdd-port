@@ -1080,7 +1080,7 @@ static void draw_online(void)
             app_toast(a, "Hosting: the join code is copied in the game");
     } else if (it.activate)
         app_toast(a, "Finish the first run first");
-    kit_text_wrap(FONT_BODY, 15, lx + 214, y0 + 32, 230, 20, "You are player 1. The game copies your join code: send it to player 2.", C_INK_DIM, 1);
+    kit_text_wrap(FONT_BODY, 15, lx + 214, y0 + 32, 230, 20, "You are player 1. Your join code then shows below and in the game: send it to player 2.", C_INK_DIM, 1);
 
     if (host_code(a, code, sizeof code)) { /* hosting: the code, large and grouped, instead of the join fields */
         size_t n = strlen(code);
@@ -1342,7 +1342,7 @@ static void draw_about(void)
     {
         static const char *const k[4] = {"CODE", "ART", "FONTS", "LIBRARIES"};
         static const char *const v[4] = {"MIT licence", "launcher art and logo: our own, MIT",
-                                         "Bangers, Barlow, Barlow Condensed, JetBrains Mono (SIL OFL 1.1)",
+                                         "Bangers, Barlow (+Condensed), JetBrains Mono, Press Start 2P (OFL)",
                                          "SDL3 (zlib), stb_truetype (MIT), miniupnpc (BSD), TinyCC (LGPL, separate DLL)"};
         int i;
         for (i = 0; i < 4; i++) {
