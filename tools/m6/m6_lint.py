@@ -22,7 +22,9 @@ MNEMONICS = ('lda ldx ldy sta stx sty adc sbc and ora eor cmp cpx cpy bit inc de
 
 def score(path, outputs=''):
     text = open(path, encoding='utf-8', errors='replace').read()
-    body = '\n'.join(text.splitlines()[1:])  # skip the PASS header comment
+    lines_ = text.splitlines()
+    # skip the PASS header comment (passing files only: a fresh candidate has none)
+    body = '\n'.join(lines_[1:] if lines_ and 'Private decompile' in lines_[0] else lines_)
     named = {a for n, a, size, kind, naming in m6_test.ram_names() if a < 0x800}
     raw = [int(x, 16) for x in re.findall(r'RAM\(\s*0x([0-9A-Fa-f]+)\s*\)', body)]
     named_raw = sum(1 for a in raw if a in named)

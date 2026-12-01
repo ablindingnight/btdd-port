@@ -96,7 +96,8 @@ def series_counts():
         for line in open(LOG, encoding='utf-8'):
             if line.strip():
                 e = json.loads(line)
-                if e.get('tag') != 'simplify' and e.get('routine') and e.get('try') == 1:
+                if (e.get('tag') != 'simplify' and e.get('routine') and e.get('try') == 1 and
+                        e.get('result') != 'setup'):  # a 'no corpus' setup is not a real try
                     out[e['routine']] = out.get(e['routine'], 0) + 1
     return out
 

@@ -29,42 +29,70 @@ import m6_test  # noqa: E402
 PHASES = ('new', 'random', 'simplify', 'retry')
 
 
-def chunk_cmd(phase, spec, a):
+def chunk_cmd(phase, spec, a, rnd=1):
     run = [sys.executable, '-u', os.path.join(HERE, 'm6_run.py'), '--kinds', a.kinds, '--max-size', str(a.max_size),
            '--routines', str(a.chunk), '--shard', spec]
     if phase == 'new':
         return run + ['--new-only'], {}
     if phase == 'random':
         return run + ['--new-only', '--random-only'], {}
+    if phase == 'random1':  # no-corpus routines again, those with at most one earlier series (synthesized states)
+        return run + ['--max-series', '1', '--random-only'], {}
     if phase == 'retry':
         return run + ['--max-series', '1'], {'M6_THINK_BUDGET': '20000', 'M6_MAX_TOKENS': '24000'}
     return [sys.executable, '-u', os.path.join(HERE, 'm6_simplify.py'), '--routines', str(a.chunk),
-            '--shard', spec], {}
+            '--shard', spec, '--round', str(rnd)], {}
 
 
 def shard(i, a, deadline, log, env, plan):
     for phase, spec in plan:
         out = os.path.join(m6_test.M6, 'day_s%d_%s.log' % (i, phase))
         m6_overnight.say(log, 'shard %d: phase %s (routines %s)' % (i, phase, spec))
+        rnd, round_accepted, failures, round_chunks = 1, 0, 0, 0
         while time.time() < deadline - 120:
             before = os.path.getsize(out) if os.path.isfile(out) else 0
             n0 = m6_overnight.passing()
-            cmd, extra = chunk_cmd(phase, spec, a)
+            cmd, extra = chunk_cmd(phase, spec, a, rnd)
             if not m6_overnight.run(cmd, out, deadline, dict(env, **extra)):
                 m6_overnight.say(log, 'shard %d: stopped at the deadline (phase %s)' % (i, phase))
                 return
-            text = open(out, encoding='utf-8', errors='replace').read()[before:]
+            with open(out, 'rb') as f:  # `before` is a byte offset: slice bytes, then decode
+                f.seek(before)
+                text = f.read().decode('utf-8', errors='replace')
             if phase == 'simplify':
                 line = next((l.strip() for l in text.splitlines() if l.startswith('replaced ')), None)
-                m6_overnight.say(log, 'shard %d: simplify chunk: %s' % (i, line or 'no summary (error?)'))
-                if line is None or line == 'replaced 0/0':
-                    break
+                m6_overnight.say(log, 'shard %d: simplify round %d chunk: %s' % (i, rnd, line or 'no summary'))
+                if line is None:  # crashed: try again a few times, then give up on the phase
+                    failures += 1
+                    if failures >= 5:
+                        m6_overnight.say(log, 'shard %d: simplify keeps failing, next phase' % i)
+                        break
+                    time.sleep(60)
+                    continue
+                failures = 0
+                round_chunks += 1
+                if line == 'replaced 0/0':  # round finished: another round only if this one changed something
+                    # (an empty first chunk in round 1 means round 1 was done in an earlier run: go on to round 2)
+                    if round_accepted == 0 and not (rnd == 1 and round_chunks == 1):
+                        break
+                    rnd, round_accepted, round_chunks = rnd + 1, 0, 0
+                    m6_overnight.say(log, 'shard %d: simplify round %d' % (i, rnd))
+                    continue
+                round_accepted += int(line.split()[1].split('/')[0])
                 continue
             tried = text.count(' kind ')
             m6_overnight.say(log, 'shard %d: %s chunk, %d routines tried, passing C now %d (+%d)' % (
                 i, phase, tried, m6_overnight.passing(), m6_overnight.passing() - n0))
-            if tried == 0:
+            if 'no more routines' in text:
                 break
+            if tried == 0:  # a crash or a server that is still down: wait, then go on with the same phase
+                failures += 1
+                if failures >= 30:
+                    m6_overnight.say(log, 'shard %d: %s keeps failing (30 empty chunks), next phase' % (i, phase))
+                    break
+                time.sleep(120)
+                continue
+            failures = 0
         if time.time() >= deadline - 120:
             return
     m6_overnight.say(log, 'shard %d: all phases done' % i)
@@ -72,7 +100,7 @@ def shard(i, a, deadline, log, env, plan):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--until', required=True, help='HH:MM, today or tomorrow, whichever comes first')
+    ap.add_argument('--until', required=True, help='HH:MM (today or tomorrow) or YYYY-MM-DD HH:MM')
     ap.add_argument('--shards', type=int, default=2)
     ap.add_argument('--chunk', type=int, default=8)
     ap.add_argument('--kinds', default=m6_overnight.KINDS)
@@ -87,15 +115,18 @@ def main():
     else:
         plans = [[(ph, '%d/%d' % (i, a.shards)) for ph in PHASES] for i in range(a.shards)]
     now = datetime.datetime.now()
-    h, m = (int(x) for x in a.until.split(':'))
-    end = now.replace(hour=h, minute=m, second=0, microsecond=0)
-    if end <= now:
-        end += datetime.timedelta(days=1)
+    if ' ' in a.until:
+        end = datetime.datetime.strptime(a.until, '%Y-%m-%d %H:%M')
+    else:
+        h, m = (int(x) for x in a.until.split(':'))
+        end = now.replace(hour=h, minute=m, second=0, microsecond=0)
+        if end <= now:
+            end += datetime.timedelta(days=1)
     deadline = end.timestamp()
     log = os.path.join(m6_test.M6, 'day.log')
     env = dict(os.environ)
     env.setdefault('M6_TAG', 'day')
-    env.setdefault('M6_SERVER_WAIT', '7200')
+    env.setdefault('M6_SERVER_WAIT', str(int(max(600, deadline - time.time()))))  # wait out server restarts
     m6_overnight.say(log, 'start: until %s, %d shards, chunks of %d, plan %s, passing C %d' % (
         end.strftime('%Y-%m-%d %H:%M'), a.shards, a.chunk,
         ' | '.join(' -> '.join('%s@%s' % x for x in p) for p in plans), m6_overnight.passing()))

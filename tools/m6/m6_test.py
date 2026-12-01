@@ -81,6 +81,34 @@ def write_names(path, exclude=()):
         f.write('\n'.join(lines) + '\n')
 
 
+_CALLERS = {}
+
+
+def base_files(bank, addr, limit=6):
+    """Corpus files whose RAM images seed synthesized states for a routine without a corpus: its callers' first
+    (same bank: jsr, jmp, branch, run-on), then the routines nearest to it in the bank."""
+    import m6_pick
+    if not _CALLERS:
+        raw = open(ROM, 'rb').read()[16:]
+        for r in m6_pick.routines():
+            ok, kind, targets, why = m6_pick.classify(raw[r['bank'] * 0x8000:(r['bank'] + 1) * 0x8000], r)
+            for nm, ad, how in (targets if ok else []):
+                _CALLERS.setdefault((r['bank'], ad), []).append(r['start'])
+        _CALLERS[None] = True
+    out = []
+    for c in _CALLERS.get((bank, addr), []):
+        out += corpus_files(bank, c)
+    if len(out) < limit:
+        near = sorted((abs(r['start'] - addr), r['start']) for r in m6_pick.routines() if r['bank'] == bank)
+        for d, a in near:
+            if len(out) >= limit:
+                break
+            for f in corpus_files(bank, a):
+                if f not in out:
+                    out.append(f)
+    return out[:limit]
+
+
 def corpus_dirs():
     """Every corpus source: one folder per movie or snapshot set under Gamefiles/Movies/m6/corpus."""
     base = os.path.join(M6, 'corpus')
@@ -210,6 +238,8 @@ def run_test(bank, addr, candidate, outputs='-', dirs=None, work=None, fuzz=2000
     with open(out_path, 'w') as out:
         if not files:
             env['M6_RANDOM_ONLY'] = '1'
+            if not os.environ.get('M6_NO_BASE'):
+                env['M6_BASE'] = ';'.join(base_files(bank, addr))
         p = subprocess.Popen([exe, ROM, str(bank), '%04X' % addr, outputs or '-'] + files, stdout=out,
                              stderr=subprocess.STDOUT, text=True, env=env)
         try:
