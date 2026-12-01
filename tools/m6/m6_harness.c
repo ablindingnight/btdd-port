@@ -218,6 +218,50 @@ static unsigned routine_addr;
 static uint8_t hw_seen[0x10000]; /* hardware addresses the corpus shows this routine touching */
 static int random_only;           /* M6_RANDOM_ONLY=1: no corpus (never runs in any movie or snapshot) */
 
+/* M6_BASE=file;file: corpus files of related routines (callers, same bank). Every other random state starts from
+ * one of their real RAM images (stack level too) with random registers and a few random bytes, so a routine with
+ * no corpus of its own still sees game-shaped RAM (pointers, counters, tables) instead of noise only. */
+#define MAX_BASE 4000
+static uint8_t (*base_ram)[2048];
+static uint8_t *base_s;
+static int base_n;
+
+static void load_base(void)
+{
+    const char *env = getenv("M6_BASE");
+    char path[1024];
+    if (!env || !*env)
+        return;
+    base_ram = malloc(sizeof *base_ram * MAX_BASE);
+    base_s = malloc(MAX_BASE);
+    if (!base_ram || !base_s)
+        return;
+    while (*env && base_n < MAX_BASE) {
+        size_t n = strcspn(env, ";"), len, off = 12;
+        uint8_t *buf;
+        uint32_t count, i;
+        if (n >= sizeof path)
+            n = sizeof path - 1;
+        memcpy(path, env, n);
+        path[n] = 0;
+        env += n + (env[n] == ';');
+        buf = load(path, &len);
+        if (!buf || len < 12 || memcmp(buf, "M6C1", 4) != 0) {
+            free(buf);
+            continue;
+        }
+        count = g32(buf + 4);
+        for (i = 0; i < count && off + 2064 <= len && base_n < MAX_BASE; i++) {
+            const uint8_t *q = buf + off;
+            base_s[base_n] = q[3];
+            memcpy(base_ram[base_n], q + 16, 2048);
+            base_n++;
+            off += 16 + 2048 + 4 * (size_t)g16(q + 10);
+        }
+        free(buf);
+    }
+}
+
 /* Checks the candidate on smp. Returns 0 pass, 1 mismatch (printed), 2 unusable sample, 3 unreachable random
  * state. */
 static int check(const char *label, int fuzz)
@@ -328,6 +372,7 @@ int main(int argc, char **argv)
     int fuzz_done = 0, fuzz_skip = 0, fuzz_unreach = 0, k;
     uint8_t first_bank = 0, first_s = 0xFD;
     random_only = getenv("M6_RANDOM_ONLY") != NULL;
+    load_base();
     if (argc < (random_only ? 5 : 6)) {
         fprintf(stderr, "usage: m6_harness ROM BANK ADDR OUTPUTS corpus.m6c...   (env M6_FUZZ=n, M6_VALIDATE=1)\n");
         return 2;
@@ -397,9 +442,18 @@ int main(int argc, char **argv)
         smp.a = rnd8(); smp.x = rnd8(); smp.y = rnd8(); smp.p = (uint8_t)((rnd8() & 0xCF) | 0x20);
         smp.s = first_s;
         smp.bank = first_bank;
-        for (j = 0; j < 2048; j++)
-            smp.ram[j] = rnd8();
-        snprintf(label, sizeof label, "random state %d", k + 1);
+        if (base_n && (k & 1)) { /* real RAM of a related routine's entry, a few bytes changed */
+            int b = (int)((((unsigned)rnd8() << 16) | ((unsigned)rnd8() << 8) | rnd8()) % (unsigned)base_n);
+            memcpy(smp.ram, base_ram[b], 2048);
+            smp.s = base_s[b];
+            for (j = 0; j < 16; j++)
+                smp.ram[(rnd8() << 3 | (rnd8() & 7)) & 0x7FF] = rnd8();
+            snprintf(label, sizeof label, "synthesized state %d (real RAM base #%d)", k + 1, b);
+        } else {
+            for (j = 0; j < 2048; j++)
+                smp.ram[j] = rnd8();
+            snprintf(label, sizeof label, "random state %d", k + 1);
+        }
         r = check(label, 1);
         if (r == 1) {
             printf("after %d corpus states passed\n", passed);
@@ -416,6 +470,8 @@ int main(int argc, char **argv)
     if (fuzz_n)
         printf(" + %d/%d random states (%d did not finish, %d touched hardware the routine never touches in play)",
                fuzz_done, fuzz_n, fuzz_skip, fuzz_unreach);
+    if (base_n)
+        printf(" [every other random state from %d real RAM images]", base_n);
     printf("\n");
     if (random_only) /* no corpus: random states are the whole test; ask for a fair number of them */
         return fuzz_done >= 200 ? 0 : 2;
