@@ -120,3 +120,21 @@ icons (list in the style sheet); an 8x8 font for the in-game menu; app icon size
   uninstall. `tools/package.py` builds the portable zip and the installer, then test-installs it silently into a
   temp folder (no shortcuts), compares the files with the stage and uninstalls it.
 - SmartScreen: README section and a note on the first-run screen ("More info, then Run anyway") until we code-sign.
+
+## Name check: "Pond to Pavement" (2026-12-01, branch m11-polish)
+
+A quick look, not a legal search: three general web searches ("Pond to Pavement" alone, with "game", and with
+"trademark"). What came up:
+- No game, app or product named "Pond to Pavement". The game search found only unrelated frog/pond jam games
+  (Cross the Pond, Pond Race, Ribbit Race and the like).
+- The trademark search (Justia listings) found no mark with this phrase. Nearby marks are unrelated "POND ..."
+  names (pond care, toys) and paving companies.
+- The plain phrase shows up only in stormwater writing (permeable pavement vs. detention ponds), not as a name.
+
+Not checked: the USPTO's own search (tmsearch.uspto.gov), other countries, Steam/itch.io store searches, domain
+names. A real clearance search is still needed before a public release under this name.
+
+In-game menu font (same branch): the overlay drew SDL's built-in debug font as a stand-in. It now uses Press Start 2P
+(SIL OFL 1.1, from the Google Fonts repository; `res/fonts/PressStart2P-Regular.ttf` + `OFL-PressStart2P.txt`). The TTF
+ships unmodified (so the reserved font name is fine) and `src/platform/pixfont.c` rasterises it at 8 px into a one-bit
+atlas when the menu first draws; without the file it falls back to the debug font.
