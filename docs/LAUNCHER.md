@@ -107,3 +107,16 @@ icons (list in the style sheet); an 8x8 font for the in-game menu; app icon size
   first two gamepads; leave with Esc, DONE, or START + SELECT held on a gamepad. Reached from the simple page,
   Controls and the end of the first run.
 - The launcher gate feeds 13 ROM cases made from the real ROM in its own folder (deleted after) to `--rom-check`.
+
+## Easy install, part 2 (2026-11-30, branch m11-easy2)
+- Finding the ROM: drag-and-drop and the file picker (both already there), plus "Look for it for me" on the first-run
+  screen (opt-in, `src/launcher/romscan.c`): Downloads, Desktop, Documents (and the OneDrive copies), Games/ROMs/
+  Emulation folders in the user folder and on C:, up to 5 folders deep, 25 s / 80,000 entries at most; only files of
+  the exact .nes size or small .zips are opened, and a file counts only if its SHA-1 is the supported dump. It lists
+  up to two matches with USE. Nothing is downloaded or linked. `--scan FOLDER` runs it on one folder (tests).
+- .7z: not supported (it would need another third-party decoder); the messages say to unzip first.
+- Installer: `installer/PondToPavement.iss` (Inno Setup 6, per-user, no admin): %LOCALAPPDATA%\Programs\Pond to
+  Pavement, Start-menu shortcut, optional desktop shortcut, our icon, an uninstaller; settings and saves stay on
+  uninstall. `tools/package.py` builds the portable zip and the installer, then test-installs it silently into a
+  temp folder (no shortcuts), compares the files with the stage and uninstalls it.
+- SmartScreen: README section and a note on the first-run screen ("More info, then Run anyway") until we code-sign.
