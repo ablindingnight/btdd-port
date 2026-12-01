@@ -333,6 +333,11 @@ def gate_m6(out):
     return g
 
 
+def gate_m6_lint():
+    code, o = run([sys.executable, os.path.join(REPO, 'tools', 'm6', 'test_m6_lint.py')])
+    return ('PASS' if code == 0 else 'FAIL'), (o.strip().splitlines()[-1][:200] if o.strip() else 'no output')
+
+
 LAUNCHER_SCREENS = ['home', 'first-run', 'display', 'graphics', 'audio', 'controls', 'gameplay', 'mods', 'online',
                     'builds', 'logs', 'about', 'simple', 'pad-check', 'in-game']
 
@@ -490,6 +495,7 @@ def main():
         for b in BUILDS:
             if built.get(b[0]):
                 gates.append(('unit-' + b[0], gate_unit(b)))
+    gates.append(('m6-lint', gate_m6_lint))
     gates.append(('release-audit', gate_audit))
     if a.list:
         for n, _ in gates:
