@@ -6,7 +6,29 @@ exe recompiles the game from the player's ROM (guided by `btdd.meta`, which hold
 music are read from the ROM at run time. The readable C decompile is private and never released
 (docs/ARCHITECTURE.md, docs/ROM_POLICY.md).
 
-Sibling projects in `C:\Users\theop\claude\Battle\`:
+![Pond to Pavement launcher](docs/images/launcher-home.png)
+
+## Play it (Windows)
+1. **You need your own ROM** of *Battletoads & Double Dragon* (USA), backed up from a cartridge you own. We never
+   include, link to or download ROMs. The launcher checks your file and explains in plain words if it's a different
+   version or a damaged copy.
+2. **Download** the installer (`PondToPavement-setup-<date>.exe`, no admin rights needed) or the portable zip from
+   this repository's Releases page.
+3. **Start Pond to Pavement**, then drag your ROM onto the window, pick it with the file button, or let
+   "Look for it for me" search your usual folders (opt-in; it only recognises the exact supported file).
+4. The first run builds the game from your ROM (a few seconds), then press **PLAY**.
+
+What you get:
+- big-screen graphics presets (sharp pixels, CRT, CRT + Composite, MMPX, xBR) with shape, crop and curvature options;
+- gamepads and keyboard for 2 players, rebinding, save states, rewind and fast-forward;
+- online 2-player with rollback netcode, join codes and save states that work online;
+- optional fixes such as the sprite-flicker fix on lag frames (off by default for accuracy), and the game's own
+  cheat codes as switches.
+
+Controls and online setup: docs/HOW_TO_PLAY.txt and docs/PLAY_ONLINE.md.
+
+## For developers
+Sibling folders next to this repo (none of them in git):
 - `btdd-decomp\` byte-identical ca65 rebuild (labels, code/data split, RAM names): the port's source of truth.
 - `Gamefiles\` ROMs, Mesen 2, save states, code/data logs, TAS movies (never in any git repo).
 - `tools\` cc65, FCEUX, Ghidra (+ GhidraNes, GhidraMCP), test ROMs, FCEUX source (reference only).
@@ -94,3 +116,9 @@ btdd-port\
   third_party\         notes on external libraries (fetched, not vendored)
   assets\              gitignored; anything extracted from the user's ROM
 ```
+
+## Legal
+Our own code and docs are under the MIT licence (LICENSE); third-party parts and their notices are listed in
+third_party/README.md. The licence covers this repository only. It grants no rights to *Battletoads & Double Dragon*
+or any other game, ROM, name or trademark, which belong to their respective owners. Players must supply their own
+legally obtained ROM.
