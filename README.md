@@ -1,5 +1,7 @@
 # btdd-port: native PC port of Battletoads & Double Dragon (NES)
 
+[![CI](https://github.com/ablindingnight/btdd-port/actions/workflows/ci.yml/badge.svg)](https://github.com/ablindingnight/btdd-port/actions/workflows/ci.yml)
+
 A native Windows (later Linux/macOS) build of *Battletoads & Double Dragon: The Ultimate Team* that runs from
 **your own backed-up ROM**. This repository contains no Nintendo/Rare/Tradewest code or data: on first run the
 exe recompiles the game from the player's ROM (guided by `btdd.meta`, which holds no ROM bytes), and graphics/
@@ -46,6 +48,12 @@ Sibling folders next to this repo (none of them in git):
 - `tools\` cc65, FCEUX, Ghidra (+ GhidraNes, GhidraMCP), test ROMs, FCEUX source (reference only).
 
 Start with `docs/ARCHITECTURE.md`, then `docs/ROADMAP.md`. Agents: read `AGENTS.md`.
+
+CI (`.github/workflows/ci.yml`, Windows, MSVC + clang) builds everything with warnings as errors, runs the unit
+tests that need no ROM, and fails if a file under `private/`, `generated/` or `assets/` (their README.md
+excepted) or a ROM-like file (.nes, .fds, .fm2, save states) is tracked. CI has no ROM and must never get one or
+anything derived from it, so the full ROM audit (`tools/release_audit.py`) runs only locally: in the pre-commit
+hook and in `tools/package.py`. The ROM tests run locally with `python tools/check_all.py`.
 
 ## Windows says "Windows protected your PC"?
 Our downloads aren't code-signed yet, so Windows SmartScreen warns the first time you start the installer or the

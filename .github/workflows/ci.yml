@@ -1,0 +1,68 @@
+# Build and ROM-free tests on Windows.
+#
+# CI has no game ROM and must never get one: not in the repository, not in secrets, not anything derived from it
+# (not even hashes of ROM windows). So the full ROM audit (tools/release_audit.py, which looks for ROM byte runs and
+# strings) does not run here: it runs in the local pre-commit hook (tools/pre-commit-hook.sh) and in
+# tools/package.py before every release. The ROM tests (RAM vs FCEUX, netplay, ...) run locally with
+# tools/check_all.py. This workflow only checks what needs no ROM.
+name: CI
+
+on:
+  push:
+    branches: [master, 'ci-*'] # ci-* : try changes to this workflow on a branch before they reach master
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    name: No game data tracked
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tracked files under private/, generated/, assets/ or with ROM-like extensions
+        shell: bash
+        run: |
+          bad=$( { git ls-files | grep -E '^(private|generated|assets)/' | grep -vE '^(private|generated|assets)/README\.md$';
+                   git ls-files | grep -iE '\.(nes|fds|unf|unif|fm2|fm3|fcm|fcs|fc[0-9]|mst|mss|state|sav|ss[0-9])$'; } || true )
+          if [ -n "$bad" ]; then
+            echo "::error::These files must never be in git (docs/ROM_POLICY.md):"
+            echo "$bad"
+            exit 1
+          fi
+          echo "clean"
+
+  build:
+    name: Build (${{ matrix.compiler }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [msvc, clang]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache fetched libraries (SDL3, miniupnpc)
+        uses: actions/cache@v4
+        with:
+          path: .deps
+          key: deps-${{ matrix.compiler }}-${{ hashFiles('CMakeLists.txt') }}
+      - name: Configure (MSVC)
+        if: matrix.compiler == 'msvc'
+        run: cmake -S . -B build -DBTDD_WERROR=ON "-DFETCHCONTENT_BASE_DIR=${{ github.workspace }}/.deps"
+      - name: Configure (clang)
+        if: matrix.compiler == 'clang'
+        run: cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_BUILD_TYPE=Release -DBTDD_WERROR=ON "-DFETCHCONTENT_BASE_DIR=${{ github.workspace }}/.deps"
+      - name: Build (warnings in our code are errors)
+        run: cmake --build build --config Release --parallel
+      - name: Unit tests (no ROM needed)
+        shell: bash
+        run: |
+          dir=build/Release; [ -d "$dir" ] || dir=build
+          for t in cpu_call_test apu_synth_test; do
+            echo "== $t"
+            out=$("$dir/$t.exe") || { echo "$out"; exit 1; }
+            echo "$out" | tail -3
+            if echo "$out" | grep -q FAIL; then exit 1; fi
+          done
