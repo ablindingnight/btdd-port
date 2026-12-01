@@ -13,6 +13,12 @@ Sibling projects in `C:\Users\theop\claude\Battle\`:
 
 Start with `docs/ARCHITECTURE.md`, then `docs/ROADMAP.md`. Agents: read `AGENTS.md`.
 
+## Windows says "Windows protected your PC"?
+Our downloads aren't code-signed yet, so Windows SmartScreen warns the first time you start the installer or the
+program. Click **More info**, then **Run anyway**. The warning only means Windows doesn't know who published the file;
+it does not check what the program does. Everything we publish is built from this repository, and the release audit
+checks that no game data is inside.
+
 ## Toolchains (installed 2026-11-23)
 The C code must build without warnings with all three compilers (C11; `/W4` or `-Wall -Wextra`).
 

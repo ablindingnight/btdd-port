@@ -3,6 +3,7 @@
 #ifndef BTDD_LAUNCHER_APP_H
 #define BTDD_LAUNCHER_APP_H
 #include "platform/config.h"
+#include "romscan.h"
 #include <SDL3/SDL.h>
 
 #ifndef LAUNCHER_VERSION
@@ -76,6 +77,7 @@ typedef struct App {
     int advanced;         /* show every settings page (launcher.ini advanced = 1); 0 = simple mode */
     Screen pad_return;    /* where the controller check goes back to */
     double pad_hold;      /* gamepad Start+Select held since (controller check exit) */
+    RomScan scan;         /* "look for it for me" (opt-in, first run) */
     double now;
     int quit;
 } App;

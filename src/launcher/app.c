@@ -144,6 +144,7 @@ void app_init(App *a, const char *argv0, int demo)
 
 void app_quit(App *a)
 {
+    romscan_wait(&a->scan);
     if (a->worker)
         SDL_WaitThread(a->worker, NULL);
     if (a->game)
