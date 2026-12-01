@@ -480,6 +480,18 @@ def launcher_rom_cases(d, launcher):
     hits = sorted(os.path.basename(l.split(': ', 1)[1].strip()) for l in o.splitlines() if l.startswith('found: '))
     if c != 0 or hits != ['backup.zip', 'mine.nes']:
         return 'scan: found %s, want backup.zip + mine.nes' % hits
+    # update check on canned release JSON (never the network): newer / same / older tag, and junk
+    ours = open(os.path.join(REPO, 'VERSION'), encoding='utf-8').read().strip()
+    for name, body, want in (('newer', '{"url": "x", "tag_name" : "v99.0.0", "name": "n"}', (0, '1')),
+                             ('same', '{"tag_name":"v%s"}' % ours, (0, '0')),
+                             ('older', '{"tag_name":"0.0.1"}', (0, '0')),
+                             ('junk', '{"message": "API rate limit exceeded"}', (1, '0'))):
+        f = os.path.join(rd, 'release-%s.json' % name)
+        open(f, 'w').write(body)
+        c, o = run([launcher, '--update-json', f], timeout=30, cwd=d)
+        newer = ''.join(l.split(': ', 1)[1].strip() for l in o.splitlines() if l.startswith('newer: '))
+        if (c, newer) != want or 'ours: %s' % ours not in o:
+            return 'update check %s: exit %d, newer %r, want %r (launcher version from VERSION?)' % (name, c, newer, want)
     shutil.rmtree(rd, ignore_errors=True)
     return ''
 
@@ -532,7 +544,7 @@ def gate_launcher(build, out):
         if code != 0 or 'CLEAN' not in a:
             bad = [l for l in a.splitlines() if l.startswith('ROM CONTENT')]
             return 'FAIL', 'launcher package audit: ' + (bad[0] if bad else a.strip())[-150:]
-        return 'PASS', '%d screens render; value controls step both ways; 13 ROM cases explained; ROM search finds .nes + .zip; first run ready (%s); package audit clean' % (
+        return 'PASS', '%d screens render; value controls step both ways; 13 ROM cases explained; ROM search finds .nes + .zip; update check (canned JSON); first run ready (%s); package audit clean' % (
             len(LAUNCHER_SCREENS), ' '.join(steps))
     return g
 
