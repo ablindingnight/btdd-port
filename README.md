@@ -18,6 +18,8 @@ music are read from the ROM at run time. The readable C decompile is private and
    "Look for it for me" search your usual folders (opt-in; it only recognises the exact supported file).
 4. The first run builds the game from your ROM (a few seconds), then press **PLAY**.
 
+![First run: building the game from your ROM](docs/images/launcher-first-run.png)
+
 What you get:
 - big-screen graphics presets (sharp pixels, CRT, CRT + Composite, MMPX, xBR) with shape, crop and curvature options;
 - gamepads and keyboard for 2 players, rebinding, save states, rewind and fast-forward;
@@ -26,6 +28,16 @@ What you get:
   cheat codes as switches.
 
 Controls and online setup: docs/HOW_TO_PLAY.txt and docs/PLAY_ONLINE.md.
+
+| Graphics | Online play |
+| --- | --- |
+| ![Graphics settings](docs/images/launcher-graphics.png) | ![Online play](docs/images/launcher-online.png) |
+| **Controls** | **Gameplay, save states and cheats** |
+| ![Controls settings](docs/images/launcher-controls.png) | ![Gameplay settings](docs/images/launcher-gameplay.png) |
+| **Controller check** | **In-game menu** |
+| ![Controller check](docs/images/launcher-pad-check.png) | ![In-game menu](docs/images/launcher-in-game.png) |
+
+Screenshots show only the launcher and menus; the game picture is never in this repository.
 
 ## For developers
 Sibling folders next to this repo (none of them in git):
