@@ -606,13 +606,84 @@ static int states_script(int phase, long *frame, const char *sha1, uint8_t *ram_
 static NetSession net;
 static Udp *net_udp;
 static int net_on;
-#define NET_NO_STATES "Save states and rewind are off during online play"
+#define NET_NO_REWIND "Rewind is off during online play"
 static char net_code_path[1200]; /* <settings>/netplay/joincode.txt while hosting (see net_code_file) */
 static SDL_AudioStream *net_audio;
 static FILE *net_dump; /* --dump-ram while online: RAM after every confirmed frame */
 static long net_dumped;
 static char net_last_msg[160];
 static int net_logged_desync = -1;
+static char net_sha1[41];
+
+/* Save states online (src/net/netplay.c, docs/M13_NETPLAY.md): the host uses its own slot files (an offline save
+ * loads online too), the guest keeps online copies in states\<sha1>\online\ so its offline slots stay its own. */
+static void net_slot_path(int slot, char *out, size_t len)
+{
+    if (net.local == 0)
+        slot_path(slot, out, len);
+    else
+        snprintf(out, len, "%s/online/slot%d.state", states_dir, slot);
+}
+
+static int net_slot_get(void *ctx, int slot, uint8_t *blob)
+{
+    char path[1200];
+    (void)ctx;
+    if (!states_dir[0])
+        return -1;
+    net_slot_path(slot, path, sizeof path);
+    return nes_state_read_blob(blob, NULL, net_sha1, path) == NES_STATE_OK ? 0 : -1;
+}
+
+static int net_slot_put(void *ctx, int slot, const uint8_t *blob, uint32_t frame)
+{
+    char path[1200];
+    int r;
+    (void)ctx;
+    if (!states_dir[0] || !SDL_CreateDirectory(states_dir))
+        return -1;
+    if (net.local == 1) {
+        snprintf(path, sizeof path, "%s/online", states_dir);
+        if (!SDL_CreateDirectory(path))
+            return -1;
+    }
+    net_slot_path(slot, path, sizeof path);
+    r = nes_state_save_blob(blob, frame, net_sha1, path);
+    SDL_Log("netplay: slot %d at frame %u %s (%s)", slot, frame, r == NES_STATE_OK ? "saved" : "NOT saved", path);
+    return r == NES_STATE_OK ? 0 : -1;
+}
+
+static void net_slot_loaded(void *ctx, int slot, uint32_t frame)
+{
+    (void)ctx;
+    mods_forget_pending(); /* the routine frames of pending after-hooks are gone */
+    if (net_audio)
+        SDL_ClearAudioStream(net_audio);
+    SDL_Log("netplay: loaded slot %d at frame %u", slot, frame);
+}
+
+static void net_attach_slots(void)
+{
+    NetSlots sl = {0};
+    sl.get = net_slot_get;
+    sl.put = net_slot_put;
+    sl.loaded = net_slot_loaded;
+    net_set_slots(&net, sl);
+}
+
+/* F6 / F7 (or the menu) while online: both games save / load the same state at the same frame */
+static void net_state_key(int load, int slot)
+{
+    if (load && net_loading(&net))
+        net_cancel_load(&net);
+    else if (net.state != NET_RUNNING)
+        snprintf(net.message, sizeof net.message, "Save states work once the online game is running");
+    else if (load)
+        net_request_load(&net, slot);
+    else
+        net_request_save(&net, slot);
+    say(net.message);
+}
 
 /* one frame for the netplay session; re-simulated frames (rollback) make no sound */
 static void net_frame(void *ctx, Nes *n, uint8_t p1, uint8_t p2, int resim)
@@ -776,6 +847,7 @@ static void net_rearm(const Config *cfg)
         net_stop();
         return;
     }
+    net_attach_slots();
     nethost_rearmed(net_udp, &net_gone_ms);
     net_help_shown = 0;
     net_started_ns = SDL_GetTicksNS();
@@ -936,6 +1008,8 @@ static int net_start(int mode, const char *addr, const Config *cfg, const char *
         snprintf(msg, len, "out of memory");
         return -1;
     }
+    snprintf(net_sha1, sizeof net_sha1, "%.40s", sha1_hex);
+    net_attach_slots();
     net_on = 1;
     net_mode = mode;
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1"); /* the game window may not have the focus */
@@ -1023,13 +1097,9 @@ static void build_page(Menu *m, PlayCtx *c)
         menu_begin(m, "SAVE STATES");
         slot_describe(*c->slot, v, sizeof v);
         menu_add(m, ITEM_CHOICE, ID_SLOT, "Slot", v + 5, "left/right picks the slot (also 0-9 in game)");
-        if (net_on) { /* both games must stay identical: no save, load or rewind while online (for now) */
-            menu_add(m, ITEM_INFO, 0, "Save states are off during", "", "");
-            menu_add(m, ITEM_INFO, 0, "online play.", "", "");
-        } else {
-            menu_add(m, ITEM_ACTION, ID_SAVE, "Save to this slot", "", "F6 in game");
-            menu_add(m, ITEM_ACTION, ID_LOAD, "Load this slot", "", "F7 in game");
-        }
+        menu_add(m, ITEM_ACTION, ID_SAVE, "Save to this slot", "", net_on ? "F6: both players save" : "F6 in game");
+        menu_add(m, ITEM_ACTION, ID_LOAD, "Load this slot", "",
+                 net_on ? (net.local ? "F7: loads player 1's slot" : "F7: both players load") : "F7 in game");
         menu_add(m, ITEM_INFO, 0, "Hold Backspace: rewind", "", "");
         menu_add(m, ITEM_INFO, 0, "Hold Tab: fast forward", "", "");
         add_back(m);
@@ -1285,7 +1355,8 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         break;
     case ID_SAVE:
         if (net_on) {
-            say(NET_NO_STATES);
+            net_state_key(0, *c->slot);
+            menu_leave(c);
             break;
         }
         slot_save(*c->slot, *c->frame, c->hash, c->status, sizeof c->status);
@@ -1293,7 +1364,8 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         break;
     case ID_LOAD:
         if (net_on) {
-            say(NET_NO_STATES);
+            net_state_key(1, *c->slot);
+            menu_leave(c);
             break;
         }
         if (slot_load(*c->slot, c->frame, c->hash, c->status, sizeof c->status)) {
@@ -1585,6 +1657,7 @@ int main(int argc, char **argv)
     const char *window_shot = NULL;
     int window_shot_ms = 0, shot_asked = 0;
     Uint64 start_ns = SDL_GetTicksNS();
+    int netsave_test = 0, ns_step = 0; /* --selftest-netsave: save / load / transfer online (two instances) */
     int netpad_test = 0, loops = 0, np_local[SELFTEST_STEPS] = {0}, np_remote[SELFTEST_STEPS] = {0};
     char hash[41], msg[1400];
     Fm2 movie = {0};
@@ -1651,6 +1724,10 @@ int main(int argc, char **argv)
             }
             if (max_frames < 0)
                 max_frames = 330;
+        } else if (!strcmp(argv[i], "--selftest-netsave")) { /* with --movie: online save states, real UDP */
+            netsave_test = 1;
+            if (max_frames < 0)
+                max_frames = 2400;
         } else if (!strcmp(argv[i], "--net-loopback")) { /* tests: the join-code socket on 127.0.0.1 only */
             net_loopback = 1;
         } else if (!strcmp(argv[i], "--net-delay") && i + 1 < argc)
@@ -1756,7 +1833,7 @@ int main(int argc, char **argv)
     if (dump_path && !(dump = fopen(dump_path, "wb")))
         return fail("cannot write the --dump-ram file");
     states_setup(&cfg, hash);
-    if (states_test) { /* never touch the user's slots: <folder>\states-selftest\<sha1> */
+    if (states_test || netsave_test) { /* never touch the user's slots: <folder>\states-selftest\<sha1> */
         char *p = strstr(states_dir, "states/");
         if (p) {
             char tail[64];
@@ -1776,6 +1853,15 @@ int main(int argc, char **argv)
             return fail(msg);
         net_dump = dump;
         say(msg);
+        if (netsave_test) { /* host: slot 8 = the power-on state, saved "offline"; guest: no online copies yet */
+            char path[1200];
+            if (net.local == 0)
+                slot_save(8, 0, hash, msg, sizeof msg);
+            for (i = 7; i <= 8 && net.local == 1; i++) {
+                snprintf(path, sizeof path, "%s/online/slot%d.state", states_dir, (int)i);
+                remove(path);
+            }
+        }
     }
     stage("gamepads+console");
     SDL_Log("startup: %s; total %llu ms", stage_text, (unsigned long long)((SDL_GetTicksNS() - stage_t0) / 1000000));
@@ -1900,11 +1986,13 @@ int main(int argc, char **argv)
                     toggle_mod("widescreen", &cfg, have_cfg); /* shelved for players (M9): developers only */
                 } else if (ev.key.key == SDLK_F12) {
                     save_screenshot(&cfg);
-                } else if (net_on && (ev.key.key == SDLK_F6 || ev.key.key == SDLK_F7 ||
-                                      ((ev.key.key == SDLK_BACKSPACE || ev.key.key == SDLK_TAB) &&
-                                       !key_is_bound(&cfg, ev.key.scancode)))) {
-                    say(ev.key.key == SDLK_TAB ? "Fast forward is off during online play" : NET_NO_STATES);
-                } else if ((ev.key.key == SDLK_F6 || ev.key.key == SDLK_F7) && !net_on) {
+                } else if (net_on && (ev.key.key == SDLK_F6 || ev.key.key == SDLK_F7) &&
+                           !(ev.key.mod & SDL_KMOD_SHIFT)) {
+                    net_state_key(ev.key.key == SDLK_F7, slot);
+                } else if (net_on && (ev.key.key == SDLK_BACKSPACE || ev.key.key == SDLK_TAB) &&
+                           !key_is_bound(&cfg, ev.key.scancode)) {
+                    say(ev.key.key == SDLK_TAB ? "Fast forward is off during online play" : NET_NO_REWIND);
+                } else if (ev.key.key == SDLK_F6 || ev.key.key == SDLK_F7) { /* online: only Shift (slot) gets here */
                     int is_f6 = ev.key.key == SDLK_F6;
                     if (ev.key.mod & SDL_KMOD_SHIFT) { /* Shift+F6 / Shift+F7: previous / next slot */
                         slot = (slot + (is_f6 ? 9 : 1)) % 10;
@@ -1995,6 +2083,15 @@ int main(int argc, char **argv)
                             np_local[k] = 1;
                 if (net_tick(&net, pad))
                     frame = (long)net.frame;
+                if (netsave_test && net.state == NET_RUNNING) { /* host saves 7 at 600; guest loads 7 at 1200; host
+                                                                  * loads its offline 8 (transferred) at 1800 */
+                    if (ns_step == 0 && l == 0 && net.reported >= 600 && net_request_save(&net, 7) == 0)
+                        ns_step = 1;
+                    else if (ns_step == 0 && l == 1 && net.reported >= 1200 && net_request_load(&net, 7) == 0)
+                        ns_step = 2;
+                    else if (ns_step == 1 && l == 0 && net.reported >= 1800 && net_request_load(&net, 8) == 0)
+                        ns_step = 2;
+                }
                 if (netpad)
                     for (k = 0; k < SELFTEST_STEPS; k++) { /* the other side's pad arrived here */
                         uint32_t f = (uint32_t)(NETPAD_START + 30 * k + 2);
@@ -2028,11 +2125,14 @@ int main(int argc, char **argv)
             }
             if (net.state != NET_RUNNING) /* keep the state on screen, not just for 2.5 s */
                 say(net_state_line(msg, sizeof msg));
+            else if (net_loading(&net)) /* stopped at a load: "Loading slot N... waiting for player 2" */
+                say(net.message);
             if ((frame % 60) == 0) {
                 snprintf(st, sizeof st, TITLE " - online: %s", net_status(&net, msg, sizeof msg));
                 SDL_SetWindowTitle(video.win, st);
             }
-            if ((movie.frames && (long)net.reported >= movie.count) || (max_frames >= 0 && (long)net.reported >= max_frames))
+            if ((movie.frames && (long)net.reported >= movie.count) || (max_frames >= 0 && (long)net.reported >= max_frames) ||
+                (netsave_test && net.state == NET_GONE)) /* the self-test's other instance finished first */
                 quit = 1;
             make_picture(&video);
             net_card_update();
@@ -2156,6 +2256,16 @@ int main(int argc, char **argv)
     if (rw_on)
         rewind_free(&rw);
     free(rw_blob);
+    if (netsave_test) {
+        NetStats *t = &net.stats;
+        int ok = t->loads == 2 && !t->save_mismatches && (net.local ? t->transfers == 1 : t->saves == 1) &&
+                 t->desync_frame < 0 && t->checks_ok > 0;
+        printf("%s: online save states (%s): saves %u, loads %u, transfers %u, mismatches %u, RAM checks equal %u\n",
+               ok ? "ok  " : "FAIL", net.local ? "player 2" : "player 1", t->saves, t->loads, t->transfers,
+               t->save_mismatches, t->checks_ok);
+        if (!ok)
+            quit = 2;
+    }
     if (netpad_test) {
         int k, ok = netpad != NULL;
         if (!netpad)

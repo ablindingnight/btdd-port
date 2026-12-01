@@ -6,8 +6,8 @@
 Builds with every compiler found (MSVC via Visual Studio's CMake, clang, MSYS2 gcc), then runs the gates in
 parallel (--jobs, default 4, to leave cores free): RAM vs FCEUX on both TAS movies (2P old PPU with every
 compiler, 1P new PPU), APU vs FCEUX's log, picture vs FCEUX's index dumps, save state and rewind round trips,
-the M13 netplay tests (two rollback peers over a lossy simulated link, whole 2P movie; join-code punch on
-localhost), the M7 mod tests (every other gate runs with mods compiled in but off; the native gate also checks a logic mod
+the M13 netplay tests (two rollback peers over a lossy simulated link, whole 2P movie; save states online: save +
+load, transfer, cancel, timeout; join-code punch on localhost), the M7 mod tests (every other gate runs with mods compiled in but off; the native gate also checks a logic mod
 gives the same run natively and interpreted),
 the M11 launcher (every screen renders headless, first run ends ready, package audit), CPU/APU unit tests, M5 native lockstep (btdd_gen + zig cc), the M6 harness self-test (needs a passing private
 candidate, see below), and release_audit. Exit code 0 only if nothing FAILed (SKIP and WARN do not fail).
@@ -312,6 +312,73 @@ def gate_netplay(build):
     return g
 
 
+def netsave_play(build, out):
+    """Two btdd_play windows on 127.0.0.1 playing the 2P movie (--selftest-netsave): the host saves slot 7, the guest
+    loads it, the host loads its offline slot 8 (the guest receives it). Both RAM dumps must be identical."""
+    src = exe(build, 'btdd_play')
+    d = os.path.join(out, 'netsave')  # its own copy and btdd.cfg: no clash with the netpad gate, user settings untouched
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d)
+    shutil.copy2(src, d)
+    for dll in [f for f in os.listdir(os.path.dirname(src)) if f.lower().endswith('.dll')]:
+        shutil.copy2(os.path.join(os.path.dirname(src), dll), d)
+    play = os.path.join(d, os.path.basename(src))
+    cfg = os.path.join(d, 'btdd.cfg')
+    dumps = [os.path.join(d, 'netsave_p%d.bin' % k) for k in (1, 2)]
+    with open(cfg, 'w') as f:
+        f.write('rom = %s\nvolume = 0.00\nscale = 1\nnet_port = 7854\nnet_stun =\n' % ROM)
+    host = subprocess.Popen([play, '--host-loopback', '7854', '--movie', M2P, '--selftest-netsave', '--no-audio',
+                             '--dump-ram', dumps[0]], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    time.sleep(2)
+    guest = subprocess.Popen([play, '--join', '127.0.0.1:7854', '--movie', M2P, '--selftest-netsave', '--no-audio',
+                              '--dump-ram', dumps[1]], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    try:
+        oh, _ = host.communicate(timeout=240)
+        og, _ = guest.communicate(timeout=60)
+    except subprocess.TimeoutExpired:
+        host.kill()
+        guest.kill()
+        return 'FAIL', 'btdd_play pair timed out'
+    oks = [l for l in (oh + og).splitlines() if 'online save states' in l]
+    if host.returncode or guest.returncode or len(oks) != 2 or any(not l.startswith('ok') for l in oks):
+        bad = [l for l in (oh + og).splitlines() if 'FAIL' in l]
+        return 'FAIL', 'btdd_play pair: ' + (bad[0] if bad else 'exit %s/%s' % (host.returncode, guest.returncode))[:180]
+    a, b = (open(x, 'rb').read() for x in dumps)
+    n = min(len(a), len(b))
+    rec = 4 + 0x800
+    if n < 2300 * rec or a[:n] != b[:n]:
+        return 'FAIL', 'btdd_play pair: RAM dumps differ or short (%d / %d frames)' % (len(a) // rec, len(b) // rec)
+    return 'PASS', 'btdd_play pair over UDP (save, load, transfer): %d frames, RAM equal' % (n // rec)
+
+
+def gate_netsave(build, out):
+    """M13 save states online (nettest): over 100 ms + 20 ms jitter + 5 % loss, (1) the guest saves slot 1 and later
+    loads it, (2) the host loads an offline save the guest lacks (transferred), (3) the host cancels a load, (4) the
+    transfer never arrives and the host's load times out. Every confirmed frame on both peers must equal the solo run
+    with the same saves/loads applied (none for 3 and 4)."""
+    link = ['--ping', '100', '--jitter', '20', '--loss', '5', '--frames', '30000']
+    cases = [('save+load', ['--save-at', '12000', '--load-at', '18000']),
+             ('transfer', ['--offline-slot', '5000', '--load-at', '15000', '--requester', 'host']),
+             ('cancel', ['--offline-slot', '5000', '--cancel-load-at', '15000']),
+             ('timeout', ['--offline-slot', '5000', '--load-at', '15000', '--block-chunks'])]
+
+    def g():
+        info = []
+        for name, args in cases:
+            code, o = run([exe(build, 'nettest'), ROM, M2P] + link + args)
+            lines = o.strip().splitlines()
+            if code != 0 or not lines or lines[-1] != 'PASS':
+                bad = [x for x in lines if x.startswith('FAIL')]
+                return 'FAIL', '%s: %s' % (name, ((bad or lines or ['no output'])[0])[:180])
+            ev = re.findall(r'event \d+: (.*?) slot \d+ at frame (\d+)', o)
+            info.append('%s: %s' % (name, ', '.join('%s @%s' % (k, f) for k, f in ev)))
+        st, line = netsave_play(build, out)
+        if st == 'FAIL':
+            return st, line
+        return 'PASS', '100 ms + jitter + 5 %% loss, both peers == solo; %s; %s' % ('; '.join(info), line)
+    return g
+
+
 def gate_mods(build):
     def g():
         code, o = run([exe(build, 'mods_test'), ROM, M2P, M1P, '--frames', '20000'])
@@ -510,6 +577,7 @@ def main():
                   ('rewind-2p', gate_rewind(m, out)),
                   ('mods-test', gate_mods(m)),
                   ('netplay', gate_netplay(m)),
+                  ('netsave', gate_netsave(m, out)),
                   ('rejoin', gate_rejoin(m)),
                   ('netpad', gate_netpad(m)),
                   ('joincode', gate_joincode(m)),
