@@ -7,6 +7,7 @@
 #ifndef StageDir
   #error StageDir must point at the staged PondToPavement folder
 #endif
+; AppVersion: package.py passes the VERSION file at the repo root (the launcher reads it too)
 #ifndef AppVersion
   #define AppVersion "0.1.0"
 #endif

@@ -4,6 +4,7 @@
 #define BTDD_LAUNCHER_APP_H
 #include "platform/config.h"
 #include "romscan.h"
+#include "update.h"
 #include <SDL3/SDL.h>
 
 #ifndef LAUNCHER_VERSION
@@ -78,6 +79,10 @@ typedef struct App {
     Screen pad_return;    /* where the controller check goes back to */
     double pad_hold;      /* gamepad Start+Select held since (controller check exit) */
     RomScan scan;         /* "look for it for me" (opt-in, first run) */
+    int updates;          /* "check for updates" (launcher.ini updates): -1 not asked yet, 0 off, 1 on */
+    long long update_last;/* unix time of the last check (at most one a day) */
+    char update_tag[32];  /* latest release tag seen by that check ("" = none) */
+    Update upd;
     double now;
     int quit;
 } App;
@@ -86,6 +91,8 @@ void app_init(App *a, const char *argv0, int demo);
 void app_quit(App *a);
 void app_save_settings(App *a);
 void app_set_advanced(App *a, int on); /* simple / advanced settings, kept in launcher.ini */
+void app_set_updates(App *a, int on);  /* the player's answer to "check for updates?"; on = check now if due */
+int app_update_available(const App *a); /* 1 if update_tag is newer than LAUNCHER_VERSION */
 void app_check_rom(App *a);                      /* quick verify of cfg.rom (main thread) */
 void app_set_rom(App *a, const char *path);      /* new ROM: verify, save, restart the checklist */
 void app_start_first_run(App *a, int from_step); /* worker thread: verify, compile, self-check */

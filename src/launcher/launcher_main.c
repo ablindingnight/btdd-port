@@ -6,6 +6,8 @@
  *   PondToPavement --launch-game                         start the game as PLAY does and exit
  *   PondToPavement --selftest [--rom X.nes|X.zip]       run the first-run checklist without a window
  *   PondToPavement --rom-check FILE | --scan FOLDER     what the first run says about a file / the opt-in ROM search
+ *   PondToPavement --update-json FILE | --update-live   the update check on a saved release JSON (tests; no network) /
+ *                                                       one real check (by hand)
  *   PondToPavement --ui-test                            simulated clicks and keys on the value controls
  *   PondToPavement --console                            also open a console window for the log (debugging)
  * Screens: home, first-run, display, graphics, audio, controls, gameplay, mods, online, builds, logs, about.
@@ -169,7 +171,8 @@ int main(int argc, char **argv)
     App *a = &app;
     SDL_Window *win;
     SDL_Renderer *r;
-    const char *shot = NULL, *shot_out = NULL, *rom_arg = NULL, *romcheck_arg = NULL, *scan_arg = NULL;
+    const char *shot = NULL, *shot_out = NULL, *rom_arg = NULL, *romcheck_arg = NULL, *scan_arg = NULL,
+               *update_arg = NULL;
     int shot_w = KIT_W, shot_h = KIT_H, demo = 0, launch = 0, i, rc = 0;
     int held_x = 0, held_y = 0, pad = 0, selftest = 0, uitest = 0, want_console = 0, win_w = KIT_W, win_h = KIT_H;
 
@@ -195,10 +198,29 @@ int main(int argc, char **argv)
             romcheck_arg = argv[++i];
         else if (!strcmp(argv[i], "--scan") && i + 1 < argc)
             scan_arg = argv[++i];
+        else if (!strcmp(argv[i], "--update-json") && i + 1 < argc)
+            update_arg = argv[++i];
+        else if (!strcmp(argv[i], "--update-live")) /* one real check, by hand only (the gate never uses it) */
+            update_arg = "";
         else if (!strcmp(argv[i], "--rom") && i + 1 < argc)
             rom_arg = argv[++i];
     }
     console_setup(want_console); /* GUI program: print to the starting terminal (or --console) */
+    if (update_arg && !update_arg[0]) {
+        static Update u;
+        update_start(&u);
+        update_wait(&u);
+        printf("ours: %s\ntag: %s\nnewer: %d\n", LAUNCHER_VERSION, u.tag[0] ? u.tag : "(none)", update_newer(u.tag, LAUNCHER_VERSION));
+        return u.tag[0] ? 0 : 1;
+    }
+    if (update_arg) { /* what the update check makes of a release JSON (tests feed canned files: no network) */
+        size_t len;
+        char *json = SDL_LoadFile(update_arg, &len), tag[32];
+        int ok = json && update_parse(json, tag, sizeof tag) == 0;
+        printf("ours: %s\ntag: %s\nnewer: %d\n", LAUNCHER_VERSION, ok ? tag : "(none)", ok && update_newer(tag, LAUNCHER_VERSION));
+        SDL_free(json);
+        return ok ? 0 : 1;
+    }
     if (scan_arg) { /* the "look for it for me" search over one folder (tests) */
         static RomScan s;
         const char *roots[2];

@@ -329,13 +329,19 @@ if(BTDD_SDL)
     # through src/platform/config.c; fonts (SIL OFL) are copied next to the exe.
     add_executable(btdd_launcher WIN32
         src/launcher/launcher_main.c src/launcher/app.c src/launcher/screens.c src/launcher/theme.c
-        src/launcher/kit.c src/launcher/stb_impl.c src/launcher/unzip.c src/launcher/romcheck.c src/launcher/romscan.c
+        src/launcher/kit.c src/launcher/stb_impl.c src/launcher/unzip.c src/launcher/romcheck.c src/launcher/romscan.c src/launcher/update.c src/platform/http_get.c
         src/platform/config.c src/platform/video.c src/platform/pixfont.c src/platform/gpu.c src/platform/menu.c src/platform/console.c)
     set_target_properties(btdd_launcher PROPERTIES OUTPUT_NAME PondToPavement)
     if(WIN32)
         target_sources(btdd_launcher PRIVATE res/win/icon.rc)
     endif()
     target_include_directories(btdd_launcher PRIVATE src src/launcher third_party/stb)
+    file(STRINGS "${CMAKE_SOURCE_DIR}/VERSION" BTDD_APP_VERSION LIMIT_COUNT 1) # one version: launcher + installer
+    target_compile_definitions(btdd_launcher PRIVATE LAUNCHER_VERSION="${BTDD_APP_VERSION}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/VERSION")
+    if(WIN32)
+        target_link_libraries(btdd_launcher PRIVATE winhttp)
+    endif()
     target_link_libraries(btdd_launcher PRIVATE btdd_screen btdd_mods SDL3::SDL3-static)
     execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
                     OUTPUT_VARIABLE BTDD_GIT_HASH OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
