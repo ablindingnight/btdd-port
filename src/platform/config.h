@@ -2,6 +2,7 @@
  * user's settings folder (%APPDATA%\btdd on Windows); written there with defaults if missing. */
 #ifndef BTDD_CONFIG_H
 #define BTDD_CONFIG_H
+#include "gpu.h"
 #include <SDL3/SDL.h>
 
 enum { BTN_A, BTN_B, BTN_SELECT, BTN_START, BTN_UP, BTN_DOWN, BTN_LEFT, BTN_RIGHT, BTN_COUNT };
@@ -9,7 +10,9 @@ enum { BTN_A, BTN_B, BTN_SELECT, BTN_START, BTN_UP, BTN_DOWN, BTN_LEFT, BTN_RIGH
 typedef struct Config {
     char rom[1024];
     int scale;            /* window size multiplier */
-    int aspect;           /* 0 = square pixels, integer scaling; 1 = 8:7 pixel aspect (4:3 picture) */
+    int aspect;           /* ASPECT_* (geometry.h): square, 4:3, 8:7 (default), stretch */
+    int crop;             /* overscan crop: hide 8 lines top and bottom */
+    int even_lines;       /* whole-number vertical scale when it fills the screen within 15 % */
     int fullscreen;
     int ppu_new;          /* 0 = FCEUX old-PPU timing (default), 1 = new-PPU timing */
     float volume;         /* 0..1 */
@@ -19,6 +22,11 @@ typedef struct Config {
     char renderer[64];    /* SDL render driver, "auto" = SDL's choice */
     int gpu;              /* video = gpu: GPU shader path (M10 prototype) */
     int shader;           /* GpuPreset for the GPU path */
+    int crt_scanlines;    /* CRT presets: scanline strength 0-100 % */
+    int crt_mask;         /* CRT presets: mask (aperture grille) strength 0-100 % */
+    int crt_bright;       /* CRT presets: brightness 50-200 % */
+    int crt_curve;        /* CRT presets: 0 flat, 1 light, 2 strong curvature */
+    int crt_corners;      /* CRT presets: rounded corners */
     int rewind_seconds;   /* rewind history (Backspace), 0 = off */
     int ff_speed;         /* frames per frame while Tab is held */
     int net_port;         /* M13 netplay: UDP port to host on */
@@ -32,6 +40,8 @@ typedef struct Config {
 extern const char *const config_button_names[BTN_COUNT];
 
 void config_defaults(Config *c);
+/* The CRT settings as the GPU path takes them. */
+void config_look(const Config *c, GpuLook *look);
 /* Reads btdd.cfg (creating it with defaults when absent). Returns 0 on success, -1 if no file could be
  * read or written (defaults are still set). */
 int config_load(Config *c);
