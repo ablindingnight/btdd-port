@@ -385,6 +385,19 @@ def launcher_rom_cases(d, launcher):
         m = re.search(r'rom-check: ([a-z-]+):', o)
         if c != 0 or not m or m.group(1) != code:
             return '%s: got %s, want %s' % (name, m.group(1) if m else o.strip()[-80:], code)
+    # "look for it for me": a nested .nes and a .zip are found, a same-size fake and other files are not
+    tree = os.path.join(rd, 'tree')
+    for sub in ('a/b/c', 'zips', 'other'):
+        os.makedirs(os.path.join(tree, sub), exist_ok=True)
+    open(os.path.join(tree, 'a', 'b', 'c', 'mine.nes'), 'wb').write(rom)
+    open(os.path.join(tree, 'a', 'fake.nes'), 'wb').write(bytes(len(rom)))
+    open(os.path.join(tree, 'other', 'notes.txt'), 'w').write('x')
+    with zipfile.ZipFile(os.path.join(tree, 'zips', 'backup.zip'), 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('game.nes', rom)
+    c, o = run([launcher, '--scan', tree], timeout=120, cwd=d)
+    hits = sorted(os.path.basename(l.split(': ', 1)[1].strip()) for l in o.splitlines() if l.startswith('found: '))
+    if c != 0 or hits != ['backup.zip', 'mine.nes']:
+        return 'scan: found %s, want backup.zip + mine.nes' % hits
     shutil.rmtree(rd, ignore_errors=True)
     return ''
 
@@ -437,7 +450,7 @@ def gate_launcher(build, out):
         if code != 0 or 'CLEAN' not in a:
             bad = [l for l in a.splitlines() if l.startswith('ROM CONTENT')]
             return 'FAIL', 'launcher package audit: ' + (bad[0] if bad else a.strip())[-150:]
-        return 'PASS', '%d screens render; value controls step both ways; 13 ROM cases explained; first run ready (%s); package audit clean' % (
+        return 'PASS', '%d screens render; value controls step both ways; 13 ROM cases explained; ROM search finds .nes + .zip; first run ready (%s); package audit clean' % (
             len(LAUNCHER_SCREENS), ' '.join(steps))
     return g
 

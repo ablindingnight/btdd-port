@@ -4,11 +4,14 @@ POND TO PAVEMENT - a PC version of Battletoads & Double Dragon (tester build)
 You need your own copy of the game: "Battletoads-Double Dragon (USA).nes" (or a .zip with it inside).
 It is not included.
 
-1. Unzip this folder somewhere simple, for example C:\Games\PondToPavement
-2. Double-click PondToPavement.exe
+1. Either run PondToPavement-setup.exe (installs for you only, no admin rights; adds Start-menu and desktop shortcuts;
+   remove it any time in Settings > Apps), or unzip this folder somewhere simple, e.g. C:\Games\PondToPavement
+2. Double-click PondToPavement.exe (or the shortcut)
    Windows may say "Windows protected your PC" (SmartScreen, because this build is not signed):
    click "More info", then "Run anyway".
-3. The first time, drag your .nes or .zip file onto the window (or use the button to pick it).
+3. The first time, drag your .nes or .zip file onto the window (or use the box to pick it). Don't know where it is?
+   "Look for it for me" checks Downloads, Documents, Desktop and common game folders (only when you click it; it
+   recognises your file by its fingerprint and never downloads anything). .7z archives aren't supported: unzip first.
    It checks the file, prepares the game (about a minute the first time) and then says Ready.
 4. Press PLAY.
 

@@ -5,6 +5,9 @@
  *   PondToPavement --ui-shot <screen> out.png [w h] [--demo]  render one screen offscreen to a PNG and exit
  *   PondToPavement --launch-game                         start the game as PLAY does and exit
  *   PondToPavement --selftest [--rom X.nes|X.zip]       run the first-run checklist without a window
+ *   PondToPavement --rom-check FILE | --scan FOLDER     what the first run says about a file / the opt-in ROM search
+ *   PondToPavement --ui-test                            simulated clicks and keys on the value controls
+ *   PondToPavement --console                            also open a console window for the log (debugging)
  * Screens: home, first-run, display, graphics, audio, controls, gameplay, mods, online, builds, logs, about.
  * --demo fills example values (verified ROM, used save slots) for screenshots; it never writes settings. */
 #include "app.h"
@@ -13,6 +16,7 @@
 #include "theme.h"
 #include "platform/console.h"
 #include "romcheck.h"
+#include "romscan.h"
 #include "platform/png.h"
 #include "platform/video.h"
 #include "platform/gpu.h"
@@ -165,7 +169,7 @@ int main(int argc, char **argv)
     App *a = &app;
     SDL_Window *win;
     SDL_Renderer *r;
-    const char *shot = NULL, *shot_out = NULL, *rom_arg = NULL, *romcheck_arg = NULL;
+    const char *shot = NULL, *shot_out = NULL, *rom_arg = NULL, *romcheck_arg = NULL, *scan_arg = NULL;
     int shot_w = KIT_W, shot_h = KIT_H, demo = 0, launch = 0, i, rc = 0;
     int held_x = 0, held_y = 0, pad = 0, selftest = 0, uitest = 0, want_console = 0, win_w = KIT_W, win_h = KIT_H;
 
@@ -189,10 +193,28 @@ int main(int argc, char **argv)
             want_console = 1;
         else if (!strcmp(argv[i], "--rom-check") && i + 1 < argc)
             romcheck_arg = argv[++i];
+        else if (!strcmp(argv[i], "--scan") && i + 1 < argc)
+            scan_arg = argv[++i];
         else if (!strcmp(argv[i], "--rom") && i + 1 < argc)
             rom_arg = argv[++i];
     }
     console_setup(want_console); /* GUI program: print to the starting terminal (or --console) */
+    if (scan_arg) { /* the "look for it for me" search over one folder (tests) */
+        static RomScan s;
+        const char *roots[2];
+        char found[ROMSCAN_MAX][1024];
+        int n = 0, k, checked = 0;
+        roots[0] = scan_arg;
+        roots[1] = NULL;
+        s.roots = roots;
+        romscan_start(&s);
+        romscan_wait(&s);
+        romscan_get(&s, found, &n, NULL, 0, &checked);
+        for (k = 0; k < n; k++)
+            printf("found: %s\n", found[k]);
+        printf("scan: %d found, %d files checked\n", n, checked);
+        return 0;
+    }
     if (romcheck_arg) { /* what the first-run checklist would say about this file (tests) */
         char t[200], h[200];
         RomCheck c = romcheck_file(romcheck_arg, t, sizeof t, h, sizeof h);
