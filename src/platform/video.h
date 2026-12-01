@@ -7,6 +7,7 @@
  * Scanlines: optional dark line under every NES row (applied at the integer-scaled stage, needs scale >= 2). */
 #ifndef BTDD_VIDEO_H
 #define BTDD_VIDEO_H
+#include "geometry.h"
 #include "gpu.h"
 #include <SDL3/SDL.h>
 #include <stdint.h>
@@ -20,7 +21,10 @@ typedef struct Video {
     SDL_Texture *tex;     /* 256x240 picture */
     SDL_Texture *big;     /* integer-scaled intermediate (sharp filter, scanlines) */
     int big_scale;
-    int filter, aspect, scanlines;
+    int filter, aspect, scanlines; /* aspect: ASPECT_* (geometry.h) */
+    int crop;             /* overscan crop: lines hidden top and bottom (0 or GEOMETRY_CROP) */
+    int even;             /* even lines: whole-number vertical scale when it fills within 15 % */
+    const uint32_t *idx;  /* palette index | emphasis << 8 per pixel, same layout as the picture (composite) */
     int pic_w;            /* picture width: 256, or 424 with the widescreen mod (SDL renderer path) */
     Gpu *gpu;             /* M10 GPU shader path (NULL = SDL renderer) */
     int preset;           /* GpuPreset when gpu is set */
@@ -37,6 +41,10 @@ void video_present(Video *v, const uint32_t *pixels, const char *const *text, in
 /* Same, with the lines laid out as the settings menu from menu_render() (title, blank, items with "> " marking the
  * selection, blank, help): the launcher's look, docs/LAUNCHER_STYLE.md "In-game menu". */
 void video_present_menu(Video *v, const uint32_t *pixels, const char *const *text, int text_lines);
+/* Geometry (geometry.h): aspect, overscan crop (0 / GEOMETRY_CROP lines), even lines. */
+void video_set_geometry(Video *v, int aspect, int crop, int even);
+/* CRT settings for the GPU path's CRT presets. */
+void video_set_look(Video *v, const GpuLook *look);
 /* Picture width for the next frames (256 or a wide picture); -1 if this path cannot (GPU path for now). */
 int video_set_width(Video *v, int w);
 void video_close(Video *v);
