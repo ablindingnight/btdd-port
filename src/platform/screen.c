@@ -7,21 +7,41 @@
 /* ---- line building ---- */
 
 static int no_limit; /* M7 mod "nolimit" */
+static int lag_fix;  /* mod "lagfix" */
 
 void screen_set_no_sprite_limit(int on)
 {
     no_limit = on != 0;
 }
 
+void screen_set_lag_sprite_fix(int on)
+{
+    lag_fix = on != 0;
+}
+
+void screen_note_nmi(Screen *s, int torn, const uint8_t *oam_ram)
+{
+    if (!torn) {
+        memcpy(s->lag_oam, oam_ram, sizeof s->lag_oam);
+        s->lag_valid = 1;
+        s->lag_use = 0;
+    } else {
+        s->lag_frames++;
+        s->lag_use = s->lag_valid;
+        if (lag_fix && s->lag_use)
+            s->lag_frames_fixed++;
+    }
+}
+
 /* Every sprite on display line y in OAM order, evaluated the way the old-model PPU picks its 8 (at the end of
  * line y-1, from the same OAM), without the limit. */
-static int eval_all_sprites(const Ppu *p, int y, PpuSprite *out)
+static int eval_all_sprites(const Ppu *p, const uint8_t *oam, int y, PpuSprite *out)
 {
     unsigned height = (p->ctrl & 0x20) ? 16 : 8;
     unsigned table8 = ((p->ctrl & 0x28) == 0x08) ? 0x1000 : 0;
     int n, count = 0;
     for (n = 0; n < 64; n++) {
-        const uint8_t *s = p->oam + n * 4;
+        const uint8_t *s = oam + n * 4;
         int row = y - 1 - s[0];
         unsigned addr;
         if ((unsigned)row >= height)
@@ -80,8 +100,14 @@ static void compose_old(Screen *scr, const Ppu *p, int y, uint8_t *out)
     uint8_t spr[PPU_W + 8];
     int x, n, count = p->line_sprite_count;
 
-    if (no_limit && (p->mask & 0x10)) {
-        int k = eval_all_sprites(p, y, all), same = k >= count;
+    if (lag_fix && scr->lag_use && (p->mask & 0x10)) {
+        /* torn frame: the sprites of the last complete table, chosen like the PPU does (first 8 in OAM order) */
+        count = eval_all_sprites(p, scr->lag_oam, y, all);
+        if (count > 8 && !no_limit)
+            count = 8;
+        list = all;
+    } else if (no_limit && (p->mask & 0x10)) {
+        int k = eval_all_sprites(p, p->oam, y, all), same = k >= count;
         for (n = 0; same && n < count; n++)
             same = !memcmp(&all[n], &p->line_sprites[n], sizeof all[n]);
         if (!same) {
@@ -126,7 +152,7 @@ static void add_extra_sprites_new(Screen *scr, const Ppu *p, int y, uint8_t *out
     int count, x;
     if (!(p->mask & 0x10))
         return;
-    count = eval_all_sprites(p, y, all);
+    count = eval_all_sprites(p, p->oam, y, all);
     if (count <= 8)
         return;
     scr->extra_sprite_lines++;

@@ -687,6 +687,8 @@ static void draw_graphics(void)
             c->scanlines = !c->scanlines, ch = 1;
     }
     ch |= mod_toggle_row("nolimit", "No sprite flicker", "draw every sprite on every line (F8); picture only");
+    ch |= mod_toggle_row("lagfix", "Fix sprite flicker on lag frames",
+                         "when the game runs late, show the last complete sprites; picture only");
     row_choice("Sprite pack", "your own art for the game's sprites; coming with HD packs (M10)", "Off", 1);
     if (ch)
         app_save_settings(a);
