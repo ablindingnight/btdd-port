@@ -803,6 +803,18 @@ static void draw_audio(void)
     }
     row_end("x");
     row_choice("Per-channel mute", "pulse, triangle, noise and samples one by one: coming", "All on", 1);
+    if (row_toggle("Music while waiting online", "the title song until player 2 joins; only you hear it",
+                   a->cfg.lobby_music != 0, 0)) {
+        a->cfg.lobby_music = a->cfg.lobby_music ? 0 : 0x0E;
+        app_save_settings(a);
+    }
+    if (row_button("Sound test", "every song and sound effect, played by the game's own sound driver", "OPEN", C_CYAN)) {
+        const char *ex[] = {"--jukebox", NULL};
+        if (!app_ready(a))
+            app_toast(a, "Finish the first run first");
+        else
+            app_launch_game(a, "Sound test", ex);
+    }
 }
 
 /* ---------------------------------------------------------------- CONTROLS */

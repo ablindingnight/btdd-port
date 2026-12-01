@@ -379,6 +379,21 @@ def gate_netsave(build, out):
     return g
 
 
+def gate_jukebox(build):
+    """M12 sound test: every song through the game's own sound driver (sandboxed machine, the player's ROM) must be
+    audible, $00/$05 silent; the unused songs unlock after all game songs were played."""
+    def g():
+        code, o = run([exe(build, 'jukebox_test'), ROM])
+        lines = o.strip().splitlines()
+        if code != 0 or not lines or lines[-1] != 'PASS':
+            bad = [x for x in lines if x.startswith('FAIL')]
+            return 'FAIL', ((bad or lines or ['no output'])[0])[:200]
+        sfx = re.search(r'SFX: (\d+ of \d+)', o)
+        return 'PASS', '24 song IDs (22 audible, $00/$05 silent), SFX %s audible, unlock rule ok' % (
+            sfx.group(1) if sfx else '?')
+    return g
+
+
 def gate_mods(build):
     def g():
         code, o = run([exe(build, 'mods_test'), ROM, M2P, M1P, '--frames', '20000'])
@@ -576,6 +591,7 @@ def main():
                   ('state-2p', gate_state(m, out)),
                   ('rewind-2p', gate_rewind(m, out)),
                   ('mods-test', gate_mods(m)),
+                  ('jukebox', gate_jukebox(m)),
                   ('netplay', gate_netplay(m)),
                   ('netsave', gate_netsave(m, out)),
                   ('rejoin', gate_rejoin(m)),

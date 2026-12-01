@@ -45,6 +45,35 @@ int jukebox_song_unused(int id)
     return id == 0x03 || id == 0x05 || id == 0x0B || id == 0x11 || id == 0x14;
 }
 
+int jukebox_song_is_game(int id)
+{
+    return id > 0 && id < JUKEBOX_SONGS && !jukebox_song_unused(id);
+}
+
+int jukebox_heard_count(unsigned long heard)
+{
+    int id, n = 0;
+    for (id = 1; id < JUKEBOX_SONGS; id++)
+        n += jukebox_song_is_game(id) && (heard >> id & 1);
+    return n;
+}
+
+int jukebox_unlocked(unsigned long heard)
+{
+    return jukebox_heard_count(heard) >= JUKEBOX_GAME_SONGS;
+}
+
+int jukebox_next_song(int id, int dir, unsigned long heard)
+{
+    int k;
+    for (k = 0; k < JUKEBOX_SONGS; k++) {
+        id = (id + (dir < 0 ? JUKEBOX_SONGS - 1 : 1)) % JUKEBOX_SONGS;
+        if (jukebox_song_is_game(id) || (jukebox_unlocked(heard) && !jukebox_song_empty(id) && id))
+            return id;
+    }
+    return 0x0E;
+}
+
 static void call(Jukebox *j, uint16_t entry)
 {
     j->nes.prg_bank = DRIVER_BANK;
