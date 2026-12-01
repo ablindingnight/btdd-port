@@ -1,7 +1,7 @@
 # Launcher (plan, 2026-11-24)
 
 Goal: players get one polished app that takes their own ROM, gets the game ready, holds every setting, and starts
-it with PLAY. Model: the user's Nice Crash launcher (`C:\Users\theop\claude\Excite Truck\port\host\src\launcher`,
+it with PLAY. Model: the user's Nice Crash launcher (its `port\host\src\launcher` folder,
 same author, CC0; its architecture and screen flow can be reused, its art and name cannot).
 
 ## Screens (mirroring Nice Crash, adapted to an NES ROM)
