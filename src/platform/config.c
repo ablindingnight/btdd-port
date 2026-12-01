@@ -108,6 +108,10 @@ static void apply(Config *c, const char *key, const char *val)
         c->rewind_seconds = SDL_clamp(atoi(val), 0, 600);
     else if (!strcmp(key, "net_port"))
         c->net_port = SDL_clamp(atoi(val), 1, 65535);
+    else if (!strcmp(key, "jukebox_heard"))
+        c->jukebox_heard = strtoul(val, NULL, 16) & 0xFFFFFFul;
+    else if (!strcmp(key, "lobby_music"))
+        c->lobby_music = (int)(strtoul(val, NULL, 16) & 0x1F) < 24 ? (int)(strtoul(val, NULL, 16) & 0x1F) : 0;
     else if (!strcmp(key, "net_delay"))
         c->net_delay = SDL_clamp(atoi(val), 0, 3);
     else if (!strcmp(key, "net_stun"))
@@ -172,6 +176,9 @@ static int write_file(const Config *c, const char *path)
     fprintf(f, "net_port = %d\nnet_delay = %d\nnet_join = %s\n", c->net_port, c->net_delay, c->net_join);
     fprintf(f, "# net_stun: STUN server used to make join codes (it sees your public IP; empty = off)\n");
     fprintf(f, "net_stun = %s\n", c->net_stun);
+    fprintf(f, "# sound test (Esc -> Extras): songs played there (hex mask); lobby_music = song ID while waiting\n");
+    fprintf(f, "# for player 2 online (hex, 0 = off; only you hear it)\n");
+    fprintf(f, "jukebox_heard = %lx\nlobby_music = %x\n", c->jukebox_heard, (unsigned)c->lobby_music);
     mods_write_settings(f);
     for (p = 0; p < 2; p++)
         for (b = 0; b < BTN_COUNT; b++)

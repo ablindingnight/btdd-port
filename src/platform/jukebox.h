@@ -29,5 +29,13 @@ size_t jukebox_frame(Jukebox *j, float *buf, size_t cap);
 const char *jukebox_song_name(int id);      /* "Title", "Stage 1", "Unused", ... */
 int jukebox_song_unused(int id);            /* 1 for the five songs the game never requests */
 int jukebox_song_empty(int id);             /* 1 for $00 (stop) and $05 (an empty slot): no sound */
+/* The unlockable: the four audible unused songs appear once every song the game plays ($01-$17 minus the unused
+ * ones: 18) has been played in the sound test; `heard` is the bit mask of song IDs played there (kept in btdd.cfg). */
+int jukebox_song_is_game(int id);           /* a song the game plays */
+int jukebox_heard_count(unsigned long heard); /* game songs played so far */
+#define JUKEBOX_GAME_SONGS 18
+int jukebox_unlocked(unsigned long heard);
+/* The songs the sound test offers, in order: game songs, then (unlocked) the audible unused ones. */
+int jukebox_next_song(int id, int dir, unsigned long heard);
 
 #endif
