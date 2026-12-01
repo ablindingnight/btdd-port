@@ -32,6 +32,7 @@
 #include "platform/menu.h"
 #include "platform/udp.h"
 #include "platform/upnp.h"
+#include "platform/nethost.h"
 #include "net/joincode.h"
 #include "platform/png.h"
 #include "platform/rewind.h"
@@ -573,6 +574,7 @@ static int states_script(int phase, long *frame, const char *sha1, uint8_t *ram_
 static NetSession net;
 static Udp *net_udp;
 static int net_on;
+#define NET_NO_STATES "Save states and rewind are off during online play"
 static char net_code_path[1200]; /* <settings>/netplay/joincode.txt while hosting (see net_code_file) */
 static SDL_AudioStream *net_audio;
 static FILE *net_dump; /* --dump-ram while online: RAM after every confirmed frame */
@@ -655,6 +657,7 @@ static int net_mode;                  /* 0 direct join, 1 host, 2 loopback host 
 static Uint64 net_started_ns;
 static int net_help_shown;
 static int net_port_used;
+static uint32_t net_gone_ms; /* host: when the session ended (src/platform/nethost.h) */
 static Uint64 net_card_until; /* "Show my join code": card on screen until then */
 
 /* The join code card: on its own while the host waits for player 2, or for 15 s after "Show my join code"; never
@@ -727,10 +730,34 @@ static void net_make_code(const Config *cfg)
             e.public_ip ? "" : "; no public address found: only works on the same network");
 }
 
+/* Host: wait for player 2 again with the same socket and join code (the session ended, or never started). The game
+ * restarts from power-on, like a new session. */
+static void net_rearm(const Config *cfg)
+{
+    char summary[NET_SUMMARY];
+    int delay = net.delay;
+    snprintf(summary, sizeof summary, "%s", net.summary);
+    SDL_Log("netplay: session over (%s); waiting for player 2 again, same join code", net.message);
+    net_free(&net);
+    power_on(cfg->ppu_new ? PPU_MODEL_NEW : PPU_MODEL_OLD);
+    if (net_init(&net, &nes, 0, delay, summary, udp_transport(net_udp), net_frame, net_confirmed, NULL) != 0) {
+        net_stop();
+        return;
+    }
+    nethost_rearmed(net_udp, &net_gone_ms);
+    net_help_shown = 0;
+    net_started_ns = SDL_GetTicksNS();
+    net_last_msg[0] = 0;
+}
+
 static void net_conn_tick(const Config *cfg)
 {
     if (!net_on || !net_udp)
         return;
+    if (nethost_tick(&net, net_udp, (uint32_t)(SDL_GetTicksNS() / 1000000u), &net_gone_ms)) {
+        net_rearm(cfg); /* player 2 left or the connection dropped: waiting again, same join code */
+        return;
+    }
     udp_stun_poll(net_udp);
     if (!udp_peer_known(net_udp))
         udp_punch(net_udp);
@@ -963,8 +990,13 @@ static void build_page(Menu *m, PlayCtx *c)
         menu_begin(m, "SAVE STATES");
         slot_describe(*c->slot, v, sizeof v);
         menu_add(m, ITEM_CHOICE, ID_SLOT, "Slot", v + 5, "left/right picks the slot (also 0-9 in game)");
-        menu_add(m, ITEM_ACTION, ID_SAVE, "Save to this slot", "", "F6 in game");
-        menu_add(m, ITEM_ACTION, ID_LOAD, "Load this slot", "", "F7 in game");
+        if (net_on) { /* both games must stay identical: no save, load or rewind while online (for now) */
+            menu_add(m, ITEM_INFO, 0, "Save states are off during", "", "");
+            menu_add(m, ITEM_INFO, 0, "online play.", "", "");
+        } else {
+            menu_add(m, ITEM_ACTION, ID_SAVE, "Save to this slot", "", "F6 in game");
+            menu_add(m, ITEM_ACTION, ID_LOAD, "Load this slot", "", "F7 in game");
+        }
         menu_add(m, ITEM_INFO, 0, "Hold Backspace: rewind", "", "");
         menu_add(m, ITEM_INFO, 0, "Hold Tab: fast forward", "", "");
         add_back(m);
@@ -1198,10 +1230,18 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         *c->slot = wrap(*c->slot + dir, 0, 9);
         break;
     case ID_SAVE:
+        if (net_on) {
+            say(NET_NO_STATES);
+            break;
+        }
         slot_save(*c->slot, *c->frame, c->hash, c->status, sizeof c->status);
         say(c->status);
         break;
     case ID_LOAD:
+        if (net_on) {
+            say(NET_NO_STATES);
+            break;
+        }
         if (slot_load(*c->slot, c->frame, c->hash, c->status, sizeof c->status)) {
             rewind_record(*c->frame);
             if (c->audio)
@@ -1765,6 +1805,10 @@ int main(int argc, char **argv)
                     toggle_mod("widescreen", &cfg, have_cfg); /* shelved for players (M9): developers only */
                 } else if (ev.key.key == SDLK_F12) {
                     save_screenshot(&cfg);
+                } else if (net_on && (ev.key.key == SDLK_F6 || ev.key.key == SDLK_F7 ||
+                                      ((ev.key.key == SDLK_BACKSPACE || ev.key.key == SDLK_TAB) &&
+                                       !key_is_bound(&cfg, ev.key.scancode)))) {
+                    say(ev.key.key == SDLK_TAB ? "Fast forward is off during online play" : NET_NO_STATES);
                 } else if ((ev.key.key == SDLK_F6 || ev.key.key == SDLK_F7) && !net_on) {
                     int is_f6 = ev.key.key == SDLK_F6;
                     if (ev.key.mod & SDL_KMOD_SHIFT) { /* Shift+F6 / Shift+F7: previous / next slot */
