@@ -581,6 +581,14 @@ static int mod_toggle_row(const char *id, const char *label, const char *hint)
     return 0;
 }
 
+/* the window size for the scale, with the picture shape (geometry.h) */
+static void window_text(const Config *c, char *v, size_t n)
+{
+    int ww, wh;
+    geometry_window(c->aspect, c->scale, 256, c->crop ? 240 - 2 * GEOMETRY_CROP : 240, &ww, &wh);
+    snprintf(v, n, "%dx · %d × %d", c->scale, ww, wh);
+}
+
 /* ---------------------------------------------------------------- DISPLAY */
 static void draw_display(void)
 {
@@ -588,15 +596,13 @@ static void draw_display(void)
     Config *c = &a->cfg;
     char v[64];
     int d, ch = 0;
-    snprintf(v, sizeof v, "%dx · %d × %d", c->scale, 256 * c->scale, 240 * c->scale);
+    window_text(c, v, sizeof v);
     if ((d = row_choice("Window size", "in NES pixels; F11 or Alt+Enter switches to fullscreen in game", v, 0))) {
         c->scale = SDL_clamp(c->scale + d, 1, 10);
         ch = 1;
     }
     if (row_toggle("Fullscreen", "start the game fullscreen", c->fullscreen, 0))
         c->fullscreen = !c->fullscreen, ch = 1;
-    if ((d = row_choice("Aspect", "square pixels, or the 4:3 picture a TV showed", c->aspect ? "4:3 TV" : "Square pixels", 0)))
-        c->aspect = !c->aspect, ch = 1;
     if (!mods_shelved(mods_find("widescreen"))) { /* M9 widescreen is shelved for players: developers only */
         RY += 8;
         group("WIDESCREEN");
@@ -615,8 +621,8 @@ static void preset_swatch(int preset, float x, float y, float w, float h)
 {
     static const Rgb pat[4] = {C_RED, C_CYAN, C_YELLOW, 0x16206b};
     int linear = preset == GPU_PRESET_BILINEAR || preset == GPU_PRESET_SMOOTH || preset == GPU_PRESET_SMOOTH_CRT ||
-                 preset == GPU_PRESET_XBR;
-    int crt = preset == GPU_PRESET_CRT || preset == GPU_PRESET_SMOOTH_CRT;
+                 preset == GPU_PRESET_XBR || preset == GPU_PRESET_CRT_COMPOSITE;
+    int crt = gpu_preset_is_crt(preset);
     float yy;
     if (!swatch_tex[0]) {
         int k;
@@ -649,7 +655,14 @@ static void draw_graphics(void)
     App *a = U.a;
     Config *c = &a->cfg;
     int d, i, ch = 0;
-    static const char *const pnames[GPU_PRESET_COUNT] = {"NEAREST", "SHARP", "BILINEAR", "CRT", "SMOOTH", "SMOOTH CRT", "MMPX", "XBR"};
+    static const char *const pnames[GPU_PRESET_COUNT] = {"NEAREST", "SHARP", "BILINEAR", "CRT", "SMOOTH",
+                                                         "SMOOTH CRT", "MMPX", "XBR", "CRT+TV"};
+    static const char *const aspects[ASPECT_COUNT] = {"Square pixels", "4:3 TV", "8:7 NES pixels", "Stretch"};
+    static const char *const aspect_hints[ASPECT_COUNT] = {
+        "square pixels: the picture as the NES draws it", "the whole picture 4:3, as a TV showed it",
+        "the NES pixel shape on a TV (the default)", "fills the whole window or screen"};
+    static const char *const curves[3] = {"Flat", "Light", "Strong"};
+    char v[32];
     if ((d = row_choice("Renderer", c->gpu ? "GPU runs the shader presets (Direct3D 12)" : "SDL renderer: filters and scanlines below",
                         c->gpu ? "GPU" : "SDL", 0)))
         c->gpu = !c->gpu, ch = 1;
@@ -666,7 +679,7 @@ static void draw_graphics(void)
             theme_box(x, RY + lift, w, 100, on ? C_YELLOW : C_WHITE, 3, on ? 4.0f : 0.0f);
             kit_frame(x + 6, RY + lift + 6, w - 12, 62, 2, C_INK, 1);
             preset_swatch(i, x + 8, RY + lift + 8, w - 16, 58);
-            kit_text(FONT_LABEL, 14, x + w / 2, RY + lift + 74, pnames[i], C_INK, 1, ALIGN_CENTER);
+            kit_text(FONT_LABEL, w < 90 ? 12.0f : 14.0f, x + w / 2, RY + lift + 74, pnames[i], C_INK, 1, ALIGN_CENTER);
             if (it.clicked && inside(x, RY, w, 100)) {
                 c->shader = i;
                 ch = 1;
@@ -678,6 +691,8 @@ static void draw_graphics(void)
             ch = 1;
         }
         RY += 116;
+        kit_text(FONT_BODY, 15, PX + 10, RY - 4, gpu_preset_help[c->shader], C_INK_DIM, 1, ALIGN_LEFT);
+        RY += 22;
     } else {
         if ((d = row_choice("Filter", "F3 in game", video_filter_names[c->filter], 0))) {
             c->filter = (c->filter + d + 3) % 3;
@@ -686,6 +701,44 @@ static void draw_graphics(void)
         if (row_toggle("Scanlines", "F4 in game", c->scanlines, 0))
             c->scanlines = !c->scanlines, ch = 1;
     }
+    RY += 8;
+    group("PICTURE SHAPE");
+    if ((d = row_choice("Aspect", aspect_hints[c->aspect], aspects[c->aspect], 0))) {
+        c->aspect = (c->aspect + d + ASPECT_COUNT) % ASPECT_COUNT;
+        ch = 1;
+    }
+    if (row_toggle("Even lines", "every NES line the same height when it fills the screen within 15%", c->even_lines, 0))
+        c->even_lines = !c->even_lines, ch = 1;
+    if (row_toggle("Overscan crop", "hide 8 lines at the top and bottom, as most TVs did", c->crop, 0))
+        c->crop = !c->crop, ch = 1;
+    if (c->gpu) {
+        int off = !gpu_preset_is_crt(c->shader);
+        RY += 8;
+        group(off ? "CRT (CRT PRESETS ONLY)" : "CRT");
+        if ((d = row_choice("Curvature", "a curved glass screen", curves[c->crt_curve], off))) {
+            c->crt_curve = (c->crt_curve + d + 3) % 3;
+            ch = 1;
+        }
+        if (row_toggle("Rounded corners", "round the picture's corners like a picture tube", c->crt_corners, off))
+            c->crt_corners = !c->crt_corners, ch = 1;
+        snprintf(v, sizeof v, "%d%%", c->crt_scanlines);
+        if ((d = row_choice("Scanlines", "how dark the gaps between the lines are", v, off))) {
+            c->crt_scanlines = SDL_clamp(c->crt_scanlines + 5 * d, 0, 100);
+            ch = 1;
+        }
+        snprintf(v, sizeof v, "%d%%", c->crt_mask);
+        if ((d = row_choice("Mask", "strength of the red, green and blue stripes", v, off))) {
+            c->crt_mask = SDL_clamp(c->crt_mask + 5 * d, 0, 100);
+            ch = 1;
+        }
+        snprintf(v, sizeof v, "%d%%", c->crt_bright);
+        if ((d = row_choice("Brightness", "makes up for the dark gaps and the mask", v, off))) {
+            c->crt_bright = SDL_clamp(c->crt_bright + 5 * d, 50, 200);
+            ch = 1;
+        }
+    }
+    RY += 8;
+    group("SPRITES");
     ch |= mod_toggle_row("nolimit", "No sprite flicker", "draw every sprite on every line (F8); picture only");
     ch |= mod_toggle_row("lagfix", "Fix sprite flicker on lag frames",
                          "when the game runs late, show the last complete sprites; picture only");
@@ -1284,7 +1337,7 @@ static void draw_simple(void)
     Config *c = &a->cfg;
     char v[64];
     int d, ch = 0;
-    snprintf(v, sizeof v, "%dx · %d × %d", c->scale, 256 * c->scale, 240 * c->scale);
+    window_text(c, v, sizeof v);
     if ((d = row_choice("Window size", "how big the game window opens", v, 0))) {
         c->scale = SDL_clamp(c->scale + d, 1, 10);
         ch = 1;

@@ -6,7 +6,7 @@
  * Keys (defaults, changeable in btdd.cfg or with F5): player 1 arrows, X = A, Z = B, Right Shift = Select,
  * Enter = Start; player 2 W/A/S/D, H = A, G = B, T = Select, Y = Start. Gamepads: the first two are
  * players 1 and 2 (east button = A, south button = B, Back = Select, Start, d-pad or left stick).
- * Hotkeys: Esc settings menu (gamepad: Guide, or Back+Start), P pause, F1 reset (Ctrl+F1 power cycle), F2 square pixels / 4:3, F3 filter
+ * Hotkeys: Esc settings menu (gamepad: Guide, or Back+Start), P pause, F1 reset (Ctrl+F1 power cycle), F2 aspect (8:7 / stretch / square / 4:3), F3 filter
  * (nearest / sharp / bilinear), F4 scanlines, F5 redefine keys, F11 or Alt+Enter fullscreen, F12 screenshot.
  * Mods (M7, docs/M7_MODS.md): F8 no sprite flicker, F9 starting lives (mod_* keys in btdd.cfg, --mod ID[=N]); F10 widescreen
  * only for developers (M9 is shelved: BTDD_DEV_WIDESCREEN=1 or --mod widescreen).
@@ -57,6 +57,7 @@ static Rom rom;
 static Nes nes;
 static Screen screen;
 static uint32_t pixels[WIDE_W * PPU_H]; /* 256 wide, or WIDE_W with the widescreen mod */
+static uint32_t pixel_idx[WIDE_W * PPU_H]; /* the same picture as palette index | emphasis << 8 (composite) */
 static int pixels_w = PPU_W;
 static float samples[AUDIO_RATE / 10];
 
@@ -99,6 +100,34 @@ static void make_picture(Video *v)
         screen_to_rgb(&screen, pixels, PPU_W);
         pixels_w = PPU_W;
     }
+    if (v->gpu) { /* for the composite preset: its decode starts from palette indices (cheap, so always) */
+        int x, y;
+        for (y = 0; y < PPU_H; y++)
+            for (x = 0; x < pixels_w; x++)
+                pixel_idx[y * pixels_w + x] = (uint32_t)(pixels_w == WIDE_W ? widx[y][x] : screen.idx[y][x]) |
+                                              (uint32_t)(screen.emph[y] & 7) << 8;
+        v->idx = pixel_idx;
+    } else
+        v->idx = NULL;
+}
+
+/* Display settings from cfg to the video path (geometry and CRT settings; display only). */
+static void apply_look(Video *v, const Config *cfg)
+{
+    GpuLook look;
+    video_set_geometry(v, cfg->aspect, cfg->crop, cfg->even_lines);
+    config_look(cfg, &look);
+    video_set_look(v, &look);
+}
+
+static void window_size(Video *v, const Config *cfg)
+{
+    int w, h;
+    if (cfg->fullscreen)
+        return;
+    geometry_window(cfg->aspect, cfg->scale, v->pic_w ? v->pic_w : PPU_W, PPU_H - (cfg->crop ? 2 * GEOMETRY_CROP : 0),
+                    &w, &h);
+    SDL_SetWindowSize(v->win, w, h);
 }
 
 static void toggle_mod(const char *id, Config *cfg, int have_cfg)
@@ -949,6 +978,7 @@ enum {
 enum {
     ID_RESUME = 1, ID_RESET, ID_POWER, ID_QUIT, ID_SLOT, ID_SAVE, ID_LOAD, ID_SCALE, ID_FULLSCREEN, ID_ASPECT,
     ID_FILTER, ID_SCANLINES, ID_VIDEO, ID_SHADER, ID_VOLUME, ID_REBIND_ALL, ID_REWIND, ID_FF, ID_BACK,
+    ID_EVEN, ID_CROP, ID_CRT_CURVE, ID_CRT_CORNERS, ID_CRT_SCAN, ID_CRT_MASK, ID_CRT_BRIGHT,
     ID_NET_HOST, ID_NET_ADDR, ID_NET_JOIN, ID_NET_DELAY, ID_NET_LEAVE, ID_NET_RESYNC, ID_NET_JOINCODE,
     ID_NET_COPY, ID_NET_PEERCODE, ID_NET_CHECK, ID_NET_SHOWCODE,
     ID_KEY_BASE = 100, /* + player * BTN_COUNT + button */
@@ -1009,8 +1039,6 @@ static void build_page(Menu *m, PlayCtx *c)
         snprintf(v, sizeof v, "%dx", c->cfg->scale);
         menu_add(m, ITEM_CHOICE, ID_SCALE, "Window size", v, "window size in NES pixels (1-10x)");
         menu_add(m, ITEM_CHOICE, ID_FULLSCREEN, "Fullscreen", onoff(c->cfg->fullscreen), "F11 / Alt+Enter in game");
-        menu_add(m, ITEM_CHOICE, ID_ASPECT, "Aspect", c->cfg->aspect ? "4:3" : "square",
-                 "4:3 = the NES pixel shape (F2)");
         if (!c->video->gpu) {
             menu_add(m, ITEM_CHOICE, ID_FILTER, "Filter", video_filter_names[c->cfg->filter],
                      "nearest / sharp / bilinear (F3)");
@@ -1027,7 +1055,29 @@ static void build_page(Menu *m, PlayCtx *c)
                                                           : "gpu = shader presets (Direct3D 12)");
         menu_add(m, ITEM_CHOICE, ID_VIDEO, "Renderer", c->cfg->gpu ? "gpu" : "sdl", h);
         menu_add(m, ITEM_CHOICE, ID_SHADER, "Shader preset", gpu_preset_names[c->cfg->shader],
-                 c->video->gpu ? "F3 in game cycles presets" : "used with renderer = gpu");
+                 c->video->gpu ? gpu_preset_help[c->cfg->shader] : "used with renderer = gpu");
+        menu_add(m, ITEM_CHOICE, ID_ASPECT, "Aspect", aspect_name(c->cfg->aspect),
+                 c->cfg->aspect == ASPECT_8_7    ? "8:7 = the NES pixel shape on a TV (F2)"
+                 : c->cfg->aspect == ASPECT_4_3  ? "the whole picture 4:3, like a TV (F2)"
+                 : c->cfg->aspect == ASPECT_SQUARE ? "square pixels (F2)"
+                                                 : "fills the window (F2)");
+        menu_add(m, ITEM_CHOICE, ID_EVEN, "Even lines", onoff(c->cfg->even_lines),
+                 "whole-number line height when it fills within 15%");
+        menu_add(m, ITEM_CHOICE, ID_CROP, "Overscan crop", c->cfg->crop ? "8 px" : "off",
+                 "hide 8 lines top and bottom, as most TVs did");
+        if (c->video->gpu && gpu_preset_is_crt(c->cfg->shader)) {
+            static const char *const curves[3] = {"flat", "light", "strong"};
+            menu_add(m, ITEM_CHOICE, ID_CRT_CURVE, "Curvature", curves[c->cfg->crt_curve], "a curved glass screen");
+            menu_add(m, ITEM_CHOICE, ID_CRT_CORNERS, "Rounded corners", onoff(c->cfg->crt_corners),
+                     "round the picture's corners like a tube");
+            snprintf(v, sizeof v, "%d%%", c->cfg->crt_scanlines);
+            menu_add(m, ITEM_CHOICE, ID_CRT_SCAN, "Scanlines", v, "how dark the gaps between lines are");
+            snprintf(v, sizeof v, "%d%%", c->cfg->crt_mask);
+            menu_add(m, ITEM_CHOICE, ID_CRT_MASK, "Mask", v, "strength of the red/green/blue stripes");
+            snprintf(v, sizeof v, "%d%%", c->cfg->crt_bright);
+            menu_add(m, ITEM_CHOICE, ID_CRT_BRIGHT, "Brightness", v, "makes up for the dark gaps and mask");
+        } else
+            menu_add(m, ITEM_INFO, 0, "CRT settings: CRT presets", "", "");
         add_back(m);
         break;
     case PG_AUDIO:
@@ -1256,8 +1306,7 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         break;
     case ID_SCALE:
         cfg->scale = wrap(cfg->scale + dir, 1, 10);
-        if (!cfg->fullscreen)
-            SDL_SetWindowSize(c->video->win, (cfg->aspect ? 292 : 256) * cfg->scale, 240 * cfg->scale);
+        window_size(c->video, cfg);
         c->dirty = 1;
         break;
     case ID_FULLSCREEN:
@@ -1266,7 +1315,43 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         c->dirty = 1;
         break;
     case ID_ASPECT:
-        c->video->aspect = cfg->aspect = !cfg->aspect;
+        cfg->aspect = wrap(cfg->aspect + dir, 0, ASPECT_COUNT - 1);
+        apply_look(c->video, cfg);
+        c->dirty = 1;
+        break;
+    case ID_EVEN:
+        cfg->even_lines = !cfg->even_lines;
+        apply_look(c->video, cfg);
+        c->dirty = 1;
+        break;
+    case ID_CROP:
+        cfg->crop = !cfg->crop;
+        apply_look(c->video, cfg);
+        c->dirty = 1;
+        break;
+    case ID_CRT_CURVE:
+        cfg->crt_curve = wrap(cfg->crt_curve + dir, 0, 2);
+        apply_look(c->video, cfg);
+        c->dirty = 1;
+        break;
+    case ID_CRT_CORNERS:
+        cfg->crt_corners = !cfg->crt_corners;
+        apply_look(c->video, cfg);
+        c->dirty = 1;
+        break;
+    case ID_CRT_SCAN:
+        cfg->crt_scanlines = SDL_clamp(cfg->crt_scanlines + 5 * (dir ? dir : 1), 0, 100);
+        apply_look(c->video, cfg);
+        c->dirty = 1;
+        break;
+    case ID_CRT_MASK:
+        cfg->crt_mask = SDL_clamp(cfg->crt_mask + 5 * (dir ? dir : 1), 0, 100);
+        apply_look(c->video, cfg);
+        c->dirty = 1;
+        break;
+    case ID_CRT_BRIGHT:
+        cfg->crt_bright = SDL_clamp(cfg->crt_bright + 5 * (dir ? dir : 1), 50, 200);
+        apply_look(c->video, cfg);
         c->dirty = 1;
         break;
     case ID_FILTER:
@@ -1627,6 +1712,9 @@ int main(int argc, char **argv)
             snprintf(msg, sizeof msg, "cannot open the window: %s", SDL_GetError());
             return fail(msg);
         }
+        apply_look(&video, &cfg);
+        if (cfg.crop)
+            window_size(&video, &cfg);
         stage("window+renderer");
         if (t)
             SDL_WaitThread(t, NULL);
@@ -1784,9 +1872,11 @@ int main(int argc, char **argv)
                            (ev.key.key == SDLK_RETURN && (ev.key.mod & SDL_KMOD_ALT))) {
                     cfg.fullscreen = !cfg.fullscreen;
                     SDL_SetWindowFullscreen(video.win, cfg.fullscreen);
-                } else if (ev.key.key == SDLK_F2) {
-                    video.aspect = cfg.aspect = !cfg.aspect;
-                    say(cfg.aspect ? "4:3 picture" : "square pixels");
+                } else if (ev.key.key == SDLK_F2) { /* aspect: 8:7, stretch, square, 4:3 */
+                    cfg.aspect = (cfg.aspect + 1) % ASPECT_COUNT;
+                    apply_look(&video, &cfg);
+                    snprintf(msg, sizeof msg, "aspect: %s", aspect_name(cfg.aspect));
+                    say(msg);
                 } else if (ev.key.key == SDLK_F3 && video.gpu) { /* GPU path: cycle the shader presets */
                     video.preset = cfg.shader = (cfg.shader + 1) % GPU_PRESET_COUNT;
                     snprintf(msg, sizeof msg, "shader: %s", gpu_preset_names[cfg.shader]);

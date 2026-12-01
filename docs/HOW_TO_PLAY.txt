@@ -24,6 +24,7 @@ In the game
   F6 / F7     save / load the current slot (Shift+F6 / Shift+F7 change the slot)
   Backspace   rewind (hold)          Tab   fast forward (hold)
   F1          reset                  F11   fullscreen
+  F2          picture shape: 8:7 (NES pixels), stretch, square, 4:3
   F3          next picture style (Graphics -> GPU renderer)
 
 Online with a friend: see "Play online.txt" (the host gets a big join code to send; each player uses their

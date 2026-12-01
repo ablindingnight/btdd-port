@@ -23,8 +23,12 @@ int video_open(Video *v, const char *title, int scale, int aspect, int fullscree
     v->filter = filter;
     v->aspect = aspect;
     v->scanlines = scanlines;
-    v->win = SDL_CreateWindow(title, (aspect ? 292 : NES_W) * scale, NES_H * scale,
-                              SDL_WINDOW_RESIZABLE | (fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
+    v->even = 1;
+    {
+        int w, h;
+        geometry_window(aspect, scale, NES_W, NES_H, &w, &h);
+        v->win = SDL_CreateWindow(title, w, h, SDL_WINDOW_RESIZABLE | (fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
+    }
     if (!v->win)
         return -1;
     video_set_icon(v->win);
@@ -48,27 +52,32 @@ int video_open(Video *v, const char *title, int scale, int aspect, int fullscree
     return 0;
 }
 
-/* Where the picture goes in the window: largest integer multiple for square pixels in nearest mode,
- * otherwise the largest 256x240 (or 4:3) rectangle that fits. */
+/* Where the picture goes in the window (geometry.h): whole-number scale for square pixels in nearest mode,
+ * otherwise the chosen aspect, with even lines when they fill the window within 15 %. */
 static SDL_FRect output_rect(const Video *v, int ww, int wh)
 {
     SDL_FRect r;
+    float g[4];
     int w = v->pic_w ? v->pic_w : NES_W; /* 256, or 424 with the M9 widescreen mod */
-    float pic_w = v->aspect ? w * (NES_H * 4.0f / 3.0f) / NES_W : (float)w, pic_h = NES_H;
-    if (v->filter == FILTER_NEAREST && !v->aspect) {
-        int k = SDL_min(ww / w, wh / NES_H);
-        if (k < 1)
-            k = 1;
-        r.w = (float)(w * k);
-        r.h = (float)(NES_H * k);
-    } else {
-        float k = SDL_min(ww / pic_w, wh / pic_h);
-        r.w = pic_w * k;
-        r.h = pic_h * k;
-    }
-    r.x = (ww - r.w) / 2;
-    r.y = (wh - r.h) / 2;
+    geometry_rect(v->aspect, v->even, v->filter == FILTER_NEAREST, w, NES_H - 2 * v->crop, ww, wh, g);
+    r.x = g[0];
+    r.y = g[1];
+    r.w = g[2];
+    r.h = g[3];
     return r;
+}
+
+void video_set_geometry(Video *v, int aspect, int crop, int even)
+{
+    v->aspect = aspect;
+    v->crop = crop ? GEOMETRY_CROP : 0;
+    v->even = even;
+}
+
+void video_set_look(Video *v, const GpuLook *look)
+{
+    if (v->gpu)
+        gpu_set_look(v->gpu, look);
 }
 
 static void ensure_big(Video *v, int k)
@@ -250,13 +259,16 @@ static void present_gpu(Video *v, const uint32_t *pixels, const char *const *tex
         SDL_SetRenderScale(r, 1, 1);
         SDL_RenderPresent(r);
     }
-    gpu_present(v->gpu, pixels, (GpuPreset)v->preset, dst, text_lines > 0 && v->overlay_ren ? v->overlay : NULL);
+    if (gpu_set_frame_size(v->gpu, v->pic_w, NES_H - 2 * v->crop) != 0)
+        return;
+    gpu_present(v->gpu, pixels + v->crop * v->pic_w, v->idx ? v->idx + v->crop * v->pic_w : NULL,
+                (GpuPreset)v->preset, dst, text_lines > 0 && v->overlay_ren ? v->overlay : NULL);
 }
 
 static void present(Video *v, const uint32_t *pixels, const char *const *text, int text_lines, int style)
 {
     int ww, wh, i;
-    SDL_FRect dst;
+    SDL_FRect dst, vis;
     SDL_Texture *src = v->tex;
 
     if (v->gpu) {
@@ -269,10 +281,11 @@ static void present(Video *v, const uint32_t *pixels, const char *const *text, i
     dst = output_rect(v, ww, wh);
 
     /* integer-scaled stage: for the sharp filter, and for scanlines in every mode */
+    vis = (SDL_FRect){0, (float)v->crop, (float)v->pic_w, (float)(NES_H - 2 * v->crop)};
     if (v->filter == FILTER_SHARP || v->scanlines) {
-        int k = (int)SDL_ceilf(dst.h / NES_H);
+        int k = (int)SDL_ceilf(dst.h / vis.h);
         if (v->filter == FILTER_BILINEAR || v->filter == FILTER_NEAREST)
-            k = SDL_max(2, (int)(dst.h / NES_H)); /* scanlines need at least 2 output rows per NES row */
+            k = SDL_max(2, (int)(dst.h / vis.h)); /* scanlines need at least 2 output rows per NES row */
         k = SDL_clamp(k, 1, 8);
         ensure_big(v, k);
         if (v->big) {
@@ -290,13 +303,17 @@ static void present(Video *v, const uint32_t *pixels, const char *const *text, i
             }
             SDL_SetRenderTarget(v->ren, NULL);
             src = v->big;
+            vis.x *= (float)k;
+            vis.y *= (float)k;
+            vis.w *= (float)k;
+            vis.h *= (float)k;
         }
     }
     SDL_SetTextureScaleMode(src, v->filter == FILTER_NEAREST ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
 
     SDL_SetRenderDrawColor(v->ren, 0, 0, 0, 255);
     SDL_RenderClear(v->ren);
-    SDL_RenderTexture(v->ren, src, NULL, &dst);
+    SDL_RenderTexture(v->ren, src, &vis, &dst);
     if (text_lines > 0 || (card_code[0][0] && style == TEXT_TOAST)) {
         float scale = SDL_max(1.0f, SDL_floorf(dst.h / NES_H));
         SDL_SetRenderScale(v->ren, scale, scale);
@@ -350,7 +367,7 @@ int video_set_width(Video *v, int w)
     if (w == v->pic_w)
         return 0;
     if (v->gpu) { /* GPU shader path: the chain takes any width */
-        if (gpu_set_frame_width(v->gpu, w) != 0)
+        if (gpu_set_frame_size(v->gpu, w, NES_H - 2 * v->crop) != 0)
             return -1;
         if (!(SDL_GetWindowFlags(v->win) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED))) {
             int ww, wh;
