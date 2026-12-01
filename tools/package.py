@@ -9,7 +9,10 @@
    licence, meta/btdd.meta, our C headers the native build compiles against (src/, recomp/), fonts + OFL licences,
    art, LICENSE, "How to play.txt", "Play online.txt". Never the ROM, Gamefiles, private/, generated/ or caches.
 3. Checks: tools/release_audit.py on the staged folder; the exes import only Windows DLLs (+ libtcc.dll).
-4. Zips to OUT/PondToPavement-tester-<date>.zip, audits the zip's files again (extracted to a fresh folder) and, with
+4. Builds the per-user installer OUT/PondToPavement-setup-<date>.exe with Inno Setup (installer/PondToPavement.iss;
+   ISCC from the ISCC environment variable, the per-user Programs folder or Program Files; skipped with a note
+   if absent or with --no-installer) and test-installs it silently into a temporary folder (no shortcuts), checks the files, then uninstalls it.
+5. Zips to OUT/PondToPavement-tester-<date>.zip, audits the zip's files again (extracted to a fresh folder) and, with
    --rom, runs "PondToPavement --selftest --rom ROM" from that folder with settings and cache kept inside it.
 OUT defaults to ..\\..\\release (C:\\Users\\...\\Battle\\release), outside the repo.
 """
@@ -143,6 +146,56 @@ def selftest(folder, rom):
     return r.returncode == 0 and 'ready: yes' in r.stdout
 
 
+def find_iscc():
+    for p in (os.environ.get('ISCC'), os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Programs', 'Inno Setup 6', 'ISCC.exe'),
+              r'C:\Program Files (x86)\Inno Setup 6\ISCC.exe', r'C:\Program Files\Inno Setup 6\ISCC.exe'):
+        if p and os.path.isfile(p):
+            return p
+    return None
+
+
+def installer(dest, out, name, version, test):
+    """Inno Setup per-user installer of the staged folder; with test, a silent install into a temp folder (no
+    shortcuts) whose files must match the stage, then a silent uninstall. Returns True if fine or skipped."""
+    iscc = find_iscc()
+    if not iscc:
+        print('  installer: SKIPPED (Inno Setup 6 not found; set ISCC)')
+        return True
+    iss = os.path.join(REPO, 'installer', 'PondToPavement.iss')
+    r = run([iscc, '/Q', '/DStageDir=' + dest, '/DAppVersion=' + version, '/O' + out, '/F' + name, iss],
+            capture_output=True, text=True)
+    exe = os.path.join(out, name + '.exe')
+    if r.returncode or not os.path.isfile(exe):
+        print('  installer: FAILED', (r.stdout + r.stderr).strip()[-300:])
+        return False
+    print('installer: %s (%.1f MB)' % (exe, os.path.getsize(exe) / 1e6))
+    if not test:
+        return True
+    t = tempfile.mkdtemp(prefix='btdd_setup_test_')
+    target = os.path.join(t, 'Pond to Pavement')
+    r = run([exe, '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', '/NOICONS', '/TASKS=',
+             '/DIR=' + target], capture_output=True, text=True, timeout=300)
+    want = sorted(os.path.relpath(os.path.join(rt, f), dest) for rt, _, fs in os.walk(dest) for f in fs)
+    got = sorted(os.path.relpath(os.path.join(rt, f), target) for rt, _, fs in os.walk(target) for f in fs
+                 if not f.startswith('unins'))
+    ok = r.returncode == 0 and want == got
+    print('  installer test: %s (%d files installed%s)' % ('ok' if ok else 'FAILED', len(got),
+                                                         '' if want == got else ', differ from the stage'))
+    unins = os.path.join(target, 'unins000.exe')
+    if os.path.isfile(unins):
+        run([unins, '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], timeout=300)
+        for _ in range(20):  # the uninstaller finishes in a copy of itself
+            if not os.path.exists(os.path.join(target, 'PondToPavement.exe')):
+                break
+            import time
+            time.sleep(0.5)
+        gone = not os.path.exists(os.path.join(target, 'PondToPavement.exe'))
+        print('  uninstall test:', 'ok' if gone else 'FAILED (files left)')
+        ok &= gone
+    shutil.rmtree(t, ignore_errors=True)
+    return ok
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', default=os.path.join(BATTLE, 'release'))
@@ -150,6 +203,7 @@ def main():
     ap.add_argument('--skip-build', action='store_true')
     ap.add_argument('--rom')
     ap.add_argument('--no-test', action='store_true')
+    ap.add_argument('--no-installer', action='store_true')
     a = ap.parse_args()
     date = datetime.date.today().strftime('%Y%m%d')
     bin_dir = os.path.join(REPO, 'build-pkg', 'Release') if a.skip_build else build()
@@ -180,6 +234,8 @@ def main():
             print('selftest from a fresh folder:')
             ok &= selftest(folder, a.rom)
         shutil.rmtree(t, ignore_errors=True)
+    if not a.no_installer:
+        ok &= installer(dest, a.out, 'PondToPavement-setup-%s%s' % (date, a.suffix), date, not a.no_test)
     print('PACKAGE OK' if ok else 'PACKAGE CHECKS FAILED')
     return 0 if ok else 1
 

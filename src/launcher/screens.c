@@ -360,7 +360,40 @@ static void draw_first_run(void)
         if (it.activate)
             open_rom_dialog();
     }
-    theme_logo(1010, 418, 44, 70, 1);
+    if (app_ready(a))
+        theme_logo(1010, 418, 44, 70, 1);
+    else { /* not set up yet: the opt-in search, and the Windows warning explained */
+        char found[ROMSCAN_MAX][1024], folder[256], line[300];
+        int n = 0, checked = 0, k, sst = romscan_get(&a->scan, found, &n, folder, sizeof folder, &checked);
+        It sb = item(830, 400, 250, 38);
+        theme_button(830, 400, 250, 38, sst == 1 ? "LOOKING..." : "LOOK FOR IT FOR ME", C_YELLOW, C_INK, sb.focused, sst == 1);
+        if (sb.activate && sst != 1 && !a->demo)
+            romscan_start(&a->scan);
+        if (sst == 0)
+            kit_text_wrap(FONT_BODY, 14, 1092, 398, 120, 17, "Downloads, Documents, Desktop, game folders", C_PAPER, 0.85f);
+        else if (sst == 1) {
+            const char *f = strrchr(folder, '\\');
+            snprintf(line, sizeof line, "%d files checked, now in %s", checked, f ? f + 1 : folder);
+            kit_text(FONT_BODY, 15, 830, 448, line, C_PAPER, 0.95f, ALIGN_LEFT);
+        } else if (n == 0)
+            kit_text_wrap(FONT_BODY, 15, 830, 448, 380, 19,
+                          "Not found in the usual folders. Click the box above and pick the file yourself.", C_PAPER, 0.95f);
+        for (k = 0; k < n && k < 2; k++) { /* each match: USE THIS */
+            float yy = 446 + (float)k * 34;
+            It u = item(830, yy, 380, 30);
+            const char *base = strrchr(found[k], '\\');
+            snprintf(line, sizeof line, "USE  %s", base ? base + 1 : found[k]);
+            theme_box(830, yy, 380, 30, u.focused ? C_YELLOW : C_PAPER, 3, 3);
+            kit_text(FONT_LABEL, 16, 842, yy + 4, line, C_INK, 1, ALIGN_LEFT);
+            if (u.activate)
+                app_set_rom(a, found[k]);
+        }
+        theme_box(818, 518, 92, 24, C_CYAN, 2, 0);
+        kit_text(FONT_LABEL, 14, 864, 521, "WINDOWS", C_INK, 1, ALIGN_CENTER);
+        kit_text_wrap(FONT_BODY, 15, 918, 518, 300, 18,
+                      "Saw \"Windows protected your PC\"? Click More info, then Run anyway. We aren't code-signed yet.",
+                      C_PAPER, 1);
+    }
     {
         It it = item(900, 590, 280, 110);
         theme_burst(900, 590, 280, 110, "PLAY!", 52, app_ready(a), T());
