@@ -36,7 +36,7 @@ EXES = ['PondToPavement.exe', 'btdd_play.exe', 'btdd_jit.exe', 'btdd_headless.ex
 SYSTEM_DLLS = {'kernel32.dll', 'user32.dll', 'gdi32.dll', 'advapi32.dll', 'shell32.dll', 'ole32.dll', 'oleaut32.dll',
                'imm32.dll', 'version.dll', 'winmm.dll', 'setupapi.dll', 'ws2_32.dll', 'iphlpapi.dll', 'cfgmgr32.dll',
                'hid.dll', 'dxgi.dll', 'd3d11.dll', 'd3d12.dll', 'dwmapi.dll', 'uxtheme.dll', 'shlwapi.dll',
-               'comdlg32.dll', 'msvcrt.dll', 'bcrypt.dll', 'crypt32.dll', 'combase.dll', 'ntdll.dll', 'opengl32.dll',
+               'comdlg32.dll', 'winhttp.dll', 'msvcrt.dll', 'bcrypt.dll', 'crypt32.dll', 'combase.dll', 'ntdll.dll', 'opengl32.dll',
                'dinput8.dll', 'xinput1_4.dll', 'mfplat.dll', 'mf.dll', 'mfreadwrite.dll', 'avrt.dll', 'powrprof.dll',
                'userenv.dll', 'secur32.dll', 'rpcrt4.dll', 'sechost.dll', 'winhttp.dll', 'wininet.dll', 'normaliz.dll',
                'wtsapi32.dll', 'mmdevapi.dll', 'propsys.dll', 'dbghelp.dll', 'psapi.dll', 'libtcc.dll'}
@@ -154,6 +154,11 @@ def find_iscc():
     return None
 
 
+def app_version():
+    """The one version number (VERSION at the repo root): the launcher's LAUNCHER_VERSION and the installer's AppVersion."""
+    return open(os.path.join(REPO, 'VERSION'), encoding='utf-8').read().strip()
+
+
 def installer(dest, out, name, version, test):
     """Inno Setup per-user installer of the staged folder; with test, a silent install into a temp folder (no
     shortcuts) whose files must match the stage, then a silent uninstall. Returns True if fine or skipped."""
@@ -236,7 +241,7 @@ def main():
             ok &= selftest(folder, a.rom)
         shutil.rmtree(t, ignore_errors=True)
     if not a.no_installer:
-        ok &= installer(dest, a.out, 'PondToPavement-setup-%s%s' % (date, a.suffix), date, not a.no_test)
+        ok &= installer(dest, a.out, 'PondToPavement-setup-%s%s' % (date, a.suffix), app_version(), not a.no_test)
     print('PACKAGE OK' if ok else 'PACKAGE CHECKS FAILED')
     return 0 if ok else 1
 

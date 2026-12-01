@@ -164,6 +164,40 @@ static void home_row(float y, float deg, const char *label, const char *value, c
     *act = it.activate;
 }
 
+/* Home banner: the one-time "check for new versions?" question, then "version X is available" when a check found one.
+ * Opens the Releases page in the browser; nothing is ever downloaded here. */
+static void update_banner(App *a, float by)
+{
+    char msg[96];
+    if (a->updates < 0) {
+        It y = item(620, by + 12, 104, 38), n = item(736, by + 12, 104, 38);
+        theme_box(70, by, 790, 62, C_PAPER, 3, 5);
+        kit_text(FONT_LABEL, 19, 88, by + 8, "CHECK FOR NEW VERSIONS?", C_INK, 1, ALIGN_LEFT);
+        kit_text(FONT_BODY, 14, 88, by + 35, "Once a day it asks GitHub for the newest version. Nothing is downloaded.", C_INK_DIM, 1,
+                 ALIGN_LEFT);
+        theme_button(620, by + 12, 104, 38, "YES", C_YELLOW, C_INK, y.focused, 0);
+        theme_button(736, by + 12, 104, 38, "NO", C_PAPER, C_INK, n.focused, 0);
+        if (y.activate) {
+            app_set_updates(a, 1);
+            app_toast(a, "Update checks on: once a day");
+        } else if (n.activate) {
+            app_set_updates(a, 0);
+            app_toast(a, "No update checks (Settings > About can turn them on)");
+        }
+    } else if (app_update_available(a)) {
+        const char *t = a->update_tag + (a->update_tag[0] == 'v' || a->update_tag[0] == 'V');
+        It g = item(660, by + 12, 180, 38);
+        theme_box(70, by, 790, 62, C_YELLOW, 3, 5);
+        snprintf(msg, sizeof msg, "VERSION %s IS AVAILABLE", t);
+        kit_text(FONT_LABEL, 21, 88, by + 7, msg, C_INK, 1, ALIGN_LEFT);
+        kit_text(FONT_BODY, 14, 88, by + 36, "You have " LAUNCHER_VERSION ". Get the new one from the Releases page.", C_INK, 1,
+                 ALIGN_LEFT);
+        theme_button(660, by + 12, 180, 38, "RELEASES PAGE", C_PAPER, C_INK, g.focused, 0);
+        if (g.activate)
+            SDL_OpenURL(UPDATE_PAGE);
+    }
+}
+
 static void draw_home(void)
 {
     App *a = U.a;
@@ -213,6 +247,7 @@ static void draw_home(void)
     }
     if (act[2])
         go(SCR_ONLINE);
+    update_banner(a, 566);
 
     theme_emblem(1000, 206, 310);
     theme_logo(995, 368, 58, 92, 1);
@@ -1230,7 +1265,9 @@ static void draw_builds(void)
 #ifdef BTDD_GIT_HASH
     row_info("Source", NULL, BTDD_GIT_HASH, FONT_MONO);
 #endif
-    row_info("Newest version", "update checks are off until there is an update host", "local build", FONT_LABEL);
+    row_info("Newest version", "update checks: Settings > About (once a day, only reads the version)",
+             a->updates != 1 ? "checks off" : app_update_available(a) ? a->update_tag : a->update_tag[0] ? "you have it" : "not checked yet",
+             FONT_LABEL);
 }
 
 /* ---------------------------------------------------------------- LOGS */
@@ -1372,6 +1409,18 @@ static void draw_about(void)
             app_open_folder(a->font_dir);
         if (p.activate)
             SDL_OpenURL("https://github.com/ablindingnight/btdd-port");
+    }
+    y += 54;
+    {
+        It u = item(x, y, 300, 38);
+        theme_button(x, y, 300, 38, a->updates == 1 ? "UPDATE CHECKS: ON" : "UPDATE CHECKS: OFF", a->updates == 1 ? C_YELLOW : C_PAPER,
+                     C_INK, u.focused, 0);
+        kit_text_wrap(FONT_BODY, 14, x + 314, y + 1, PR - x - 324, 18,
+                      app_update_available(a) ? "A new version is out: the home screen has the link."
+                                              : "Once a day, asks GitHub for the newest version. Never downloads anything.",
+                      C_INK_DIM, 1);
+        if (u.activate)
+            app_set_updates(a, a->updates != 1);
     }
 }
 

@@ -138,3 +138,20 @@ In-game menu font (same branch): the overlay drew SDL's built-in debug font as a
 (SIL OFL 1.1, from the Google Fonts repository; `res/fonts/PressStart2P-Regular.ttf` + `OFL-PressStart2P.txt`). The TTF
 ships unmodified (so the reserved font name is fine) and `src/platform/pixfont.c` rasterises it at 8 px into a one-bit
 atlas when the menu first draws; without the file it falls back to the debug font.
+
+## Update notice (2026-12-01, branch m11-update)
+
+Opt-in and quiet. The home screen asks once: "Check for new versions?" (YES / NO); Settings > About has the
+UPDATE CHECKS toggle afterwards; Builds shows the newest version seen. When on, the launcher makes at most one
+request a day (launcher.ini `update_last`), in the background: GET
+`https://api.github.com/repos/ablindingnight/btdd-port/releases/latest` with only the User-Agent
+`PondToPavement-launcher` (WinHTTP, `src/platform/http_get.c`; other platforms stay silent for now). It reads
+`tag_name` and nothing else. A newer tag shows a yellow banner on Home, "Version X is available", whose button opens
+the Releases page in the browser. Nothing is downloaded or installed. No network, an error or a rate limit change
+nothing and show nothing.
+
+One version number: `VERSION` at the repo root. CMake builds it into the launcher (LAUNCHER_VERSION) and
+`tools/package.py` passes it as the installer's AppVersion (file names keep the date). Bump it when tagging a release.
+
+Tests: the launcher gate feeds canned release JSON to `PondToPavement --update-json FILE` (newer, same, older, junk);
+it never touches the network. `--update-live` does one real check by hand.
