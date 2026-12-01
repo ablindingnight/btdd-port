@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #ifdef _WIN32
 #define EXE_SUFFIX ".exe"
@@ -72,7 +73,8 @@ void app_open_folder(const char *path)
     SDL_OpenURL(url);
 }
 
-/* ---------- launcher.ini: first_run_sha1 = <sha1 of the ROM the checklist finished for>, advanced = 0 | 1 ---------- */
+/* ---------- launcher.ini: first_run_sha1 = <sha1 of the ROM the checklist finished for>, advanced = 0 | 1,
+ * updates = 0 | 1 (absent = not asked yet), update_last = <unix time>, update_tag = <latest release tag> ---------- */
 static void ini_path(const App *a, char *out, size_t len) { snprintf(out, len, "%s" SEP "launcher.ini", a->data_dir); }
 
 static void ini_read(App *a, char *sha, size_t len)
@@ -88,6 +90,14 @@ static void ini_read(App *a, char *sha, size_t len)
             snprintf(sha, len, "%.40s", line + 17);
         } else if (!strncmp(line, "advanced = ", 11))
             a->advanced = atoi(line + 11) != 0;
+        else if (!strncmp(line, "updates = ", 10))
+            a->updates = atoi(line + 10) > 0 ? 1 : 0;
+        else if (!strncmp(line, "update_last = ", 14))
+            a->update_last = atoll(line + 14);
+        else if (!strncmp(line, "update_tag = ", 13)) {
+            snprintf(a->update_tag, sizeof a->update_tag, "%s", line + 13);
+            a->update_tag[strcspn(a->update_tag, " \r\n")] = 0;
+        }
     fclose(f);
 }
 
@@ -98,11 +108,36 @@ static void ini_write(App *a, const char *sha)
     ini_path(a, p, sizeof p);
     if ((f = fopen(p, "w"))) {
         fprintf(f, "# Pond to Pavement launcher state\nfirst_run_sha1 = %s\nadvanced = %d\n", sha, a->advanced);
+        if (a->updates >= 0) /* not written until the player answers "check for updates?" */
+            fprintf(f, "updates = %d\nupdate_last = %lld\nupdate_tag = %s\n", a->updates, a->update_last, a->update_tag);
         fclose(f);
     }
 }
 
 /* ---------- setup ---------- */
+/* the opt-in update check: once a day at most, in the background; any failure keeps the last answer and stays quiet */
+static void app_update_due(App *a)
+{
+    long long now = (long long)time(NULL);
+    if (a->updates == 1 && !a->demo && !a->upd.th && (now - a->update_last >= 86400 || now < a->update_last))
+        update_start(&a->upd);
+}
+
+int app_update_available(const App *a)
+{
+    return a->updates == 1 && update_newer(a->update_tag, LAUNCHER_VERSION);
+}
+
+void app_set_updates(App *a, int on)
+{
+    char sha[64];
+    ini_read(a, sha, sizeof sha);
+    a->updates = on ? 1 : 0;
+    if (!a->demo)
+        ini_write(a, sha);
+    app_update_due(a);
+}
+
 void app_init(App *a, const char *argv0, int demo)
 {
     const char *base = SDL_GetBasePath();
@@ -110,6 +145,7 @@ void app_init(App *a, const char *argv0, int demo)
     (void)argv0;
     memset(a, 0, sizeof *a);
     a->demo = demo;
+    a->updates = -1;
     a->lock = SDL_CreateMutex();
     snprintf(a->exe_dir, sizeof a->exe_dir, "%s", base ? base : "./");
     {
@@ -139,11 +175,18 @@ void app_init(App *a, const char *argv0, int demo)
         snprintf(a->rom_msg, sizeof a->rom_msg, "SHA-1 ok");
         for (i = 0; i < STEP_COUNT; i++)
             a->steps[i].state = STEP_DONE;
+        a->updates = 0; /* screenshots: no question; BTDD_DEMO_UPDATE=<tag> shows the "new version" banner */
+        if (SDL_getenv("BTDD_DEMO_UPDATE")) {
+            a->updates = 1;
+            snprintf(a->update_tag, sizeof a->update_tag, "%s", SDL_getenv("BTDD_DEMO_UPDATE"));
+        }
     }
+    app_update_due(a);
 }
 
 void app_quit(App *a)
 {
+    update_wait(&a->upd);
     romscan_wait(&a->scan);
     if (a->worker)
         SDL_WaitThread(a->worker, NULL);
@@ -518,6 +561,14 @@ int app_launch_game(App *a, const char *what, const char *const *extra)
 void app_poll(App *a)
 {
     int code = 0;
+    if (update_finished(&a->upd)) { /* a failed check (no network, rate limit) keeps the last tag and says nothing */
+        char sha[64];
+        ini_read(a, sha, sizeof sha);
+        a->update_last = (long long)time(NULL); /* tried today, whatever the result: at most one request a day */
+        if (a->upd.tag[0])
+            snprintf(a->update_tag, sizeof a->update_tag, "%s", a->upd.tag);
+        ini_write(a, sha);
+    }
     if (a->game && SDL_WaitProcess(a->game, false, &code)) {
         char took[64], res[64];
         Uint64 s = (SDL_GetTicks() - a->game_started) / 1000;
