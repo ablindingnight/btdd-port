@@ -115,7 +115,8 @@ Tried in this order when the host picks **Host game**; the status line says in p
 5. A different setting on either side is refused with both summaries shown. On a desync both sides save their
    state to `<settings folder>/netplay/` and the host gets **Resync** in the menu.
 
-Not yet: the relay, a lobby (M11 launcher), spectators, pausing together, save states during online play.
+Not yet: the relay, a lobby (M11 launcher), spectators, pausing together. Rewind and fast forward stay off online.
+Save states online: see the next section.
 
 ## Results
 - `nettest`, whole 2P TAS (59,351 frames), both peers equal to the solo run on every confirmed frame: 100 ms ping +
@@ -132,3 +133,78 @@ Not yet: the relay, a lobby (M11 launcher), spectators, pausing together, save s
   public ones, 1,500 frames confirmed on both, 0 differ from the solo run (about 9 s). UPnP and STUN against a
   real router / STUN server were not exercised by the automated tests (they would change the router's port map and
   contact Google); they need a manual try on the players' machines.
+
+## Save states online (2026-12-01, protocol 2)
+
+Either player presses F6 (save) or F7 (load) on the current slot, as offline. Both games save, or load, the same
+state at the same frame; nothing else in the rollback model changes.
+
+### The idea: the host schedules, the input stream carries it
+- The host is the only one that schedules. A guest key press is a **request** (slot, save/load/cancel, a request
+  number); the host turns it into an **event** or refuses it (empty slot, another event still running).
+- An event is (number, kind, slot, frame F, CRC-32 of the state). Every input packet carries a 20-byte control block
+  with the host's current event (host) or the guest's current request and its progress on the host's event (guest).
+  The block repeats in every packet, so a lost packet costs nothing and no separate acknowledgement is needed.
+- The host picks F = (its next input frame) + 1. The guest cannot confirm frame F-1 without the host's input for
+  F-1, and that input is only sent after the event exists, so it always arrives with (or after) the event: the
+  guest learns of the event before it confirms the frame, however late the packets come. No guessing of a "far
+  enough" future frame, no dependence on ping.
+- "The state at frame F" means the machine state at the start of frame F, once frames < F are confirmed on that
+  side: the rollback ring has it (or the live machine, if F is the current frame). Both sides therefore hold the
+  same state; the CRC-32 of the blob proves it.
+
+### Save
+- Each side, when its confirmed frames reach F, writes the state: the host to its normal slot file
+  (`states\<ROM SHA-1>\slotN.state`), the guest to `states\<ROM SHA-1>\online\slotN.state`, so a guest's own
+  offline saves are never overwritten. The guest reports "saved, CRC x"; the host checks it equals its own.
+- The game never pauses for a save. Messages: "Saving slot N..." then "Saved slot N (both players)"; a CRC
+  mismatch or a failed write is reported and the game goes on.
+
+### Load
+- The host reads its slot N file (an offline save of the host works too) and announces the event with its CRC.
+- The guest looks for a state with that CRC in its online copy of slot N. If it is missing or different, it asks
+  for it: the host sends it in 1 KB chunks (2 per display frame, under the peer's packet rate limit, cycling until
+  the guest has every chunk); the guest checks the size, the layout fingerprint and the CRC-32 of the whole blob,
+  keeps it as its online copy of slot N, and is ready.
+- Both sides stop at frame F ("Loading slot N... waiting for player 2", F7 again cancels) until:
+  frames < F are confirmed and reported (so nothing before F can roll back any more), and the guest holds the state.
+- **Two-phase commit, the host decides:** the guest reports "ready"; the host then loads and marks the event GO;
+  the guest loads when it sees GO. Only the host can cancel, and only before GO: a cancel (either player's F7, or
+  10 s without "ready") marks the event CANCEL and both sides simply continue the frames they were playing; the
+  guest never loads or cancels on its own, so the two can never end up on different sides of the load.
+- Loading = restore the blob, set the next frame to F, clear the pending rollback. Inputs already exchanged for
+  frames >= F stay valid (they are just button presses, the same on both sides); frames the guest ran ahead past F
+  are dropped. The RAM checksum every 30 frames keeps verifying both sides from F on.
+- Messages: "Loading slot N... waiting for player 2", "receiving player 1's save (40 %)", "Loaded slot N",
+  "Load cancelled (player 2 did not answer); the game goes on", "Player 1's slot N is empty".
+
+### Other rules
+- One event at a time: the host refuses a new one until the guest has acknowledged the end of the last (saved,
+  loaded or cancelled). A request while busy gets "busy: a save or load is in progress".
+- A dropped connection during a load ends the session as before (the 6 s timeout); nothing is half-loaded, because
+  a side loads only at GO.
+- The protocol number went to 2 (the control block); both players need this build, which the handshake checks.
+- Rewind and fast forward stay off online.
+
+### Tests (`nettest`, in `check_all` as `netsave`)
+- `--save-at A --load-at B [--requester host|guest]`: one player saves slot 1 at frame A and later loads it at B
+  over 100 ms + 20 ms jitter + 5 % loss. Pass: on both peers every confirmed frame equals the solo run, where the
+  solo run captures the state at the save frame and restores it at the load frame (both frames as the session
+  chose them), the save CRCs agree, and the guest needed no transfer.
+- `--offline-slot S`: the host has a slot saved before the session (the solo run's state at frame S) that the guest
+  lacks; the load transfers it and both continue equal to the solo run.
+- `--cancel-load-at C` (the host cancels while waiting) and `--block-chunks` (the guest never receives the
+  transfer, so the host times out after 10 s): the game goes on without a load and both equal the plain solo run.
+- `btdd_play --selftest-netsave` (two windows on 127.0.0.1, real UDP, the 2P movie): the host saves slot 7, the
+  guest loads it, the host loads its offline slot 8 (power-on state, transferred); both RAM dumps must be identical.
+  Slots go to `states-selftest\`, never the player's own.
+
+### Results (2026-12-01)
+- 100 ms + 20 ms jitter + 5 % loss, 30,000 frames, both peers equal to the solo run on every confirmed frame:
+  save at 12,006 + load at 18,005 (guest asked; the load stopped the game for 6-8 display frames, no transfer);
+  host-requested the same; transfer of a host-only save (78 KB, about 1 s of pause); cancel; timeout (the link drops
+  every transfer packet: cancelled after 10 s, both continue). 200 ms + 60 ms jitter + 10 % loss + 5 % duplicates:
+  save + load, equal, 14-16 frames of pause.
+- The save CRC-32 agreed on both peers every time: the blobs are byte-identical, not just the RAM.
+- The whole-movie netplay run and the desync/resync run still pass unchanged.
+- Two btdd_play windows over UDP: save, load and transfer, 2,400 frames with identical RAM.

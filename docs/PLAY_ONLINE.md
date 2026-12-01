@@ -58,6 +58,11 @@ Each of you plays with your own **player 1** keys or your own gamepad (gamepads 
 - The window title shows the ping. Above ~150 ms, raise **Input delay** to 2 (Online page; the host's value is
   used) for fewer corrections.
 - Opening the menu pauses the game for both of you; the connection stays up.
+- Save states work online: either of you presses **F6** (save) or **F7** (load) on the current slot, and both games
+  save or load the same moment. A load pauses for a second ("Loading slot 3... waiting for player 2"); press F7
+  again to cancel it. The host's slots are used (also ones the host saved alone): the friend's game receives the
+  save if it does not have it. The friend's online saves go to a separate `online` folder, so their own slots are
+  never overwritten. Rewind and fast forward stay off online.
 - Privacy: the join code holds your public IP address; only send it to the person you play with. Making the code
   asks a STUN server (Google's by default) for that address; it sees your IP and nothing else. No game data
   leaves the two PCs.

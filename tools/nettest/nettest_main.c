@@ -4,14 +4,24 @@
  *
  *   nettest ROM MOVIE.fm2 [--ping MS] [--jitter MS] [--loss PCT] [--dup PCT] [--delay N] [--frames N] [--seed N]
  *                         [--ppu old|new] [--desync-at F]
+ *                         [--save-at A] [--load-at B] [--requester host|guest] [--offline-slot S]
+ *                         [--cancel-load-at C] [--block-chunks]
  *
  * --desync-at F corrupts the guest's RAM once at frame F (player 1's lives): the RAM checksums must report the
  * desync, the host resyncs (sends its state), and from the resync frame on both peers must equal the solo run
  * again.
  *
+ * Save states online (docs/M13_NETPLAY.md): --save-at A: the requester (default the guest) saves slot 1 when it reaches
+ * frame A; --load-at B: it loads slot 1 at B (slot 2 with --offline-slot S: the host's slot 2 holds the solo run's
+ * state at frame S from before the session, which the guest does not have, so it is transferred). --cancel-load-at
+ * C: the host starts loading at C and cancels two ticks later. --block-chunks: the link drops every transfer packet,
+ * so the host's load times out. The solo reference applies the saves and loads at the frames the session chose (a
+ * cancelled load is not applied); both peers must equal it on every confirmed frame.
+ *
  * The clock is virtual (one tick = one 60 Hz display frame), so runs are reproducible for a seed. */
 #include "net/netplay.h"
 #include "nes/nes.h"
+#include "nes/state.h"
 #include "rom/rom.h"
 #include "runtime/fm2.h"
 #include <stdio.h>
@@ -62,10 +72,17 @@ static void push(Link *l, int to, const uint8_t *d, int len)
     memcpy(g->data, d, (size_t)len);
 }
 
+static int block_chunks;
+static uint64_t chunks_blocked;
+
 static int t_send(void *ctx, const uint8_t *d, int len)
 {
     End *e = ctx;
     Link *l = e->link;
+    if (block_chunks && len > 4 && d[3] == 10) { /* PK_LOAD_CHUNK */
+        chunks_blocked++;
+        return 0;
+    }
     if ((int)(rnd() % 100) < l->loss) {
         l->lost++;
         return 0;
@@ -119,14 +136,16 @@ static void run_frame(void *ctx, Nes *nes, uint8_t p1, uint8_t p2, int resim)
     }
 }
 
+#define SLOTS 4
 typedef struct Peer {
     NetSession s;
     End end;
     long confirmed, bad, first_bad;
-    uint8_t *ok; /* per frame: 1 = equal to the solo run, 2 = different (re-reports after a resync overwrite) */
+    uint32_t *crc;  /* per frame: RAM CRC after it (re-reports after a resync overwrite); then 1 = equal to solo */
+    uint8_t *seen;  /* per frame: reported */
+    uint8_t *slot[SLOTS]; /* save slots (host: its slot files; guest: its online copies) */
 } Peer;
 
-static uint32_t *solo; /* RAM CRC after each frame of the solo run */
 static long solo_frames;
 
 static void on_confirmed(void *ctx, uint32_t f, const uint8_t *ram)
@@ -135,8 +154,33 @@ static void on_confirmed(void *ctx, uint32_t f, const uint8_t *ram)
     if ((long)f >= solo_frames)
         return;
     p->confirmed = (long)f + 1;
-    p->ok[f] = net_crc32(ram, 0x800) == solo[f] ? 1 : 2;
+    p->crc[f] = net_crc32(ram, 0x800);
+    p->seen[f] = 1;
 }
+
+static int slot_get(void *ctx, int slot, uint8_t *blob)
+{
+    Peer *p = ctx;
+    if (slot < 0 || slot >= SLOTS || !p->slot[slot])
+        return -1;
+    memcpy(blob, p->slot[slot], nes_state_size());
+    return 0;
+}
+
+static int slot_put(void *ctx, int slot, const uint8_t *blob, uint32_t frame)
+{
+    Peer *p = ctx;
+    (void)frame;
+    if (slot < 0 || slot >= SLOTS || (!p->slot[slot] && !(p->slot[slot] = malloc(nes_state_size()))))
+        return -1;
+    memcpy(p->slot[slot], blob, nes_state_size());
+    return 0;
+}
+
+typedef struct Event { /* as the host scheduled it */
+    int kind, slot;    /* NET_EV_SAVE / NET_EV_LOAD; a load ends as GO (applied) or CANCEL */
+    uint32_t frame;
+} Event;
 
 int main(int argc, char **argv)
 {
@@ -150,6 +194,11 @@ int main(int argc, char **argv)
     long frames = -1, ticks = 0, i;
     int delay = 1, k, model = -1;
     long resync_frame = 0;
+    long save_at = -1, load_at = -1, offline_at = -1, cancel_at = -1, cancel_tick = -1;
+    int requester = 1, saved_req = 0, load_req = 0, load_slot = 1, n_ev = 0, j;
+    uint16_t ev_seen = 0;
+    Event ev[16];
+    uint8_t *solo_slot[SLOTS] = {0};
 
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--ping") && i + 1 < argc)
@@ -168,6 +217,18 @@ int main(int argc, char **argv)
             rng = (uint32_t)strtoul(argv[++i], NULL, 10);
         else if (!strcmp(argv[i], "--desync-at") && i + 1 < argc)
             desync_at = strtol(argv[++i], NULL, 10);
+        else if (!strcmp(argv[i], "--save-at") && i + 1 < argc)
+            save_at = strtol(argv[++i], NULL, 10);
+        else if (!strcmp(argv[i], "--load-at") && i + 1 < argc)
+            load_at = strtol(argv[++i], NULL, 10);
+        else if (!strcmp(argv[i], "--offline-slot") && i + 1 < argc)
+            offline_at = strtol(argv[++i], NULL, 10);
+        else if (!strcmp(argv[i], "--cancel-load-at") && i + 1 < argc)
+            cancel_at = strtol(argv[++i], NULL, 10);
+        else if (!strcmp(argv[i], "--requester") && i + 1 < argc)
+            requester = strcmp(argv[++i], "host") != 0;
+        else if (!strcmp(argv[i], "--block-chunks"))
+            block_chunks = 1;
         else if (!strcmp(argv[i], "--ppu") && i + 1 < argc)
             model = !strcmp(argv[++i], "new") ? PPU_MODEL_NEW : PPU_MODEL_OLD;
         else if (!rom_path)
@@ -189,16 +250,20 @@ int main(int argc, char **argv)
     if (frames < 0 || frames > movie.count)
         frames = movie.count;
 
-    /* solo reference */
-    solo = malloc(sizeof *solo * (size_t)frames);
-    nes_init(&solo_nes, &rom);
-    nes_power(&solo_nes, (PpuModel)model);
-    for (i = 0; i < frames; i++) {
-        nes_set_pads(&solo_nes, movie.frames[i].pad[0], movie.frames[i].pad[1]);
-        nes_run_frame(&solo_nes);
-        solo[i] = net_crc32(solo_nes.ram, 0x800);
-    }
     solo_frames = frames;
+    if (offline_at >= 0) { /* the host's slot 2, saved before the session: the solo state at the start of frame S */
+        nes_init(&solo_nes, &rom);
+        nes_power(&solo_nes, (PpuModel)model);
+        for (i = 0; i < offline_at && i < frames; i++) {
+            nes_set_pads(&solo_nes, movie.frames[i].pad[0], movie.frames[i].pad[1]);
+            nes_run_frame(&solo_nes);
+        }
+        peer[0].slot[2] = malloc(nes_state_size());
+        solo_slot[2] = malloc(nes_state_size());
+        nes_state_capture(&solo_nes, peer[0].slot[2]);
+        memcpy(solo_slot[2], peer[0].slot[2], nes_state_size());
+        load_slot = 2;
+    }
 
     link.to[0].q = calloc(QCAP, sizeof(Datagram));
     link.to[1].q = calloc(QCAP, sizeof(Datagram));
@@ -207,7 +272,8 @@ int main(int argc, char **argv)
         NetTransport tr;
         nes_init(&nes[k], &rom);
         nes_power(&nes[k], (PpuModel)model);
-        peer[k].ok = calloc((size_t)frames, 1);
+        peer[k].crc = calloc((size_t)frames, sizeof(uint32_t));
+        peer[k].seen = calloc((size_t)frames, 1);
         peer[k].end.link = &link;
         peer[k].end.me = k;
         tr.ctx = &peer[k].end;
@@ -219,6 +285,13 @@ int main(int argc, char **argv)
             guest_ctx = &peer[k];
         if (net_init(&peer[k].s, &nes[k], k, delay, summary, tr, run_frame, on_confirmed, &peer[k]) != 0)
             return 1;
+        {
+            NetSlots sl = {0};
+            sl.ctx = &peer[k];
+            sl.get = slot_get;
+            sl.put = slot_put;
+            net_set_slots(&peer[k].s, sl);
+        }
     }
 
     while (peer[0].confirmed < frames || peer[1].confirmed < frames) {
@@ -228,6 +301,27 @@ int main(int argc, char **argv)
             uint8_t pad = f < movie.count ? movie.frames[f].pad[k] : 0;
             net_tick(s, pad);
         }
+        { /* scripted save / load requests, as the players would press F6 / F7 */
+            NetSession *r = &peer[requester].s;
+            if (save_at >= 0 && !saved_req && (long)r->frame >= save_at && r->state == NET_RUNNING)
+                saved_req = net_request_save(r, 1) == 0;
+            if (load_at >= 0 && !load_req && (long)r->frame >= load_at && r->state == NET_RUNNING &&
+                (save_at < 0 || peer[0].s.stats.saves))
+                load_req = net_request_load(r, load_slot) == 0;
+            if (cancel_at >= 0 && cancel_tick < 0 && (long)peer[0].s.frame >= cancel_at &&
+                net_request_load(&peer[0].s, load_slot) == 0)
+                cancel_tick = ticks + 2;
+            if (ticks == cancel_tick)
+                net_cancel_load(&peer[0].s);
+        }
+        if (peer[0].s.ev_seq != ev_seen && n_ev < 16) { /* the host scheduled an event */
+            ev_seen = peer[0].s.ev_seq;
+            ev[n_ev].slot = peer[0].s.ev_slot;
+            ev[n_ev].frame = peer[0].s.ev_frame;
+            n_ev++;
+        }
+        if (n_ev)
+            ev[n_ev - 1].kind = peer[0].s.ev_kind;
         if (peer[0].s.state == NET_DESYNC) /* the host offers a resync, as the player would from the menu */
             net_resync(&peer[0].s);
         if (peer[1].s.stats.resyncs)
@@ -242,10 +336,43 @@ int main(int argc, char **argv)
             return 1;
         }
     }
+    /* the solo reference, with the saves and the applied loads at the frames the session chose */
+    nes_init(&solo_nes, &rom);
+    nes_power(&solo_nes, (PpuModel)model);
+    {
+        uint32_t *solo = malloc(sizeof *solo * (size_t)frames);
+        for (i = 0; i < frames; i++) {
+            for (j = 0; j < n_ev; j++) {
+                if (ev[j].frame != (uint32_t)i)
+                    continue;
+                if (ev[j].kind == NET_EV_SAVE) {
+                    if (!solo_slot[ev[j].slot])
+                        solo_slot[ev[j].slot] = malloc(nes_state_size());
+                    nes_state_capture(&solo_nes, solo_slot[ev[j].slot]);
+                } else if (ev[j].kind == NET_EV_GO && solo_slot[ev[j].slot]) {
+                    nes_state_restore(&solo_nes, solo_slot[ev[j].slot]);
+                }
+            }
+            nes_set_pads(&solo_nes, movie.frames[i].pad[0], movie.frames[i].pad[1]);
+            nes_run_frame(&solo_nes);
+            solo[i] = net_crc32(solo_nes.ram, 0x800);
+        }
+        for (k = 0; k < 2; k++) {
+            long f;
+            for (f = 0; f < frames; f++)
+                peer[k].crc[f] = peer[k].seen[f] && peer[k].crc[f] == solo[f]; /* 1 = equal */
+        }
+        free(solo);
+    }
+    for (j = 0; j < n_ev; j++)
+        printf("event %d: %s slot %d at frame %lu\n", j + 1,
+               ev[j].kind == NET_EV_SAVE ? "save" : ev[j].kind == NET_EV_GO ? "load (applied)"
+               : ev[j].kind == NET_EV_CANCEL ? "load (cancelled)" : "load (unfinished)",
+               ev[j].slot, (unsigned long)ev[j].frame);
     for (k = 0; k < 2; k++) { /* frames that differ from the solo run (after a resync: only from its frame on) */
         long f;
         for (f = resync_frame; f < frames; f++)
-            if (peer[k].ok[f] != 1) {
+            if (peer[k].crc[f] != 1) {
                 if (!peer[k].bad)
                     peer[k].first_bad = f + 1;
                 peer[k].bad++;
@@ -263,12 +390,38 @@ int main(int argc, char **argv)
     printf("link: ping %d ms, jitter %d ms, loss %d%% (%llu lost), dup %d%% (%llu); delay %d; %ld ticks for %ld frames\n",
            link.ping, link.jitter, link.loss, (unsigned long long)link.lost, link.dup, (unsigned long long)link.dupd,
            delay, ticks, frames);
+    for (k = 0; k < 2; k++) {
+        NetStats *t = &peer[k].s.stats;
+        if (save_at >= 0 || load_at >= 0 || cancel_at >= 0)
+            printf("%s: saves %u (mismatches %u), loads %u, cancels %u, transfers %u, load waits %llu\n",
+                   k ? "guest" : "host ", t->saves, t->save_mismatches, t->loads, t->load_cancels, t->transfers,
+                   (unsigned long long)t->load_waits);
+    }
+    if (block_chunks)
+        printf("transfer packets dropped by the link: %llu\n", (unsigned long long)chunks_blocked);
     if (desync_at >= 0)
         printf("desync injected at guest frame %ld (%d time(s)); detected and resynced at frame %ld "
                "(host resyncs %u, guest %u)\n",
                desync_at, desyncs_injected, resync_frame, peer[0].s.stats.resyncs, peer[1].s.stats.resyncs);
     k = !peer[0].bad && !peer[1].bad && peer[0].s.stats.desync_frame < 0 && peer[1].s.stats.desync_frame < 0 &&
         (desync_at < 0 || (resync_frame > 0 && peer[1].s.stats.resyncs > 0));
+    { /* the save / load scenario did what it should */
+        NetStats *h = &peer[0].s.stats, *g = &peer[1].s.stats;
+        int want_load = load_at >= 0 && !block_chunks, fail = 0;
+        if (save_at >= 0 && (h->saves != 1 || h->save_mismatches))
+            fail = printf("FAIL: the save did not complete on both sides with equal states\n");
+        if (want_load && (h->loads != 1 || g->loads != 1))
+            fail = printf("FAIL: the load was not applied on both sides (host %u, guest %u)\n", h->loads, g->loads);
+        if (want_load && (offline_at >= 0) != (g->transfers > 0))
+            fail = printf("FAIL: transfers %u (expected %s)\n", g->transfers, offline_at >= 0 ? "one" : "none");
+        if ((cancel_at >= 0 || block_chunks) && (h->loads || g->loads || !h->load_cancels))
+            fail = printf("FAIL: the load should have been cancelled (loads %u/%u, cancels %u)\n", h->loads, g->loads,
+                          h->load_cancels);
+        if ((save_at >= 0 || load_at >= 0 || cancel_at >= 0) && !n_ev)
+            fail = printf("FAIL: no event was scheduled\n");
+        if (fail)
+            k = 0;
+    }
     printf("%s\n", k ? "PASS" : "FAIL");
     fm2_free(&movie);
     return k ? 0 : 1;
