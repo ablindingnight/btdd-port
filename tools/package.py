@@ -207,6 +207,7 @@ def main():
     a = ap.parse_args()
     date = datetime.date.today().strftime('%Y%m%d')
     bin_dir = os.path.join(REPO, 'build-pkg', 'Release') if a.skip_build else build()
+    a.out = os.path.abspath(a.out)  # Inno Setup resolves relative paths from the .iss folder
     os.makedirs(a.out, exist_ok=True)
     dest = os.path.join(a.out, 'stage-' + date, 'PondToPavement')
     stage(bin_dir, dest)
