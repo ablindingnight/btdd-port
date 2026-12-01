@@ -51,10 +51,15 @@ add_library(btdd_screen STATIC
     src/platform/png.c
     src/platform/rewind.c
     src/platform/wide.c
+    src/platform/jukebox.c
 )
 target_link_libraries(btdd_screen PUBLIC btdd_core)
 btdd_warnings(btdd_screen)
 
+# M12 sound test: every song through the game's own driver in a sandboxed machine
+add_executable(jukebox_test tests/jukebox/jukebox_test.c)
+target_link_libraries(jukebox_test PRIVATE btdd_screen)
+btdd_warnings(jukebox_test)
 add_executable(mods_test tests/mods/mods_test.c)
 target_link_libraries(mods_test PRIVATE btdd_screen btdd_mods)
 btdd_warnings(mods_test)

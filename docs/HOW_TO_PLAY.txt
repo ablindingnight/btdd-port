@@ -22,7 +22,7 @@ Controls (change them in the settings, Esc -> Controls; gamepads work too)
   Gamepads can be plugged in at any time, also during a game. Online, every gamepad on your PC plays for you.
 
 In the game
-  Esc         settings menu (save states, display, graphics, sound, controls, online, quit)
+  Esc         settings menu (save states, display, graphics, sound, controls, online, extras: sound test, quit)
   P           pause
   F6 / F7     save / load the current slot (Shift+F6 / Shift+F7 change the slot)
   Backspace   rewind (hold)          Tab   fast forward (hold)

@@ -33,6 +33,8 @@ typedef struct Config {
     int net_delay;        /* input delay in frames (0-3) */
     char net_join[128];   /* address to join, "IP:port" */
     char net_stun[128];   /* STUN server for join codes ("" = off); it sees your public IP */
+    unsigned long jukebox_heard; /* M12 sound test: song IDs played there (bit mask; unlocks the unused songs) */
+    int lobby_music;      /* song played while waiting for player 2 online (0 = off; local only) */
     SDL_Scancode keys[2][BTN_COUNT];
     char path[1024];      /* where the config was read from / written to */
 } Config;
