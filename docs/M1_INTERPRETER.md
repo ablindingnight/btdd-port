@@ -93,8 +93,8 @@ of the FCEUX folder, `..\Gamefiles\Movies\m1\fceux-oldppu\`, whose `fceux.cfg` h
 else as in `..\tools\fceux\fceux.cfg`, which keeps `newppu 1` for the 1P movie; new-PPU dumps such as the 1P one use that stock folder). Run it from bash so the
 environment reaches the Lua script:
 ```
-cd /c/Users/theop/claude/Battle/Gamefiles/Movies/m1/fceux-oldppu
-W='C:\Users\theop\claude\Battle'
+cd ../Gamefiles/Movies/m1/fceux-oldppu
+W='<folder that holds btdd-port>'
 BTDD_RAMDUMP="$W\\Gamefiles\\Movies\\m1\\fceux_2p.bin" ./fceux64.exe -readonly 1 \
   -playmovie "$W\\Gamefiles\\Movies\\tasvideos-4323M-2p.fm2" -lua "$W\\btdd-port\\tools\\fceux\\ramdump.lua" \
   "$W\\Gamefiles\\Battletoads-Double Dragon (USA).nes"
