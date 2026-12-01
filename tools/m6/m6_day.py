@@ -36,6 +36,8 @@ def chunk_cmd(phase, spec, a, rnd=1):
         return run + ['--new-only'], {}
     if phase == 'random':
         return run + ['--new-only', '--random-only'], {}
+    if phase == 'random1':  # no-corpus routines again, those with at most one earlier series (synthesized states)
+        return run + ['--max-series', '1', '--random-only'], {}
     if phase == 'retry':
         return run + ['--max-series', '1'], {'M6_THINK_BUDGET': '20000', 'M6_MAX_TOKENS': '24000'}
     return [sys.executable, '-u', os.path.join(HERE, 'm6_simplify.py'), '--routines', str(a.chunk),
