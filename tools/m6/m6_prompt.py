@@ -256,13 +256,13 @@ def ram_reads(bank, addr):
 def api_calls(mech, targets):
     """Mechanical C with the exits written as the C API: JSR -> NAME(m), far calls -> far_call, jumps out of the
     routine -> NAME(m); return;, jmp (ptr) -> jump_to(m, ea); return;, RTS -> return;"""
-    names = {a: nm for nm, a, how in targets if how in ('call', 'tail', 'alt')}
+    names = {a: nm for nm, a, how in targets if how in ('call', 'tail', 'alt', 'unknown')}
 
     def jsr(mo):
         a = int(mo.group(2), 16)
         if a == m6_pick.FARCALL:
             return '%sfar_call(m, m->y, m->x); /* jsr $FFCB: far call, bank_index in Y, slot in X */' % mo.group(1)
-        return '%s%s(m); /* jsr $%04X */' % (mo.group(1), names.get(a, 'entry_%04x' % a), a)
+        return '%s%s(m); /* jsr $%04X */' % (mo.group(1), names.get(a, 'code_%04x' % a), a)
     mech = re.sub(r'n_push\(c, 0x[0-9A-F]{2}\); n_push\(c, 0x[0-9A-F]{2}\);\n(\s*)c->pc = 0x([0-9A-F]{4}); return;',
                   jsr, mech)
 
@@ -303,6 +303,7 @@ def exits_text(bank, r, ins, mem):
     how = {nm: h for nm, a, h in r['targets']}
     tails = [(nm, a) for nm, a, h in r['targets'] if h == 'tail']
     alts = [(nm, a) for nm, a, h in r['targets'] if h == 'alt']
+    unknown = [(nm, a) for nm, a, h in r['targets'] if h == 'unknown']
     if tails:
         out.append('Tail jumps: where it jumps (or runs on) to %s, that is a call followed by return: write '
                    '`NAME(m); return;`.' % ', '.join('%s ($%04X)' % t for t in tails))
@@ -312,6 +313,10 @@ def exits_text(bank, r, ins, mem):
                    '6502 jumps there instead of JSR, write `NAME(m); return;`): ' + ', '.join(
                        '`%s` ($%04X%s)' % (nm, a, '' if (bank, a) not in ent else ', inside its containing routine')
                        for nm, a in alts))
+    if unknown:
+        out.append('Code outside the known routines (no C exists; calling it runs the original code from there; when '
+                   'the 6502 jumps or runs on into it instead of JSR, write `NAME(m); return;`): ' +
+                   ', '.join('`%s` ($%04X)' % t for t in unknown))
     tsv = indirect_targets()
     if 'far_call' in how:
         lines = ['Far calls: `ldx #slot / ldy #bank_index / jsr $FFCB` calls routine slot `slot` of bank '
@@ -357,7 +362,7 @@ def build(bank, addr):
     ok, kind, targets, why = m6_pick.classify(mem, r)
     r['kind'] = kind if ok else 'unsupported:' + why
     r['targets'] = targets if ok else []
-    r['callees'] = list(dict.fromkeys((nm, a) for nm, a, how in r['targets'] if how in ('call', 'tail', 'alt')))
+    r['callees'] = list(dict.fromkeys((nm, a) for nm, a, how in r['targets'] if how in ('call', 'tail', 'alt', 'unknown')))
     spans = [(a, a + size - 1, n, kind) for n, a, size, kind, naming in m6_test.ram_names()]
     used, tables = [], []
     for a, (m, mode, n, v) in ins:

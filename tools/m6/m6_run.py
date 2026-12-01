@@ -268,8 +268,7 @@ def kinds_ready(kinds, max_size, skip, random_only=False):
     dirs = m6_test.corpus_dirs()
     out = []
     for r in pick.routines():
-        if (r['bank'], r['start']) in passing or r['name'] in skip or r['end'] - r['start'] + 1 > max_size or (
-                r['conf'] != 'verified' and not random_only):
+        if (r['bank'], r['start']) in passing or r['name'] in skip or r['end'] - r['start'] + 1 > max_size:
             continue
         mem = raw[r['bank'] * 0x8000:(r['bank'] + 1) * 0x8000]
         ok, kind, targets, why = pick.classify(mem, r)
