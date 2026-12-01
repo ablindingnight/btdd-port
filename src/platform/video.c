@@ -1,4 +1,5 @@
 #include "video.h"
+#include "pixfont.h"
 #include <string.h>
 
 #define NES_W 256
@@ -90,7 +91,7 @@ static void ensure_big(Video *v, int k)
     v->big_scale = v->big ? k : 0;
 }
 
-/* ---- text overlay in the launcher's look (docs/LAUNCHER_STYLE.md), in NES pixels, 8x8 debug font ---- */
+/* ---- text overlay in the launcher's look (docs/LAUNCHER_STYLE.md), in NES pixels, 8x8 Press Start 2P (pixfont.c) ---- */
 enum { TEXT_TOAST, TEXT_MENU };
 static void fill(SDL_Renderer *r, float x, float y, float w, float h, Uint8 cr, Uint8 cg, Uint8 cb, Uint8 ca)
 {
@@ -151,17 +152,17 @@ static void draw_card(SDL_Renderer *r, float x0, float y0)
     fill(r, x + 8, top - 6, (float)SDL_strlen(card_title) * 8 + 8, 13, INK, 255);
     fill(r, x + 9, top - 5, (float)SDL_strlen(card_title) * 8 + 6, 11, YELLOW, 255);
     SDL_SetRenderDrawColor(r, INK, 255);
-    SDL_RenderDebugText(r, x + 12, top - 3, card_title);
+    pixfont_text(r, x + 12, top - 3, card_title);
     SDL_GetRenderScale(r, &sx, &sy);
     SDL_SetRenderScale(r, sx * 2, sy * 2);
     SDL_SetRenderDrawColor(r, PAPER, 255);
     for (i = 0; i < 2; i++) {
         float tw = (float)SDL_strlen(card_code[i]) * 8;
-        SDL_RenderDebugText(r, (x0 + 128) / 2 - tw / 2, (top + 14 + (float)i * 22) / 2, card_code[i]);
+        pixfont_text(r, (x0 + 128) / 2 - tw / 2, (top + 14 + (float)i * 22) / 2, card_code[i]);
     }
     SDL_SetRenderScale(r, sx, sy);
     SDL_SetRenderDrawColor(r, GREY, 255);
-    SDL_RenderDebugText(r, x0 + 128 - (float)SDL_strlen(card_note) * 4, top + h - 14, card_note);
+    pixfont_text(r, x0 + 128 - (float)SDL_strlen(card_note) * 4, top + h - 14, card_note);
 }
 
 static void draw_overlay(SDL_Renderer *r, float x0, float y0, const char *const *text, int n, int style)
@@ -179,7 +180,7 @@ static void draw_overlay(SDL_Renderer *r, float x0, float y0, const char *const 
             fill(r, x0 + 3, y - 1, w + 2, 12, INK, 255);        /* border */
             fill(r, x0 + 4, y, w, 10, CYAN, 255);
             SDL_SetRenderDrawColor(r, INK, 255);
-            SDL_RenderDebugText(r, x0 + 8, y + 1, text[i]);
+            pixfont_text(r, x0 + 8, y + 1, text[i]);
         }
         return;
     }
@@ -200,7 +201,7 @@ static void draw_overlay(SDL_Renderer *r, float x0, float y0, const char *const 
             fill(r, x0 + 8, y0 + 2, tw + 4, 14, INK, 255);
             fill(r, x0 + 9, y0 + 3, tw + 2, 12, YELLOW, 255);
             SDL_SetRenderDrawColor(r, INK, 255);
-            SDL_RenderDebugText(r, x0 + 13, y0 + 5, text[0]);
+            pixfont_text(r, x0 + 13, y0 + 5, text[0]);
         }
         y = top + 9;
         for (i = 2; i < n; i++, y += 10) {
@@ -212,7 +213,7 @@ static void draw_overlay(SDL_Renderer *r, float x0, float y0, const char *const 
                         fill(r, dx, y - 4, 2, 1, PAPER, 90);
                 }
                 SDL_SetRenderDrawColor(r, GREY, 255);
-                SDL_RenderDebugText(r, x0 + 8, y, t);
+                pixfont_text(r, x0 + 8, y, t);
                 continue;
             }
             if (!t[0])
@@ -226,7 +227,7 @@ static void draw_overlay(SDL_Renderer *r, float x0, float y0, const char *const 
                 SDL_SetRenderDrawColor(r, INK, 255);
             } else
                 SDL_SetRenderDrawColor(r, PAPER, 255);
-            SDL_RenderDebugText(r, x0 + 16, y, t[0] && t[1] ? t + 2 : t);
+            pixfont_text(r, x0 + 16, y, t[0] && t[1] ? t + 2 : t);
         }
     }
 }

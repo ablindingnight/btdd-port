@@ -133,3 +133,8 @@ A quick look, not a legal search: three general web searches ("Pond to Pavement"
 
 Not checked: the USPTO's own search (tmsearch.uspto.gov), other countries, Steam/itch.io store searches, domain
 names. A real clearance search is still needed before a public release under this name.
+
+In-game menu font (same branch): the overlay drew SDL's built-in debug font as a stand-in. It now uses Press Start 2P
+(SIL OFL 1.1, from the Google Fonts repository; `res/fonts/PressStart2P-Regular.ttf` + `OFL-PressStart2P.txt`). The TTF
+ships unmodified (so the reserved font name is fine) and `src/platform/pixfont.c` rasterises it at 8 px into a one-bit
+atlas when the menu first draws; without the file it falls back to the debug font.
