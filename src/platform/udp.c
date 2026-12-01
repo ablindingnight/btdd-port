@@ -284,6 +284,12 @@ NetTransport udp_transport(Udp *u)
     return t;
 }
 
+void udp_forget_peer(Udp *u)
+{
+    if (u)
+        u->peer_known = 0;
+}
+
 int udp_peer_known(const Udp *u)
 {
     return u && u->peer_known;

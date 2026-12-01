@@ -21,6 +21,9 @@ Udp *udp_open(int port, int loopback, char *err, size_t errlen);
 void udp_close(Udp *u);
 NetTransport udp_transport(Udp *u);
 int udp_peer_known(const Udp *u);
+/* Host: forget the locked peer, so the next sender is accepted (waiting for player 2 again, or a retried join
+ * from a new port). Candidates are kept. */
+void udp_forget_peer(Udp *u);
 const char *udp_peer_text(const Udp *u, char *buf, size_t len);
 
 /* Candidate peer endpoints (host byte order); 0 if added. */
