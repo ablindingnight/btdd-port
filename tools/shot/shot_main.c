@@ -9,6 +9,7 @@
 #include "nes/nes.h"
 #include "platform/png.h"
 #include "platform/screen.h"
+#include "platform/lagspr.h"
 #include "platform/wide.h"
 #include "rom/rom.h"
 #include "runtime/fm2.h"
@@ -90,10 +91,15 @@ int main(int argc, char **argv)
     mods_attach(&nes);
     screen_set_no_sprite_limit(mods_display_flags() & MODS_DISPLAY_NO_SPRITE_LIMIT);
     screen_attach(&screen, &nes.ppu);
+    lagspr_attach(&nes, &screen);
+    screen_set_lag_sprite_fix(mods_display_flags() & MODS_DISPLAY_LAG_SPRITES);
     for (i = 0; i < last && i < movie.count; i++) {
         long k;
+        uint32_t torn = screen.lag_frames;
         nes_set_pads(&nes, movie.frames[i].pad[0], movie.frames[i].pad[1]);
         nes_run_frame(&nes);
+        if (screen.lag_frames != torn && getenv("LAGSPR_LIST")) /* frames whose sprite table was torn */
+            printf("torn %ld\n", i + 1);
         for (k = 0; k < nwanted; k++) {
             if (wanted[k] == i + 1) {
                 FILE *f;
@@ -129,7 +135,8 @@ int main(int argc, char **argv)
             }
         }
     }
-    printf("frames %ld, %ld shots\n", i, nwanted);
+    printf("frames %ld, %ld shots, %lu torn sprite tables (%lu drawn from the last complete one)\n", i, nwanted,
+           (unsigned long)screen.lag_frames, (unsigned long)screen.lag_frames_fixed);
     fm2_free(&movie);
     return 0;
 }

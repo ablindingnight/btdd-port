@@ -6,12 +6,13 @@
 /* ---- the built-in mods (mod_*.c) ---- */
 extern const ModDef mod_lives;
 extern const ModDef mod_nolimit;
+extern const ModDef mod_lagfix;
 extern const ModDef mod_widescreen, mod_widesprites, mod_widehud, mod_widefade;
 extern const ModDef mod_cheat_lives5, mod_cheat_code1, mod_cheat_code2;
 #define MAX_MODS 32
 static const ModDef *all[MAX_MODS] = {&mod_nolimit, &mod_lives, &mod_widescreen, &mod_widesprites, &mod_widehud,
-                                      &mod_widefade, &mod_cheat_lives5, &mod_cheat_code1, &mod_cheat_code2};
-static int n_mods = 9; /* built-in mods first, then mods_add() */
+                                      &mod_widefade, &mod_cheat_lives5, &mod_cheat_code1, &mod_cheat_code2, &mod_lagfix};
+static int n_mods = 10; /* built-in mods first, then mods_add() */
 
 static int enabled[MAX_MODS];
 static int values[MAX_MODS];
@@ -99,6 +100,8 @@ int mods_display_flags(void)
                 f |= MODS_DISPLAY_WIDE_HUD;
             else if (all[i] == &mod_widefade)
                 f |= MODS_DISPLAY_WIDE_FADE;
+            else if (all[i] == &mod_lagfix)
+                f |= MODS_DISPLAY_LAG_SPRITES;
         }
     return f;
 }
