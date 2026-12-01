@@ -1342,7 +1342,7 @@ static void draw_about(void)
     {
         static const char *const k[4] = {"CODE", "ART", "FONTS", "LIBRARIES"};
         static const char *const v[4] = {"MIT licence", "launcher art and logo: our own, MIT",
-                                         "Bangers, Barlow, Barlow Condensed, JetBrains Mono (SIL OFL 1.1)",
+                                         "Bangers, Barlow (+Condensed), JetBrains Mono, Press Start 2P (OFL)",
                                          "SDL3 (zlib), stb_truetype (MIT), miniupnpc (BSD), TinyCC (LGPL, separate DLL)"};
         int i;
         for (i = 0; i < 4; i++) {

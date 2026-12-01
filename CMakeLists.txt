@@ -287,8 +287,9 @@ if(BTDD_SDL)
     btdd_warnings(btdd_netcheck)
 
     # M2: the game in a window
-    add_executable(btdd_play WIN32 src/platform/play_main.c src/platform/console.c src/platform/config.c src/platform/video.c src/platform/gpu.c
-                             src/platform/menu.c src/platform/udp.c src/platform/upnp.c)
+    add_executable(btdd_play WIN32 src/platform/play_main.c src/platform/console.c src/platform/config.c src/platform/video.c src/platform/pixfont.c src/platform/gpu.c
+                             src/platform/menu.c src/platform/udp.c src/platform/upnp.c src/launcher/stb_impl.c)
+    target_include_directories(btdd_play PRIVATE third_party/stb)
     target_link_libraries(btdd_play PRIVATE libminiupnpc-static)
     target_compile_definitions(btdd_play PRIVATE MINIUPNP_STATICLIB)
     target_link_libraries(btdd_play PRIVATE btdd_net)
@@ -306,7 +307,8 @@ if(BTDD_SDL)
     add_custom_command(TARGET btdd_play POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:btdd_play>/art"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_SOURCE_DIR}/res/art/icon.png" "$<TARGET_FILE_DIR:btdd_play>/art/icon.png")
+        "${CMAKE_SOURCE_DIR}/res/art/icon.png" "$<TARGET_FILE_DIR:btdd_play>/art/icon.png"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/res/fonts" "$<TARGET_FILE_DIR:btdd_play>/fonts")
     btdd_warnings(btdd_play)
     # mods (M7) in the settings menu when this tree has them
     if(TARGET btdd_mods)
@@ -319,7 +321,7 @@ if(BTDD_SDL)
     add_executable(btdd_launcher WIN32
         src/launcher/launcher_main.c src/launcher/app.c src/launcher/screens.c src/launcher/theme.c
         src/launcher/kit.c src/launcher/stb_impl.c src/launcher/unzip.c src/launcher/romcheck.c src/launcher/romscan.c
-        src/platform/config.c src/platform/video.c src/platform/gpu.c src/platform/menu.c src/platform/console.c)
+        src/platform/config.c src/platform/video.c src/platform/pixfont.c src/platform/gpu.c src/platform/menu.c src/platform/console.c)
     set_target_properties(btdd_launcher PROPERTIES OUTPUT_NAME PondToPavement)
     if(WIN32)
         target_sources(btdd_launcher PRIVATE res/win/icon.rc)
