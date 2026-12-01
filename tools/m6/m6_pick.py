@@ -97,7 +97,7 @@ def callees_of(mem, r, starts):
 
 FARCALL = 0xFFCB  # conv farcall stub (ldx #slot / ldy #bank_index / jsr $FFCB)
 TRAMPOLINES = {0x8000, 0xFFCB}  # the jlist dispatch and the far-call stub: runtime, never M6 targets
-KIND_ORDER = ('leaf', 'calls', 'tail', 'alt', 'far', 'dispatch')
+KIND_ORDER = ('leaf', 'calls', 'tail', 'alt', 'far', 'dispatch', 'unknown')
 
 
 def entries(meta=os.path.join(REPO, 'meta', 'btdd.meta')):
@@ -126,7 +126,7 @@ def target_name(bank, addr):
     for r in idx.get(bank, []):
         if r['start'] == addr:
             return r['name']
-    return ent.get((bank, addr), 'entry_%04x' % addr)
+    return ent.get((bank, addr), 'code_%04x' % addr)
 
 
 def _inside(bank, addr):
@@ -177,8 +177,9 @@ def classify(mem, r):
             elif _inside(b, v):
                 add(v, 'alt')
                 rank = max(rank, 3)
-            else:
-                return False, None, [], 'jsr outside known code'
+            else:  # code the meta has no record for: callable all the same (runs as the original)
+                add(v, 'unknown')
+                rank = max(rank, 6)
         elif (m == 'jmp' or m in BRANCHES) and not (r['start'] <= v <= r['end']):
             if v < 0x8000:
                 return False, None, [], 'code in RAM'
@@ -189,7 +190,8 @@ def classify(mem, r):
                 add(v, 'alt')
                 rank = max(rank, 3)
             else:
-                return False, None, [], 'jump outside known code'
+                add(v, 'unknown')
+                rank = max(rank, 6)
         last = (m, mode)
         a += n
     if last is None:
@@ -202,8 +204,9 @@ def classify(mem, r):
         elif _inside(b, nxt):
             add(nxt, 'alt')
             rank = max(rank, 3)
-        else:
-            return False, None, [], 'falls through its end'
+        else:  # runs on into bytes no meta record covers
+            add(nxt, 'unknown')
+            rank = max(rank, 6)
     return True, KIND_ORDER[rank], out, ''
 
 
