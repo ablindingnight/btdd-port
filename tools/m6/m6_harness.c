@@ -360,6 +360,32 @@ static int check(const char *label, int fuzz)
             }
         }
         printf("\n");
+        /* repair detail (one line, read by m6_test.py into the retry prompt): every RAM difference, both register
+         * sets at exit, how far the hardware-access sequence matched */
+        {
+            int nd = 0, k2;
+            printf("DETAIL RAM differences (address: entry -> expected / got):");
+            for (k2 = 0; k2 < 2048; k2++) {
+                if ((k2 >= 0x100 && k2 <= 0x100 + smp.s) || exp_box.ram[k2] == got_box.ram[k2])
+                    continue;
+                if (nd < 24)
+                    printf(" $%04X: $%02X -> $%02X / $%02X;", k2, smp.ram[k2], exp_box.ram[k2], got_box.ram[k2]);
+                nd++;
+            }
+            if (nd == 0)
+                printf(" none;");
+            else if (nd > 24)
+                printf(" ... %d in all;", nd);
+            printf(" registers at exit expected A=$%02X X=$%02X Y=$%02X C=%d Z=%d N=%d V=%d, got A=$%02X X=$%02X "
+                   "Y=$%02X C=%d Z=%d N=%d V=%d (outputs the caller uses:%s%s%s%s%s%s%s%s);",
+                   cpu.a, cpu.x, cpu.y, cpu.p & 1, (cpu.p >> 1) & 1, (cpu.p >> 7) & 1, (cpu.p >> 6) & 1,
+                   (unsigned)m.a & 0xFF, (unsigned)m.x & 0xFF, (unsigned)m.y & 0xFF, m.c != 0, m.z != 0, m.n != 0,
+                   m.v != 0, outputs[0] ? " A" : "", outputs[1] ? " X" : "", outputs[2] ? " Y" : "",
+                   outputs[3] ? " C" : "", outputs[4] ? " Z" : "", outputs[5] ? " N" : "", outputs[6] ? " V" : "",
+                   (outputs[0] | outputs[1] | outputs[2] | outputs[3] | outputs[4] | outputs[5] | outputs[6])
+                       ? "" : " none");
+            printf(" hardware accesses: original %d, candidate matched %d in order\n", smp.n_acc, got_box.pos);
+        }
         return 1;
     }
     return 0;

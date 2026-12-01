@@ -404,6 +404,12 @@ def gate_mods(build):
     return g
 
 
+def gate_m6_repair():
+    code, o = run([sys.executable, os.path.join(REPO, 'tools', 'm6', 'test_m6_repair.py')])
+    last = o.strip().splitlines()[-1][:200] if o.strip() else 'no output'
+    return ('SKIP' if last.startswith('SKIP') else 'PASS' if code == 0 else 'FAIL'), last
+
+
 def gate_m6(out):
     def g():
         cand = os.environ.get('M6_CANDIDATE') or os.path.join(REPO, 'private', 'm6', 'sub_8624.c')
@@ -619,6 +625,7 @@ def main():
             if built.get(b[0]):
                 gates.append(('unit-' + b[0], gate_unit(b)))
     gates.append(('m6-lint', gate_m6_lint))
+    gates.append(('m6-repair', gate_m6_repair))
     gates.append(('release-audit', gate_audit))
     if a.list:
         for n, _ in gates:

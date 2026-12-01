@@ -255,6 +255,8 @@ def run_test(bank, addr, candidate, outputs='-', dirs=None, work=None, fuzz=2000
                    'compared with >= 0)' % (last, TIMEOUT))
     lines = [l for l in lines if not l.startswith('@ ')]
     msg = lines[0] if lines and lines[0].startswith('FAIL') else (lines[-1] if lines else '(no output)')
+    if msg.startswith('FAIL'):  # the repair detail right after it: every RAM difference, registers at exit
+        msg += ''.join('\n' + l for l in lines[1:2] if l.startswith('DETAIL '))
     return rc, msg
 
 
