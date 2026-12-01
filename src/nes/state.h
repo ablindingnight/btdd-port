@@ -41,6 +41,9 @@ void nes_state_adopt_host(Nes *n, const Nes *host);
 uint32_t nes_state_fingerprint(void);
 
 int nes_state_save(const Nes *nes, uint64_t frame, const char *rom_sha1, const char *path);
+/* The same file from / into a blob (nes_state_capture format; online save states trade blobs). */
+int nes_state_save_blob(const uint8_t *blob, uint64_t frame, const char *rom_sha1, const char *path);
+int nes_state_read_blob(uint8_t *blob, uint64_t *frame, const char *rom_sha1, const char *path);
 /* rom_sha1 may be NULL to skip the ROM check. */
 int nes_state_load(Nes *nes, uint64_t *frame, const char *rom_sha1, const char *path);
 const char *nes_state_error(int code);

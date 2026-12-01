@@ -134,19 +134,26 @@ static uint32_t get32(const uint8_t *p)
 int nes_state_save(const Nes *nes, uint64_t frame, const char *rom_sha1, const char *path)
 {
     static Nes blob;
+    nes_state_capture(nes, (uint8_t *)&blob);
+    return nes_state_save_blob((const uint8_t *)&blob, frame, rom_sha1, path);
+}
+
+int nes_state_save_blob(const uint8_t *data, uint64_t frame, const char *rom_sha1, const char *path)
+{
+    static Nes blob;
     uint8_t hdr[NES_STATE_HEADER] = {0};
     char tmp[1100];
     FILE *f;
     int ok;
-    nes_state_capture(nes, (uint8_t *)&blob);
+    memcpy(&blob, data, sizeof blob);
     memcpy(hdr, MAGIC, 8);
     put32(hdr + 8, NES_STATE_VERSION);
     put32(hdr + 12, (uint32_t)sizeof(Nes));
     put32(hdr + 16, nes_state_fingerprint());
     put32(hdr + 24, (uint32_t)frame);
     put32(hdr + 28, (uint32_t)(frame >> 32));
-    hdr[32] = (uint8_t)nes->ppu.model;
-    hdr[33] = (uint8_t)nes->apu_on;
+    hdr[32] = (uint8_t)blob.ppu.model;
+    hdr[33] = (uint8_t)blob.apu_on;
     if (rom_sha1)
         memcpy(hdr + 40, rom_sha1, strlen(rom_sha1) < 40 ? strlen(rom_sha1) : 40);
     /* write to a temporary name first so a failed save never destroys the previous one */
@@ -168,6 +175,15 @@ int nes_state_save(const Nes *nes, uint64_t frame, const char *rom_sha1, const c
 int nes_state_load(Nes *nes, uint64_t *frame, const char *rom_sha1, const char *path)
 {
     static Nes blob;
+    int r = nes_state_read_blob((uint8_t *)&blob, frame, rom_sha1, path);
+    if (r == NES_STATE_OK)
+        nes_state_restore(nes, (const uint8_t *)&blob);
+    return r;
+}
+
+int nes_state_read_blob(uint8_t *out, uint64_t *frame, const char *rom_sha1, const char *path)
+{
+    static Nes blob;
     uint8_t hdr[NES_STATE_HEADER];
     FILE *f = fopen(path, "rb");
     int ok;
@@ -187,7 +203,7 @@ int nes_state_load(Nes *nes, uint64_t *frame, const char *rom_sha1, const char *
     fclose(f);
     if (!ok)
         return NES_STATE_FORMAT;
-    nes_state_restore(nes, (const uint8_t *)&blob);
+    memcpy(out, &blob, sizeof blob);
     if (frame)
         *frame = (uint64_t)get32(hdr + 24) | (uint64_t)get32(hdr + 28) << 32;
     return NES_STATE_OK;
