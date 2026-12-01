@@ -36,6 +36,7 @@
 #include "platform/png.h"
 #include "platform/rewind.h"
 #include "platform/screen.h"
+#include "platform/lagspr.h"
 #include "platform/wide.h"
 #include "rom/rom.h"
 #include "runtime/fm2.h"
@@ -71,6 +72,7 @@ static void power_on(PpuModel model)
     nes_init(&nes, &rom);
     nes_power(&nes, model);
     screen_attach(&screen, &nes.ppu);
+    lagspr_attach(&nes, &screen);
     attach_apu();
     mods_attach(&nes);
 }
@@ -107,6 +109,7 @@ static void toggle_mod(const char *id, Config *cfg, int have_cfg)
     mods_enable(i, !mods_enabled(i));
     mods_attach(&nes);
     screen_set_no_sprite_limit(mods_display_flags() & MODS_DISPLAY_NO_SPRITE_LIMIT);
+    screen_set_lag_sprite_fix(mods_display_flags() & MODS_DISPLAY_LAG_SPRITES);
     if (mods_def(i)->value_min != mods_def(i)->value_max)
         snprintf(text, sizeof text, "%s (%d): %s", mods_def(i)->name, mods_value(i), mods_enabled(i) ? "on" : "off");
     else
@@ -1172,6 +1175,7 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         }
         mods_attach(&nes);
         screen_set_no_sprite_limit(mods_display_flags() & MODS_DISPLAY_NO_SPRITE_LIMIT);
+        screen_set_lag_sprite_fix(mods_display_flags() & MODS_DISPLAY_LAG_SPRITES);
         c->dirty = 1;
         return;
     }
@@ -1568,6 +1572,7 @@ int main(int argc, char **argv)
     }
     load_palette(cfg.palette);
     screen_set_no_sprite_limit(mods_display_flags() & MODS_DISPLAY_NO_SPRITE_LIMIT);
+    screen_set_lag_sprite_fix(mods_display_flags() & MODS_DISPLAY_LAG_SPRITES);
     {
         char list[120];
         SDL_Log("mods: %s", mods_describe(list, sizeof list));

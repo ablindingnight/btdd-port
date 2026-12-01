@@ -6,10 +6,14 @@
  *          the hook fired once per player.
  * nolimit: two consoles run each movie in lockstep, one built with the mod: RAM identical on every frame (the
  *          mod is display only); on the old model our 64-sprite evaluation never disagrees with the PPU's 8; the
- *          pictures differ only on lines that have more than 8 sprites, and only by added sprite pixels. */
+ *          pictures differ only on lines that have more than 8 sprites, and only by added sprite pixels.
+ * lagfix:  two consoles in lockstep over the 2P movie, one with the lag-frame sprite fix: RAM identical on every frame;
+ *          pictures differ only on frames whose sprite table was torn (the NMI interrupted the bank 6 build), and the
+ *          known flashing frame 3773 is one of them. */
 #include "mods/mods.h"
 #include "nes/nes.h"
 #include "platform/screen.h"
+#include "platform/lagspr.h"
 #include "platform/wide.h"
 #include "rom/rom.h"
 #include "runtime/fm2.h"
@@ -275,6 +279,50 @@ static void test_nolimit(const Fm2 *m, PpuModel model, long frames, const char *
     check(bad_pixels == 0, text);
 }
 
+static void test_lagfix(const Fm2 *m, long frames)
+{
+    static Nes a, b;
+    static Screen sa, sb;
+    char text[300];
+    long f, ram_diff = -1, diff_frames = 0, bad_frames = 0, torn_frames = 0;
+    int saw_3773 = 0;
+
+    nes_init(&a, &rom);
+    nes_power(&a, PPU_MODEL_OLD);
+    screen_attach(&sa, &a.ppu);
+    nes_init(&b, &rom);
+    nes_power(&b, PPU_MODEL_OLD);
+    screen_attach(&sb, &b.ppu);
+    lagspr_attach(&b, &sb);
+    for (f = 0; f < frames && f < m->count; f++) {
+        int differs;
+        nes_set_pads(&a, m->frames[f].pad[0], m->frames[f].pad[1]);
+        nes_set_pads(&b, m->frames[f].pad[0], m->frames[f].pad[1]);
+        screen_set_lag_sprite_fix(0);
+        nes_run_frame(&a);
+        screen_set_lag_sprite_fix(1);
+        nes_run_frame(&b);
+        screen_set_lag_sprite_fix(0);
+        if (ram_diff < 0 && memcmp(a.ram, b.ram, sizeof a.ram))
+            ram_diff = f + 1;
+        differs = memcmp(sa.idx, sb.idx, sizeof sa.idx) != 0;
+        diff_frames += differs;
+        torn_frames += sb.lag_use;
+        if (differs && !sb.lag_use)
+            bad_frames++;
+        if (f + 1 == 3773 && sb.lag_use && differs)
+            saw_3773 = 1;
+    }
+    b.cpu.vector_hook = NULL;
+    snprintf(text, sizeof text, "lagfix 2P: RAM identical with and without the fix over %ld frames", f);
+    check(ram_diff < 0, text);
+    snprintf(text, sizeof text, "lagfix 2P: %ld torn sprite tables, %ld frames drawn differently; none on other frames "
+             "(%ld)", torn_frames, diff_frames, bad_frames);
+    check(torn_frames > 0 && diff_frames > 0 && bad_frames == 0, text);
+    if (f >= 3773)
+        check(saw_3773, "lagfix 2P: frame 3773 (a known flashing frame) is torn and drawn from the last complete table");
+}
+
 int main(int argc, char **argv)
 {
     char hash[41], err[256];
@@ -298,6 +346,7 @@ int main(int argc, char **argv)
     test_cheats(&m2p);
     test_nolimit(&m2p, PPU_MODEL_OLD, frames, "2P old PPU");
     test_nolimit(&m1p, PPU_MODEL_NEW, frames, "1P new PPU");
+    test_lagfix(&m2p, frames);
     test_widescreen(&m2p, PPU_MODEL_OLD, 60000, "2P old PPU");
     test_widescreen(&m1p, PPU_MODEL_NEW, frames, "1P new PPU");
     printf("%s\n", failed ? "FAIL" : "PASS");
