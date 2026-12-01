@@ -21,7 +21,12 @@ void config_defaults(Config *c)
     memset(c, 0, sizeof *c);
     c->scale = 3;
     c->volume = 1.0f;
-    c->filter = FILTER_NEAREST;
+    c->aspect = ASPECT_8_7; /* the default "Sharp" look: 8:7 pixels, even lines, sharp bilinear */
+    c->even_lines = 1;
+    c->filter = FILTER_SHARP;
+    c->crt_scanlines = 85;
+    c->crt_mask = 35;
+    c->crt_bright = 135;
     snprintf(c->renderer, sizeof c->renderer, "auto");
     c->shader = GPU_PRESET_SHARP;
     c->rewind_seconds = 60;
@@ -31,6 +36,15 @@ void config_defaults(Config *c)
     snprintf(c->net_stun, sizeof c->net_stun, "stun.l.google.com:19302");
     memcpy(c->keys[0], p1, sizeof p1);
     memcpy(c->keys[1], p2, sizeof p2);
+}
+
+void config_look(const Config *c, GpuLook *look)
+{
+    look->scanlines = (float)c->crt_scanlines / 100.0f;
+    look->mask = (float)c->crt_mask / 100.0f;
+    look->bright = (float)c->crt_bright / 100.0f;
+    look->curve = c->crt_curve;
+    look->corners = c->crt_corners;
 }
 
 static void trim(char *s)
@@ -50,8 +64,24 @@ static void apply(Config *c, const char *key, const char *val)
         snprintf(c->rom, sizeof c->rom, "%s", val);
     else if (!strcmp(key, "scale"))
         c->scale = atoi(val) < 1 ? 1 : atoi(val) > 10 ? 10 : atoi(val);
-    else if (!strcmp(key, "aspect"))
-        c->aspect = atoi(val) != 0;
+    else if (!strcmp(key, "aspect")) {
+        int a = aspect_from_name(val);
+        if (a >= 0)
+            c->aspect = a;
+    } else if (!strcmp(key, "overscan_crop"))
+        c->crop = atoi(val) != 0;
+    else if (!strcmp(key, "even_lines"))
+        c->even_lines = atoi(val) != 0;
+    else if (!strcmp(key, "crt_scanlines"))
+        c->crt_scanlines = SDL_clamp(atoi(val), 0, 100);
+    else if (!strcmp(key, "crt_mask"))
+        c->crt_mask = SDL_clamp(atoi(val), 0, 100);
+    else if (!strcmp(key, "crt_brightness"))
+        c->crt_bright = SDL_clamp(atoi(val), 50, 200);
+    else if (!strcmp(key, "crt_curvature"))
+        c->crt_curve = SDL_clamp(atoi(val), 0, 2);
+    else if (!strcmp(key, "crt_corners"))
+        c->crt_corners = atoi(val) != 0;
     else if (!strcmp(key, "fullscreen"))
         c->fullscreen = atoi(val) != 0;
     else if (!strcmp(key, "ppu"))
@@ -119,8 +149,11 @@ static int write_file(const Config *c, const char *path)
     fprintf(f, "# btdd_play settings. Key names are SDL key names (e.g. X, Return, Left Shift, Up).\n");
     fprintf(f, "# rom = full path to your Battletoads-Double Dragon (USA).nes (or pass it on the command line)\n");
     fprintf(f, "rom = %s\n", c->rom);
-    fprintf(f, "scale = %d\naspect = %d\nfullscreen = %d\nppu = %s\nvolume = %.2f\n", c->scale, c->aspect,
-            c->fullscreen, c->ppu_new ? "new" : "old", c->volume);
+    fprintf(f, "# aspect = 8:7 (NES pixel shape) | 4:3 | square | stretch; overscan_crop = 1 hides 8 lines top and\n");
+    fprintf(f, "# bottom; even_lines = 1 uses a whole-number vertical scale when it fills the screen within 15 %%\n");
+    fprintf(f, "scale = %d\naspect = %s\noverscan_crop = %d\neven_lines = %d\nfullscreen = %d\nppu = %s\nvolume = %.2f\n",
+            c->scale, aspect_name(c->aspect), c->crop, c->even_lines, c->fullscreen, c->ppu_new ? "new" : "old",
+            c->volume);
     fprintf(f, "# filter = nearest | sharp | bilinear; scanlines = 0 | 1\n");
     fprintf(f, "filter = %s\nscanlines = %d\n", video_filter_names[c->filter], c->scanlines);
     fprintf(f, "# palette = path to a .pal file (64 or 512 RGB colors); empty = built-in palette\n");
@@ -128,8 +161,11 @@ static int write_file(const Config *c, const char *path)
     fprintf(f, "# renderer = auto, direct3d11, direct3d12, direct3d, opengl, vulkan or software\n");
     fprintf(f, "renderer = %s\n", c->renderer);
     fprintf(f, "# video = sdl | gpu (GPU shader path, Direct3D 12; falls back to sdl); shader = nearest, sharp, bilinear,\n");
-    fprintf(f, "# crt, smooth, smooth-crt, mmpx or xbr (used with video = gpu; F3 cycles them)\n");
+    fprintf(f, "# crt, smooth, smooth-crt, mmpx, xbr or crt-composite (used with video = gpu; F3 cycles them)\n");
     fprintf(f, "video = %s\nshader = %s\n", c->gpu ? "gpu" : "sdl", gpu_preset_names[c->shader]);
+    fprintf(f, "# CRT presets: crt_scanlines, crt_mask 0-100; crt_brightness 50-200; crt_curvature 0-2; crt_corners 0|1\n");
+    fprintf(f, "crt_scanlines = %d\ncrt_mask = %d\ncrt_brightness = %d\ncrt_curvature = %d\ncrt_corners = %d\n",
+            c->crt_scanlines, c->crt_mask, c->crt_bright, c->crt_curve, c->crt_corners);
     fprintf(f, "# rewind_seconds = how far Backspace can rewind (0 = off; ~1 MB per second); ff_speed = Tab speed\n");
     fprintf(f, "rewind_seconds = %d\nff_speed = %d\n", c->rewind_seconds, c->ff_speed);
     fprintf(f, "# online 2-player (docs/M13_NETPLAY.md): host on net_port (forward it on your router), join net_join\n");

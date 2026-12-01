@@ -2,9 +2,13 @@
  * (no window). For comparing the display options; output is game pictures, so write it outside the repo.
  *
  *   btdd_gfxshot ROM --movie X.fm2 --frames N[,N...] --out DIR [--size WxH] [--presets a,b,...] [--ppu old|new]
+ *                [--aspect square|4:3|8:7|stretch] [--crop] [--no-even] [--curve 0-2] [--corners] [--tag TEXT]
  *
- * Files: DIR/f<frame>_<preset>_<W>x<H>.png. Default size 1280x960 (4:3 picture, 4x vertical), default presets all. */
+ * Files: DIR/f<frame>_<preset>[_<tag>]_<W>x<H>.png. Default size 1280x960, default presets all. Without --aspect the
+ * picture fills the image (the old behaviour); with it, the picture sits in the image like in a window of that
+ * size (geometry.h: black border, even lines unless --no-even). */
 #include "nes/nes.h"
+#include "platform/geometry.h"
 #include "platform/gpu.h"
 #include "platform/png.h"
 #include "platform/screen.h"
@@ -20,13 +24,18 @@
 static Rom rom;
 static Nes nes;
 static Screen screen;
-static uint32_t pixels[WIDE_W * PPU_H];
+static uint32_t pixels[WIDE_W * PPU_H], idx[WIDE_W * PPU_H];
 static uint8_t widx[PPU_H][WIDE_W];
 static WideState ws;
+static int look_curve, look_corners;
 
 int main(int argc, char **argv)
 {
     const char *rom_path = NULL, *movie_path = NULL, *frames_spec = NULL, *out_dir = NULL, *presets = NULL;
+    const char *tag = NULL;
+    int aspect = -1, crop = 0, even = 1, x, y, pw, vis_h;
+    float geo[4];
+    GpuLook look;
     int w = 1280, h = 960, i, want[GPU_PRESET_COUNT], model = PPU_MODEL_OLD, rc = 0;
     long frame = 0;
     int wide = 0;
@@ -49,6 +58,18 @@ int main(int argc, char **argv)
             presets = argv[++i];
         else if (!strcmp(argv[i], "--wide")) /* M9: the 424-pixel picture through the presets */
             wide = 1;
+        else if (!strcmp(argv[i], "--aspect") && i + 1 < argc)
+            aspect = aspect_from_name(argv[++i]);
+        else if (!strcmp(argv[i], "--crop"))
+            crop = GEOMETRY_CROP;
+        else if (!strcmp(argv[i], "--no-even"))
+            even = 0;
+        else if (!strcmp(argv[i], "--curve") && i + 1 < argc)
+            look_curve = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--corners"))
+            look_corners = 1;
+        else if (!strcmp(argv[i], "--tag") && i + 1 < argc)
+            tag = argv[++i];
         else if (!strcmp(argv[i], "--ppu") && i + 1 < argc)
             model = !strcmp(argv[++i], "new") ? PPU_MODEL_NEW : PPU_MODEL_OLD;
         else if (argv[i][0] != '-' && !rom_path)
@@ -90,6 +111,10 @@ int main(int argc, char **argv)
         fprintf(stderr, "no GPU device\n");
         return 1;
     }
+    gpu_look_defaults(&look);
+    look.curve = look_curve;
+    look.corners = look_corners;
+    gpu_set_look(g, &look);
     nes_init(&nes, &rom);
     nes_power(&nes, (PpuModel)model);
     screen_attach(&screen, &nes.ppu);
@@ -105,16 +130,30 @@ int main(int argc, char **argv)
             ws.retry_wait = 0;
             wide_render(&ws, &nes, &screen, widx);
             wide_to_rgb(&screen, widx, pixels, WIDE_W, 0);
-            gpu_set_frame_width(g, WIDE_W);
         } else {
             screen_to_rgb(&screen, pixels, PPU_W);
+        }
+        pw = wide ? WIDE_W : PPU_W;
+        vis_h = PPU_H - 2 * crop;
+        for (y = 0; y < PPU_H; y++)
+            for (x = 0; x < pw; x++)
+                idx[y * pw + x] = (uint32_t)(wide ? widx[y][x] : screen.idx[y][x]) | (uint32_t)(screen.emph[y] & 7) << 8;
+        gpu_set_frame_size(g, pw, vis_h);
+        if (aspect >= 0)
+            geometry_rect(aspect, even, 0, pw, vis_h, w, h, geo);
+        else {
+            geo[0] = geo[1] = 0;
+            geo[2] = (float)w;
+            geo[3] = (float)h;
         }
         for (i = 0; i < GPU_PRESET_COUNT; i++) {
             char path[1200];
             if (!want[i])
                 continue;
-            snprintf(path, sizeof path, "%s/f%ld_%s_%dx%d.png", out_dir, frame, gpu_preset_names[i], w, h);
-            if (gpu_render_offscreen(g, pixels, (GpuPreset)i, w, h, img) != 0 ||
+            SDL_FRect dst = {geo[0], geo[1], geo[2], geo[3]};
+            snprintf(path, sizeof path, "%s/f%ld_%s%s%s_%dx%d.png", out_dir, frame, gpu_preset_names[i], tag ? "_" : "",
+                     tag ? tag : "", w, h);
+            if (gpu_render_offscreen(g, pixels + crop * pw, idx + crop * pw, (GpuPreset)i, w, h, dst, img) != 0 ||
                 png_write_rgb(path, img, w, h, w) != 0) {
                 fprintf(stderr, "failed: %s (%s)\n", path, SDL_GetError());
                 rc = 1;

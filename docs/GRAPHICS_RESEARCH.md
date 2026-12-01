@@ -118,8 +118,8 @@ integer, so **integer (or sharp) vertical + sharp-bilinear horizontal** gives ev
   the 2P TAS at 1440x1080 for all six presets (`f<frame>_<preset>_1440x1080.png`), frame 16500 at 1280x960 (all) and
   2880x2160 (sharp, crt, smooth-crt).
 
-Next steps: SPIR-V and MSL blobs (SDL_shadercross offline) so Vulkan/Metal get the shaders too; an MMPX port (MIT; done, section 7); the CRT + Composite preset (composite from palette indices); integer-vertical geometry
-as the default; overscan crop and curvature options; tuning the CRT on real 1440p/4K screens.
+Next steps: SPIR-V and MSL blobs (SDL_shadercross offline) so Vulkan/Metal get the shaders too; an MMPX port (MIT; done, section 7); the CRT + Composite preset (done, section 8); integer-vertical geometry
+as the default (done, section 8); overscan crop and curvature options (done, section 8); tuning the CRT on real 1440p/4K screens.
 
 ## 7. Pixel-art upscalers (branch `m10-upscale`, 2026-11-25)
 
@@ -135,6 +135,26 @@ Both work with the M9 widescreen picture (the passes follow the frame width). Di
 unchanged. Not chosen: xBRZ (GPL), ScaleFX (MIT, but five passes; possible later). Screenshots (private) in
 `..\Gamefiles\Movies\m10\upscale\`: frame 3000 of the 2P TAS at 512x480, 768x720 and 1024x960 (nearest, mmpx, xbr)
 and 1696x960 widescreen (mmpx, xbr).
+
+## 8. Geometry, CRT + Composite, CRT options (branch `m10-part3`, 2026-11-30)
+
+All display only (the emulation gates and netplay are unchanged); every option is on the in-game Graphics page (Esc)
+and the launcher's Graphics page, each with a one-line description, and saved in btdd.cfg.
+
+- **Geometry** (`src/platform/geometry.h`, both the SDL renderer and the GPU path): `aspect = 8:7 | 4:3 | square |
+  stretch` (F2 cycles; old `0` / `1` still read as square / 4:3), `even_lines` (a whole-number vertical scale when it
+  fills the screen within 15 %, so every NES line is equally tall; the rest is a black border), `overscan_crop` (hide 8
+  lines top and bottom). New defaults (fresh installs; existing btdd.cfg values are kept): 8:7, even lines on,
+  filter / shader `sharp`: the "Sharp" look of section 5. Nearest + square stays strictly integer ("pixel perfect").
+- **CRT + Composite** (`shader = crt-composite`): `shaders/composite.frag.hlsl`, our own code from the published NES
+  signal maths (8 samples per pixel, 12 per colour cycle, levels and emphasis attenuation as in the generated
+  palette): the index picture (palette index + emphasis per line) is decoded at 4 texels per pixel with a 12-sample
+  luma window and a 24-sample Hann chroma window (soft edges, colour bleed, fringes), both field phases averaged (no
+  crawl), then the CRT. No third-party code (NTSC-CRT / NES-CVBS were not needed).
+- **CRT options** (CRT presets): `crt_curvature` 0-2 (barrel), `crt_corners` (rounded, antialiased),
+  `crt_scanlines` / `crt_mask` 0-100 %, `crt_brightness` 50-200 %.
+- `btdd_gfxshot` takes `--aspect --crop --no-even --curve --corners --tag` to render the picture inside a window-sized
+  image. Screenshots (private) in `..\Gamefiles\Movies\m10\part3\`.
 
 ## Sources
 - Digital Eclipse: [T1] https://videogameschronicle.com/review/tmnt-the-cowabunga-collection ; [T3] https://www.nintendolife.com/reviews/nintendo-switch/teenage-mutant-ninja-turtles-the-cowabunga-collection ; [A1] https://forums.atariage.com/topic/337463-atari-50-the-anniversary-celebration-compilation-will-include-jaguar-games/page/11/ ; [A2] https://forums.atariage.com/topic/363979-2600-scanlines-option/ ; [M1] https://www.gameinformer.com/games/mega_man_legacy_collection/b/xboxone/archive/2015/07/15/capcom-releases-new-details-about-mega-man-legacy-collection-screen-options-challenge-mode-and-more.aspx ; [M2] https://steamcommunity.com/app/363440/discussions/0/4139438126592159745 ; [M3] https://themmnetwork.com/2018/07/31/whats-the-hold-up-input-lag-tests-for-mega-man-x-legacy-collection/ ; [D1] https://wccftech.com/review/disney-classic-games-aladdin-and-the-lion-king/ ; [K1] https://seafoamgaming.com/2023/09/11/the-making-of-karateka-steam-review/ ; [K2] https://gamingnexus.com/Article/12921/The-Making-of-Karateka

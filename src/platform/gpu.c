@@ -5,9 +5,22 @@
 
 #define NES_W 256
 #define NES_H 240
-#define UP 2 /* upscale factor of the upscale pass */
+#define UP 2   /* upscale factor of the upscale pass */
+#define COMP 4 /* composite pass: output texels per NES pixel */
 
-const char *const gpu_preset_names[GPU_PRESET_COUNT] = {"nearest", "sharp", "bilinear", "crt", "smooth", "smooth-crt", "mmpx", "xbr"};
+const char *const gpu_preset_names[GPU_PRESET_COUNT] = {"nearest", "sharp", "bilinear", "crt", "smooth", "smooth-crt", "mmpx", "xbr", "crt-composite"};
+
+const char *const gpu_preset_help[GPU_PRESET_COUNT] = {
+    "square pixels, perfectly sharp (best at whole sizes)",
+    "crisp, even pixels at any size (the default look)",
+    "soft, smooth picture",
+    "scanlines and an RGB mask, like an arcade monitor",
+    "2x edge smoothing, then crisp scaling",
+    "2x edge smoothing, then the CRT",
+    "MMPX 2x: smoothed pixel art that keeps its lines",
+    "xBR: rounded edges, computed at any size",
+    "the NES composite TV signal (soft, colour bleed) + CRT",
+};
 
 int gpu_preset_from_name(const char *name)
 {
@@ -18,8 +31,22 @@ int gpu_preset_from_name(const char *name)
     return -1;
 }
 
-enum { SH_COPY, SH_SHARP, SH_CRT, SH_UPSCALE, SH_MMPX, SH_XBR, SH_COUNT };
-static const char *const shader_names[SH_COUNT] = {"copy", "sharp", "crt", "upscale2x", "mmpx", "xbr"};
+enum { SH_COPY, SH_SHARP, SH_CRT, SH_UPSCALE, SH_MMPX, SH_XBR, SH_COMPOSITE, SH_COUNT };
+static const char *const shader_names[SH_COUNT] = {"copy", "sharp", "crt", "upscale2x", "mmpx", "xbr", "composite"};
+
+void gpu_look_defaults(GpuLook *l)
+{
+    l->scanlines = 0.85f;
+    l->mask = 0.35f;
+    l->bright = 1.35f;
+    l->curve = 0;
+    l->corners = 0;
+}
+
+int gpu_preset_is_crt(int preset)
+{
+    return preset == GPU_PRESET_CRT || preset == GPU_PRESET_SMOOTH_CRT || preset == GPU_PRESET_CRT_COMPOSITE;
+}
 
 #define MAX_PIPES 16
 typedef struct Pipe {
@@ -36,9 +63,14 @@ struct Gpu {
     Pipe pipes[MAX_PIPES];
     int pipe_count;
     SDL_GPUSampler *nearest, *linear;
-    SDL_GPUTexture *frame;        /* frame_w x 240 picture */
+    SDL_GPUTexture *frame;        /* frame_w x frame_h picture */
     int frame_w;                  /* 256, or wider with the M9 widescreen mod */
-    SDL_GPUTexture *up;           /* 512x480 upscale pass target */
+    int frame_h;                  /* 240, or 224 with the overscan crop */
+    SDL_GPUTexture *index;        /* the same picture as palette indices + emphasis (composite preset) */
+    SDL_GPUTexture *comp;         /* composite pass target, COMP texels per pixel */
+    SDL_GPUTexture *up;           /* upscale pass target (UP x the frame) */
+    SDL_GPUTransferBuffer *index_upload;
+    GpuLook look;
     SDL_GPUTexture *overlay;      /* text overlay */
     int overlay_w, overlay_h;
     SDL_GPUTransferBuffer *upload, *overlay_upload;
@@ -151,7 +183,7 @@ static SDL_GPUTransferBuffer *make_transfer(SDL_GPUDevice *dev, Uint32 size, SDL
 
 Gpu *gpu_open(SDL_Window *win)
 {
-    static const int samplers[SH_COUNT] = {1, 1, 1, 1, 1, 1};
+    static const int samplers[SH_COUNT] = {1, 1, 1, 1, 1, 1, 1};
     Gpu *g = SDL_calloc(1, sizeof *g);
     int i;
     if (!g)
@@ -176,21 +208,38 @@ Gpu *gpu_open(SDL_Window *win)
         g->frag[i] = make_shader(g->dev, shader_names[i], 1, samplers[i], 1);
     g->nearest = make_sampler(g->dev, SDL_GPU_FILTER_NEAREST);
     g->linear = make_sampler(g->dev, SDL_GPU_FILTER_LINEAR);
-    g->frame_w = NES_W;
-    g->frame = make_texture(g->dev, NES_W, NES_H, SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM, SDL_GPU_TEXTUREUSAGE_SAMPLER);
-    g->up = make_texture(g->dev, NES_W * UP, NES_H * UP, SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,
-                         SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
-    g->upload = make_transfer(g->dev, NES_W * NES_H * 4, SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD);
+    gpu_look_defaults(&g->look);
     for (i = 0; i < SH_COUNT; i++)
         if (!g->frag[i])
             break;
-    if (!g->vert || i < SH_COUNT || !g->nearest || !g->linear || !g->frame || !g->up || !g->upload) {
+    if (!g->vert || i < SH_COUNT || !g->nearest || !g->linear || gpu_set_frame_size(g, NES_W, NES_H) != 0) {
         SDL_Log("gpu: setup failed (%s); using the SDL renderer", SDL_GetError());
         gpu_close(g);
         return NULL;
     }
     SDL_Log("gpu: %s, shader chain ready", SDL_GetGPUDeviceDriver(g->dev));
     return g;
+}
+
+static void release_frame(Gpu *g)
+{
+    SDL_GPUTexture **t[4];
+    int i;
+    t[0] = &g->frame;
+    t[1] = &g->index;
+    t[2] = &g->comp;
+    t[3] = &g->up;
+    for (i = 0; i < 4; i++)
+        if (*t[i]) {
+            SDL_ReleaseGPUTexture(g->dev, *t[i]);
+            *t[i] = NULL;
+        }
+    if (g->upload)
+        SDL_ReleaseGPUTransferBuffer(g->dev, g->upload);
+    if (g->index_upload)
+        SDL_ReleaseGPUTransferBuffer(g->dev, g->index_upload);
+    g->upload = g->index_upload = NULL;
+    g->frame_w = g->frame_h = 0;
 }
 
 void gpu_close(Gpu *g)
@@ -211,14 +260,9 @@ void gpu_close(Gpu *g)
             SDL_ReleaseGPUSampler(g->dev, g->nearest);
         if (g->linear)
             SDL_ReleaseGPUSampler(g->dev, g->linear);
-        if (g->frame)
-            SDL_ReleaseGPUTexture(g->dev, g->frame);
-        if (g->up)
-            SDL_ReleaseGPUTexture(g->dev, g->up);
+        release_frame(g);
         if (g->overlay)
             SDL_ReleaseGPUTexture(g->dev, g->overlay);
-        if (g->upload)
-            SDL_ReleaseGPUTransferBuffer(g->dev, g->upload);
         if (g->overlay_upload)
             SDL_ReleaseGPUTransferBuffer(g->dev, g->overlay_upload);
         if (g->win)
@@ -228,34 +272,32 @@ void gpu_close(Gpu *g)
     SDL_free(g);
 }
 
-int gpu_set_frame_width(Gpu *g, int w)
+int gpu_set_frame_size(Gpu *g, int w, int h)
 {
-    SDL_GPUTexture *f, *u;
-    SDL_GPUTransferBuffer *t;
-    if (w == g->frame_w)
+    const SDL_GPUTextureFormat f = SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
+    const SDL_GPUTextureUsageFlags target = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+    if (w == g->frame_w && h == g->frame_h)
         return 0;
-    f = make_texture(g->dev, w, NES_H, SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM, SDL_GPU_TEXTUREUSAGE_SAMPLER);
-    u = make_texture(g->dev, w * UP, NES_H * UP, SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,
-                     SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
-    t = make_transfer(g->dev, (Uint32)(w * NES_H * 4), SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD);
-    if (!f || !u || !t) {
-        if (f)
-            SDL_ReleaseGPUTexture(g->dev, f);
-        if (u)
-            SDL_ReleaseGPUTexture(g->dev, u);
-        if (t)
-            SDL_ReleaseGPUTransferBuffer(g->dev, t);
+    SDL_WaitForGPUIdle(g->dev);
+    release_frame(g);
+    g->frame = make_texture(g->dev, w, h, f, SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    g->index = make_texture(g->dev, w, h, f, SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    g->comp = make_texture(g->dev, w * COMP, h, f, target);
+    g->up = make_texture(g->dev, w * UP, h * UP, f, target);
+    g->upload = make_transfer(g->dev, (Uint32)(w * h * 4), SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD);
+    g->index_upload = make_transfer(g->dev, (Uint32)(w * h * 4), SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD);
+    if (!g->frame || !g->index || !g->comp || !g->up || !g->upload || !g->index_upload) {
+        release_frame(g);
         return -1;
     }
-    SDL_WaitForGPUIdle(g->dev);
-    SDL_ReleaseGPUTexture(g->dev, g->frame);
-    SDL_ReleaseGPUTexture(g->dev, g->up);
-    SDL_ReleaseGPUTransferBuffer(g->dev, g->upload);
-    g->frame = f;
-    g->up = u;
-    g->upload = t;
     g->frame_w = w;
+    g->frame_h = h;
     return 0;
+}
+
+void gpu_set_look(Gpu *g, const GpuLook *look)
+{
+    g->look = *look;
 }
 
 const char *gpu_driver(const Gpu *g)
@@ -264,7 +306,8 @@ const char *gpu_driver(const Gpu *g)
 }
 
 /* copy pass: picture (and overlay) to the GPU */
-static void upload(Gpu *g, SDL_GPUCommandBuffer *cmd, const uint32_t *pixels, SDL_Surface *overlay)
+static void upload(Gpu *g, SDL_GPUCommandBuffer *cmd, const uint32_t *pixels, const uint32_t *idx,
+                   SDL_Surface *overlay)
 {
     SDL_GPUCopyPass *cp;
     SDL_GPUTextureTransferInfo src;
@@ -272,8 +315,13 @@ static void upload(Gpu *g, SDL_GPUCommandBuffer *cmd, const uint32_t *pixels, SD
     void *p = SDL_MapGPUTransferBuffer(g->dev, g->upload, true);
     if (!p)
         return;
-    memcpy(p, pixels, (size_t)g->frame_w * NES_H * 4);
+    memcpy(p, pixels, (size_t)g->frame_w * (size_t)g->frame_h * 4);
     SDL_UnmapGPUTransferBuffer(g->dev, g->upload);
+    if (idx && (p = SDL_MapGPUTransferBuffer(g->dev, g->index_upload, true)) != NULL) {
+        memcpy(p, idx, (size_t)g->frame_w * (size_t)g->frame_h * 4);
+        SDL_UnmapGPUTransferBuffer(g->dev, g->index_upload);
+    } else
+        idx = NULL;
     if (overlay && (!g->overlay || g->overlay_w != overlay->w || g->overlay_h != overlay->h)) {
         if (g->overlay)
             SDL_ReleaseGPUTexture(g->dev, g->overlay);
@@ -299,12 +347,17 @@ static void upload(Gpu *g, SDL_GPUCommandBuffer *cmd, const uint32_t *pixels, SD
     SDL_zero(dst);
     src.transfer_buffer = g->upload;
     src.pixels_per_row = (Uint32)g->frame_w;
-    src.rows_per_layer = NES_H;
+    src.rows_per_layer = (Uint32)g->frame_h;
     dst.texture = g->frame;
     dst.w = (Uint32)g->frame_w;
-    dst.h = NES_H;
+    dst.h = (Uint32)g->frame_h;
     dst.d = 1;
     SDL_UploadToGPUTexture(cp, &src, &dst, true);
+    if (idx) {
+        src.transfer_buffer = g->index_upload;
+        dst.texture = g->index;
+        SDL_UploadToGPUTexture(cp, &src, &dst, true);
+    }
     if (overlay && g->overlay && g->overlay_upload) {
         src.transfer_buffer = g->overlay_upload;
         src.pixels_per_row = (Uint32)overlay->w;
@@ -351,29 +404,52 @@ static void draw(Gpu *g, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *rp, SDL_G
 
 /* The chain into target (format fmt), picture in rect dst, optional overlay. */
 static void chain(Gpu *g, SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target, SDL_GPUTextureFormat fmt, GpuPreset preset,
-                  SDL_FRect dst, SDL_Surface *overlay)
+                  SDL_FRect dst, SDL_Surface *overlay, int have_idx)
 {
     static const float one[4] = {1, 0, 0, 0};
-    static const float crt[4] = {0.85f, 0.35f, 1.35f, 0}; /* scanlines, mask, brightness */
-    static const float crt_soft[4] = {0.35f, 0, 0, 0};    /* horizontal softness */
+    static const float curves[3] = {0, 0.045f, 0.10f};
+    /* CRT: scanlines, mask, brightness, curvature; horizontal softness, beam rows, corner radius */
+    float crt[4], crt_soft[4] = {0.35f, 0, 0, 0};
     SDL_GPUColorTargetInfo ct;
     SDL_GPURenderPass *rp;
     SDL_GPUTexture *src = g->frame;
-    int sw = g->frame_w, sh = NES_H;
+    int sw = g->frame_w, sh = g->frame_h;
 
+    crt[0] = g->look.scanlines;
+    crt[1] = g->look.mask;
+    crt[2] = g->look.bright;
+    crt[3] = curves[SDL_clamp(g->look.curve, 0, 2)];
+    crt_soft[2] = g->look.corners ? 0.045f : 0.0f;
+    if (preset == GPU_PRESET_CRT_COMPOSITE && !have_idx)
+        preset = GPU_PRESET_CRT; /* no index picture: the RGB CRT */
+    if (preset == GPU_PRESET_CRT_COMPOSITE) { /* pass 1: composite decode from the index picture */
+        static const float comp[4] = {24, 1.5f, 0, 0}; /* chroma window (samples), saturation, luma sharpness */
+        SDL_FRect all = {0, 0, (float)(g->frame_w * COMP), (float)g->frame_h};
+        SDL_zero(ct);
+        ct.texture = g->comp;
+        ct.load_op = SDL_GPU_LOADOP_DONT_CARE;
+        ct.store_op = SDL_GPU_STOREOP_STORE;
+        rp = SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
+        draw(g, cmd, rp, SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM, SH_COMPOSITE, 0, g->index, g->frame_w, g->frame_h,
+             g->nearest, all, comp, NULL);
+        SDL_EndGPURenderPass(rp);
+        src = g->comp;
+        sw = g->frame_w * COMP;
+        crt_soft[0] = 0; /* the signal is soft already */
+    }
     if (preset == GPU_PRESET_SMOOTH || preset == GPU_PRESET_SMOOTH_CRT || preset == GPU_PRESET_MMPX) { /* pass 1 */
-        SDL_FRect all = {0, 0, (float)(g->frame_w * UP), NES_H * UP};
+        SDL_FRect all = {0, 0, (float)(g->frame_w * UP), (float)(g->frame_h * UP)};
         SDL_zero(ct);
         ct.texture = g->up;
         ct.load_op = SDL_GPU_LOADOP_DONT_CARE;
         ct.store_op = SDL_GPU_STOREOP_STORE;
         rp = SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
-        draw(g, cmd, rp, SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM, preset == GPU_PRESET_MMPX ? SH_MMPX : SH_UPSCALE, 0, g->frame, g->frame_w, NES_H, g->nearest, all,
-             one, NULL);
+        draw(g, cmd, rp, SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM, preset == GPU_PRESET_MMPX ? SH_MMPX : SH_UPSCALE, 0,
+             g->frame, g->frame_w, g->frame_h, g->nearest, all, one, NULL);
         SDL_EndGPURenderPass(rp);
         src = g->up;
         sw = g->frame_w * UP;
-        sh = NES_H * UP;
+        sh = g->frame_h * UP;
     }
 
     SDL_zero(ct);
@@ -393,14 +469,14 @@ static void chain(Gpu *g, SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target, SDL
         draw(g, cmd, rp, fmt, SH_XBR, 0, src, sw, sh, g->nearest, dst, one, NULL);
         break;
     case GPU_PRESET_CRT:
+    case GPU_PRESET_CRT_COMPOSITE:
         draw(g, cmd, rp, fmt, SH_CRT, 0, src, sw, sh, g->linear, dst, crt, crt_soft);
         break;
-    case GPU_PRESET_SMOOTH_CRT: {
-        /* the CRT works per NES line: it reads the upscaled picture but keeps its beams at 240 lines */
-        static const float soft240[4] = {0.35f, NES_H, 0, 0};
-        draw(g, cmd, rp, fmt, SH_CRT, 0, src, sw, sh, g->linear, dst, crt, soft240);
+    case GPU_PRESET_SMOOTH_CRT:
+        /* the CRT works per NES line: it reads the upscaled picture but keeps its beams at the frame's lines */
+        crt_soft[1] = (float)g->frame_h;
+        draw(g, cmd, rp, fmt, SH_CRT, 0, src, sw, sh, g->linear, dst, crt, crt_soft);
         break;
-    }
     default: /* sharp, smooth, mmpx */
         draw(g, cmd, rp, fmt, SH_SHARP, 0, src, sw, sh, g->linear, dst, one, NULL);
         break;
@@ -414,22 +490,26 @@ static void chain(Gpu *g, SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target, SDL
     SDL_EndGPURenderPass(rp);
 }
 
-int gpu_present(Gpu *g, const uint32_t *pixels, GpuPreset preset, SDL_FRect dst, SDL_Surface *overlay)
+int gpu_present(Gpu *g, const uint32_t *pixels, const uint32_t *idx, GpuPreset preset, SDL_FRect dst,
+                SDL_Surface *overlay)
 {
     SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(g->dev);
     SDL_GPUTexture *sc = NULL;
     if (!cmd)
         return -1;
-    upload(g, cmd, pixels, overlay);
+    if (preset != GPU_PRESET_CRT_COMPOSITE)
+        idx = NULL;
+    upload(g, cmd, pixels, idx, overlay);
     if (!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, g->win, &sc, NULL, NULL) || !sc) {
         SDL_SubmitGPUCommandBuffer(cmd); /* minimized: nothing to draw into */
         return 0;
     }
-    chain(g, cmd, sc, SDL_GetGPUSwapchainTextureFormat(g->dev, g->win), preset, dst, overlay);
+    chain(g, cmd, sc, SDL_GetGPUSwapchainTextureFormat(g->dev, g->win), preset, dst, overlay, idx != NULL);
     return SDL_SubmitGPUCommandBuffer(cmd) ? 0 : -1;
 }
 
-int gpu_render_offscreen(Gpu *g, const uint32_t *pixels, GpuPreset preset, int w, int h, uint32_t *out)
+int gpu_render_offscreen(Gpu *g, const uint32_t *pixels, const uint32_t *idx, GpuPreset preset, int w, int h,
+                         SDL_FRect dst_rect, uint32_t *out)
 {
     SDL_GPUTexture *t = make_texture(g->dev, w, h, SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,
                                      SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
@@ -439,12 +519,13 @@ int gpu_render_offscreen(Gpu *g, const uint32_t *pixels, GpuPreset preset, int w
     SDL_GPUTextureRegion src;
     SDL_GPUTextureTransferInfo dst;
     SDL_GPUFence *fence;
-    SDL_FRect all = {0, 0, (float)w, (float)h};
     int ok = 0;
     if (!t || !down || !(cmd = SDL_AcquireGPUCommandBuffer(g->dev)))
         goto done;
-    upload(g, cmd, pixels, NULL);
-    chain(g, cmd, t, SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM, preset, all, NULL);
+    if (preset != GPU_PRESET_CRT_COMPOSITE)
+        idx = NULL;
+    upload(g, cmd, pixels, idx, NULL);
+    chain(g, cmd, t, SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM, preset, dst_rect, NULL, idx != NULL);
     cp = SDL_BeginGPUCopyPass(cmd);
     SDL_zero(src);
     SDL_zero(dst);
