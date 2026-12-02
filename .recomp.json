@@ -1,0 +1,17 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Battletoads & Double Dragon",
+  "wikidata": "Q2532676",
+  "system": "NES",
+  "type": "recomp",
+  "original": { "region": "USA" },
+  "project": "Pond to Pavement",
+  "status": "released",
+  "targets": ["Windows"],
+  "toolchain": "Own (load-time recompiler + libtcc)",
+  "approach": "Recompiles the player's own ROM to native code at first run (guided by address metadata, no game data shipped), with a cycle-exact reference interpreter as fallback",
+  "started": "2026-11-23",
+  "maintainers": [{ "name": "ablindingnight", "link": "https://github.com/ablindingnight" }],
+  "tags": ["online 2-player", "rollback netcode", "save states", "rewind", "CRT shaders", "launcher"],
+  "notes": "Windows build with a launcher: big-screen graphics presets (sharp, CRT, CRT + Composite, MMPX, xBR), gamepads, save states, rewind, online 2-player with rollback netcode and online save states, optional lag-frame sprite-flicker fix, sound test with unlockable unused songs. Next: Linux / Steam Deck, play online without port forwarding."
+}
