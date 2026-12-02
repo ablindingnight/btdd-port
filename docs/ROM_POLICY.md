@@ -2,6 +2,11 @@
 
 Release model: we ship a tool that builds the game from the player's own ROM. Nothing from Nintendo/Rare/Tradewest.
 
+Planned change (M15, user decision 2026-12-01): once the M6 C covers every routine, the readable C game engine is
+published zelda3-style and the port becomes a source port. Even then, graphics, music, text and data tables are read
+from the player's ROM at run time, and release_audit (no ROM byte runs, hex-spelled ROM data or ROM strings) still
+gates every commit. Until M15 lands, everything below applies unchanged: the C stays in private/.
+
 ## Released (allowed)
 - Our original code: runtime, hardware layer, recompiler, renderer, upscalers, mod/override functions we wrote.
 - `btdd.meta`: addresses, names, types, function boundaries, jump-table locations, data-format descriptions,
