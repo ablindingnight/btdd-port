@@ -341,7 +341,7 @@ static void got_load_chunk(NetSession *s, const uint8_t *p, int len)
     total = get32(p + HDR + 6);
     n = get16(p + HDR + 14);
     if (total != s->state_size || get32(p + HDR + 10) != nes_state_fingerprint() || n == 0 || n > CHUNK ||
-        (uint32_t)len != LCHUNK_FIXED + n || off % CHUNK || off + n > total) {
+        (uint32_t)len != LCHUNK_FIXED + n || off % CHUNK || off > total || n > total - off) {
         s->stats.bad_packets++;
         return;
     }
@@ -539,8 +539,9 @@ static void got_input(NetSession *s, const uint8_t *p, int len)
     s->peer_adv = (int8_t)p[HDR + 21];
     {
         uint32_t echoed = get32(p + HDR + 17), t = now(s);
-        if (echoed && t >= echoed && t - echoed < 5000) /* round trip, smoothed */
-            s->stats.ping_ms = s->stats.ping_ms ? (s->stats.ping_ms * 7 + (int)(t - echoed)) / 8 : (int)(t - echoed);
+        if (echoed && (uint32_t)(t - echoed) < 5000u) /* round trip, smoothed (wrap-safe) */
+            s->stats.ping_ms = s->stats.ping_ms ? (s->stats.ping_ms * 7 + (int)(uint32_t)(t - echoed)) / 8
+                                                : (int)(uint32_t)(t - echoed);
     }
     got_ctl(s, p + CTL_AT);
     for (i = 0; i < count; i++) {
@@ -606,7 +607,7 @@ static void got_state(NetSession *s, const uint8_t *p, int len)
     fp = get32(p + HDR + 12);
     n = p[HDR + 16] | p[HDR + 17] << 8;
     if (total != s->state_size || fp != nes_state_fingerprint() || n <= 0 || n > CHUNK || len != STATE_FIXED + n ||
-        off % CHUNK || off + (uint32_t)n > total)
+        off % CHUNK || off > total || (uint32_t)n > total - off)
         goto bad;
     if (!s->rs_buf && !(s->rs_buf = malloc(s->state_size)))
         return;
@@ -631,6 +632,10 @@ static void got_state(NetSession *s, const uint8_t *p, int len)
         s->rollback_from = UINT32_MAX;
         if (s->have[s->local] < f)
             s->have[s->local] = f;
+        if (s->have[!s->local] < f)
+            s->have[!s->local] = f; /* never roll back into pre-resync frames */
+        s->ev_busy = 0;
+        s->ev_kind = NET_EV_NONE;
         clear_checks(s);
         s->state = NET_RUNNING;
         s->stats.resyncs++;
@@ -660,6 +665,8 @@ int net_resync(NetSession *s)
         s->frame = s->rs_frame;
         s->rollback_from = UINT32_MAX;
     }
+    s->ev_busy = 0;
+    s->ev_kind = NET_EV_NONE;
     s->rs_next = 0;
     s->rs_active = 1;
     s->state = NET_RESYNC;
@@ -670,7 +677,7 @@ int net_resync(NetSession *s)
 static void send_state_chunks(NetSession *s)
 {
     int k;
-    for (k = 0; k < 8; k++) { /* 8 chunks per frame (rate limit), cycling until the guest confirms */
+    for (k = 0; k < LCHUNKS_PER_TICK; k++) { /* keep under peer's RATE_LIMIT (200 pkt/s) */
         uint8_t p[STATE_FIXED + CHUNK];
         uint32_t off = s->rs_next * CHUNK, n;
         if (off >= s->state_size) {
@@ -897,7 +904,7 @@ static void report_confirmed(NetSession *s)
         save_point(s); /* a save at frame F: the state at its start, now that frames < F are confirmed */
         if (f >= upto)
             break;
-        const uint8_t *ram = f + 1 == s->frame ? s->nes->ram : state_at(s, f + 1) + offsetof(Nes, ram);
+        const uint8_t *ram = f + 1 == s->frame ? s->nes->ram : nes_state_ram(state_at(s, f + 1));
         if (s->confirmed)
             s->confirmed(s->ctx, f, ram);
         if (f % 30 == 29) { /* RAM checksum every 30 confirmed frames */

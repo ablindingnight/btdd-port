@@ -41,6 +41,10 @@ int upnp_map(int port, char *ext_ip, size_t ext_len, char *status, size_t status
     char lan[64] = "", wan[64] = "", ext[40] = "", portstr[8];
     int err = 0, r;
     ext_ip[0] = 0;
+    if (port <= 0 || port > 65535) {
+        snprintf(status, status_len, "UPnP: invalid port %d", port);
+        return -1;
+    }
     upnp_unmap();
     net_up();
     devs = upnpDiscover(2000, NULL, NULL, 0, 0, 2, &err);
@@ -48,7 +52,12 @@ int upnp_map(int port, char *ext_ip, size_t ext_len, char *status, size_t status
         snprintf(status, status_len, "UPnP: no router answered (UPnP may be off)");
         return -1;
     }
+#if defined(MINIUPNPC_API_VERSION) && MINIUPNPC_API_VERSION >= 18
     r = UPNP_GetValidIGD(devs, &urls, &data, lan, sizeof lan, wan, sizeof wan);
+#else
+    (void)wan;
+    r = UPNP_GetValidIGD(devs, &urls, &data, lan, sizeof lan);
+#endif
     freeUPNPDevlist(devs);
     if (r <= 0) {
         snprintf(status, status_len, "UPnP: no usable internet gateway found");
@@ -61,8 +70,12 @@ int upnp_map(int port, char *ext_ip, size_t ext_len, char *status, size_t status
         return -1;
     }
     snprintf(portstr, sizeof portstr, "%d", port);
+    /* IGDv2 routers require a finite lease duration; fall back to permanent ("0") if rejected */
     r = UPNP_AddPortMapping(urls.controlURL, data.first.servicetype, portstr, portstr, lan, "Battletoads-DD port",
-                            "UDP", NULL, "0");
+                            "UDP", NULL, "3600");
+    if (r != UPNPCOMMAND_SUCCESS)
+        r = UPNP_AddPortMapping(urls.controlURL, data.first.servicetype, portstr, portstr, lan, "Battletoads-DD port",
+                                "UDP", NULL, "0");
     if (r != UPNPCOMMAND_SUCCESS) {
         snprintf(status, status_len, "UPnP: the router refused to open UDP port %d (code %d)", port, r);
         upnp_unmap();
@@ -106,7 +119,12 @@ int upnp_probe(char *ext_ip, size_t ext_len, char *status, size_t status_len)
         return 0;
     }
     memset(&u, 0, sizeof u);
+#if defined(MINIUPNPC_API_VERSION) && MINIUPNPC_API_VERSION >= 18
     r = UPNP_GetValidIGD(devs, &u, &d, lan, sizeof lan, wan, sizeof wan);
+#else
+    (void)wan;
+    r = UPNP_GetValidIGD(devs, &u, &d, lan, sizeof lan);
+#endif
     freeUPNPDevlist(devs);
     if (r <= 0) {
         snprintf(status, status_len, "router supports UPnP: no (a UPnP device answered, but no internet gateway)");

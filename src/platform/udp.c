@@ -8,6 +8,9 @@ typedef SOCKET sock_t;
 #define BAD_SOCK INVALID_SOCKET
 #define close_sock closesocket
 #else
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netdb.h>
@@ -63,7 +66,10 @@ static int nonblocking(sock_t s)
     u_long one = 1;
     return ioctlsocket(s, FIONBIO, &one) == 0 ? 0 : -1;
 #else
-    return fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK) == 0 ? 0 : -1;
+    int fl = fcntl(s, F_GETFL, 0);
+    if (fl < 0)
+        return -1;
+    return fcntl(s, F_SETFL, fl | O_NONBLOCK) == 0 ? 0 : -1;
 #endif
 }
 
@@ -178,34 +184,34 @@ static int same_addr(const struct sockaddr_in *x, const struct sockaddr_in *y)
     return same_ip(x, y) && x->sin_port == y->sin_port;
 }
 
-static void send_to(Udp *u, const struct sockaddr_in *a, const uint8_t *d, int len)
+static int send_to(Udp *u, const struct sockaddr_in *a, const uint8_t *d, int len)
 {
-    sendto(u->s, (const char *)d, len, 0, (const struct sockaddr *)a, sizeof *a);
+    return sendto(u->s, (const char *)d, len, 0, (const struct sockaddr *)a, sizeof *a) >= 0 ? 0 : -1;
 }
 
 static int u_send(void *ctx, const uint8_t *d, int len)
 {
     Udp *u = ctx;
-    int i;
-    if (u->peer_known) {
-        send_to(u, &u->peer, d, len);
-        return 0;
-    }
+    int i, ok = 0;
+    if (u->peer_known)
+        return send_to(u, &u->peer, d, len);
     for (i = 0; i < u->ncand; i++) /* hole punching: every candidate until the peer answers */
-        send_to(u, &u->cand[i], d, len);
-    return u->ncand ? 0 : -1;
+        if (send_to(u, &u->cand[i], d, len) == 0)
+            ok = 1;
+    return ok ? 0 : -1;
 }
 
 /* STUN binding response: take XOR-MAPPED-ADDRESS (or MAPPED-ADDRESS) */
 static void got_stun(Udp *u, const uint8_t *b, int n)
 {
     int off = 20, len = b[2] << 8 | b[3];
-    if (memcmp(b + 8, u->stun_tid, 12) != 0 || len + 20 > n)
+    uint32_t magic = (uint32_t)b[4] << 24 | (uint32_t)b[5] << 16 | (uint32_t)b[6] << 8 | b[7];
+    if (magic != STUN_MAGIC || memcmp(b + 8, u->stun_tid, 12) != 0 || len + 20 > n)
         return;
     while (off + 4 <= 20 + len) {
         int type = b[off] << 8 | b[off + 1], al = b[off + 2] << 8 | b[off + 3];
         const uint8_t *v = b + off + 4;
-        if (off + 4 + al > n)
+        if (off + 4 + al > 20 + len)
             break;
         if ((type == 0x0020 || type == 0x0001) && al >= 8 && v[1] == 0x01) {
             uint16_t port = (uint16_t)(v[2] << 8 | v[3]);
@@ -248,7 +254,7 @@ static int u_recv(void *ctx, uint8_t *buf, int cap)
             got_stun(u, buf, n); /* our public endpoint, not a game packet */
             continue;
         }
-        if (n < 4 || buf[0] != 'B' || buf[1] != 'N')
+        if (n < 4 || buf[0] != 'B' || buf[1] != 'N' || buf[3] < 1 || buf[3] > 10)
             continue;
         if (u->peer_known) {
             if (!same_addr(&from, &u->peer))

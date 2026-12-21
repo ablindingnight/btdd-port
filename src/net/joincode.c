@@ -77,10 +77,12 @@ int joincode_decode(const char *code, JoinEndpoints *e)
         s += 3;
     else
         return -1;
-    for (; *s && n < 13; s++) {
+    for (; *s; s++) {
         int v;
         if (*s == '-' || *s == ' ' || *s == '\r' || *s == '\n' || *s == '\t')
             continue;
+        if (n >= 13)
+            return -1; /* reject trailing garbage */
         v = value(*s);
         if (v < 0)
             return -1;
