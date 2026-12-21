@@ -18,6 +18,9 @@ typedef SOCKET sock_t;
 #include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
+#ifndef INADDR_LOOPBACK
+#define INADDR_LOOPBACK 0x7f000001u
+#endif
 typedef int sock_t;
 #define BAD_SOCK (-1)
 #define close_sock close

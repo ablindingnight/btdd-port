@@ -10,6 +10,11 @@
  *   3. load the library, check that its struct layout matches ours, call native_register_all(api).
  * The generated C is ROM-derived; it lives only in the player's cache folder.
  */
+#ifndef _WIN32
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+#endif
 #include "native_rt.h"
 #include "rom/sha1.h"
 #include <stdio.h>
@@ -25,9 +30,6 @@
 #define NATIVE_LIB_EXT ".dll"
 #define GETPID() ((unsigned)_getpid())
 #else
-#ifndef _POSIX_C_SOURCE
-#define _POSIX_C_SOURCE 200809L
-#endif
 #include <dlfcn.h>
 #include <sys/stat.h>
 #include <unistd.h>
