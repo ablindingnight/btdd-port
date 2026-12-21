@@ -1,4 +1,7 @@
 /* 2A03 APU. See apu.h for the two layers (FCEUX-matching state, cycle-clocked synthesis). */
+#if defined(__clang__)
+#pragma STDC FP_CONTRACT OFF
+#endif
 #include "apu.h"
 #include <math.h>
 #include <string.h>

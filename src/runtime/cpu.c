@@ -101,8 +101,8 @@ static uint16_t am_abs_idx_rd(Cpu *c, uint8_t index)
 {
     uint16_t base = am_abs(c);
     uint16_t ea = (uint16_t)(base + index);
-    if ((ea ^ base) & 0x100) {
-        rd(c, (uint16_t)(ea ^ 0x100));
+    if ((ea & 0xFF00) != (base & 0xFF00)) {
+        rd(c, (uint16_t)((ea & 0x00FF) | (base & 0xFF00)));
         add_cycles(c, 1);
     }
     return ea;
@@ -145,8 +145,8 @@ static uint16_t am_ind_y_rd(Cpu *c)
 {
     uint16_t base = ind_y_base(c);
     uint16_t ea = (uint16_t)(base + c->y);
-    if ((ea ^ base) & 0x100) {
-        rd(c, (uint16_t)(ea ^ 0x100));
+    if ((ea & 0xFF00) != (base & 0xFF00)) {
+        rd(c, (uint16_t)((ea & 0x00FF) | (base & 0xFF00)));
         add_cycles(c, 1);
     }
     return ea;
