@@ -19,12 +19,26 @@
 
 #ifdef _WIN32
 #include <direct.h>
+#include <process.h>
 #include <windows.h>
 #define MKDIR(p) _mkdir(p)
+#define NATIVE_LIB_EXT ".dll"
+#define GETPID() ((unsigned)_getpid())
 #else
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include <dlfcn.h>
 #include <sys/stat.h>
+#include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#define NATIVE_LIB_EXT ".dylib"
+#else
+#define NATIVE_LIB_EXT ".so"
+#endif
 #define MKDIR(p) mkdir(p, 0755)
+#define GETPID() ((unsigned)getpid())
 #endif
 
 #ifdef BTDD_LIBTCC
@@ -61,8 +75,29 @@ static const char *pkg_root(void)
             if (slash)
                 *slash = 0;
         }
+#elif defined(__APPLE__)
+        {
+            uint32_t sz = (uint32_t)sizeof root;
+            char *slash;
+            if (_NSGetExecutablePath(root, &sz) != 0)
+                root[0] = 0;
+            slash = strrchr(root, '/');
+            if (slash)
+                *slash = 0;
+        }
 #else
-        root[0] = 0;
+        {
+            ssize_t n = readlink("/proc/self/exe", root, sizeof root - 1);
+            char *slash;
+            if (n <= 0)
+                root[0] = 0;
+            else {
+                root[n] = 0;
+                slash = strrchr(root, '/');
+                if (slash)
+                    *slash = 0;
+            }
+        }
 #endif
         snprintf(probe, sizeof probe, "%s/meta/btdd.meta", root);
         if (!root[0] || !(f = fopen(probe, "rb")))
@@ -114,6 +149,11 @@ static uint8_t *read_all(const char *path, size_t *len)
         return NULL;
     fseek(f, 0, SEEK_END);
     n = ftell(f);
+    if (n < 0) {
+        fclose(f);
+        *len = 0;
+        return NULL;
+    }
     fseek(f, 0, SEEK_SET);
     buf = malloc((size_t)n + 1);
     if (buf && fread(buf, 1, (size_t)n, f) != (size_t)n) {
@@ -140,6 +180,7 @@ static void cache_root(char *out, size_t cap)
     const char *base = getenv("BTDD_CACHE_DIR");
     if (base) {
         snprintf(out, cap, "%s", base);
+        MKDIR(out);
         return;
     }
 #ifdef _WIN32
@@ -161,17 +202,33 @@ static void cache_root(char *out, size_t cap)
     MKDIR(out);
 }
 
+#ifdef BTDD_LIBTCC
+typedef struct { char *buf; size_t cap; } TccErr;
+static void tcc_err_cb(void *opaque, const char *msg)
+{
+    TccErr *e = opaque;
+    if (e && e->buf && e->cap && !e->buf[0])
+        snprintf(e->buf, e->cap, "libtcc: %s", msg);
+}
+#endif
+
 static int compile(const char *dir, const char *dll, char *err, size_t cap)
 {
     char path[1200];
     int b;
 #ifdef BTDD_LIBTCC
     TCCState *s = tcc_new();
+    TccErr te;
     int ok = 1;
     if (!s) {
         snprintf(err, cap, "tcc_new failed");
         return 1;
     }
+    if (cap)
+        err[0] = 0;
+    te.buf = err;
+    te.cap = cap;
+    tcc_set_error_func(s, &te, tcc_err_cb);
     if (getenv("BTDD_TCC_LIB"))
         tcc_set_lib_path(s, getenv("BTDD_TCC_LIB"));
     else if (pkg_root()[0]) { /* release package: TinyCC's include/ and lib/ in tcc/ next to the exe */
@@ -200,7 +257,7 @@ static int compile(const char *dir, const char *dll, char *err, size_t cap)
     if (ok)
         ok = tcc_output_file(s, dll) == 0;
     tcc_delete(s);
-    if (!ok)
+    if (!ok && (!cap || !err[0]))
         snprintf(err, cap, "libtcc could not compile %s", dir);
     return ok ? 0 : 1;
 #else
@@ -210,8 +267,13 @@ static int compile(const char *dir, const char *dll, char *err, size_t cap)
         snprintf(err, cap, "no compiler: this build has no libtcc (BTDD_LIBTCC) and BTDD_CC is not set");
         return 1;
     }
+#ifdef _WIN32
     snprintf(cmd, sizeof cmd, "%s -shared -std=c11 -w %s-I\"%s/src\" -I\"%s/recomp\" -o \"%s\"", cc, HOOKS_FLAG,
              TREE_ROOT, SRC_ROOT, dll);
+#else
+    snprintf(cmd, sizeof cmd, "%s -shared -fPIC -std=c11 -w %s-I\"%s/src\" -I\"%s/recomp\" -o \"%s\"", cc, HOOKS_FLAG,
+             TREE_ROOT, SRC_ROOT, dll);
+#endif
     for (b = -1; b < 8; b++) {
         if (b < 0)
             snprintf(path, sizeof path, " \"%s/native_all.c\"", dir);
@@ -267,6 +329,11 @@ static int load_lib(const char *dll, const NativeApi *api, char *err, size_t cap
 #endif
     if (!reg || !layout) {
         snprintf(err, cap, "%s lacks native_register_all/native_layout", dll);
+#ifdef _WIN32
+        FreeLibrary(h);
+#else
+        dlclose(h);
+#endif
         return 1;
     }
     theirs = layout();
@@ -274,10 +341,61 @@ static int load_lib(const char *dll, const NativeApi *api, char *err, size_t cap
         if (theirs[i] != ours[i]) {
             snprintf(err, cap, "%s was compiled with a different struct layout (item %u: %u vs %u)", dll,
                      (unsigned)i, (unsigned)theirs[i], (unsigned)ours[i]);
+#ifdef _WIN32
+            FreeLibrary(h);
+#else
+            dlclose(h);
+#endif
             return 1;
         }
     if (!reg(api)) {
         snprintf(err, cap, "%s: API version mismatch", dll);
+#ifdef _WIN32
+        FreeLibrary(h);
+#else
+        dlclose(h);
+#endif
+        return 1;
+    }
+    return 0;
+}
+
+static int atomic_install(const char *tmp, const char *dst)
+{
+#ifdef _WIN32
+    if (!MoveFileExA(tmp, dst, MOVEFILE_REPLACE_EXISTING)) {
+        remove(tmp);
+        return -1;
+    }
+    return 0;
+#else
+    if (rename(tmp, dst) != 0) {
+        remove(tmp);
+        return -1;
+    }
+    return 0;
+#endif
+}
+
+static int build_dll(const Rom *rom, const char *meta, const char *dir, const char *dll, const char *conf, char *err,
+                     size_t cap)
+{
+    char tmp[1280];
+    double t0;
+    MKDIR(dir);
+    t0 = now_s();
+    if (btdd_gen_write(rom, NULL, meta, dir, conf, "", 0, err, cap) != 0)
+        return 1;
+    native_jit_seconds_gen = now_s() - t0;
+    snprintf(tmp, sizeof tmp, "%s/native_%u.tmp%s", dir, GETPID(), NATIVE_LIB_EXT);
+    t0 = now_s();
+    if (compile(dir, tmp, err, cap) != 0) {
+        remove(tmp);
+        return 1;
+    }
+    native_jit_seconds_compile = now_s() - t0;
+    if (atomic_install(tmp, dll) != 0 && !file_exists(dll)) {
+        snprintf(err, cap, "cannot install compiled library to %s", dll);
         return 1;
     }
     return 0;
@@ -308,23 +426,37 @@ int native_jit_load(const Rom *rom, const NativeApi *api, char *err, size_t cap)
         return 1;
     }
     {
-        /* the runtime header the generated code is compiled against is part of the key too */
-        char rt_path[1200];
-        size_t rt_len = 0;
-        uint8_t *rt;
-        snprintf(rt_path, sizeof rt_path, "%s/recomp/native_rt.h", SRC_ROOT);
-        rt = read_all(rt_path, &rt_len);
-        n = sizeof rom->prg + meta_len + strlen(ver) + 1 + strlen(cid) + (rt ? rt_len : 0);
+        /* headers that define generated code and struct layout go into the cache key */
+        char hdr_path[1200];
+        uint8_t *hdr[3] = {NULL, NULL, NULL};
+        size_t hlen[3] = {0, 0, 0}, off = 0;
+        int hi;
+        snprintf(hdr_path, sizeof hdr_path, "%s/recomp/native_rt.h", SRC_ROOT);
+        hdr[0] = read_all(hdr_path, &hlen[0]);
+        snprintf(hdr_path, sizeof hdr_path, "%s/src/runtime/cpu.h", TREE_ROOT);
+        hdr[1] = read_all(hdr_path, &hlen[1]);
+        snprintf(hdr_path, sizeof hdr_path, "%s/src/nes/nes.h", TREE_ROOT);
+        hdr[2] = read_all(hdr_path, &hlen[2]);
+        n = sizeof rom->prg + meta_len + strlen(ver) + 1 + strlen(cid) + hlen[0] + hlen[1] + hlen[2];
         buf = malloc(n);
-        if (!buf)
+        if (!buf) {
+            for (hi = 0; hi < 3; hi++)
+                free(hdr[hi]);
+            free(meta_bytes);
+            snprintf(err, cap, "out of memory building cache key");
             return 1;
-        memcpy(buf, rom->prg, sizeof rom->prg);
-        memcpy(buf + sizeof rom->prg, meta_bytes, meta_len);
-        memcpy(buf + sizeof rom->prg + meta_len, ver, strlen(ver) + 1);
-        memcpy(buf + sizeof rom->prg + meta_len + strlen(ver) + 1, cid, strlen(cid));
-        if (rt)
-            memcpy(buf + sizeof rom->prg + meta_len + strlen(ver) + 1 + strlen(cid), rt, rt_len);
-        free(rt);
+        }
+        memcpy(buf + off, rom->prg, sizeof rom->prg); off += sizeof rom->prg;
+        memcpy(buf + off, meta_bytes, meta_len); off += meta_len;
+        memcpy(buf + off, ver, strlen(ver) + 1); off += strlen(ver) + 1;
+        memcpy(buf + off, cid, strlen(cid)); off += strlen(cid);
+        for (hi = 0; hi < 3; hi++) {
+            if (hdr[hi]) {
+                memcpy(buf + off, hdr[hi], hlen[hi]);
+                off += hlen[hi];
+                free(hdr[hi]);
+            }
+        }
     }
     sha1(buf, n, digest);
     free(buf);
@@ -334,22 +466,27 @@ int native_jit_load(const Rom *rom, const NativeApi *api, char *err, size_t cap)
 
     cache_root(root, sizeof root);
     snprintf(dir, sizeof dir, "%s/%.16s", root, key);
-    snprintf(dll, sizeof dll, "%s/native.dll", dir);
+    snprintf(dll, sizeof dll, "%s/native%s", dir, NATIVE_LIB_EXT);
     native_jit_cache_hit = file_exists(dll);
     if (!native_jit_cache_hit) {
-        MKDIR(dir);
-        t0 = now_s();
-        if (btdd_gen_write(rom, NULL, meta, dir, conf, "", 0, err, cap) != 0)
+        if (build_dll(rom, meta, dir, dll, conf, err, cap) != 0)
             return 1;
-        native_jit_seconds_gen = now_s() - t0;
-        t0 = now_s();
-        if (compile(dir, dll, err, cap) != 0)
-            return 1;
-        native_jit_seconds_compile = now_s() - t0;
     }
     t0 = now_s();
-    if (load_lib(dll, api, err, cap) != 0)
-        return 1;
+    if (load_lib(dll, api, err, cap) != 0) {
+        /* stale or corrupt cached DLL: rebuild once and retry */
+        if (native_jit_cache_hit) {
+            native_jit_cache_hit = 0;
+            remove(dll);
+            if (build_dll(rom, meta, dir, dll, conf, err, cap) != 0)
+                return 1;
+            t0 = now_s();
+            if (load_lib(dll, api, err, cap) != 0)
+                return 1;
+        } else {
+            return 1;
+        }
+    }
     native_jit_seconds_load = now_s() - t0;
     snprintf(err, cap, "%s %s", native_jit_cache_hit ? "cache hit" : "compiled", dll);
     return 0;

@@ -1,5 +1,7 @@
 /* Mod registry and hook dispatch (see mods.h). */
 #include "mods.h"
+#include <errno.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -9,6 +11,7 @@ extern const ModDef mod_nolimit;
 extern const ModDef mod_lagfix;
 extern const ModDef mod_widescreen, mod_widesprites, mod_widehud, mod_widefade;
 extern const ModDef mod_cheat_lives5, mod_cheat_code1, mod_cheat_code2;
+extern void mod_cheats_reset(void);
 #define MAX_MODS 32
 static const ModDef *all[MAX_MODS] = {&mod_nolimit, &mod_lives, &mod_widescreen, &mod_widesprites, &mod_widehud,
                                       &mod_widefade, &mod_cheat_lives5, &mod_cheat_code1, &mod_cheat_code2, &mod_lagfix};
@@ -150,6 +153,7 @@ void mods_forget_pending(void)
 {
     while (pending_count)
         drop_pending(pending_count - 1);
+    mod_cheats_reset();
 }
 
 static uint16_t return_address(Nes *n, const Cpu *c)
@@ -174,6 +178,8 @@ static int on_pc(void *ctx, Cpu *c)
             }
         }
     }
+    const ModHook *rep = NULL;
+    int rep_val = 0;
     if (!(map[pc] & MAP_ENTRY))
         return 0;
     for (i = 0; i < n_mods; i++) {
@@ -196,15 +202,19 @@ static int on_pc(void *ctx, Cpu *c)
                 pending[pending_count].value = values[i];
                 map[pending[pending_count].pc] |= MAP_PENDING;
                 pending_count++;
-            } else { /* MOD_REPLACE: run ours, then return to the caller like RTS */
-                calls++;
-                k->fn(n, c, values[i]);
-                c->pc = return_address(n, c);
-                c->s = (uint8_t)(c->s + 2);
-                cpu_add_cycles(c, k->cycles);
-                return 1;
+            } else if (!rep) {
+                rep = k;
+                rep_val = values[i];
             }
         }
+    }
+    if (rep) { /* MOD_REPLACE: run ours, then return to the caller like RTS */
+        calls++;
+        rep->fn(n, c, rep_val);
+        c->pc = return_address(n, c);
+        c->s = (uint8_t)(c->s + 2);
+        cpu_add_cycles(c, rep->cycles);
+        return 1;
     }
     return 0;
 }
@@ -260,8 +270,9 @@ static int parse_value(const ModDef *d, const char *v, int *on, int *value)
         *on = 0;
         return 0;
     }
+    errno = 0;
     x = strtol(v, &end, 10);
-    if (*end)
+    if (end == v || *end || errno == ERANGE || x < INT_MIN || x > INT_MAX)
         return -1;
     if (d->value_min == d->value_max) { /* on/off mod: 0 = off, anything else = on */
         *on = x != 0;

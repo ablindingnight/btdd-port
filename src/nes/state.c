@@ -4,6 +4,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 
 static const char MAGIC[8] = {'B', 'T', 'D', 'D', 'S', 'T', 'A', 'T'};
 
@@ -80,6 +84,10 @@ void nes_state_adopt_host(Nes *n, const Nes *host)
     n->log_traps = host->log_traps;
     if (!n->apu_on || !host->apu_on) {
         n->apu = host->apu; /* nothing to carry over (or nowhere to put it) */
+        if (host->apu_on) {
+            n->apu.last_tick = n->cpu.cycles;
+            n->apu.synth_cycle = n->cpu.cycles;
+        }
     } else {
         n->apu.host = host->apu.host;
         n->apu.out = host->apu.out;
@@ -97,9 +105,34 @@ void nes_state_adopt_host(Nes *n, const Nes *host)
     n->apu_on = host->apu_on;
 }
 
+#define STATE_FB_OFF (offsetof(Nes, ppu) + offsetof(Ppu, fb))
+#define STATE_FB_LEN sizeof(((Ppu *)0)->fb)
+#define STATE_BYTES (sizeof(Nes) - STATE_FB_LEN)
+
 size_t nes_state_size(void)
 {
-    return sizeof(Nes);
+    return STATE_BYTES;
+}
+
+const uint8_t *nes_state_ram(const uint8_t *blob)
+{
+    size_t off = offsetof(Nes, ram);
+    return blob + (off > STATE_FB_OFF ? off - STATE_FB_LEN : off);
+}
+
+static void pack_state(const Nes *t, uint8_t *blob)
+{
+    const uint8_t *p = (const uint8_t *)t;
+    memcpy(blob, p, STATE_FB_OFF);
+    memcpy(blob + STATE_FB_OFF, p + STATE_FB_OFF + STATE_FB_LEN, sizeof(Nes) - (STATE_FB_OFF + STATE_FB_LEN));
+}
+
+static void unpack_state(const uint8_t *blob, Nes *t)
+{
+    uint8_t *p = (uint8_t *)t;
+    memcpy(p, blob, STATE_FB_OFF);
+    memset(p + STATE_FB_OFF, 0, STATE_FB_LEN);
+    memcpy(p + STATE_FB_OFF + STATE_FB_LEN, blob + STATE_FB_OFF, sizeof(Nes) - (STATE_FB_OFF + STATE_FB_LEN));
 }
 
 void nes_state_capture(const Nes *nes, uint8_t *blob)
@@ -107,13 +140,13 @@ void nes_state_capture(const Nes *nes, uint8_t *blob)
     static Nes t; /* blob need not be aligned for Nes */
     memcpy(&t, nes, sizeof t);
     nes_state_clear_host(&t);
-    memcpy(blob, &t, sizeof t);
+    pack_state(&t, blob);
 }
 
 void nes_state_restore(Nes *nes, const uint8_t *blob)
 {
     static Nes t; /* not reentrant; the emulator is single-threaded */
-    memcpy(&t, blob, sizeof t);
+    unpack_state(blob, &t);
     nes_state_adopt_host(&t, nes);
     memcpy(nes, &t, sizeof t);
 }
@@ -133,27 +166,27 @@ static uint32_t get32(const uint8_t *p)
 
 int nes_state_save(const Nes *nes, uint64_t frame, const char *rom_sha1, const char *path)
 {
-    static Nes blob;
-    nes_state_capture(nes, (uint8_t *)&blob);
-    return nes_state_save_blob((const uint8_t *)&blob, frame, rom_sha1, path);
+    static uint8_t blob[STATE_BYTES];
+    nes_state_capture(nes, blob);
+    return nes_state_save_blob(blob, frame, rom_sha1, path);
 }
 
 int nes_state_save_blob(const uint8_t *data, uint64_t frame, const char *rom_sha1, const char *path)
 {
-    static Nes blob;
+    static Nes t;
     uint8_t hdr[NES_STATE_HEADER] = {0};
     char tmp[1100];
     FILE *f;
     int ok;
-    memcpy(&blob, data, sizeof blob);
+    unpack_state(data, &t);
     memcpy(hdr, MAGIC, 8);
     put32(hdr + 8, NES_STATE_VERSION);
-    put32(hdr + 12, (uint32_t)sizeof(Nes));
+    put32(hdr + 12, (uint32_t)STATE_BYTES);
     put32(hdr + 16, nes_state_fingerprint());
     put32(hdr + 24, (uint32_t)frame);
     put32(hdr + 28, (uint32_t)(frame >> 32));
-    hdr[32] = (uint8_t)blob.ppu.model;
-    hdr[33] = (uint8_t)blob.apu_on;
+    hdr[32] = (uint8_t)t.ppu.model;
+    hdr[33] = (uint8_t)t.apu_on;
     if (rom_sha1)
         memcpy(hdr + 40, rom_sha1, strlen(rom_sha1) < 40 ? strlen(rom_sha1) : 40);
     /* write to a temporary name first so a failed save never destroys the previous one */
@@ -163,27 +196,38 @@ int nes_state_save_blob(const uint8_t *data, uint64_t frame, const char *rom_sha
     f = fopen(tmp, "wb");
     if (!f)
         return NES_STATE_IO;
-    ok = fwrite(hdr, 1, sizeof hdr, f) == sizeof hdr && fwrite(&blob, 1, sizeof blob, f) == sizeof blob;
+    ok = fwrite(hdr, 1, sizeof hdr, f) == sizeof hdr && fwrite(data, 1, STATE_BYTES, f) == STATE_BYTES;
     if (fclose(f) != 0 || !ok) {
         remove(tmp);
         return NES_STATE_IO;
     }
-    remove(path);
-    return rename(tmp, path) == 0 ? NES_STATE_OK : NES_STATE_IO;
+#ifdef _WIN32
+    if (!MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING)) {
+        remove(tmp);
+        return NES_STATE_IO;
+    }
+    return NES_STATE_OK;
+#else
+    if (rename(tmp, path) != 0) {
+        remove(tmp);
+        return NES_STATE_IO;
+    }
+    return NES_STATE_OK;
+#endif
 }
 
 int nes_state_load(Nes *nes, uint64_t *frame, const char *rom_sha1, const char *path)
 {
-    static Nes blob;
-    int r = nes_state_read_blob((uint8_t *)&blob, frame, rom_sha1, path);
+    static uint8_t blob[STATE_BYTES];
+    int r = nes_state_read_blob(blob, frame, rom_sha1, path);
     if (r == NES_STATE_OK)
-        nes_state_restore(nes, (const uint8_t *)&blob);
+        nes_state_restore(nes, blob);
     return r;
 }
 
 int nes_state_read_blob(uint8_t *out, uint64_t *frame, const char *rom_sha1, const char *path)
 {
-    static Nes blob;
+    static uint8_t blob[STATE_BYTES];
     uint8_t hdr[NES_STATE_HEADER];
     FILE *f = fopen(path, "rb");
     int ok;
@@ -191,7 +235,7 @@ int nes_state_read_blob(uint8_t *out, uint64_t *frame, const char *rom_sha1, con
         return NES_STATE_IO;
     ok = fread(hdr, 1, sizeof hdr, f) == sizeof hdr;
     if (ok && (memcmp(hdr, MAGIC, 8) || get32(hdr + 8) != NES_STATE_VERSION ||
-               get32(hdr + 12) != (uint32_t)sizeof(Nes) || get32(hdr + 16) != nes_state_fingerprint())) {
+               get32(hdr + 12) != (uint32_t)STATE_BYTES || get32(hdr + 16) != nes_state_fingerprint())) {
         fclose(f);
         return NES_STATE_FORMAT;
     }
@@ -199,11 +243,11 @@ int nes_state_read_blob(uint8_t *out, uint64_t *frame, const char *rom_sha1, con
         fclose(f);
         return NES_STATE_OTHER_ROM;
     }
-    ok = ok && fread(&blob, 1, sizeof blob, f) == sizeof blob;
+    ok = ok && fread(blob, 1, STATE_BYTES, f) == STATE_BYTES;
     fclose(f);
     if (!ok)
         return NES_STATE_FORMAT;
-    memcpy(out, &blob, sizeof blob);
+    memcpy(out, blob, STATE_BYTES);
     if (frame)
         *frame = (uint64_t)get32(hdr + 24) | (uint64_t)get32(hdr + 28) << 32;
     return NES_STATE_OK;

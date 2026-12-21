@@ -44,6 +44,11 @@ static void lives5_after(Nes *n, Cpu *c, int value)
 static uint8_t pressed_saved[2];
 static int saved_valid; /* both codes on: save once, restore once */
 
+void mod_cheats_reset(void)
+{
+    saved_valid = 0;
+}
+
 static void feed(Nes *n, const uint8_t *seq, int len, int pos_addr)
 {
     int pos = n->ram[pos_addr];

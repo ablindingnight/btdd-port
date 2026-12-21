@@ -100,9 +100,12 @@ static void refresh_line(Ppu *p, int lastpixel)
         return;
 
     if (!RENDERING(p)) {
-        int count = (lasttile - p->first_tile) * 8;
-        fill(p, p->line_pos, count);
-        p->line_pos += count;
+        int start = p->first_tile < 2 ? 2 : p->first_tile;
+        int count = lasttile > start ? (lasttile - start) * 8 : 0;
+        if (count > 0) {
+            fill(p, p->line_pos, count);
+            p->line_pos += count;
+        }
         p->first_tile = lasttile;
         if (lastpixel >= FIX_PIXEL && p->fix_pending) {
             fix_vertical(p);
@@ -468,9 +471,13 @@ void ppu_run_frame(Ppu *p)
 void ppu_power(Ppu *p, struct Cpu *cpu, PpuModel model)
 {
     int i;
+    void (*line_done)(struct Ppu *, int, void *) = p->line_done;
+    void *line_done_user = p->line_done_user;
     memset(p, 0, sizeof *p);
     p->cpu = cpu;
     p->model = model;
+    p->line_done = line_done;
+    p->line_done_user = line_done_user;
     /* FCEUX power-on contents: CIRAM/palette/OAM zero, CHR-RAM in its 00 00 00 00 FF FF FF FF pattern */
     for (i = 0; i < 0x2000; i++)
         p->chr[i] = (i & 4) ? 0xFF : 0x00;

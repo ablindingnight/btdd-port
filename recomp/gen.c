@@ -103,27 +103,37 @@ static int decode(int a, Insn *d)
 }
 
 /* ---- growable text ---- */
-typedef struct { char *s; size_t len, cap; } Buf;
+typedef struct { char *s; size_t len, cap; int oom; } Buf;
 
 static void bprintf(Buf *b, const char *fmt, ...)
 {
     va_list ap;
     int n;
+    if (b->oom)
+        return;
     for (;;) {
         size_t room = b->cap - b->len;
         va_start(ap, fmt);
         n = vsnprintf(b->s ? b->s + b->len : NULL, b->s ? room : 0, fmt, ap);
         va_end(ap);
-        if (n < 0)
-            exit(1);
+        if (n < 0) {
+            b->oom = 1;
+            return;
+        }
         if (b->s && (size_t)n < room) {
             b->len += (size_t)n;
             return;
         }
-        b->cap = b->cap * 2 + (size_t)n + 256;
-        b->s = realloc(b->s, b->cap);
-        if (!b->s)
-            exit(1);
+        {
+            size_t ncap = b->cap * 2 + (size_t)n + 256;
+            char *ns = realloc(b->s, ncap);
+            if (!ns) {
+                b->oom = 1;
+                return;
+            }
+            b->s = ns;
+            b->cap = ncap;
+        }
     }
 }
 
@@ -363,7 +373,7 @@ static int load_meta(const char *path)
     int cap_r = 0, cap_t = 0;
     if (!f) {
         fprintf(stderr, "cannot open %s\n", path);
-        exit(2);
+        return 1;
     }
     while (fgets(line, sizeof line, f)) {
         char *tok[32], *p = line;
@@ -390,8 +400,14 @@ static int load_meta(const char *path)
             Routine *r;
             int i;
             if (n_routines == cap_r) {
-                cap_r = cap_r * 2 + 256;
-                routines = realloc(routines, (size_t)cap_r * sizeof *routines);
+                int ncap = cap_r * 2 + 256;
+                Routine *nr = realloc(routines, (size_t)ncap * sizeof *routines);
+                if (!nr) {
+                    fclose(f);
+                    return 1;
+                }
+                routines = nr;
+                cap_r = ncap;
             }
             r = &routines[n_routines++];
             memset(r, 0, sizeof *r);
@@ -405,8 +421,14 @@ static int load_meta(const char *path)
         } else if (is(tok[0], "timing") && nt >= 4) {
             Timing *t;
             if (n_timings == cap_t) {
-                cap_t = cap_t * 2 + 64;
-                timings = realloc(timings, (size_t)cap_t * sizeof *timings);
+                int ncap = cap_t * 2 + 64;
+                Timing *nt_arr = realloc(timings, (size_t)ncap * sizeof *timings);
+                if (!nt_arr) {
+                    fclose(f);
+                    return 1;
+                }
+                timings = nt_arr;
+                cap_t = ncap;
             }
             t = &timings[n_timings++];
             t->bank = atoi(tok[1]);
@@ -666,12 +688,16 @@ int btdd_gen_write(const Rom *rom_in, const char *sha1_hex, const char *meta_pat
             bprintf(&file, "    default: return;\n    }\n");
             if (body.len)
                 bprintf(&file, "%.*s", (int)body.len, body.s);
-            bprintf(&file, "}\nstatic const uint16_t r%d_%04x_at[] = {", b, R->start);
-            for (k = 0; k < ne; k++)
-                bprintf(&file, "%s0x%04X", k ? "," : "", addrs[k]);
-            bprintf(&file, "};\n\n");
-            if (ne)
+            bprintf(&file, "}\n");
+            if (ne) {
+                bprintf(&file, "static const uint16_t r%d_%04x_at[] = {", b, R->start);
+                for (k = 0; k < ne; k++)
+                    bprintf(&file, "%s0x%04X", k ? "," : "", addrs[k]);
+                bprintf(&file, "};\n\n");
                 bprintf(&regs, "    native_register(%d, r%d_%04x, r%d_%04x_at, %d);\n", b, b, R->start, b, R->start, ne);
+            } else {
+                bprintf(&file, "\n");
+            }
             total_routines++;
             total_entries += ne;
             free(body.s);
@@ -681,9 +707,21 @@ int btdd_gen_write(const Rom *rom_in, const char *sha1_hex, const char *meta_pat
             bprintf(&file, "%.*s", (int)regs.len, regs.s);
         bprintf(&file, "}\n");
         snprintf(path, sizeof path, "%s/native_b%d.c", outdir, b);
+        if (file.oom || regs.oom) {
+            snprintf(err, errcap, "out of memory generating %s", path);
+            free(file.s);
+            free(regs.s);
+            free(skipped.s);
+            return 1;
+        }
         f = fopen(path, "wb");
         if (!f || fwrite(file.s, 1, file.len, f) != file.len) {
-            fprintf(stderr, "cannot write %s\n", path);
+            if (f)
+                fclose(f);
+            snprintf(err, errcap, "cannot write %s", path);
+            free(file.s);
+            free(regs.s);
+            free(skipped.s);
             return 1;
         }
         fclose(f);

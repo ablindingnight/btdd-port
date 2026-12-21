@@ -300,22 +300,21 @@ static void evaluate_sprites(Ppu *p, int yp, int slot)
 
     for (i = 0; i < 64; i++) {
         const uint8_t *spr = p->oam + i * 4;
-        if (count < 64)
-            p->oams[slot][count][7] = 0;
         if (yp >= spr[0] && yp < spr[0] + height) {
-            if (count >= 8 && PPU_ON(p)) {
-                p->status |= 0x20;
+            if (count >= 8) {
+                if (PPU_ON(p))
+                    p->status |= 0x20;
                 break;
             }
-            if (count < 64) {
-                memcpy(p->oams[slot][count], spr, 4);
-                p->oams[slot][count][7] = 1;
-                p->oams[slot][count][6] = (uint8_t)i;
-            }
+            memcpy(p->oams[slot][count], spr, 4);
+            p->oams[slot][count][7] = 1;
+            p->oams[slot][count][6] = (uint8_t)i;
             count++;
         }
     }
-    p->oam_counts[slot] = count > 64 ? 64 : count;
+    for (i = count; i < 8; i++)
+        p->oams[slot][i][7] = 0;
+    p->oam_counts[slot] = count;
 }
 
 static void fetch_sprites(Ppu *p, int sl, int yp, int slot)

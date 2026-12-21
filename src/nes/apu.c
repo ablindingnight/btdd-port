@@ -119,6 +119,41 @@ void apu_render(Apu *a, uint64_t to)
     }
     while (a->synth_cycle < to) {
         int x;
+        /* fast-forward across cycles where no channel timer expires and no sample is emitted */
+        int32_t tmin = a->pulse_timer[0];
+        if (a->pulse_timer[1] < tmin)
+            tmin = a->pulse_timer[1];
+        if (a->tri_timer < tmin)
+            tmin = a->tri_timer;
+        if (a->noise_timer < tmin)
+            tmin = a->noise_timer;
+        if (tmin > 2) {
+            uint64_t rem = to - a->synth_cycle;
+            double need = a->out_step - a->out_acc;
+            int32_t skip = tmin - 1;
+            if ((uint64_t)skip > rem)
+                skip = (int32_t)rem;
+            if (need <= 1.0)
+                skip = 0;
+            else {
+                int32_t srem = (int32_t)need;
+                if ((double)srem >= need)
+                    srem--;
+                if (srem < skip)
+                    skip = srem;
+            }
+            if (skip >= 2) {
+                a->pulse_timer[0] -= skip;
+                a->pulse_timer[1] -= skip;
+                a->tri_timer -= skip;
+                a->noise_timer -= skip;
+                a->sum += (double)mix_now(a) * (double)skip;
+                a->sum_n += skip;
+                a->out_acc += (double)skip;
+                a->synth_cycle += (uint64_t)skip;
+                continue;
+            }
+        }
         /* clock timers for this CPU cycle */
         for (x = 0; x < 2; x++) {
             if (--a->pulse_timer[x] <= 0) {

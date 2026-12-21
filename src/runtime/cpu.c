@@ -529,8 +529,10 @@ void cpu_reset(Cpu *cpu)
 void cpu_step(Cpu *cpu)
 {
     if (cpu->irq) {
+        uint64_t cyc = cpu->cycles;
         poll_interrupts(cpu);
-        return;
+        if (cpu->cycles != cyc)
+            return; /* interrupt vector was actually taken */
     }
     if (!cpu->jammed)
         execute(cpu);

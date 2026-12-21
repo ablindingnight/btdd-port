@@ -224,11 +224,11 @@ static inline NativeFn n_next(Cpu *c)
 #ifdef BTDD_CPU_HOOKS
 #define N_PRE(c, a) do { if ((c)->insn_hook) { (c)->pc = (a); (c)->insn_hook((c)->ctx, (c)); } } while (0)
 #define N_TICK(c, a) do { if ((c)->tick_hook) { (c)->pc = (a); (c)->tick_hook((c)->ctx, (c)); } } while (0)
-#define N_FASTOK(c) (!(c)->tick_hook && !(c)->insn_hook)
+#define N_FASTOK(c) (!(c)->tick_hook && !(c)->insn_hook && !(c)->pc_hook_map)
 #else
 #define N_PRE(c, a) ((void)0)
 #define N_TICK(c, a) ((void)0)
-#define N_FASTOK(c) 1
+#define N_FASTOK(c) (!(c)->pc_hook_map)
 #endif
 
 /* TinyCC does not inline functions, so a call per helper per 6502 instruction made tcc-built code slower than the

@@ -171,6 +171,14 @@ void nes_power(Nes *n, PpuModel model)
     memset(&n->stats, 0, sizeof n->stats);
     ppu_power(&n->ppu, &n->cpu, model);
     cpu_power(&n->cpu);
+    if (n->apu_on) {
+        float *out = n->apu.out;
+        size_t cap = n->apu.out_cap;
+        int sr = n->apu.sample_rate;
+        ApuHost host = n->apu.host;
+        apu_power(&n->apu, sr, &host);
+        apu_set_buffer(&n->apu, out, cap);
+    }
 }
 
 void nes_set_pads(Nes *n, uint8_t pad1, uint8_t pad2)

@@ -17,7 +17,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define NES_STATE_VERSION 1
+#define NES_STATE_VERSION 2
 #define NES_STATE_HEADER 80
 
 enum {
@@ -33,6 +33,8 @@ size_t nes_state_size(void);
 void nes_state_capture(const Nes *nes, uint8_t *blob);
 /* Replaces the machine state of `nes` with blob, keeping nes's host fields (hooks, buffers, picture). */
 void nes_state_restore(Nes *nes, const uint8_t *blob);
+/* Pointer to the 2 KB CPU RAM inside a captured state blob. */
+const uint8_t *nes_state_ram(const uint8_t *blob);
 
 /* Low-level helpers (also used by cov/snapshot.c): zero the host fields of a copy; copy the host fields
  * of `host` into `n` (APU: if either side has no APU attached, n keeps host's whole APU). */
