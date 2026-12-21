@@ -63,7 +63,9 @@ def shard(i, a, deadline, log, state, env):
         if not run(cmd, out, deadline, env):
             say(log, 'shard %d: stopped at the deadline' % i)
             return
-        text = open(out, encoding='utf-8', errors='replace').read()[before:]
+        with open(out, 'rb') as f:
+            f.seek(before)
+            text = f.read().decode('utf-8', errors='replace')
         tried = text.count(' kind ')
         say(log, 'shard %d: chunk done, %d routines tried, passing C now %d (+%d during the chunk)' % (
             i, tried, passing(), passing() - n0))

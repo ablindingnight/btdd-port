@@ -170,9 +170,16 @@ def callee_sources(callees, work, bank=None, candidate=None):
             mine = candidate if i < 0 else private_file(callees[i][0], bank)
             if mine and os.path.isfile(mine):
                 for n in re.findall(r'\b([A-Za-z_]\w*)\s*\(\s*m\s*\)', open(mine, encoding='utf-8').read()):
-                    if n in by_name and n not in seen:
+                    if n in seen:
+                        continue
+                    addr_n = by_name.get(n)
+                    if addr_n is None:
+                        m_syn = re.match(r'^(?:code|sub|loc|unk|unknown|e)_([0-9a-fA-F]{4})$', n)
+                        if m_syn:
+                            addr_n = int(m_syn.group(1), 16)
+                    if addr_n is not None:
                         seen.add(n)
-                        callees.append((n, by_name[n]))
+                        callees.append((n, addr_n))
             i += 1
     for name, addr in callees:
         protos.append('void %s(M6 *m); /* $%04X */' % (name, addr))
@@ -198,7 +205,12 @@ def build(candidate, work, callees=None, bank=None):
         for inc in re.findall(r'#include "([^"]+)"', text):
             if os.path.isfile(inc):
                 text += open(inc, encoding='utf-8', errors='replace').read()
-        decl = set(re.findall(r'\b(?:u?int(?:8|16|32)_t|int|unsigned|char|bool|long)\s+([A-Za-z_]\w*)', text))
+        decl = set()
+        for m_d in re.finditer(r'\b(?:u?int(?:8|16|32)_t|int|unsigned|char|bool|long)\s+([^;(){}\n]+)', text):
+            for part in m_d.group(1).split(','):
+                m_id = re.match(r'^\s*\*?\s*([A-Za-z_]\w*)', part)
+                if m_id:
+                    decl.add(m_id.group(1))
         write_names(os.path.join(work, 'm6_names_%d.h' % i), decl)
         wrap = os.path.join(work, 'unit_%d.c' % i)
         with open(wrap, 'w', newline='\n') as f:

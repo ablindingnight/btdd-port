@@ -90,21 +90,25 @@ def extract_c(text):
 
 
 def series_counts():
-    """routine name -> number of model series (try-1 entries) in runs.jsonl, readability-pass tries excluded."""
+    """(bank, addr) -> number of model series (try-1 entries) in runs.jsonl, readability-pass tries excluded."""
     out = {}
     if os.path.isfile(LOG):
         for line in open(LOG, encoding='utf-8'):
             if line.strip():
                 e = json.loads(line)
-                if (e.get('tag') != 'simplify' and e.get('routine') and e.get('try') == 1 and
-                        e.get('result') != 'setup'):  # a 'no corpus' setup is not a real try
-                    out[e['routine']] = out.get(e['routine'], 0) + 1
+                if e.get('tag') == 'simplify' or e.get('bank') is None or not e.get('addr') or e.get('try') != 1:
+                    continue
+                # plain 'no corpus' setup is not a real try, but a RANDOM-ONLY <200 failure did run the model
+                if e.get('result') == 'setup' and not e.get('random_only'):
+                    continue
+                k = (int(e['bank']), int(e['addr'], 16))
+                out[k] = out.get(k, 0) + 1
     return out
 
 
 def tried_before(max_series=0):
-    """Routine names with more than max_series model series in runs.jsonl (0: any try at all)."""
-    return {n for n, c in series_counts().items() if c > max_series}
+    """(bank, addr) keys with more than max_series model series in runs.jsonl (0: any try at all)."""
+    return {k for k, c in series_counts().items() if c > max_series}
 
 
 def log(entry):
@@ -246,16 +250,16 @@ def main():
             f = line.split()
             if len(f) >= 2:
                 todo.append((int(f[0], 16), int(f[1], 16)))
-    done = set(os.path.splitext(n)[0] for n in os.listdir(PRIVATE)) if os.path.isdir(PRIVATE) else set()
+    done = m6_test.passing_keys()
     results = []
     for bank, addr in todo:
         if len(results) >= a.routines:
             break
         name = next((r['name'] for r in m6_prompt.m6_pick.routines() if r['bank'] == bank and r['start'] == addr),
                     None)
-        if name in done and not a.rerun:
+        if (bank, addr) in done and not a.rerun:
             continue
-        if a.new_only and name in tried_before():
+        if a.new_only and (bank, addr) in tried_before():
             continue
         if not m6_test.corpus_files(bank, addr):
             continue
@@ -277,7 +281,7 @@ def kinds_ready(kinds, max_size, skip, random_only=False):
     dirs = m6_test.corpus_dirs()
     out = []
     for r in pick.routines():
-        if (r['bank'], r['start']) in passing or r['name'] in skip or r['end'] - r['start'] + 1 > max_size:
+        if (r['bank'], r['start']) in passing or (r['bank'], r['start']) in skip or r['end'] - r['start'] + 1 > max_size:
             continue
         mem = raw[r['bank'] * 0x8000:(r['bank'] + 1) * 0x8000]
         ok, kind, targets, why = pick.classify(mem, r)
@@ -305,7 +309,7 @@ def kinds_mode(a):
             print('no more routines of kinds %s with a corpus' % a.kinds)
             break
         r, kind, share, calls = ready[0]
-        tried.add(r['name'])
+        tried.add((r['bank'], r['start']))
         print('%s (bank %d $%04X) kind %s, %d bytes, callees with C %.0f%%, %d calls' % (
             r['name'], r['bank'], r['start'], kind, r['end'] - r['start'] + 1, 100 * share, calls), flush=True)
         ok, n, tot = safe_solve(r['bank'], r['start'], a.tries)
@@ -320,13 +324,13 @@ def callgraph_mode(a):
     while len(results) < a.routines:
         passing = set(os.path.splitext(n)[0] for n in os.listdir(PRIVATE)) if os.path.isdir(PRIVATE) else set()
         ready = [(c, r, names) for c, r, names in m6_prompt.m6_pick.callgraph_ready(passing, stubs=a.stub_callees)
-                 if r['name'] not in tried and m6_test.corpus_files(r['bank'], r['start'], dirs)
-                 and not (a.new_only and r['name'] in tried_before())]
+                 if (r['bank'], r['start']) not in tried and m6_test.corpus_files(r['bank'], r['start'], dirs)
+                 and not (a.new_only and (r['bank'], r['start']) in tried_before())]
         if not ready:
             print('no more routines whose callees all pass (and that have a corpus)')
             break
         c, r, names = ready[0]
-        tried.add(r['name'])
+        tried.add((r['bank'], r['start']))
         print('%s (bank %d $%04X) calls %s' % (r['name'], r['bank'], r['start'], ', '.join(names)))
         ok, n, tot = safe_solve(r['bank'], r['start'], a.tries)
         results.append((r['name'], ok, n, tot))

@@ -37,10 +37,10 @@ Current passing C:
 ```"""
 
 
-def simplify(name, bank, addr, insns, mem, tries):
+def simplify(name, bank, addr, insns, mem, tries, current=None):
     messages, outs, r = m6_prompt.build(bank, addr)
     short = m6_run.short_prompt(messages)
-    current = os.path.join(m6_test.PRIVATE, name + '.c')
+    current = current or m6_test.private_file(name, bank) or os.path.join(m6_test.PRIVATE, name + '.c')
     old_text = open(current, encoding='utf-8').read()
     old_code = '\n'.join(old_text.splitlines()[1:])
     old_score = m6_lint.total(m6_lint.score(current, outs), insns)
@@ -102,41 +102,48 @@ def main():
                     'were all accepted (round 1: never tried); a rejected rewrite ends the rounds of that routine')
     a = ap.parse_args()
     info = m6_lint.routine_info()
-    rounds, accepted = {}, {}  # readability series per routine, and how many of them were accepted
+    rounds, accepted = {}, {}  # readability series per (bank, addr), and how many of them were accepted
     if os.path.isfile(m6_run.LOG):
         import json
         for line in open(m6_run.LOG, encoding='utf-8'):
             if '"simplify"' in line:
                 e = json.loads(line)
-                n = e.get('routine')
+                if e.get('bank') is None or not e.get('addr'):
+                    continue
+                k = (int(e['bank']), int(e['addr'], 16))
                 if e.get('try') == 1:
-                    rounds[n] = rounds.get(n, 0) + 1
-                if e.get('result') == 'pass' and e.get('lint_after') is not None and e['lint_after'] < e['lint_before']:
-                    accepted[n] = accepted.get(n, 0) + 1
+                    rounds[k] = rounds.get(k, 0) + 1
+                if (e.get('result') == 'pass' and e.get('lint_after') is not None
+                        and e['lint_after'] <= e['lint_before'] - 1.0):
+                    accepted[k] = accepted.get(k, 0) + 1
     rows = []
+    only_set = set(a.only.split(',')) if a.only else None
     for f in os.listdir(m6_test.PRIVATE):
-        name = os.path.splitext(f)[0]
-        if not f.endswith('.c') or name not in info:
+        if not f.endswith('.c'):
             continue
-        if a.only and name not in a.only.split(','):
+        path = os.path.join(m6_test.PRIVATE, f)
+        key = m6_test._header_key(path)
+        if not key or key not in info:
             continue
-        text = open(os.path.join(m6_test.PRIVATE, f), encoding='utf-8').readline()
-        if not a.only and (rounds.get(name, 0) != a.round - 1 or accepted.get(name, 0) != a.round - 1 or
-                           (a.round == 1 and 'Simplified' in text)):
+        name, bank, addr, insns, mem = info[key]
+        if only_set and name not in only_set and ('%d:%04x' % (bank, addr)) not in only_set:
             continue
-        bank, addr, insns, mem = info[name]
+        text = open(path, encoding='utf-8').readline()
+        if not only_set and (rounds.get(key, 0) != a.round - 1 or accepted.get(key, 0) != a.round - 1 or
+                             (a.round == 1 and 'Simplified' in text)):
+            continue
         si, sn = (int(x) for x in a.shard.split('/'))
         if (bank * 0x10000 + addr) % sn != si:
             continue
         outs, _ = m6_prompt.caller_outputs(bank, addr, mem)
-        rows.append((m6_lint.total(m6_lint.score(os.path.join(m6_test.PRIVATE, f), outs), insns), name))
+        rows.append((m6_lint.total(m6_lint.score(path, outs), insns), key, path))
     rows.sort(reverse=True)
     done = []
-    for sc, name in rows[:a.routines]:
-        bank, addr, insns, mem = info[name]
+    for sc, key, path in rows[:a.routines]:
+        name, bank, addr, insns, mem = info[key]
         print('%s (bank %d $%04X), lint %.1f' % (name, bank, addr, sc))
         try:
-            done.append((name,) + simplify(name, bank, addr, insns, mem, a.tries))
+            done.append((name,) + simplify(name, bank, addr, insns, mem, a.tries, current=path))
         except (OSError, ValueError, KeyError, RuntimeError) as e:
             print('  error: %r' % e)
     print('\nreplaced %d/%d' % (sum(1 for d in done if d[1]), len(done)))

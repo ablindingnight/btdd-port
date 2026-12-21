@@ -200,6 +200,11 @@ static uint8_t *load(const char *path, size_t *len)
         return NULL;
     fseek(f, 0, SEEK_END);
     n = ftell(f);
+    if (n <= 0) {
+        fclose(f);
+        *len = 0;
+        return NULL;
+    }
     fseek(f, 0, SEEK_SET);
     buf = malloc((size_t)n);
     if (buf && fread(buf, 1, (size_t)n, f) != (size_t)n) {
@@ -429,6 +434,11 @@ int main(int argc, char **argv)
             smp.a = p[0]; smp.x = p[1]; smp.y = p[2]; smp.s = p[3]; smp.p = p[4]; smp.bank = p[5];
             smp.out_a = p[6]; smp.out_x = p[7]; smp.out_y = p[8]; smp.out_p = p[9];
             smp.n_acc = (uint16_t)g16(p + 10);
+            if (smp.n_acc > M6_MAX_ACC || off + 16 + 2048 + 4 * (size_t)smp.n_acc > len) {
+                fprintf(stderr, "truncated or oversized corpus record in %s (#%u, n_acc=%u)\n", argv[f], i, smp.n_acc);
+                free(buf);
+                return 2;
+            }
             smp.out_ram_hash = g32(p + 12);
             memcpy(smp.ram, p + 16, 2048);
             for (k = 0; k < smp.n_acc; k++) {

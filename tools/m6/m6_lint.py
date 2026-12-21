@@ -44,7 +44,7 @@ def total(s, insns):
 
 
 def routine_info():
-    """name -> (bank, addr, instruction count, outputs)"""
+    """(bank, addr) -> (name, bank, addr, instruction count, mem)"""
     raw = open(m6_test.ROM, 'rb').read()[16:]
     out = {}
     for r in m6_pick.routines():
@@ -56,7 +56,7 @@ def routine_info():
                 break
             n += 1
             a += d[2]
-        out[r['name']] = (r['bank'], r['start'], n, mem)
+        out[(r['bank'], r['start'])] = (r['name'], r['bank'], r['start'], n, mem)
     return out
 
 
@@ -64,15 +64,17 @@ def main():
     files = sys.argv[1:] or sorted(os.path.join(m6_test.PRIVATE, f) for f in os.listdir(m6_test.PRIVATE)
                                    if f.endswith('.c'))
     info = routine_info()
+    by_name = {v[0]: v for v in info.values()}
     rows = []
     for f in files:
-        name = os.path.splitext(os.path.basename(f))[0]
-        if name not in info:
+        key = m6_test._header_key(f)
+        entry = info.get(key) if key else by_name.get(os.path.splitext(os.path.basename(f))[0])
+        if not entry:
             continue
-        bank, addr, insns, mem = info[name]
+        name, bank, addr, insns, mem = entry
         outs, sites = m6_prompt.caller_outputs(bank, addr, mem)
         s = score(f, outs)
-        rows.append((total(s, insns), name, insns, s))
+        rows.append((total(s, insns), '%s (b%d)' % (name, bank), insns, s))
     rows.sort(key=lambda x: -x[0])
     print('score  routine              insns  named_raw goto flag_noise asm_comments lines')
     for t, name, insns, s in rows:
