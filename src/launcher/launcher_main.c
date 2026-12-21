@@ -277,6 +277,7 @@ int main(int argc, char **argv)
         if (rc)
             SDL_Log("not ready: pick and check the ROM in the launcher first");
         a->game = NULL; /* leave it running */
+        app_quit(a);
         SDL_Quit();
         return rc ? 1 : 0;
     }
@@ -311,7 +312,7 @@ int main(int argc, char **argv)
         if (theme_load_logo(art) != 0)
             SDL_Log("no emblem artwork (%s): using the drawn one", art);
     }
-    a->focus[SCR_HOME] = 8; /* PLAY */
+    a->focus[SCR_HOME] = -1; /* draw_home snaps initial focus to PLAY! regardless of update banner */
 
     if (uitest)
         rc = ui_test(a);
@@ -326,6 +327,7 @@ int main(int argc, char **argv)
             if (a->cfg.rom[0])
                 app_start_first_run(a, STEP_VERIFY);
         }
+        SDL_Gamepad *pads[8] = {0};
         while (!a->quit) {
             SDL_Event e;
             UiIn in;
@@ -372,7 +374,25 @@ int main(int argc, char **argv)
                     if (e.button.button == SDL_BUTTON_LEFT)
                         in.click = 1;
                     break;
-                case SDL_EVENT_GAMEPAD_ADDED: SDL_OpenGamepad(e.gdevice.which); break;
+                case SDL_EVENT_GAMEPAD_ADDED: {
+                    int pi;
+                    for (pi = 0; pi < 8; pi++)
+                        if (!pads[pi]) {
+                            pads[pi] = SDL_OpenGamepad(e.gdevice.which);
+                            break;
+                        }
+                    break;
+                }
+                case SDL_EVENT_GAMEPAD_REMOVED: {
+                    int pi;
+                    for (pi = 0; pi < 8; pi++)
+                        if (pads[pi] && SDL_GetGamepadID(pads[pi]) == e.gdevice.which) {
+                            SDL_CloseGamepad(pads[pi]);
+                            pads[pi] = NULL;
+                            break;
+                        }
+                    break;
+                }
                 case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
                     pad = in.pad = 1;
                     switch (e.gbutton.button) {
@@ -422,6 +442,12 @@ int main(int argc, char **argv)
             SDL_RenderClear(r);
             screens_draw(a, &in);
             SDL_RenderPresent(r);
+        }
+        {
+            int pi;
+            for (pi = 0; pi < 8; pi++)
+                if (pads[pi])
+                    SDL_CloseGamepad(pads[pi]);
         }
     }
     theme_quit();

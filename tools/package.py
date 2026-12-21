@@ -30,16 +30,29 @@ import zipfile
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BATTLE = os.path.dirname(REPO)
 TINYCC = os.path.join(BATTLE, 'tools', 'tinycc')
-VS = r'C:\Program Files\Microsoft Visual Studio\18\Community'
+def find_vs():
+    vsw = r'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe'
+    if os.path.isfile(vsw):
+        r = subprocess.run([vsw, '-latest', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+                            '-property', 'installationPath'], capture_output=True, text=True)
+        p = r.stdout.strip()
+        if p and os.path.isdir(p):
+            return p
+    return r'C:\Program Files\Microsoft Visual Studio\18\Community'
+
+
+VS = find_vs()
 VS_CMAKE = os.path.join(VS, r'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe')
+if not os.path.isfile(VS_CMAKE):
+    VS_CMAKE = shutil.which('cmake') or VS_CMAKE
 EXES = ['PondToPavement.exe', 'btdd_play.exe', 'btdd_jit.exe', 'btdd_headless.exe']
 SYSTEM_DLLS = {'kernel32.dll', 'user32.dll', 'gdi32.dll', 'advapi32.dll', 'shell32.dll', 'ole32.dll', 'oleaut32.dll',
                'imm32.dll', 'version.dll', 'winmm.dll', 'setupapi.dll', 'ws2_32.dll', 'iphlpapi.dll', 'cfgmgr32.dll',
                'hid.dll', 'dxgi.dll', 'd3d11.dll', 'd3d12.dll', 'dwmapi.dll', 'uxtheme.dll', 'shlwapi.dll',
                'comdlg32.dll', 'winhttp.dll', 'msvcrt.dll', 'bcrypt.dll', 'crypt32.dll', 'combase.dll', 'ntdll.dll', 'opengl32.dll',
                'dinput8.dll', 'xinput1_4.dll', 'mfplat.dll', 'mf.dll', 'mfreadwrite.dll', 'avrt.dll', 'powrprof.dll',
-               'userenv.dll', 'secur32.dll', 'rpcrt4.dll', 'sechost.dll', 'winhttp.dll', 'wininet.dll', 'normaliz.dll',
-               'wtsapi32.dll', 'mmdevapi.dll', 'propsys.dll', 'dbghelp.dll', 'psapi.dll', 'libtcc.dll'}
+               'userenv.dll', 'secur32.dll', 'rpcrt4.dll', 'sechost.dll', 'wininet.dll', 'normaliz.dll',
+               'wtsapi32.dll', 'mmdevapi.dll', 'propsys.dll', 'dbghelp.dll', 'psapi.dll'}
 
 
 def run(cmd, **kw):
@@ -49,8 +62,8 @@ def run(cmd, **kw):
 
 def build():
     b = os.path.join(REPO, 'build-pkg')
-    cfg = [VS_CMAKE, '-S', REPO, '-B', b, '-DBTDD_LIBTCC=ON', '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded',
-           '-DBTDD_TINYCC_DIR=' + os.path.join(TINYCC, 'tcc')]
+    cfg = [VS_CMAKE, '-S', REPO, '-B', b, '-DBTDD_LIBTCC=ON', '-DBTDD_RELEASE_PATHS=ON',
+           '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded', '-DBTDD_TINYCC_DIR=' + os.path.join(TINYCC, 'tcc')]
     if run(cfg, stdout=subprocess.DEVNULL).returncode:
         sys.exit('configure failed')
     targets = ['btdd_launcher', 'btdd_play', 'btdd_jit', 'btdd_headless']
@@ -85,7 +98,9 @@ def stage(bin_dir, dest):
     # the native build only needs the C library headers; the Windows API headers are not used (and their text trips
     # the ROM-string audit: they contain a word that is also one of the game's strings)
     shutil.rmtree(os.path.join(dest, 'tcc', 'include', 'winapi'), ignore_errors=True)
-    os.remove(os.path.join(dest, 'tcc', 'include', 'excpt.h'))
+    excpt = os.path.join(dest, 'tcc', 'include', 'excpt.h')
+    if os.path.exists(excpt):
+        os.remove(excpt)
     copytree(os.path.join(tcc, 'lib'), os.path.join(dest, 'tcc', 'lib'))
     lic = os.path.join(dest, 'licenses')
     os.makedirs(lic)
@@ -126,7 +141,8 @@ def deps_ok(folder):
                              text=True).stdout
         dlls = sorted({l.strip().lower() for l in out.splitlines()
                        if l.strip().lower().endswith('.dll') and not l.strip().lower().startswith('dump of file')})
-        bad = [d for d in dlls if d not in SYSTEM_DLLS and not d.startswith('api-ms-win-')]
+        allowed = SYSTEM_DLLS | ({'libtcc.dll'} if e == 'btdd_jit.exe' else set())
+        bad = [d for d in dlls if d not in allowed and not d.startswith('api-ms-win-')]
         print('  %-20s imports %s%s' % (e, ', '.join(dlls), ('  NOT SYSTEM: ' + ', '.join(bad)) if bad else ''))
         ok &= not bad
     return ok
@@ -141,7 +157,7 @@ def selftest(folder, rom):
     open(os.path.join(folder, 'btdd.cfg'), 'w').close()  # settings stay in the test folder (not the user's)
     r = subprocess.run([os.path.join(folder, 'PondToPavement.exe'), '--selftest', '--rom', rom], capture_output=True,
                        text=True, env=env, cwd=folder, timeout=900)
-    for l in r.stdout.strip().splitlines():
+    for l in (r.stdout + r.stderr).strip().splitlines():
         print('  ' + l)
     return r.returncode == 0 and 'ready: yes' in r.stdout
 

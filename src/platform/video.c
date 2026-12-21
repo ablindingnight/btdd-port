@@ -28,7 +28,9 @@ int video_open(Video *v, const char *title, int scale, int aspect, int fullscree
     {
         int w, h;
         geometry_window(aspect, scale, NES_W, NES_H, &w, &h);
-        v->win = SDL_CreateWindow(title, w, h, SDL_WINDOW_RESIZABLE | (fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
+        v->win = SDL_CreateWindow(title, w, h,
+                                  SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
+                                      (fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
     }
     if (!v->win)
         return -1;
@@ -42,12 +44,20 @@ int video_open(Video *v, const char *title, int scale, int aspect, int fullscree
     v->ren = SDL_CreateRenderer(v->win, (renderer && renderer[0] && SDL_strcasecmp(renderer, "auto")) ? renderer : NULL);
     if (!v->ren)
         v->ren = SDL_CreateRenderer(v->win, NULL); /* unknown driver name: fall back */
-    if (!v->ren)
+    if (!v->ren) {
+        SDL_DestroyWindow(v->win);
+        v->win = NULL;
         return -1;
+    }
     v->pic_w = NES_W;
     v->tex = SDL_CreateTexture(v->ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, NES_W, NES_H);
-    if (!v->tex)
+    if (!v->tex) {
+        SDL_DestroyRenderer(v->ren);
+        SDL_DestroyWindow(v->win);
+        v->ren = NULL;
+        v->win = NULL;
         return -1;
+    }
     SDL_Log("renderer: %s (created in %llu ms)", SDL_GetRendererName(v->ren),
             (unsigned long long)((SDL_GetTicksNS() - t1) / 1000000));
     return 0;
@@ -264,6 +274,25 @@ static void present_gpu(Video *v, const uint32_t *pixels, const char *const *tex
         return;
     gpu_present(v->gpu, pixels + v->crop * v->pic_w, v->idx ? v->idx + v->crop * v->pic_w : NULL,
                 (GpuPreset)v->preset, dst, text_lines > 0 && v->overlay_ren ? v->overlay : NULL);
+    if (shot_path[0]) {
+        if (ww > 0 && wh > 0) {
+            uint32_t *buf = SDL_malloc((size_t)ww * (size_t)wh * sizeof(uint32_t));
+            if (buf) {
+                if (gpu_render_offscreen(v->gpu, pixels + v->crop * v->pic_w,
+                                         v->idx ? v->idx + v->crop * v->pic_w : NULL, (GpuPreset)v->preset, ww, wh, dst,
+                                         buf) == 0) {
+                    SDL_Surface *s = SDL_CreateSurfaceFrom(ww, wh, SDL_PIXELFORMAT_ARGB8888, buf, ww * 4);
+                    if (s) {
+                        if (!SDL_SavePNG(s, shot_path))
+                            SDL_Log("window shot: %s", SDL_GetError());
+                        SDL_DestroySurface(s);
+                    }
+                }
+                SDL_free(buf);
+            }
+        }
+        shot_path[0] = 0;
+    }
 }
 
 static void present(Video *v, const uint32_t *pixels, const char *const *text, int text_lines, int style)

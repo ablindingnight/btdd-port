@@ -60,7 +60,7 @@ int update_newer(const char *theirs, const char *ours)
     return 0;
 }
 
-static int run(void *p)
+static int SDLCALL run(void *p)
 {
     Update *u = p;
     static char body[64 * 1024];

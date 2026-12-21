@@ -136,20 +136,16 @@ static int codes(Bits *s, const Huff *lc, const Huff *dc)
 
 static int fixed(Bits *s)
 {
-    static Huff lc, dc;
-    static int done;
-    if (!done) {
-        short l[288];
-        int i;
-        for (i = 0; i < 144; i++) l[i] = 8;
-        for (; i < 256; i++) l[i] = 9;
-        for (; i < 280; i++) l[i] = 7;
-        for (; i < 288; i++) l[i] = 8;
-        build(&lc, l, 288);
-        for (i = 0; i < 30; i++) l[i] = 5;
-        build(&dc, l, 30);
-        done = 1;
-    }
+    Huff lc, dc;
+    short l[288];
+    int i;
+    for (i = 0; i < 144; i++) l[i] = 8;
+    for (; i < 256; i++) l[i] = 9;
+    for (; i < 280; i++) l[i] = 7;
+    for (; i < 288; i++) l[i] = 8;
+    build(&lc, l, 288);
+    for (i = 0; i < 30; i++) l[i] = 5;
+    build(&dc, l, 30);
     return codes(s, &lc, &dc);
 }
 
@@ -163,7 +159,7 @@ static int dynamic(Bits *s)
         return -1;
     for (i = 0; i < 19; i++)
         lengths[order[i]] = (short)(i < ncode ? bits(s, 3) : 0);
-    if (build(&lc, lengths, 19) != 0)
+    if (build(&lc, lengths, 19) < 0)
         return -1;
     for (i = 0; i < nlen + ndist;) {
         int sym = decode(s, &lc), len = 0, rep;
@@ -206,11 +202,14 @@ static int inflate_raw(const uint8_t *in, size_t len, uint8_t *out, size_t cap, 
         if (s.err)
             return -1;
         if (type == 0) {
-            unsigned n;
+            unsigned n, nlen;
             s.buf = 0, s.cnt = 0;
             if (s.pos + 4 > s.len)
                 return -1;
             n = s.in[s.pos] | (unsigned)s.in[s.pos + 1] << 8;
+            nlen = s.in[s.pos + 2] | (unsigned)s.in[s.pos + 3] << 8;
+            if ((n ^ nlen) != 0xFFFFu)
+                return -1;
             s.pos += 4;
             if (s.pos + n > s.len)
                 return -1;

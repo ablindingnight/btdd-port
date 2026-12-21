@@ -49,7 +49,10 @@ static void now_stamp(char *file_stamp, size_t fl, char *human, size_t hl)
     SDL_Time t;
     SDL_DateTime d;
     SDL_GetCurrentTime(&t);
-    SDL_TimeToDateTime(t, &d, true);
+    if (!SDL_TimeToDateTime(t, &d, true))
+        memset(&d, 0, sizeof d);
+    if (d.month < 1 || d.month > 12)
+        d.month = 1;
     if (file_stamp)
         snprintf(file_stamp, fl, "%04d%02d%02d-%02d%02d%02d", d.year, d.month, d.day, d.hour, d.minute, d.second);
     if (human)
@@ -66,7 +69,7 @@ void app_open_folder(const char *path)
 {
     char url[1200];
     size_t i;
-    snprintf(url, sizeof url, "file:///%s", path);
+    snprintf(url, sizeof url, path[0] == '/' ? "file://%s" : "file:///%s", path);
     for (i = 0; url[i]; i++)
         if (url[i] == '\\')
             url[i] = '/';
@@ -83,8 +86,13 @@ static void ini_read(App *a, char *sha, size_t len)
     FILE *f;
     sha[0] = 0;
     ini_path(a, p, sizeof p);
-    if (!(f = fopen(p, "r")))
+    if (a->lock)
+        SDL_LockMutex(a->lock);
+    if (!(f = fopen(p, "r"))) {
+        if (a->lock)
+            SDL_UnlockMutex(a->lock);
         return;
+    }
     while (fgets(line, sizeof line, f))
         if (!strncmp(line, "first_run_sha1 = ", 17)) {
             snprintf(sha, len, "%.40s", line + 17);
@@ -99,6 +107,8 @@ static void ini_read(App *a, char *sha, size_t len)
             a->update_tag[strcspn(a->update_tag, " \r\n")] = 0;
         }
     fclose(f);
+    if (a->lock)
+        SDL_UnlockMutex(a->lock);
 }
 
 static void ini_write(App *a, const char *sha)
@@ -106,12 +116,16 @@ static void ini_write(App *a, const char *sha)
     char p[1100];
     FILE *f;
     ini_path(a, p, sizeof p);
+    if (a->lock)
+        SDL_LockMutex(a->lock);
     if ((f = fopen(p, "w"))) {
         fprintf(f, "# Pond to Pavement launcher state\nfirst_run_sha1 = %s\nadvanced = %d\n", sha, a->advanced);
         if (a->updates >= 0) /* not written until the player answers "check for updates?" */
             fprintf(f, "updates = %d\nupdate_last = %lld\nupdate_tag = %s\n", a->updates, a->update_last, a->update_tag);
         fclose(f);
     }
+    if (a->lock)
+        SDL_UnlockMutex(a->lock);
 }
 
 /* ---------- setup ---------- */
@@ -187,7 +201,7 @@ void app_init(App *a, const char *argv0, int demo)
 void app_quit(App *a)
 {
     update_wait(&a->upd);
-    romscan_wait(&a->scan);
+    romscan_quit(&a->scan);
     if (a->worker)
         SDL_WaitThread(a->worker, NULL);
     if (a->game)
@@ -299,7 +313,16 @@ void app_set_rom(App *a, const char *path)
     app_start_first_run(a, STEP_VERIFY);
 }
 
-int app_ready(const App *a) { return a->rom_ok && a->first_run_done; }
+int app_ready(const App *a)
+{
+    int done;
+    if (a->lock)
+        SDL_LockMutex(a->lock);
+    done = a->first_run_done;
+    if (a->lock)
+        SDL_UnlockMutex(a->lock);
+    return a->rom_ok && done;
+}
 
 /* ---------- processes ---------- */
 static SDL_Process *spawn(const char *const *args, const char *log_path)
@@ -424,7 +447,7 @@ static int SDLCALL worker(void *ud)
 {
     Job *j = (Job *)ud;
     App *a = j->a;
-    int from = j->from, native_ok = 0;
+    int from = j->from, native_ok = 0, check_failed = 0;
     char log[1100], ram_ref[1100], ram_nat[1100];
     free(j);
     new_log(a, "firstrun", "First run", log, sizeof log);
@@ -457,27 +480,38 @@ static int SDLCALL worker(void *ud)
         }
     }
     if (from <= STEP_CHECK) {
+        if (from > STEP_COMPILE)
+            native_ok = exists(a->jit_exe); /* Builds -> Self-check: still compare native build when present */
         if (!exists(a->headless_exe))
             set_step(a, STEP_CHECK, STEP_SKIP, 0, "Checker not in this download");
         else {
             const char *ref[] = {a->headless_exe, a->cfg.rom, "--frames", "600", "--dump-ram", ram_ref, NULL};
             set_step(a, STEP_CHECK, STEP_RUN, 0.2f, "Boot to the title in the background");
             log_line(log, "# step: %s\n", "self-check reference");
-            if (run_wait(ref, log) != 0)
+            if (run_wait(ref, log) != 0) {
                 set_step(a, STEP_CHECK, STEP_FAIL, 0, "The engine did not boot your ROM (see Logs)");
-            else if (native_ok) {
+                check_failed = 1;
+            } else if (native_ok) {
                 const char *nat[] = {a->jit_exe, a->cfg.rom, "--frames", "600", "--dump-ram", ram_nat, NULL};
                 set_step(a, STEP_CHECK, STEP_RUN, 0.6f, "Comparing native and reference frames");
                 log_line(log, "# step: %s\n", "self-check native");
                 if (run_wait(nat, log) == 0 && files_equal(ram_ref, ram_nat))
                     set_step(a, STEP_CHECK, STEP_DONE, 1, "Native and reference frames match");
-                else
+                else {
                     set_step(a, STEP_CHECK, STEP_FAIL, 0, "Native and reference differ (see Logs)");
+                    check_failed = 1;
+                }
             } else
                 set_step(a, STEP_CHECK, STEP_DONE, 1, "Boots to the title on the reference engine");
             SDL_RemovePath(ram_ref);
             SDL_RemovePath(ram_nat);
         }
+    }
+    if (check_failed) {
+        set_step(a, STEP_READY, STEP_WAIT, 0, "Self-check failed; see Logs");
+        log_line(log, "# result: %s\n", "self-check failed");
+        SDL_SetAtomicInt(&a->worker_busy, 0);
+        return 0;
     }
     set_step(a, STEP_ENHANCE, STEP_SKIP, 0, "Sprite packs and HD tiles come later; nothing to do now");
     set_step(a, STEP_READY, STEP_DONE, 1, "Press PLAY");
@@ -632,9 +666,11 @@ void app_load_logs(App *a)
         memset(e, 0, sizeof *e);
         snprintf(e->file, sizeof e->file, "%s" SEP "%s", dir, name);
         dash = strchr(name, '-');
-        if (dash && strlen(dash) >= 14) { /* -YYYYMMDD-HHMMSS */
+        if (dash && strlen(dash) >= 14 && dash[5] >= '0' && dash[5] <= '9' && dash[6] >= '0' && dash[6] <= '9' &&
+            dash[7] >= '0' && dash[7] <= '9' && dash[8] >= '0' && dash[8] <= '9') { /* -YYYYMMDD-HHMMSS */
             int mo = (dash[5] - '0') * 10 + (dash[6] - '0'), d = (dash[7] - '0') * 10 + (dash[8] - '0');
-            snprintf(e->when, sizeof e->when, "%d %s %.2s:%.2s", d, MONTHS[(mo + 11) % 12], dash + 10, dash + 12);
+            if (mo >= 1 && mo <= 12)
+                snprintf(e->when, sizeof e->when, "%d %s %.2s:%.2s", d, MONTHS[(mo + 11) % 12], dash + 10, dash + 12);
         }
         snprintf(e->result, sizeof e->result, "running");
         if ((f = fopen(e->file, "r"))) {
@@ -677,7 +713,9 @@ static int copy_masked(const char *src, const char *dst)
         if (pl > 3 && i + pl <= n && !SDL_strncasecmp(buf + i, prof, pl)) {
             fputs("%USERPROFILE%", f);
             i += pl;
-        } else if (ul > 2 && i + ul <= n && !SDL_strncasecmp(buf + i, user, ul)) {
+        } else if (ul > 2 && i + ul <= n && !SDL_strncasecmp(buf + i, user, ul) &&
+                   (ul > 4 || ((i == 0 || buf[i - 1] == '\\' || buf[i - 1] == '/') &&
+                               (i + ul == n || buf[i + ul] == '\\' || buf[i + ul] == '/')))) {
             fputs("<user>", f);
             i += ul;
         } else
@@ -728,14 +766,22 @@ int app_slot_info(const App *a, int slot, char *when, size_t len)
     snprintf(p, sizeof p, "%s" SEP "states" SEP "%s" SEP "slot%d.state", a->data_dir, a->rom_sha1, slot);
     if (!SDL_GetPathInfo(p, &pi) || pi.type != SDL_PATHTYPE_FILE)
         return 0;
-    SDL_TimeToDateTime(pi.modify_time, &d, true);
-    snprintf(when, len, "%d %s", d.day, MONTHS[(d.month - 1) % 12]);
+    if (!SDL_TimeToDateTime(pi.modify_time, &d, true) || d.month < 1 || d.month > 12)
+        snprintf(when, len, "saved");
+    else
+        snprintf(when, len, "%d %s", d.day, MONTHS[(d.month - 1) % 12]);
     return 1;
 }
 
 static void cache_dir(char *out, size_t len)
 {
-    const char *la = SDL_getenv("LOCALAPPDATA");
+    const char *env = SDL_getenv("BTDD_CACHE_DIR");
+    const char *la;
+    if (env && env[0]) {
+        snprintf(out, len, "%s", env);
+        return;
+    }
+    la = SDL_getenv("LOCALAPPDATA");
     if (la)
         snprintf(out, len, "%s" SEP "btdd" SEP "cache", la);
     else {

@@ -13,12 +13,14 @@
 static const float GAMMA_IN = 2.4;
 static const float GAMMA_OUT = 2.2;
 
-float3 row_color(float x_texel, float row, float rows)
+float3 row_color(float x_texel, float row, float rows, float sub_y)
 {
     float scale = out_size.x * src_size.z;
     float center = floor(x_texel) + 0.5;
     float d = clamp((x_texel - center) * scale * (1.0 - 0.75 * params2.x), -0.5, 0.5);
-    float2 uv = float2((center + d) * src_size.z, (row + 0.5) / rows);
+    // When input is vertically upscaled (smooth-crt: src_size.y > rows), preserve top/bottom subpixel detail
+    float v = src_size.y > rows * 1.5 ? (row + clamp(sub_y, 0.25, 0.75)) / rows : (row + 0.5) / rows;
+    float2 uv = float2((center + d) * src_size.z, v);
     return pow(abs(src_tex.Sample(src_smp, uv).rgb), GAMMA_IN);
 }
 
@@ -58,8 +60,8 @@ float4 main(PSIn i) : SV_Target0
     float y = texel.y - 0.5;
     float row0 = floor(y);
     float dy = y - row0;
-    float3 c0 = row_color(texel.x, clamp(row0, 0.0, rows - 1.0), rows);
-    float3 c1 = row_color(texel.x, clamp(row0 + 1.0, 0.0, rows - 1.0), rows);
+    float3 c0 = row_color(texel.x, clamp(row0, 0.0, rows - 1.0), rows, 0.5 + dy * 0.5);
+    float3 c1 = row_color(texel.x, clamp(row0 + 1.0, 0.0, rows - 1.0), rows, dy * 0.5);
     float3 c = c0 * beam(c0, dy) + c1 * beam(c1, 1.0 - dy);
     if (params.x <= 0.0)
         c = lerp(c0, c1, dy);

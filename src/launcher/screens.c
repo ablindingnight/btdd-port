@@ -145,7 +145,7 @@ static void home_row(float y, float deg, const char *label, const char *value, c
         size_t n;
         snprintf(s, sizeof s, "%s", small);
         n = strlen(s);
-        while (n > 4 && kit_text_width(FONT_BODY, 16, s) > 350) { /* keep the end of long paths */
+        while (n > 6 && kit_text_width(FONT_BODY, 16, s) > 350) { /* keep the end of long paths */
             memmove(s + 3, s + 6, strlen(s + 6) + 1);
             s[0] = s[1] = s[2] = '.';
             n = strlen(s);
@@ -263,23 +263,30 @@ static void draw_home(void)
         x += w + 12;
     }
     {
-        It it = item(890, 572, 320, 134);
-        int ready = app_ready(a);
-        theme_burst(890, 572, 320, 134, "PLAY!", 64, ready, T());
-        if (it.focused && ready)
-            kit_frame(880, 562, 340, 154, 3, C_PAPER, 0.0f);
-        if (it.activate) {
-            if (ready)
-                app_launch_game(a, "Play", NULL);
-            else
-                go(SCR_FIRST_RUN);
+        int play_idx = U.n;
+        It it;
+        if (a->focus[SCR_HOME] < 0)
+            a->focus[SCR_HOME] = play_idx;
+        it = item(890, 572, 320, 134);
+        {
+            int ready = app_ready(a);
+            theme_burst(890, 572, 320, 134, "PLAY!", 64, ready, T());
+            if (it.focused && ready)
+                kit_frame(880, 562, 340, 154, 3, C_PAPER, 0.0f);
+            if (it.activate) {
+                if (ready)
+                    app_launch_game(a, "Play", NULL);
+                else
+                    go(SCR_FIRST_RUN);
+            }
         }
-    }
-    {
-        float hx = 640;
-        hx += theme_key_width(U.in->pad ? "A" : "ENTER", 22) + 6;
-        theme_key(640, 656, U.in->pad ? "A" : "ENTER", 22);
-        kit_text(FONT_LABEL, 16, hx, 658, U.a->focus[SCR_HOME] == 8 ? "play" : "select", C_PAPER, 0.85f, ALIGN_LEFT);
+        {
+            float hx = 640;
+            hx += theme_key_width(U.in->pad ? "A" : "ENTER", 22) + 6;
+            theme_key(640, 656, U.in->pad ? "A" : "ENTER", 22);
+            kit_text(FONT_LABEL, 16, hx, 658, U.a->focus[SCR_HOME] == play_idx ? "play" : "select", C_PAPER, 0.85f,
+                     ALIGN_LEFT);
+        }
     }
     game_running_banner();
 }
@@ -883,8 +890,10 @@ static void draw_controls(void)
             kit_text(FONT_LABEL, 16, x + 290, ry + 11, pad[b], C_INK_DIM, 1, ALIGN_LEFT);
             if (b < BTN_COUNT - 1)
                 kit_rect(x + 10, ry + 41, w - 20, 1, C_INK, 0.15f);
-            if (it.activate && !a->capture)
+            if (it.activate && !a->capture) {
                 a->capture = id;
+                U.in->key = 0; /* do not immediately capture the Enter key that started rebinding */
+            }
         }
     }
     RY += 432;

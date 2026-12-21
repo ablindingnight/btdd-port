@@ -17,6 +17,15 @@ static const float BLACK = 0.518;
 static const float WHITE = 1.962;
 static const float ATTEN = 0.746;
 static const float PI = 3.14159265;
+// Precomputed cos/sin for PI * (phase + 4) / 6.0 (phase 0..11)
+static const float COS_PH[12] = {
+    -0.50000000, -0.86602540, -1.00000000, -0.86602540, -0.50000000,  0.00000000,
+     0.50000000,  0.86602540,  1.00000000,  0.86602540,  0.50000000,  0.00000000
+};
+static const float SIN_PH[12] = {
+     0.86602540,  0.50000000,  0.00000000, -0.50000000, -0.86602540, -1.00000000,
+    -0.86602540, -0.50000000,  0.00000000,  0.50000000,  0.86602540,  1.00000000
+};
 
 int2 pixel_at(int sample, int y, int width)
 {
@@ -58,9 +67,8 @@ float3 decode(int center, int y, int width, int line_phase)
         if (s >= -luma_half && s < luma_half)
             yy += v;
         float w = 0.5 + 0.5 * cos(PI * (s + 0.5) / half_c); // Hann window: colour softer than brightness
-        float a = PI * (phase + 4) / 6.0;                     // +4 phases: colour-burst reference
-        ii += v * cos(a) * w;
-        qq += v * sin(a) * w;
+        ii += v * COS_PH[phase] * w;
+        qq += v * SIN_PH[phase] * w;
         wsum += w;
     }
     yy /= 2.0 * luma_half;
@@ -78,6 +86,9 @@ float4 main(PSIn i) : SV_Target0
     int y = (int)(i.uv.y * src_size.y);
     int center = x * 2 + 1;
     int line_phase = (y * 4) % 12; // each line starts 341 * 8 samples later: +4 phases
-    float3 c = 0.5 * (decode(center, y, width, line_phase) + decode(center, y, width, (line_phase + 4) % 12));
+    // Average all 3 PPU NTSC field phases (0, +4, +8) for symmetric, crawl-free chroma
+    float3 c = (decode(center, y, width, line_phase) +
+                decode(center, y, width, (line_phase + 4) % 12) +
+                decode(center, y, width, (line_phase + 8) % 12)) * (1.0 / 3.0);
     return float4(c, 1.0);
 }

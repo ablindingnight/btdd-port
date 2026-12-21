@@ -1006,6 +1006,8 @@ static int net_start(int mode, const char *addr, const Config *cfg, const char *
     if (net_init(&net, &nes, host ? 0 : 1, cfg->net_delay, summary, udp_transport(net_udp), net_frame, net_confirmed,
                  NULL) != 0) {
         udp_close(net_udp);
+        net_udp = NULL;
+        upnp_unmap();
         snprintf(msg, len, "out of memory");
         return -1;
     }
@@ -1374,6 +1376,10 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
     if (id >= ID_MOD_BASE && id < ID_MOD_BASE + mods_count()) {
         const ModDef *d = mods_def(id - ID_MOD_BASE);
         i = id - ID_MOD_BASE;
+        if (net_on && d->kind == MOD_LOGIC) {
+            say("Gameplay mods cannot be changed during online play");
+            return;
+        }
         if (d->value_min == d->value_max) {
             mods_enable(i, !mods_enabled(i));
         } else { /* cycle: off, min..max */
@@ -1395,11 +1401,19 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         menu_leave(c);
         break;
     case ID_RESET:
+        if (net_on) {
+            say("Reset is off during online play");
+            break;
+        }
         soft_reset();
         menu_leave(c);
         say("reset");
         break;
     case ID_POWER:
+        if (net_on) {
+            say("Power cycle is off during online play");
+            break;
+        }
         power_on(nes.ppu.model);
         menu_leave(c);
         say("power cycle");
@@ -1888,6 +1902,10 @@ int main(int argc, char **argv)
         SDL_Thread *t = no_audio ? NULL : SDL_CreateThread(open_audio_thread, "btdd audio open", &spec);
         if (video_open(&video, TITLE, cfg.scale, cfg.aspect, cfg.fullscreen, cfg.filter, cfg.scanlines,
                        cfg.renderer, cfg.gpu, cfg.shader) != 0) {
+            if (t)
+                SDL_WaitThread(t, NULL);
+            if (audio_opened)
+                SDL_DestroyAudioStream(audio_opened);
             snprintf(msg, sizeof msg, "cannot open the window: %s", SDL_GetError());
             return fail(msg);
         }
@@ -2051,7 +2069,9 @@ int main(int argc, char **argv)
                     paused = !paused;
                     SDL_SetWindowTitle(video.win, paused ? TITLE " (paused)" : TITLE);
                 } else if (ev.key.key == SDLK_F1) {
-                    if (ev.key.mod & SDL_KMOD_CTRL) {
+                    if (net_on) {
+                        say("Reset is off during online play");
+                    } else if (ev.key.mod & SDL_KMOD_CTRL) {
                         power_on(nes.ppu.model);
                         say("power cycle");
                     } else {
@@ -2062,21 +2082,31 @@ int main(int argc, char **argv)
                            (ev.key.key == SDLK_RETURN && (ev.key.mod & SDL_KMOD_ALT))) {
                     cfg.fullscreen = !cfg.fullscreen;
                     SDL_SetWindowFullscreen(video.win, cfg.fullscreen);
+                    if (have_cfg)
+                        config_save(&cfg);
                 } else if (ev.key.key == SDLK_F2) { /* aspect: 8:7, stretch, square, 4:3 */
                     cfg.aspect = (cfg.aspect + 1) % ASPECT_COUNT;
                     apply_look(&video, &cfg);
+                    if (have_cfg)
+                        config_save(&cfg);
                     snprintf(msg, sizeof msg, "aspect: %s", aspect_name(cfg.aspect));
                     say(msg);
                 } else if (ev.key.key == SDLK_F3 && video.gpu) { /* GPU path: cycle the shader presets */
                     video.preset = cfg.shader = (cfg.shader + 1) % GPU_PRESET_COUNT;
+                    if (have_cfg)
+                        config_save(&cfg);
                     snprintf(msg, sizeof msg, "shader: %s", gpu_preset_names[cfg.shader]);
                     say(msg);
                 } else if (ev.key.key == SDLK_F3) {
                     video.filter = cfg.filter = (cfg.filter + 1) % FILTER_COUNT;
+                    if (have_cfg)
+                        config_save(&cfg);
                     snprintf(msg, sizeof msg, "filter: %s", video_filter_names[cfg.filter]);
                     say(msg);
                 } else if (ev.key.key == SDLK_F4) {
                     video.scanlines = cfg.scanlines = !cfg.scanlines;
+                    if (have_cfg)
+                        config_save(&cfg);
                     say(cfg.scanlines ? "scanlines on" : "scanlines off");
                 } else if (ev.key.key == SDLK_F5) {
                     rb.active = 1;
@@ -2085,7 +2115,10 @@ int main(int argc, char **argv)
                 } else if (ev.key.key == SDLK_F8) {
                     toggle_mod("nolimit", &cfg, have_cfg);
                 } else if (ev.key.key == SDLK_F9) {
-                    toggle_mod("lives", &cfg, have_cfg);
+                    if (net_on)
+                        say("Gameplay mods cannot be changed during online play");
+                    else
+                        toggle_mod("lives", &cfg, have_cfg);
                 } else if (ev.key.key == SDLK_F10 && !mods_shelved(mods_find("widescreen"))) {
                     toggle_mod("widescreen", &cfg, have_cfg); /* shelved for players (M9): developers only */
                 } else if (ev.key.key == SDLK_F12) {
@@ -2303,9 +2336,13 @@ int main(int argc, char **argv)
             int queued = SDL_GetAudioStreamQueued(audio);
             run_frame = queued < (int)(QUEUE_TARGET_FRAMES * AUDIO_RATE / FRAME_HZ) * (int)sizeof(float);
         } else {
-            run_frame = SDL_GetTicksNS() >= next_tick;
-            if (run_frame)
+            Uint64 now = SDL_GetTicksNS();
+            run_frame = now >= next_tick;
+            if (run_frame) {
                 next_tick += (Uint64)(1e9 / FRAME_HZ);
+                if (now > next_tick + 100000000ULL)
+                    next_tick = now; /* don't fast-forward after window drag or sleep */
+            }
         }
         if (!run_frame) {
             SDL_Delay(1);
@@ -2428,6 +2465,9 @@ int main(int argc, char **argv)
     for (i = 0; i < 2; i++)
         if (gp[i])
             SDL_CloseGamepad(gp[i]);
+    for (i = 0; i < MAX_EXTRA_PADS; i++)
+        if (extra_pads[i])
+            SDL_CloseGamepad(extra_pads[i]);
     if (audio)
         SDL_DestroyAudioStream(audio);
     video_close(&video);

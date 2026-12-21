@@ -369,8 +369,11 @@ static Atlas *atlas_for(KitFont f, float size)
         }
         A->tex = SDL_CreateTextureFromSurface(K.r, s);
         SDL_DestroySurface(s);
-        if (A->tex)
-            SDL_SetTextureScaleMode(A->tex, SDL_SCALEMODE_LINEAR);
+        if (!A->tex) {
+            free(bits);
+            return NULL;
+        }
+        SDL_SetTextureScaleMode(A->tex, SDL_SCALEMODE_LINEAR);
     }
     free(bits);
     A->tw = tw;

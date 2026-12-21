@@ -82,6 +82,10 @@ typedef struct Params {
 
 static void set_size(float *v, float w, float h)
 {
+    if (w < 1.0f)
+        w = 1.0f;
+    if (h < 1.0f)
+        h = 1.0f;
     v[0] = w;
     v[1] = h;
     v[2] = 1.0f / w;
@@ -201,7 +205,15 @@ Gpu *gpu_open(SDL_Window *win)
             return NULL;
         }
         g->win = win;
-        SDL_SetGPUSwapchainParameters(g->dev, win, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, SDL_GPU_PRESENTMODE_VSYNC);
+        {
+            /* 60.0988 Hz emulation is paced by the audio/netplay clock; MAILBOX avoids 60.000 Hz VSync stalls */
+            SDL_GPUPresentMode pm = SDL_GPU_PRESENTMODE_VSYNC;
+            if (SDL_WindowSupportsGPUPresentMode(g->dev, win, SDL_GPU_PRESENTMODE_MAILBOX))
+                pm = SDL_GPU_PRESENTMODE_MAILBOX;
+            else if (SDL_WindowSupportsGPUPresentMode(g->dev, win, SDL_GPU_PRESENTMODE_IMMEDIATE))
+                pm = SDL_GPU_PRESENTMODE_IMMEDIATE;
+            SDL_SetGPUSwapchainParameters(g->dev, win, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, pm);
+        }
     }
     g->vert = make_shader(g->dev, "fullscreen", 0, 0, 0);
     for (i = 0; i < SH_COUNT; i++)
@@ -330,8 +342,18 @@ static void upload(Gpu *g, SDL_GPUCommandBuffer *cmd, const uint32_t *pixels, co
         g->overlay = make_texture(g->dev, overlay->w, overlay->h, SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,
                                   SDL_GPU_TEXTUREUSAGE_SAMPLER);
         g->overlay_upload = make_transfer(g->dev, (Uint32)(overlay->w * overlay->h * 4), SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD);
-        g->overlay_w = overlay->w;
-        g->overlay_h = overlay->h;
+        if (g->overlay && g->overlay_upload) {
+            g->overlay_w = overlay->w;
+            g->overlay_h = overlay->h;
+        } else {
+            if (g->overlay)
+                SDL_ReleaseGPUTexture(g->dev, g->overlay);
+            if (g->overlay_upload)
+                SDL_ReleaseGPUTransferBuffer(g->dev, g->overlay_upload);
+            g->overlay = NULL;
+            g->overlay_upload = NULL;
+            g->overlay_w = g->overlay_h = 0;
+        }
     }
     if (overlay && g->overlay && g->overlay_upload) {
         uint8_t *q = SDL_MapGPUTransferBuffer(g->dev, g->overlay_upload, true);
@@ -497,13 +519,13 @@ int gpu_present(Gpu *g, const uint32_t *pixels, const uint32_t *idx, GpuPreset p
     SDL_GPUTexture *sc = NULL;
     if (!cmd)
         return -1;
+    if (!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, g->win, &sc, NULL, NULL) || !sc) {
+        SDL_SubmitGPUCommandBuffer(cmd); /* minimized: skip uploads and present */
+        return 0;
+    }
     if (preset != GPU_PRESET_CRT_COMPOSITE)
         idx = NULL;
     upload(g, cmd, pixels, idx, overlay);
-    if (!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, g->win, &sc, NULL, NULL) || !sc) {
-        SDL_SubmitGPUCommandBuffer(cmd); /* minimized: nothing to draw into */
-        return 0;
-    }
     chain(g, cmd, sc, SDL_GetGPUSwapchainTextureFormat(g->dev, g->win), preset, dst, overlay, idx != NULL);
     return SDL_SubmitGPUCommandBuffer(cmd) ? 0 : -1;
 }

@@ -10,6 +10,7 @@
 typedef struct RomScan {
     SDL_AtomicInt state;   /* 0 idle, 1 running, 2 done */
     SDL_AtomicInt checked; /* files looked at so far */
+    SDL_AtomicInt cancel;  /* non-zero: stop scan promptly */
     SDL_Mutex *lock;
     char found[ROMSCAN_MAX][1024];
     int n_found;
@@ -19,7 +20,9 @@ typedef struct RomScan {
 } RomScan;
 
 void romscan_start(RomScan *s);
+void romscan_cancel(RomScan *s);
 void romscan_wait(RomScan *s);
+void romscan_quit(RomScan *s);
 /* copies the results; returns the state */
 int romscan_get(RomScan *s, char found[ROMSCAN_MAX][1024], int *n, char *folder, size_t flen, int *checked);
 

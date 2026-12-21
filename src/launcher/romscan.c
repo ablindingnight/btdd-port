@@ -17,8 +17,8 @@ typedef struct Walk {
 
 static int stop_now(Walk *w)
 {
-    return w->s->n_found >= ROMSCAN_MAX || SDL_GetAtomicInt(&w->s->checked) > MAX_FILES ||
-           SDL_GetTicks() - w->t0 > MAX_MS;
+    return SDL_GetAtomicInt(&w->s->cancel) != 0 || w->s->n_found >= ROMSCAN_MAX ||
+           SDL_GetAtomicInt(&w->s->checked) > MAX_FILES || SDL_GetTicks() - w->t0 > MAX_MS;
 }
 
 static int ends_with(const char *n, const char *ext)
@@ -71,10 +71,16 @@ static SDL_EnumerationResult SDLCALL visit(void *ud, const char *dir, const char
 static int SDLCALL scan_thread(void *ud)
 {
     RomScan *s = (RomScan *)ud;
+#ifdef _WIN32
     static const char *const sub[] = {"Downloads", "Desktop", "Documents", "OneDrive\\Desktop", "OneDrive\\Documents",
                                       "Games", "ROMs", "roms", "Emulation", "Emulators", NULL};
     static const char *const drives[] = {"C:\\ROMs", "C:\\Games", "C:\\Emulation", "C:\\Emulators",
                                          "C:\\RetroArch-Win64\\roms", NULL};
+#else
+    static const char *const sub[] = {"Downloads", "Desktop", "Documents", "Games", "ROMs", "roms", "Emulation",
+                                      "Emulators", NULL};
+    static const char *const drives[] = {NULL};
+#endif
     char roots[24][600];
     int n = 0, i;
     Walk w;
@@ -86,7 +92,11 @@ static int SDLCALL scan_thread(void *ud)
         if (!home)
             home = SDL_getenv("HOME");
         for (i = 0; home && sub[i] && n < 24; i++)
+#ifdef _WIN32
             snprintf(roots[n++], sizeof roots[0], "%s\\%s", home, sub[i]);
+#else
+            snprintf(roots[n++], sizeof roots[0], "%s/%s", home, sub[i]);
+#endif
         for (i = 0; drives[i] && n < 24; i++)
             snprintf(roots[n++], sizeof roots[0], "%s", drives[i]);
     }
@@ -116,10 +126,16 @@ void romscan_start(RomScan *s)
     s->n_found = 0;
     s->folder[0] = 0;
     SDL_SetAtomicInt(&s->checked, 0);
+    SDL_SetAtomicInt(&s->cancel, 0);
     SDL_SetAtomicInt(&s->state, 1);
     s->thread = SDL_CreateThread(scan_thread, "rom scan", s);
     if (!s->thread)
         SDL_SetAtomicInt(&s->state, 2);
+}
+
+void romscan_cancel(RomScan *s)
+{
+    SDL_SetAtomicInt(&s->cancel, 1);
 }
 
 void romscan_wait(RomScan *s)
@@ -127,6 +143,16 @@ void romscan_wait(RomScan *s)
     if (s->thread) {
         SDL_WaitThread(s->thread, NULL);
         s->thread = NULL;
+    }
+}
+
+void romscan_quit(RomScan *s)
+{
+    romscan_cancel(s);
+    romscan_wait(s);
+    if (s->lock) {
+        SDL_DestroyMutex(s->lock);
+        s->lock = NULL;
     }
 }
 

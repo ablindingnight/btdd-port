@@ -150,7 +150,7 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
     if (best < 950 && (!ws->retry_wait || --ws->retry_wait == 0)) {
         int dx;
         /* dx 0 first (the usual case), then small horizontal offsets */
-        for (dx = 0; dx <= 8 && best < 950; dx = dx > 0 ? -dx : -dx + 1) { /* real offsets: -4..4 */
+        for (dx = 0; dx <= 4 && best < 950; dx = dx > 0 ? -dx : -dx + 1) { /* real offsets: -4..4 */
             for (dy = -288; dy <= 288; dy++) {
                 int m = frame_match(n, &L, camx + dx, camy, dy);
                 if (m > best) {
@@ -239,7 +239,7 @@ static void draw_entity(const Nes *n, int slot, int sx, int sy, uint8_t out[PPU_
         return;
     rec = slot < 2 ? (uint16_t)(B6(n, REC_LO_PLAYER + id) | B6(n, REC_HI_PLAYER + id) << 8)
                    : (uint16_t)(B6(n, REC_LO_ENEMY + id) | B6(n, REC_HI_ENEMY + id) << 8);
-    if (rec < 0x8000)
+    if (rec < 0x8000 || rec > 0xFFFB)
         return;
     ax = flip ? sx + B6(n, rec) - 7 : sx - B6(n, rec);
     ay = sy + (int8_t)B6(n, rec + 1);
@@ -248,11 +248,16 @@ static void draw_entity(const Nes *n, int slot, int sx, int sy, uint8_t out[PPU_
     rec += 4;
     seq = hdr & 0x80;
     count = hdr & 0x7F;
-    if (seq)
+    if (seq) {
+        if (rec < 0x8000)
+            return;
         tile = B6(n, rec++);
+    }
     for (k = 0; k < count; k++) {
         int t, x, y, row, col, pal_sel;
         uint8_t attr;
+        if (rec < 0x8000 || rec > 0xFFFC)
+            break;
         if (seq)
             t = tile + k;
         else

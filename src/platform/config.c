@@ -5,6 +5,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 
 const char *const config_button_names[BTN_COUNT] = {"a", "b", "select", "start", "up", "down", "left", "right"};
 
@@ -146,8 +150,13 @@ int config_save(const Config *c)
 
 static int write_file(const Config *c, const char *path)
 {
-    FILE *f = fopen(path, "w");
-    int p, b;
+    char tmp[1100];
+    FILE *f;
+    int p, b, ok;
+    if (strlen(path) > sizeof tmp - 5)
+        return -1;
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    f = fopen(tmp, "w");
     if (!f)
         return -1;
     fprintf(f, "# btdd_play settings. Key names are SDL key names (e.g. X, Return, Left Shift, Up).\n");
@@ -183,7 +192,23 @@ static int write_file(const Config *c, const char *path)
     for (p = 0; p < 2; p++)
         for (b = 0; b < BTN_COUNT; b++)
             fprintf(f, "p%d_%s = %s\n", p + 1, config_button_names[b], SDL_GetScancodeName(c->keys[p][b]));
-    return fclose(f);
+    ok = !ferror(f) && fclose(f) == 0;
+    if (!ok) {
+        remove(tmp);
+        return -1;
+    }
+#ifdef _WIN32
+    if (!MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING)) {
+        remove(tmp);
+        return -1;
+    }
+#else
+    if (rename(tmp, path) != 0) {
+        remove(tmp);
+        return -1;
+    }
+#endif
+    return 0;
 }
 
 static int read_file(Config *c, const char *path)
