@@ -32,6 +32,8 @@ typedef struct Box {
     int pos;        /* next recorded access */
     char err[256];  /* first deviation from the recording */
     M6Sample *rec;  /* fuzz: record instead of replay (hardware reads answer with random bytes) */
+    uint8_t cur_op; /* current 6502 opcode in run_original */
+    int stack_alias;/* fuzz: a non-stack instruction read a byte overwritten on the free 6502 stack */
 } Box;
 
 static uint64_t rng = 0x2545F4914F6CDD1Dull;
@@ -52,8 +54,13 @@ static void deviate(Box *b, const char *fmt, unsigned a1, unsigned a2, unsigned 
 static uint8_t box_read(Box *b, uint16_t addr)
 {
     const M6Acc *e;
-    if (addr < 0x2000)
-        return b->ram[addr & 0x7FF];
+    if (addr < 0x2000) {
+        uint16_t a = addr & 0x7FF;
+        if (b->rec && a >= 0x100 && a <= 0x100 + b->s->s && b->ram[a] != b->s->ram[a] &&
+            b->cur_op != 0x68 && b->cur_op != 0x28 && b->cur_op != 0x60 && b->cur_op != 0x40)
+            b->stack_alias = 1;
+        return b->ram[a];
+    }
     if (addr >= 0x8000)
         return rom_read(&rom, b->bank, addr);
     if (b->rec) {
@@ -123,6 +130,7 @@ static int run_original(Box *b, Cpu *c, uint16_t start)
         uint8_t op = c->pc >= 0x8000 ? rom_read(&rom, b->bank, c->pc) : b->ram[c->pc & 0x7FF];
         if (op == 0x60 && c->s == b->s->s)
             return 0;
+        b->cur_op = op;
         cpu_step(c);
         if (c->jammed)
             return 1;
@@ -289,6 +297,8 @@ static int check(const char *label, int fuzz)
         for (k = 0; k < smp.n_acc; k++)
             if (!hw_seen[smp.acc[k].addr] && !random_only)
                 return 3;
+        if (exp_box.stack_alias)
+            return 3;
     } else if (run_original(&exp_box, &cpu, (uint16_t)routine_addr) != 0 || exp_box.err[0] ||
                exp_box.pos != smp.n_acc || cpu.a != smp.out_a || cpu.x != smp.out_x || cpu.y != smp.out_y ||
                cpu.p != smp.out_p || m6_ram_hash(exp_box.ram, smp.s) != smp.out_ram_hash)

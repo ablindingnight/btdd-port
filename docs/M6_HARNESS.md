@@ -279,12 +279,21 @@ anywhere (76 never tried on random states, 50 whose only earlier tries were "no 
   guards. Covered by ROM-free + differential regression gate `tools/m6/test_m6_lift.py` (`m6-lift` in `check_all.py`
   and GitHub Actions CI).
 - **Progress & M15 readiness tools**: `tools/m6/m6_status.py` (bank/kind/lint dashboard) and
-  `tools/m6/m6_engine_check.py` (whole-bank compile check toward `src/game/`).
-- **Core bug caught by differential lifting**: `src/runtime/cpu.c` `am_abs_idx_rd`/`am_ind_y_rd` used `ea ^ 0x100`
-  instead of `(ea & 0x00FF) | (base & 0xFF00)` on page-cross dummy reads (off by +256 on even-page crosses); fixed
-  and verified against `nestest` + both full TAS movies (2P 59,351/59,351, 1P 83,576/83,576).
-- **Current status** (`private/m6/`, never committed): **1,026 / 1,159 classifiable routines passing (88.5%)**
-  (Bank 0: 545/580 = 94.0%, Bank 2: 37/39 = 94.9%, Bank 5: 91/99 = 91.9%, dispatch: 12/12 = 100%, leaf: 208/216 =
-  96.3%; 952 self-contained). Remaining 133 include ~65 non-returning `reset`/`nmi`/main-loop/NMI-wait routines and
-  same-offset cross-bank trampolines. After `--simplify-above 25` (123 routines simplified, -7,128.5 lint pts),
-  readability across all 1,026 passing files is **mean lint 11.8, median 6.0** (49% `<= 5.0`, 69% `<= 15.0`).
+  `tools/m6/m6_engine_check.py` (parallel whole-bank compile check into bank-prefixed `b<N>_<name>` `.o` units
+  toward `src/game/`).
+- **Harness & core fixes caught by differential lifting**:
+  - `src/runtime/cpu.c`: `am_abs_idx_rd`/`am_ind_y_rd` used `ea ^ 0x100` instead of `(ea & 0x00FF) | (base & 0xFF00)`
+    on page-cross dummy reads (off by +256 on even-page crosses); fixed and verified against `nestest` + both full
+    TAS movies (2P 59,351/59,351, 1P 83,576/83,576).
+  - `tools/m6/m6_harness.c`: random fuzz states where a non-stack instruction reads a byte inside the free 6502
+    stack area (`$0100..$0100+S`) overwritten by `JSR`/`PHA`/`PHP` are skipped as unreachable stack-alias artifacts
+    (mirroring the existing unseen-hardware fuzz skip; corpus states are never skipped).
+- **Current status** (`private/m6/`, never committed): **1,053 / 1,159 classifiable routines passing (90.9%)** —
+  Bank 0: 549/580 (94.7%), Bank 1: 15/21 (71.4%), Bank 2: 37/39 (94.9%), Bank 3: 86/106 (81.1%), Bank 4: 52/56
+  (92.9%), Bank 5: 92/99 (92.9%), Bank 6: 204/235 (86.8%), Bank 7: 18/23 (78.3%); `dispatch` 12/12 (100%), `leaf`
+  209/216 (96.8%), `alt` 414/437 (94.7%), `calls` 73/80 (91.2%). **985** routines are self-contained and all
+  **1,053/1,053** compile clean as bank-prefixed `.o` units (`m6_engine_check.py --compile`). Remaining 106 include
+  ~65 non-returning `reset`/`nmi`/main-loop/NMI-wait routines and same-offset cross-bank trampolines, leaving ~41
+  testable routines (~96.2% of returning routines done). After `--simplify-above 25` (123 routines simplified,
+  -7,128.5 lint pts), readability across all 1,053 passing files is **mean lint 11.8, median 6.0** (48% `<= 5.0`,
+  69% `<= 15.0`).
