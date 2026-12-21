@@ -176,6 +176,22 @@ void bus_write(M6 *m, uint16_t addr, uint8_t value)
     box_write(m->ctx, addr, value);
 }
 
+/* Native C hardware-shell helpers (used by optional private/m6/shell/*.c routines that save/restore 6502 S
+ * or read bank tables directly). */
+uint8_t m15_get_s(M6 *m)
+{
+    if (g_live_nes && m->ctx == g_live_nes)
+        return g_live_nes->cpu.s;
+    M15Box *b = m->ctx;
+    return (uint8_t)(b->entry_s - 2 * b->call_depth);
+}
+
+uint8_t m15_rom_read(M6 *m, uint8_t bank, uint16_t addr)
+{
+    (void)m;
+    return rom_read(&g_rom, bank & 7, addr);
+}
+
 static void run_at(M6 *m, uint16_t addr, uint8_t s)
 {
     M15Box *b = m->ctx;
@@ -531,7 +547,7 @@ static void on_insn(void *ctx, Cpu *cpu)
         g_rout_calls[eid]++;
         if (m15_routs[eid].has_c) {
             g_c_calls++;
-            if (g_shadow_limit > 0 && g_shadow_tried[eid] < g_shadow_limit)
+            if (g_shadow_limit > 0 && m15_routs[eid].fn && g_shadow_tried[eid] < g_shadow_limit)
                 shadow_verify(nes, eid);
         }
     }

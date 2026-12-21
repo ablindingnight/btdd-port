@@ -52,10 +52,11 @@ static int chunk(FILE *f, const char *type, const uint8_t *data, size_t len)
     return fwrite(hdr, 1, 4, f) == 4 ? 0 : -1;
 }
 
-int png_write_rgb(const char *path, const uint32_t *argb, int w, int h, int pitch)
+static int png_write_internal(const char *path, const uint32_t *argb, int w, int h, int pitch, int with_alpha)
 {
-    size_t row = (size_t)w * 3 + 1, raw_len = row * (size_t)h, blocks = (raw_len + 65534) / 65535;
-    size_t z_len = 2 + raw_len + blocks * 5 + 4, i, pos = 0;
+    size_t bpp = with_alpha ? 4u : 3u;
+    size_t row = (size_t)w * bpp + 1u, raw_len = row * (size_t)h, blocks = (raw_len + 65534u) / 65535u;
+    size_t z_len = 2u + raw_len + blocks * 5u + 4u, i, pos = 0;
     uint8_t *raw = malloc(raw_len), *z = malloc(z_len), ihdr[13];
     uint32_t a = 1, b = 0;
     FILE *f;
@@ -71,10 +72,12 @@ int png_write_rgb(const char *path, const uint32_t *argb, int w, int h, int pitc
         uint8_t *r = raw + (size_t)y * row;
         r[0] = 0; /* filter: none */
         for (x = 0; x < w; x++) {
-            uint32_t p = argb[y * pitch + x];
-            r[1 + x * 3] = (uint8_t)(p >> 16);
-            r[2 + x * 3] = (uint8_t)(p >> 8);
-            r[3 + x * 3] = (uint8_t)p;
+            uint32_t p = argb[(size_t)y * (size_t)pitch + (size_t)x];
+            r[1u + (size_t)x * bpp] = (uint8_t)(p >> 16);
+            r[2u + (size_t)x * bpp] = (uint8_t)(p >> 8);
+            r[3u + (size_t)x * bpp] = (uint8_t)p;
+            if (with_alpha)
+                r[4u + (size_t)x * bpp] = (uint8_t)(p >> 24);
         }
     }
     z[pos++] = 0x78;
@@ -98,8 +101,8 @@ int png_write_rgb(const char *path, const uint32_t *argb, int w, int h, int pitc
 
     be32(ihdr, (uint32_t)w);
     be32(ihdr + 4, (uint32_t)h);
-    ihdr[8] = 8;  /* bit depth */
-    ihdr[9] = 2;  /* RGB */
+    ihdr[8] = 8;                      /* bit depth */
+    ihdr[9] = with_alpha ? 6 : 2;     /* 6 = RGBA, 2 = RGB */
     ihdr[10] = ihdr[11] = ihdr[12] = 0;
     f = fopen(path, "wb");
     ok = f && fwrite("\x89PNG\r\n\x1a\n", 1, 8, f) == 8 && chunk(f, "IHDR", ihdr, 13) == 0 &&
@@ -109,4 +112,14 @@ int png_write_rgb(const char *path, const uint32_t *argb, int w, int h, int pitc
     free(raw);
     free(z);
     return ok ? 0 : -1;
+}
+
+int png_write_rgb(const char *path, const uint32_t *argb, int w, int h, int pitch)
+{
+    return png_write_internal(path, argb, w, h, pitch, 0);
+}
+
+int png_write_rgba(const char *path, const uint32_t *argb, int w, int h, int pitch)
+{
+    return png_write_internal(path, argb, w, h, pitch, 1);
 }

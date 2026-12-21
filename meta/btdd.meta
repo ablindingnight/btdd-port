@@ -1,6 +1,6 @@
 btdd.meta 1
 rom sha1=0218a66c6ee9887ec9115213a2f5b64055d79599 prg=262144 mapper=7 banks=8
-source decomp=7041a6ff657f exporter=tools/export_meta.py cdl_logs=65
+source decomp=22909e6d25aa exporter=tools/export_meta.py cdl_logs=65
 conv farcall stub=$FFCB x=slot_lo y=bank_index bank_table=$FFB3 ptr=$13 slot=$8000+x
 conv xycall bank=0 stub=$85CF x=lo y=hi
 conv entity_slots count=15 slot0=player1 slot1=player2
@@ -40,18 +40,18 @@ unknown 0 $8030 $8032 cdl_exec=0 cdl_read=0
 code 0 $8033 $8070 sub_8033 naming=auto end=rts src=carve cdl=62/62 conf=verified
 code 0 $8071 $80A6 clear_chr_bytes_11xx_from_f6 naming=reviewed end=jmp src=carve cdl=54/54 conf=verified
 code 0 $80A7 $80AC loc_80a7 naming=auto end=jmp src=carve cdl=6/6 conf=verified
-code 0 $80AD $822A loc_80ad naming=auto end=rts src=carve cdl=382/382 conf=verified notes=code_read_as_data
-entry 0 $80FF e_80ff in=loc_80ad via=jsr@$8397
-entry 0 $8105 e_8105 in=loc_80ad via=jsr@$FE43
-entry 0 $8109 e_8109 in=loc_80ad via=jmp@$80AA
-entry 0 $810D e_810d in=loc_80ad via=jmp@$8117
-entry 0 $8115 e_8115 in=loc_80ad via=jmp@$8112
+code 0 $80AD $822A vblank_sprite0_split_handler naming=reviewed end=rts src=carve cdl=382/382 conf=verified notes=code_read_as_data
+entry 0 $80FF e_80ff in=vblank_sprite0_split_handler via=jsr@$8397
+entry 0 $8105 e_8105 in=vblank_sprite0_split_handler via=jsr@$FE43
+entry 0 $8109 e_8109 in=vblank_sprite0_split_handler via=jmp@$80AA
+entry 0 $810D e_810d in=vblank_sprite0_split_handler via=jmp@$8117
+entry 0 $8115 e_8115 in=vblank_sprite0_split_handler via=jmp@$8112
 timing 0 $8134 delay_loop loop=$8135
 timing 0 $8180 ppustatus_poll bit=sprite0 loop=$8183
 timing 0 $8190 ppustatus_poll bit=sprite0 loop=$8193
-entry 0 $8195 e_8195 in=loc_80ad via=jmp@$818B
+entry 0 $8195 e_8195 in=vblank_sprite0_split_handler via=jmp@$818B
 timing 0 $8201 bank_switch store=$FFB3 mode=abs
-entry 0 $820B e_820b in=loc_80ad via=jmp@$8250
+entry 0 $820B e_820b in=vblank_sprite0_split_handler via=jmp@$8250
 unknown 0 $822B $8248 cdl_exec=0 cdl_read=0
 code 0 $8249 $8252 init_entity_position_and_call_handler naming=reviewed end=jmp src=carve cdl=10/10 conf=verified
 unknown 0 $8253 $8260 cdl_exec=0 cdl_read=7
@@ -1677,7 +1677,7 @@ code 3 $8977 $8995 sub_8977 naming=auto end=jmp src=carve cdl=31/31 conf=verifie
 entry 3 $897D e_897d in=sub_8977 via=jmp@$8974
 unknown 3 $8996 $8999 cdl_exec=0 cdl_read=3
 code 3 $899A $89A5 sub_899a naming=auto end=rts src=carve cdl=12/12 conf=verified proposed=update_stage_4_space_ppu_and_entities
-code 3 $89A6 $89A8 sub_89a6 naming=auto end=jmpind src=carve cdl=3/3 conf=verified
+code 3 $89A6 $89A8 pcm_sample_out_indirect naming=reviewed end=jmpind src=carve cdl=3/3 conf=verified
 indirect 3 $89A6 ptr=$4B targets=unknown
 code 3 $89A9 $89D0 dmc_sample_player_tick naming=reviewed end=rts src=carve cdl=40/40 conf=verified
 timing 3 $89AC pcm_write reg=$4011
@@ -1685,12 +1685,12 @@ timing 3 $89B1 delay_loop loop=$89B2
 unknown 3 $89D1 $8A14 cdl_exec=0 cdl_read=0
 data 3 $8A15 $8AF3 stages123456_table_8a15 kind=table naming=reviewed src=datacarve cdl_read=223/223 cdl_exec=0 fmt=snd_sample_gen_b
 unknown 3 $8AF4 $8AF4 cdl_exec=0 cdl_read=0
-code 3 $8AF5 $8AFB sub_8af5 naming=auto end=jmp src=carve cdl=7/7 conf=verified
-code 3 $8AFC $8B8C loc_8afc naming=auto end=fall src=carve cdl=145/145 conf=verified notes=code_read_as_data
-code 3 $8B8D $8BF2 sub_8b8d naming=auto end=jmp src=carve cdl=102/102 conf=verified
-entry 3 $8B90 e_8b90 in=sub_8b8d via=jmp@$898D
-entry 3 $8BA4 e_8ba4 in=sub_8b8d via=jmp@$8BF0
-code 3 $8BF3 $8C49 sub_8bf3 naming=auto end=jmp src=carve cdl=87/87 conf=verified proposed=unknown_8bf3
+code 3 $8AF5 $8AFB pcm_drum_exit naming=reviewed end=jmp src=carve cdl=7/7 conf=verified
+code 3 $8AFC $8B8C pcm_drum_synth_kick naming=reviewed end=fall src=carve cdl=145/145 conf=verified notes=code_read_as_data
+code 3 $8B8D $8BF2 pcm_drum_synth_tom naming=reviewed end=jmp src=carve cdl=102/102 conf=verified
+entry 3 $8B90 e_8b90 in=pcm_drum_synth_tom via=jmp@$898D
+entry 3 $8BA4 e_8ba4 in=pcm_drum_synth_tom via=jmp@$8BF0
+code 3 $8BF3 $8C49 pcm_drum_synth_snare naming=reviewed end=jmp src=carve cdl=87/87 conf=verified
 code 3 $8C4A $8C5D update_rng_state_with_player1_vel_y naming=reviewed end=rts src=carve cdl=20/20 conf=verified
 code 3 $8C5E $8CC7 load_entity_data_from_table_and_clear_fields naming=reviewed end=rts src=carve cdl=106/106 conf=verified
 code 3 $8CC8 $8CFA sound_driver_tick naming=reviewed end=rts src=carve cdl=51/51 conf=verified
@@ -2325,23 +2325,23 @@ code 5 $8047 $8076 update_noise_volume_and_frequency naming=reviewed end=rts src
 code 5 $8077 $8092 sub_8077 naming=auto end=rts src=carve cdl=28/28 conf=verified
 entry 5 $8079 e_8079 in=sub_8077 via=jsr@$9E06,jsr@$9E0A
 unknown 5 $8093 $8093 cdl_exec=0 cdl_read=0
-code 5 $8094 $80BA sub_8094 naming=auto end=jmpind src=carve cdl=39/39 conf=verified proposed=update_early_hand_ppu_v2
-entry 5 $80AE e_80ae in=sub_8094 via=jmp@$81C8
+code 5 $8094 $80BA vram_stack_blit_horiz_strip naming=reviewed end=jmpind src=carve cdl=39/39 conf=verified
+entry 5 $80AE e_80ae in=vram_stack_blit_horiz_strip via=jmp@$81C8
 indirect 5 $80B8 ptr=$26 targets=unknown
 unknown 5 $80BB $80C2 cdl_exec=0 cdl_read=0
 data 5 $80C3 $80CB stages134_table_80c3 kind=table naming=reviewed src=datacarve cdl_read=9/9 cdl_exec=0
 code 5 $80CC $80CE sub_80cc naming=auto end=jmp src=carve cdl=3/3 conf=verified
-code 5 $80CF $80E9 loc_80cf naming=auto end=jmp src=carve cdl=27/27 conf=verified notes=code_read_as_data
-code 5 $80EA $8129 sub_80ea naming=auto end=jmpind src=carve cdl=64/64 conf=verified proposed=ppu_setup_for_draw notes=code_read_as_data
-entry 5 $811C e_811c in=sub_80ea via=jmp@$8219
+code 5 $80CF $80E9 vram_stack_blit_special_strip naming=reviewed end=jmp src=carve cdl=27/27 conf=verified notes=code_read_as_data
+code 5 $80EA $8129 vram_stack_blit_dispatch naming=reviewed end=jmpind src=carve cdl=64/64 conf=verified notes=code_read_as_data
+entry 5 $811C e_811c in=vram_stack_blit_dispatch via=jmp@$8219
 indirect 5 $8127 ptr=$26 targets=unknown
-code 5 $812A $82A9 loc_812a naming=auto end=fall src=carve cdl=384/384 conf=verified notes=code_read_as_data
-entry 5 $813A e_813a in=loc_812a via=jmp@$8267
-entry 5 $817A e_817a in=loc_812a via=jmp@$80E7
-entry 5 $81EB e_81eb in=loc_812a via=jmp@$826E
-entry 5 $821C e_821c in=loc_812a via=jmp@$82CD
+code 5 $812A $82A9 vram_stack_blit_slide naming=reviewed end=fall src=carve cdl=384/384 conf=verified notes=code_read_as_data
+entry 5 $813A e_813a in=vram_stack_blit_slide via=jmp@$8267
+entry 5 $817A e_817a in=vram_stack_blit_slide via=jmp@$80E7
+entry 5 $81EB e_81eb in=vram_stack_blit_slide via=jmp@$826E
+entry 5 $821C e_821c in=vram_stack_blit_slide via=jmp@$82CD
 timing 5 $825C bank_switch store=$FFC8 mode=abs
-entry 5 $8299 e_8299 in=loc_812a via=jmp@$81E8,jmp@$820C
+entry 5 $8299 e_8299 in=vram_stack_blit_slide via=jmp@$81E8,jmp@$820C
 timing 5 $8299 delay_loop loop=$829A
 code 5 $82AA $82B9 loc_82aa naming=auto end=jmp src=carve cdl=16/16 conf=verified
 code 5 $82BA $82CF sub_82ba naming=auto end=jmp src=carve cdl=22/22 conf=verified proposed=update_ppu_data
@@ -2822,9 +2822,9 @@ entry 6 $80FD e_80fd in=loc_80d9 via=jmp@$8554,jmp@$85D8,jmp@$8897,jmp@$88B9,jmp
 entry 6 $811B e_811b in=loc_80d9 via=jmp@$80CB,jmp@$80D6,jmp@$8356,jmp@$84BD,jmp@$84F9,jmp@$864E,jmp@$8712,jmp@$87BE,jmp@$8821,jmp@$894A,jmp@$8B23,jmp@$8C0B
 unknown 6 $8138 $813C cdl_exec=0 cdl_read=5
 code 6 $813D $8167 update_entity_sprite_buffer_and_decrement_timer naming=reviewed end=rts src=carve cdl=43/43 conf=verified
-code 6 $8168 $81EA loc_8168 naming=auto end=fall src=carve cdl=131/131 conf=verified notes=code_read_as_data
-code 6 $81EB $81F6 sub_81eb naming=auto end=rts src=carve cdl=12/12 conf=verified
-entry 6 $81F6 e_81f6 in=sub_81eb via=beq@$81CD
+code 6 $8168 $81EA draw_entity_shadows naming=reviewed end=fall src=carve cdl=131/131 conf=verified notes=code_read_as_data
+code 6 $81EB $81F6 hide_remaining_oam_sprites naming=reviewed end=rts src=carve cdl=12/12 conf=verified
+entry 6 $81F6 e_81f6 in=hide_remaining_oam_sprites via=beq@$81CD
 code 6 $81F7 $81F7 sub_81f7 naming=auto end=rts src=carve cdl=1/1 conf=verified
 code 6 $81F8 $8243 update_stage5_entity_metasprite_attributes naming=reviewed end=jmp src=carve cdl=76/76 conf=verified notes=code_read_as_data
 entry 6 $81FA e_81fa in=update_stage5_entity_metasprite_attributes via=beq@$81E1,beq@$81E5
@@ -3711,7 +3711,7 @@ ram $0032 2 joy_pressed kind=array naming=reviewed stride=1 index=player
 ram $0033 1 player1_direction kind=var naming=proposed
 ram $0034 1 prg_bank_shadow kind=var naming=reviewed
 ram $0035 1 unknown_0035 kind=var naming=proposed
-ram $0036 1 unknown_0036 kind=var naming=proposed
+ram $0036 1 saved_stack_ptr kind=var naming=reviewed
 ram $0037 1 unknown_0037 kind=var naming=proposed
 ram $0039 1 unknown_0039 kind=var naming=proposed
 ram $003A 1 unknown_003a kind=var naming=proposed
@@ -4045,6 +4045,7 @@ ram $2006 1 PPUADDR kind=io naming=reviewed
 ram $2007 1 PPUDATA kind=io naming=reviewed
 ram $4000 1 APU_SQ1_VOL kind=io naming=reviewed
 ram $4010 1 APU_DMC_FREQ kind=io naming=reviewed
+ram $4011 1 APU_DMC_RAW kind=io naming=reviewed
 ram $4014 1 OAMDMA kind=io naming=reviewed
 ram $4015 1 APU_STATUS kind=io naming=reviewed
 ram $4016 1 JOY1 kind=io naming=reviewed

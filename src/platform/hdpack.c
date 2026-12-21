@@ -1,11 +1,14 @@
 /* M10 Mesen-HD-pack-compatible custom sprite & tile replacement loader (see hdpack.h). */
 #include "hdpack.h"
+#include "png.h"
+#include "screen.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
+#include <direct.h>
 #include <windows.h>
 #else
 #include <dirent.h>
@@ -495,4 +498,228 @@ int hdpack_scan_dir(const char *root_dir, char names[][128], int max_out)
     if (count > 1)
         qsort(names, (size_t)count, 128, cmp_pack_name);
     return count;
+}
+
+/* ---- M10 HD Pack Creator / Sprite Sheet Dumper ---- */
+
+static int dump_ensure_ht(HdPackDumper *d, int need_entries)
+{
+    int sz = 128, i;
+    int *ht;
+    if (d->ht && need_entries * 3 < (d->ht_mask + 1) * 2)
+        return 0;
+    while (sz < need_entries * 3 + 16)
+        sz <<= 1;
+    ht = calloc((size_t)sz, sizeof(int));
+    if (!ht)
+        return -1;
+    free(d->ht);
+    d->ht = ht;
+    d->ht_mask = sz - 1;
+    for (i = 0; i < d->count; i++) {
+        int slot = (int)(mix_exact(d->tiles[i].hash, d->tiles[i].pal) & (uint64_t)d->ht_mask);
+        while (d->ht[slot] != 0)
+            slot = (slot + 1) & d->ht_mask;
+        d->ht[slot] = i + 1;
+    }
+    return 0;
+}
+
+void hdpack_dump_init(HdPackDumper *d, int scale)
+{
+    if (!d)
+        return;
+    memset(d, 0, sizeof *d);
+    if (scale < 1)
+        scale = 1;
+    if (scale > HDPACK_MAX_SCALE)
+        scale = HDPACK_MAX_SCALE;
+    d->scale = scale;
+}
+
+static void dump_add_tile(HdPackDumper *d, const uint8_t chr[16], const uint8_t pal[4])
+{
+    uint64_t ch;
+    int i, nonzero = 0, slot, idx;
+    for (i = 0; i < 16; i++)
+        nonzero |= chr[i];
+    if (!nonzero)
+        return; /* skip completely blank transparent tiles */
+    if (dump_ensure_ht(d, d->count + 1) != 0)
+        return;
+    ch = fnv1a_chr(chr);
+    slot = (int)(mix_exact(ch, pal) & (uint64_t)d->ht_mask);
+    while ((idx = d->ht[slot]) != 0) {
+        const HdPackDumpTile *t = &d->tiles[idx - 1];
+        if (t->hash == ch && memcmp(t->pal, pal, 4) == 0 && memcmp(t->chr, chr, 16) == 0)
+            return; /* already captured */
+        slot = (slot + 1) & d->ht_mask;
+    }
+    if (d->count == d->cap) {
+        int nc = d->cap ? d->cap * 2 : 128;
+        HdPackDumpTile *nt = realloc(d->tiles, (size_t)nc * sizeof(HdPackDumpTile));
+        if (!nt)
+            return;
+        d->tiles = nt;
+        d->cap = nc;
+    }
+    memcpy(d->tiles[d->count].chr, chr, 16);
+    memcpy(d->tiles[d->count].pal, pal, 4);
+    d->tiles[d->count].hash = ch;
+    d->count++;
+    d->ht[slot] = d->count;
+}
+
+void hdpack_dump_capture_ppu(HdPackDumper *d, const Ppu *ppu, const uint8_t *oam_override)
+{
+    const uint8_t *oam;
+    unsigned spr_h, table8;
+    int n;
+    if (!d || !ppu || !(ppu->mask & 0x10))
+        return;
+    oam = oam_override ? oam_override : ppu->oam;
+    spr_h = (ppu->ctrl & 0x20) ? 16u : 8u;
+    table8 = ((ppu->ctrl & 0x28) == 0x08) ? 0x1000u : 0u;
+
+    for (n = 0; n < 64; n++) {
+        const uint8_t *s = oam + n * 4;
+        int sy = (int)s[0] + 1;
+        uint8_t tile = s[1];
+        uint8_t attr = s[2];
+        uint8_t pal[4];
+        if (sy >= PPU_H)
+            continue;
+        pal[0] = 0xFF;
+        pal[1] = ppu->pal[0x10 | ((attr & 3) << 2) | 1] & 0x3F;
+        pal[2] = ppu->pal[0x10 | ((attr & 3) << 2) | 2] & 0x3F;
+        pal[3] = ppu->pal[0x10 | ((attr & 3) << 2) | 3] & 0x3F;
+
+        if (spr_h == 16u) {
+            unsigned base_addr = ((tile & 1u) << 12) | ((tile & 0xFEu) << 4);
+            dump_add_tile(d, ppu->chr + (base_addr & 0x1FF0u), pal);
+            dump_add_tile(d, ppu->chr + ((base_addr + 16u) & 0x1FF0u), pal);
+        } else {
+            unsigned addr = ((unsigned)tile << 4) + table8;
+            dump_add_tile(d, ppu->chr + (addr & 0x1FF0u), pal);
+        }
+    }
+}
+
+static void make_dir_if_needed(const char *path)
+{
+#ifdef _WIN32
+    (void)_mkdir(path);
+#else
+    (void)mkdir(path, 0755);
+#endif
+}
+
+int hdpack_dump_finish(const HdPackDumper *d, const char *out_dir, char *err, size_t err_len)
+{
+    enum { COLS = 16, ROWS_MAX = 16, PER_SHEET = COLS * ROWS_MAX };
+    uint32_t nes_rgb[8][64];
+    char hires_path[1200], png_path[1200];
+    FILE *hf;
+    int sc, tw, n_sheets, s, i;
+
+    if (!d || !out_dir || !out_dir[0]) {
+        if (err && err_len)
+            snprintf(err, err_len, "invalid dumper or output directory");
+        return -1;
+    }
+    make_dir_if_needed(out_dir);
+    screen_palette(nes_rgb);
+
+    sc = d->scale >= 1 && d->scale <= HDPACK_MAX_SCALE ? d->scale : 2;
+    tw = 8 * sc;
+    n_sheets = d->count > 0 ? (d->count + PER_SHEET - 1) / PER_SHEET : 0;
+
+    for (s = 0; s < n_sheets; s++) {
+        int start = s * PER_SHEET;
+        int n_in = d->count - start;
+        int rows, img_w, img_h;
+        uint32_t *img;
+        if (n_in > PER_SHEET)
+            n_in = PER_SHEET;
+        rows = (n_in + COLS - 1) / COLS;
+        img_w = COLS * tw;
+        img_h = rows * tw;
+        img = calloc((size_t)img_w * (size_t)img_h, sizeof(uint32_t));
+        if (!img) {
+            if (err && err_len)
+                snprintf(err, err_len, "out of memory allocating sprite sheet");
+            return -1;
+        }
+        for (i = 0; i < n_in; i++) {
+            const HdPackDumpTile *t = &d->tiles[start + i];
+            int gx = (i % COLS) * tw;
+            int gy = (i / COLS) * tw;
+            int ty, tx;
+            for (ty = 0; ty < 8; ty++) {
+                uint8_t p0 = t->chr[ty];
+                uint8_t p1 = t->chr[ty + 8];
+                for (tx = 0; tx < 8; tx++) {
+                    int bit = 7 - tx;
+                    unsigned cidx = (unsigned)(((p0 >> bit) & 1) | (((p1 >> bit) & 1) << 1));
+                    uint32_t col = cidx == 0 ? 0x00000000u : (0xFF000000u | nes_rgb[0][t->pal[cidx] & 0x3F]);
+                    int sy, sx;
+                    for (sy = 0; sy < sc; sy++) {
+                        uint32_t *rowp = img + (size_t)(gy + ty * sc + sy) * (size_t)img_w + (size_t)(gx + tx * sc);
+                        for (sx = 0; sx < sc; sx++)
+                            rowp[sx] = col;
+                    }
+                }
+            }
+        }
+        snprintf(png_path, sizeof png_path, "%.900s/sprites_%02d.png", out_dir, s);
+        if (png_write_rgba(png_path, img, img_w, img_h, img_w) != 0) {
+            free(img);
+            if (err && err_len)
+                snprintf(err, err_len, "failed to write %.900s", png_path);
+            return -1;
+        }
+        free(img);
+    }
+
+    snprintf(hires_path, sizeof hires_path, "%.900s/hires.txt", out_dir);
+    hf = fopen(hires_path, "w");
+    if (!hf) {
+        if (err && err_len)
+            snprintf(err, err_len, "cannot create %.900s", hires_path);
+        return -1;
+    }
+    fprintf(hf, "# Generated by Pond to Pavement M10 HD Pack Creator (Mesen HD Pack format)\n");
+    fprintf(hf, "# Edit the sprites_XX.png sheets and place this folder inside hdpacks/ to use in-game.\n");
+    fprintf(hf, "<ver>100\n");
+    fprintf(hf, "<scale>%d\n", sc);
+    for (s = 0; s < n_sheets; s++)
+        fprintf(hf, "<img>sprites_%02d.png\n", s);
+    for (i = 0; i < d->count; i++) {
+        const HdPackDumpTile *t = &d->tiles[i];
+        int sheet = i / PER_SHEET;
+        int idx_in = i % PER_SHEET;
+        int gx = (idx_in % COLS) * tw;
+        int gy = (idx_in / COLS) * tw;
+        int b;
+        fprintf(hf, "<tile>%d,", sheet);
+        for (b = 0; b < 16; b++)
+            fprintf(hf, "%02X", t->chr[b]);
+        fprintf(hf, ",%02X%02X%02X%02X,%d,%d,1.0,N\n",
+                t->pal[0], t->pal[1], t->pal[2], t->pal[3], gx, gy);
+    }
+    if (fclose(hf) != 0) {
+        if (err && err_len)
+            snprintf(err, err_len, "failed writing %.900s", hires_path);
+        return -1;
+    }
+    return 0;
+}
+
+void hdpack_dump_free(HdPackDumper *d)
+{
+    if (!d)
+        return;
+    free(d->tiles);
+    free(d->ht);
+    memset(d, 0, sizeof *d);
 }

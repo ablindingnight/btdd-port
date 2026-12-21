@@ -297,7 +297,7 @@ static int check(const char *label, int fuzz)
         for (k = 0; k < smp.n_acc; k++)
             if (!hw_seen[smp.acc[k].addr] && !random_only)
                 return 3;
-        if (exp_box.stack_alias)
+        if (exp_box.stack_alias || exp_box.bank != smp.bank)
             return 3;
     } else if (run_original(&exp_box, &cpu, (uint16_t)routine_addr) != 0 || exp_box.err[0] ||
                exp_box.pos != smp.n_acc || cpu.a != smp.out_a || cpu.x != smp.out_x || cpu.y != smp.out_y ||

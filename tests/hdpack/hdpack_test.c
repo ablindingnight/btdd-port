@@ -51,6 +51,94 @@ static uint32_t *mock_load_img(const char *path, int *w, int *h, void *user)
     return px;
 }
 
+/* Minimal stored-zlib RGBA PNG reader for round-trip verification of png_write_rgba + hdpack_dump_finish */
+static uint32_t read_be32(const uint8_t *p)
+{
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
+}
+
+static uint32_t *read_stored_rgba_png(const char *path, int *w, int *h, void *user)
+{
+    FILE *f = fopen(path, "rb");
+    uint8_t *buf = NULL, *raw = NULL;
+    uint32_t *px = NULL;
+    long sz;
+    size_t pos = 8, raw_pos = 0, raw_need = 0;
+    int img_w = 0, img_h = 0, color_type = 0, y, x;
+    (void)user;
+    if (!f)
+        return NULL;
+    fseek(f, 0, SEEK_END);
+    sz = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (sz < 33) {
+        fclose(f);
+        return NULL;
+    }
+    buf = malloc((size_t)sz);
+    if (!buf || fread(buf, 1, (size_t)sz, f) != (size_t)sz) {
+        free(buf);
+        fclose(f);
+        return NULL;
+    }
+    fclose(f);
+    if (memcmp(buf, "\x89PNG\r\n\x1a\n", 8) != 0) {
+        free(buf);
+        return NULL;
+    }
+    while (pos + 12 <= (size_t)sz) {
+        uint32_t clen = read_be32(buf + pos);
+        const uint8_t *ctype = buf + pos + 4;
+        const uint8_t *cdata = buf + pos + 8;
+        if (pos + 12 + clen > (size_t)sz)
+            break;
+        if (memcmp(ctype, "IHDR", 4) == 0 && clen == 13) {
+            img_w = (int)read_be32(cdata);
+            img_h = (int)read_be32(cdata + 4);
+            color_type = cdata[9];
+            if (img_w <= 0 || img_h <= 0 || color_type != 6)
+                break;
+            raw_need = ((size_t)img_w * 4u + 1u) * (size_t)img_h;
+            raw = malloc(raw_need);
+            if (!raw)
+                break;
+        } else if (memcmp(ctype, "IDAT", 4) == 0 && raw && clen > 6) {
+            size_t zpos = 2; /* skip zlib header */
+            while (zpos + 5 <= clen - 4) {
+                uint8_t bfinal = cdata[zpos++];
+                uint16_t blen = (uint16_t)(cdata[zpos] | ((uint16_t)cdata[zpos + 1] << 8));
+                zpos += 4;
+                if (zpos + blen > clen - 4 || raw_pos + blen > raw_need)
+                    break;
+                memcpy(raw + raw_pos, cdata + zpos, blen);
+                raw_pos += blen;
+                zpos += blen;
+                if (bfinal & 1)
+                    break;
+            }
+        }
+        pos += 12 + clen;
+    }
+    if (raw && img_w > 0 && img_h > 0 && raw_pos == ((size_t)img_w * 4u + 1u) * (size_t)img_h) {
+        px = malloc((size_t)img_w * (size_t)img_h * sizeof(uint32_t));
+        if (px) {
+            size_t stride = (size_t)img_w * 4u + 1u;
+            for (y = 0; y < img_h; y++) {
+                const uint8_t *r = raw + (size_t)y * stride + 1u;
+                for (x = 0; x < img_w; x++)
+                    px[(size_t)y * (size_t)img_w + (size_t)x] =
+                        ((uint32_t)r[x * 4 + 3] << 24) | ((uint32_t)r[x * 4] << 16) |
+                        ((uint32_t)r[x * 4 + 1] << 8) | r[x * 4 + 2];
+            }
+            *w = img_w;
+            *h = img_h;
+        }
+    }
+    free(raw);
+    free(buf);
+    return px;
+}
+
 int main(void)
 {
     const char *dir = "hdpack_test_tmp";
@@ -137,11 +225,49 @@ int main(void)
     remove(hires_path);
 #ifdef _WIN32
     _rmdir(pack_dir);
-    _rmdir(dir);
 #else
     rmdir(pack_dir);
-    rmdir(dir);
 #endif
+
+    /* Test M10 HD Pack Creator round-trip: dump sprite from PPU -> real RGBA PNG + hires.txt -> load -> render */
+    {
+        const char *dump_dir = "hdpack_test_tmp/dumped_2x";
+        char dump_hires[256], dump_png[256];
+        HdPackDumper d;
+        HdPack hp2;
+        hdpack_dump_init(&d, 2);
+        ppu.oam[2] = 0; /* normal sprite 0 using chr0 + pal_exact */
+        hdpack_dump_capture_ppu(&d, &ppu, NULL);
+        hdpack_dump_capture_ppu(&d, &ppu, NULL); /* duplicate capture must deduplicate */
+        check(d.count == 1, "hdpack_dump_capture_ppu deduplicates unique sprite tiles");
+        check(hdpack_dump_finish(&d, dump_dir, err, sizeof err) == 0, "hdpack_dump_finish writes RGBA PNG + hires.txt");
+        hdpack_dump_free(&d);
+
+        memset(&hp2, 0, sizeof hp2);
+        check(hdpack_load(&hp2, dump_dir, read_stored_rgba_png, NULL, err, sizeof err) == 0,
+              "hdpack_load reloads dumped pack from real RGBA PNG");
+        check(hp2.scale == 2 && hp2.count == 1, "reloaded dumped pack has scale=2 and 1 tile");
+        const HdPackEntry *e_rt = hdpack_lookup(&hp2, chr0, pal_exact);
+        check(e_rt != NULL, "reloaded dumped pack matches original (CHR, palette)");
+        /* chr0 row 0: plane0=0xAA (10101010), plane1=0x0F (00001111) -> pixel 0 is color 1 (opaque), pixel 1 is color 0 (alpha=0) */
+        check(e_rt != NULL && (e_rt->pixels[0] >> 24) == 0xFFu && (e_rt->pixels[2] >> 24) == 0x00u,
+              "dumped RGBA PNG preserves transparent color 0 and opaque color 1..3");
+        hdpack_render_frame(&hp2, &ppu, NULL, base, PPU_W, PPU_W, 0, out, PPU_W * 2);
+        check(hp2.hits_frame == 1, "reloaded dumped pack renders sprite replacement cleanly");
+        hdpack_free(&hp2);
+
+        snprintf(dump_hires, sizeof dump_hires, "%s/hires.txt", dump_dir);
+        snprintf(dump_png, sizeof dump_png, "%s/sprites_00.png", dump_dir);
+        remove(dump_hires);
+        remove(dump_png);
+#ifdef _WIN32
+        _rmdir(dump_dir);
+        _rmdir(dir);
+#else
+        rmdir(dump_dir);
+        rmdir(dir);
+#endif
+    }
     printf("hdpack_test: %s\n", fails ? "FAIL" : "PASS");
     return fails ? 1 : 0;
 }

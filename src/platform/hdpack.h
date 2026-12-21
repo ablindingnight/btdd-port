@@ -68,4 +68,27 @@ void hdpack_render_frame(HdPack *hp, const Ppu *ppu, const uint8_t *oam_override
  * (each up to 128 bytes) into `names`. Returns the number of packs found. */
 int hdpack_scan_dir(const char *root_dir, char names[][128], int max_out);
 
+/* ---- M10 HD Pack Creator / Sprite Sheet Dumper ----
+ * Captures unique (16-byte CHR tile, 4-byte sprite palette) pairs from PPU OAM during play or a movie,
+ * then writes ready-to-edit RGBA PNG sprite sheets (sprites_00.png, ...) + a Mesen-HD hires.txt. */
+typedef struct HdPackDumpTile {
+    uint8_t chr[16];
+    uint8_t pal[4];
+    uint64_t hash;
+} HdPackDumpTile;
+
+typedef struct HdPackDumper {
+    int scale; /* 1..HDPACK_MAX_SCALE */
+    HdPackDumpTile *tiles;
+    int count;
+    int cap;
+    int *ht;
+    int ht_mask;
+} HdPackDumper;
+
+void hdpack_dump_init(HdPackDumper *d, int scale);
+void hdpack_dump_capture_ppu(HdPackDumper *d, const Ppu *ppu, const uint8_t *oam_override);
+int hdpack_dump_finish(const HdPackDumper *d, const char *out_dir, char *err, size_t err_len);
+void hdpack_dump_free(HdPackDumper *d);
+
 #endif

@@ -71,6 +71,28 @@ def build_proto(jobs=8, rebuild=False):
     all_routs = m6_pick.routines()
     entries = m6_pick.entries()
 
+    # Optional native C hardware-shell overrides in private/m6/shell/*.c (gitignored, never shipped).
+    # Each file declares covered routines on line 1: /* M15_SHELL: bank N $ADDR1 [$ADDR2 ...] */
+    # and defines void b<N>_<name>(M6 *m) for each callable entry (or NULL if internal-only label).
+    shell_dir = os.path.join(m6_test.PRIVATE, 'shell')
+    shell_files = []  # list of (path, bank, set_of_addrs, defined_syms)
+    shell_by_key = {}  # (bank, addr) -> (path, has_fn)
+    if os.path.isdir(shell_dir):
+        for fn in sorted(os.listdir(shell_dir)):
+            if not fn.endswith('.c'):
+                continue
+            sp = os.path.join(shell_dir, fn)
+            stxt = open(sp, encoding='utf-8', errors='replace').read()
+            m_sh = re.match(r'/\*\s*M15_SHELL:\s*bank\s+(\d+)\s+([$\s0-9A-Fa-f]+)\*/', stxt)
+            if not m_sh:
+                continue
+            sbank = int(m_sh.group(1))
+            saddrs = [int(x, 16) for x in re.findall(r'\$([0-9A-Fa-f]{4})', m_sh.group(2))]
+            sdefs = set(re.findall(r'^\s*void\s+(b\d+_[A-Za-z_]\w*)\s*\(\s*M6\s*\*', stxt, re.M))
+            shell_files.append((sp, sbank, set(saddrs), sdefs))
+            for sa in saddrs:
+                shell_by_key[(sbank, sa)] = (sp, sdefs)
+
     # Collect per-bank name -> addr maps and compile tasks
     compile_jobs = []  # (src_c, obj_o, extra_includes, deps)
     all_objs = []
@@ -187,6 +209,16 @@ def build_proto(jobs=8, rebuild=False):
                 all_objs.append(obj)
                 if rebuild or need_rebuild(obj, [u_path, nh, p, os.path.join(HERE, 'm6_api.h')]):
                     compile_jobs.append((u_path, obj, ['-I' + bdir, '-include', 'm6_api.h'], True))
+            elif (bank, r['start']) in shell_by_key:
+                _, sdefs = shell_by_key[(bank, r['start'])]
+                if sym in sdefs:
+                    defined_syms.add(r['name'])
+                    dispatch_decls.append('void %s(M6 *m);' % sym)
+                    dispatch_rows.append('    { %d, 0x%04X, 0x%04X, 1, 0, "%s", %s },' % (
+                        bank, r['start'], r['end'], r['name'], sym))
+                else:
+                    dispatch_rows.append('    { %d, 0x%04X, 0x%04X, 1, 0, "%s", NULL },' % (
+                        bank, r['start'], r['end'], r['name']))
             else:
                 dispatch_rows.append('    { %d, 0x%04X, 0x%04X, 0, 0, "%s", NULL },' % (
                     bank, r['start'], r['end'], r['name']))
@@ -227,6 +259,13 @@ def build_proto(jobs=8, rebuild=False):
     all_objs.append(disp_o)
     if rebuild or need_rebuild(disp_o, [disp_c]):
         compile_jobs.append((disp_c, disp_o, [], True))
+
+    # Compile optional native C hardware-shell files (private/m6/shell/*.c)
+    for si, (sp, _, _, _) in enumerate(shell_files):
+        so = os.path.join(work, 'shell_%d_%s.o' % (si, os.path.basename(sp)[:-2]))
+        all_objs.append(so)
+        if rebuild or need_rebuild(so, [sp, os.path.join(HERE, 'm6_api.h')]):
+            compile_jobs.append((sp, so, [], False))
 
     # Compile btdd_core + m15_proto_runner.c
     runner_c = os.path.join(HERE, 'm15_proto_runner.c')
