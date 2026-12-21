@@ -8,6 +8,7 @@
 #define MKDIR(p) _mkdir(p)
 #else
 #include <sys/stat.h>
+#include <unistd.h>
 #define MKDIR(p) mkdir(p, 0755)
 #endif
 

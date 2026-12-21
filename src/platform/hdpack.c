@@ -471,9 +471,9 @@ int hdpack_scan_dir(const char *root_dir, char names[][128], int max_out)
     do {
         if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && fd.cFileName[0] != '.') {
             char check[1200];
-            snprintf(check, sizeof check, "%s\\%s\\hires.txt", root_dir, fd.cFileName);
+            snprintf(check, sizeof check, "%.900s\\%.127s\\hires.txt", root_dir, fd.cFileName);
             if (file_exists(check) && count < max_out)
-                snprintf(names[count++], 128, "%s", fd.cFileName);
+                snprintf(names[count++], 128, "%.127s", fd.cFileName);
         }
     } while (FindNextFileA(h, &fd) && count < max_out);
     FindClose(h);
@@ -486,9 +486,9 @@ int hdpack_scan_dir(const char *root_dir, char names[][128], int max_out)
         char check[1200];
         if (de->d_name[0] == '.')
             continue;
-        snprintf(check, sizeof check, "%s/%s/hires.txt", root_dir, de->d_name);
+        snprintf(check, sizeof check, "%.900s/%.127s/hires.txt", root_dir, de->d_name);
         if (file_exists(check))
-            snprintf(names[count++], 128, "%s", de->d_name);
+            snprintf(names[count++], 128, "%.127s", de->d_name);
     }
     closedir(d);
 #endif
