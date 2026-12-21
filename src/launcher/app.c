@@ -513,7 +513,7 @@ static int SDLCALL worker(void *ud)
         SDL_SetAtomicInt(&a->worker_busy, 0);
         return 0;
     }
-    set_step(a, STEP_ENHANCE, STEP_SKIP, 0, "Sprite packs and HD tiles come later; nothing to do now");
+    set_step(a, STEP_ENHANCE, STEP_SKIP, 0, "Optional: place Mesen-HD packs in hdpacks/ and pick one in Graphics");
     set_step(a, STEP_READY, STEP_DONE, 1, "Press PLAY");
     SDL_LockMutex(a->lock);
     a->first_run_done = 1;

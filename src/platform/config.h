@@ -19,6 +19,7 @@ typedef struct Config {
     int filter;           /* FILTER_* in video.h: nearest, sharp, bilinear */
     int scanlines;
     char palette[1024];   /* optional .pal file (64 or 512 RGB triplets); empty = generated palette */
+    char hd_pack[128];    /* M10 Mesen-HD-compatible sprite/tile pack folder in hdpacks/; empty = off */
     char renderer[64];    /* SDL render driver, "auto" = SDL's choice */
     int gpu;              /* video = gpu: GPU shader path (M10 prototype) */
     int shader;           /* GpuPreset for the GPU path */

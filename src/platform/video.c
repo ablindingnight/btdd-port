@@ -39,6 +39,7 @@ int video_open(Video *v, const char *title, int scale, int aspect, int fullscree
     SDL_Log("window created in %llu ms", (unsigned long long)((t1 - t0) / 1000000));
     v->preset = preset;
     v->pic_w = NES_W;
+    v->pic_scale = 1;
     if (use_gpu && (v->gpu = gpu_open(v->win)) != NULL)
         return 0;
     v->ren = SDL_CreateRenderer(v->win, (renderer && renderer[0] && SDL_strcasecmp(renderer, "auto")) ? renderer : NULL);
@@ -270,17 +271,20 @@ static void present_gpu(Video *v, const uint32_t *pixels, const char *const *tex
         SDL_SetRenderScale(r, 1, 1);
         SDL_RenderPresent(r);
     }
-    if (gpu_set_frame_size(v->gpu, v->pic_w, NES_H - 2 * v->crop) != 0)
+    int sc = v->pic_scale > 0 ? v->pic_scale : 1;
+    int pw = v->pic_w * sc;
+    int ph = (NES_H - 2 * v->crop) * sc;
+    if (gpu_set_frame_size(v->gpu, pw, ph) != 0)
         return;
-    gpu_present(v->gpu, pixels + v->crop * v->pic_w, v->idx ? v->idx + v->crop * v->pic_w : NULL,
+    gpu_present(v->gpu, pixels + (v->crop * sc) * pw, (sc == 1 && v->idx) ? v->idx + v->crop * v->pic_w : NULL,
                 (GpuPreset)v->preset, dst, text_lines > 0 && v->overlay_ren ? v->overlay : NULL);
     if (shot_path[0]) {
         if (ww > 0 && wh > 0) {
             uint32_t *buf = SDL_malloc((size_t)ww * (size_t)wh * sizeof(uint32_t));
             if (buf) {
-                if (gpu_render_offscreen(v->gpu, pixels + v->crop * v->pic_w,
-                                         v->idx ? v->idx + v->crop * v->pic_w : NULL, (GpuPreset)v->preset, ww, wh, dst,
-                                         buf) == 0) {
+                if (gpu_render_offscreen(v->gpu, pixels + (v->crop * sc) * pw,
+                                         (sc == 1 && v->idx) ? v->idx + v->crop * v->pic_w : NULL,
+                                         (GpuPreset)v->preset, ww, wh, dst, buf) == 0) {
                     SDL_Surface *s = SDL_CreateSurfaceFrom(ww, wh, SDL_PIXELFORMAT_ARGB8888, buf, ww * 4);
                     if (s) {
                         if (!SDL_SavePNG(s, shot_path))
@@ -306,13 +310,14 @@ static void present(Video *v, const uint32_t *pixels, const char *const *text, i
         return;
     }
 
-    SDL_UpdateTexture(v->tex, NULL, pixels, v->pic_w * (int)sizeof(uint32_t));
+    int sc = v->pic_scale > 0 ? v->pic_scale : 1;
+    SDL_UpdateTexture(v->tex, NULL, pixels, v->pic_w * sc * (int)sizeof(uint32_t));
     SDL_GetRenderOutputSize(v->ren, &ww, &wh);
     dst = output_rect(v, ww, wh);
 
-    /* integer-scaled stage: for the sharp filter, and for scanlines in every mode */
-    vis = (SDL_FRect){0, (float)v->crop, (float)v->pic_w, (float)(NES_H - 2 * v->crop)};
-    if (v->filter == FILTER_SHARP || v->scanlines) {
+    /* integer-scaled stage: for the sharp filter, and for scanlines in every mode (1x sources) */
+    vis = (SDL_FRect){0, (float)(v->crop * sc), (float)(v->pic_w * sc), (float)((NES_H - 2 * v->crop) * sc)};
+    if (sc == 1 && (v->filter == FILTER_SHARP || v->scanlines)) {
         int k = (int)SDL_ceilf(dst.h / vis.h);
         if (v->filter == FILTER_BILINEAR || v->filter == FILTER_NEAREST)
             k = SDL_max(2, (int)(dst.h / vis.h)); /* scanlines need at least 2 output rows per NES row */
@@ -394,10 +399,11 @@ void video_present_menu(Video *v, const uint32_t *pixels, const char *const *tex
 int video_set_width(Video *v, int w)
 {
     SDL_Texture *t;
+    int sc = v->pic_scale > 0 ? v->pic_scale : 1;
     if (w == v->pic_w)
         return 0;
     if (v->gpu) { /* GPU shader path: the chain takes any width */
-        if (gpu_set_frame_size(v->gpu, w, NES_H - 2 * v->crop) != 0)
+        if (gpu_set_frame_size(v->gpu, w * sc, (NES_H - 2 * v->crop) * sc) != 0)
             return -1;
         if (!(SDL_GetWindowFlags(v->win) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED))) {
             int ww, wh;
@@ -409,7 +415,7 @@ int video_set_width(Video *v, int w)
     }
     if (!v->ren)
         return -1;
-    t = SDL_CreateTexture(v->ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, w, NES_H);
+    t = SDL_CreateTexture(v->ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, w * sc, NES_H * sc);
     if (!t)
         return -1;
     SDL_DestroyTexture(v->tex);
@@ -420,6 +426,37 @@ int video_set_width(Video *v, int w)
         SDL_SetWindowSize(v->win, ww * w / (v->pic_w ? v->pic_w : NES_W), wh);
     }
     v->pic_w = w;
+    if (v->big)
+        SDL_DestroyTexture(v->big);
+    v->big = NULL;
+    v->big_scale = 0;
+    return 0;
+}
+
+int video_set_scale(Video *v, int scale)
+{
+    SDL_Texture *t;
+    if (scale < 1)
+        scale = 1;
+    if (scale > 4)
+        scale = 4;
+    if (scale == v->pic_scale)
+        return 0;
+    if (v->gpu) {
+        if (gpu_set_frame_size(v->gpu, v->pic_w * scale, (NES_H - 2 * v->crop) * scale) != 0)
+            return -1;
+        v->pic_scale = scale;
+        return 0;
+    }
+    if (!v->ren)
+        return -1;
+    t = SDL_CreateTexture(v->ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, v->pic_w * scale,
+                          NES_H * scale);
+    if (!t)
+        return -1;
+    SDL_DestroyTexture(v->tex);
+    v->tex = t;
+    v->pic_scale = scale;
     if (v->big)
         SDL_DestroyTexture(v->big);
     v->big = NULL;

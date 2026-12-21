@@ -25,7 +25,8 @@ typedef struct Video {
     int crop;             /* overscan crop: lines hidden top and bottom (0 or GEOMETRY_CROP) */
     int even;             /* even lines: whole-number vertical scale when it fills within 15 % */
     const uint32_t *idx;  /* palette index | emphasis << 8 per pixel, same layout as the picture (composite) */
-    int pic_w;            /* picture width: 256, or 424 with the widescreen mod (SDL renderer path) */
+    int pic_w;            /* logical NES picture width: 256, or 424 with widescreen */
+    int pic_scale;        /* HD pack pixel multiplier (1 = native 1x, 2..4 = HD pack) */
     Gpu *gpu;             /* M10 GPU shader path (NULL = SDL renderer) */
     int preset;           /* GpuPreset when gpu is set */
     SDL_Surface *overlay; /* text for the GPU path, drawn by a software renderer */
@@ -47,6 +48,8 @@ void video_set_geometry(Video *v, int aspect, int crop, int even);
 void video_set_look(Video *v, const GpuLook *look);
 /* Picture width for the next frames (256 or a wide picture); -1 if this path cannot (GPU path for now). */
 int video_set_width(Video *v, int w);
+/* HD pack pixel scale multiplier (1..4) for incoming pixel buffers; 0 on success. */
+int video_set_scale(Video *v, int scale);
 void video_close(Video *v);
 /* Sets the window icon from art/icon.png next to the exe (tools/make_icon.ps1); no-op if it is missing. On Windows
  * the exe also carries it as a resource (res/win/icon.rc). */

@@ -48,7 +48,7 @@ if(NOT WIN32 OR NOT MSVC)
 endif()
 btdd_warnings(btdd_core)
 
-# Display layer without SDL: picture from the PPU, palette, PNG (M2)
+# Display layer without SDL: picture from the PPU, palette, PNG, M10 HD packs (M2/M10)
 add_library(btdd_screen STATIC
     src/platform/screen.c
     src/platform/lagspr.c
@@ -56,6 +56,7 @@ add_library(btdd_screen STATIC
     src/platform/rewind.c
     src/platform/wide.c
     src/platform/jukebox.c
+    src/platform/hdpack.c
 )
 target_link_libraries(btdd_screen PUBLIC btdd_core)
 btdd_warnings(btdd_screen)
@@ -95,6 +96,10 @@ btdd_warnings(nettest)
 add_executable(rewind_test tests/state/rewind_test.c)
 target_link_libraries(rewind_test PRIVATE btdd_screen)
 btdd_warnings(rewind_test)
+
+add_executable(hdpack_test tests/hdpack/hdpack_test.c)
+target_link_libraries(hdpack_test PRIVATE btdd_screen)
+btdd_warnings(hdpack_test)
 
 add_executable(btdd_shot tools/shot/shot_main.c)
 target_link_libraries(btdd_shot PRIVATE btdd_screen btdd_mods)

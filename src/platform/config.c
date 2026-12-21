@@ -98,6 +98,8 @@ static void apply(Config *c, const char *key, const char *val)
         c->scanlines = atoi(val) != 0;
     else if (!strcmp(key, "palette"))
         snprintf(c->palette, sizeof c->palette, "%s", val);
+    else if (!strcmp(key, "hd_pack"))
+        snprintf(c->hd_pack, sizeof c->hd_pack, "%s", val);
     else if (!strcmp(key, "renderer"))
         snprintf(c->renderer, sizeof c->renderer, "%s", val[0] ? val : "auto");
     else if (!strcmp(key, "video"))
@@ -171,6 +173,8 @@ static int write_file(const Config *c, const char *path)
     fprintf(f, "filter = %s\nscanlines = %d\n", video_filter_names[c->filter], c->scanlines);
     fprintf(f, "# palette = path to a .pal file (64 or 512 RGB colors); empty = built-in palette\n");
     fprintf(f, "palette = %s\n", c->palette);
+    fprintf(f, "# hd_pack = Mesen-HD-compatible pack folder under hdpacks/ (empty = off)\n");
+    fprintf(f, "hd_pack = %s\n", c->hd_pack);
     fprintf(f, "# renderer = auto, direct3d11, direct3d12, direct3d, opengl, vulkan or software\n");
     fprintf(f, "renderer = %s\n", c->renderer);
     fprintf(f, "# video = sdl | gpu (GPU shader path, Direct3D 12; falls back to sdl); shader = nearest, sharp, bilinear,\n");

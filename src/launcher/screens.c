@@ -2,6 +2,7 @@
 #include "theme.h"
 #include "mods/mods.h"
 #include "platform/gpu.h"
+#include "platform/hdpack.h"
 #include "platform/video.h"
 #include "platform/menu.h"
 #include <math.h>
@@ -817,7 +818,51 @@ static void draw_graphics(void)
     ch |= mod_toggle_row("nolimit", "No sprite flicker", "draw every sprite on every line (F8); picture only");
     ch |= mod_toggle_row("lagfix", "Fix sprite flicker on lag frames",
                          "when the game runs late, show the last complete sprites; picture only");
-    row_choice("Sprite pack", "your own art for the game's sprites; coming with HD packs (M10)", "Off", 1);
+    {
+        static char packs[HDPACK_MAX_PACKS][128];
+        static int npacks = -1;
+        if (npacks < 0) {
+            char dir[1024];
+            const char *base = SDL_GetBasePath();
+            char *pref = SDL_GetPrefPath(NULL, "btdd");
+            npacks = 0;
+            if (base) {
+                snprintf(dir, sizeof dir, "%shdpacks", base);
+                npacks += hdpack_scan_dir(dir, packs + npacks, HDPACK_MAX_PACKS - npacks);
+            }
+            if (pref && npacks < HDPACK_MAX_PACKS) {
+                char tmp[HDPACK_MAX_PACKS][128];
+                int k, j, m;
+                snprintf(dir, sizeof dir, "%shdpacks", pref);
+                m = hdpack_scan_dir(dir, tmp, HDPACK_MAX_PACKS);
+                for (k = 0; k < m && npacks < HDPACK_MAX_PACKS; k++) {
+                    int dup = 0;
+                    for (j = 0; j < npacks; j++)
+                        if (!strcmp(packs[j], tmp[k]))
+                            dup = 1;
+                    if (!dup)
+                        snprintf(packs[npacks++], 128, "%s", tmp[k]);
+                }
+            }
+            if (pref)
+                SDL_free(pref);
+        }
+        if (npacks == 0) {
+            row_choice("Sprite pack", "Mesen-HD packs: place pack folders (with hires.txt) in hdpacks/",
+                       c->hd_pack[0] ? c->hd_pack : "Off (none found)", 1);
+        } else {
+            int cur = 0, k;
+            for (k = 0; k < npacks; k++)
+                if (!strcmp(c->hd_pack, packs[k]))
+                    cur = k + 1;
+            if ((d = row_choice("Sprite pack", "Mesen-HD-compatible replacement sprites from hdpacks/",
+                                cur == 0 ? "Off" : packs[cur - 1], 0))) {
+                cur = (cur + d + (npacks + 1)) % (npacks + 1);
+                snprintf(c->hd_pack, sizeof c->hd_pack, "%s", cur == 0 ? "" : packs[cur - 1]);
+                ch = 1;
+            }
+        }
+    }
     if (ch)
         app_save_settings(a);
 }

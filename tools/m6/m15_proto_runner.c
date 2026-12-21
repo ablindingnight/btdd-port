@@ -290,6 +290,8 @@ static int measure_pure_cycles(const Nes *nes, uint16_t addr)
     for (steps = 0; steps < 200000; steps++) {
         uint8_t op = c.pc >= 0x8000 ? rom_read(&g_rom, box.bank, c.pc) : box.ram[c.pc & 0x7FF];
         cpu_step(&c);
+        if (box.n_acc > 0)
+            return -1; /* touched hardware I/O (< $8000) or mapper write: skip pure shortcut */
         if (op == 0x60 && c.s == (uint8_t)(nes->cpu.s + 2))
             return (int)(c.cycles - c0);
         if (c.jammed || box.failed)
@@ -334,8 +336,46 @@ static int on_pc_hook(void *ctx, Cpu *cpu)
     return 1;
 }
 
+static uint64_t g_native_far_calls = 0;
+
 void far_call(M6 *m, uint8_t bank_index, uint8_t slot)
 {
+    /* Native M15 cross-bank trampoline ($FFCB + $8000): when the target bank's entry at ($8000 | slot)
+     * has a linked C function, switch AxROM bank and call it directly in C without the 6502 interpreter! */
+    if (!g_live_nes || m->ctx != g_live_nes) {
+        M15Box *b = m->ctx;
+        int caller_bank = b->bank & 7;
+        uint8_t bank_byte = rom_read(&g_rom, caller_bank, (uint16_t)(0xFFB3 + bank_index));
+        int target_bank = bank_byte & 7;
+        uint16_t target_pc = (uint16_t)(0x8000u | (unsigned)slot);
+        M15Fn fn = (slot < 0x80u) ? g_dispatch[target_bank][target_pc - 0x8000u] : NULL;
+        /* Only use direct C cross-bank shortcut when the routine is in C and bank_index fits $FFB3 table */
+        if (fn && bank_index < 0x18u && rom_read(&g_rom, caller_bank, 0xFFCB) == 0xA9) {
+            uint8_t saved_13 = b->ram[0x13];
+            uint8_t saved_34 = (uint8_t)(caller_bank);
+            b->ram[0x34] = saved_34;
+            b->ram[0x13] = slot;
+            box_write(b, (uint16_t)(0xFFB3 + bank_index), bank_byte);
+            m->a = bank_byte;
+            m->x = slot;
+            m->y = bank_index;
+            m->z = (bank_byte == 0);
+            m->n = (bank_byte >> 7) & 1;
+            g_native_far_calls++;
+            fn(m);
+            {
+                uint8_t ret_idx = b->ram[0x34];
+                uint8_t ret_byte = rom_read(&g_rom, b->bank & 7, (uint16_t)(0xFFB3 + ret_idx));
+                b->ram[0x13] = saved_13;
+                box_write(b, (uint16_t)(0xFFB3 + ret_idx), ret_byte);
+                m->a = ret_byte;
+                m->y = ret_idx;
+                m->z = (ret_byte == 0);
+                m->n = (ret_byte >> 7) & 1;
+            }
+            return;
+        }
+    }
     m->x = slot;
     m->y = bank_index;
     m6_call(m, 0xFFCB);
@@ -786,9 +826,9 @@ int main(int argc, char **argv)
         }
         printf("\n=== Linked M15 Shadow Verification (up to %d calls/routine, direct C->C calls) ===\n",
                g_shadow_limit);
-        printf("  Calls:    %llu PASS, %llu FAIL, %llu skipped (non-returning/timeout)\n",
+        printf("  Calls:    %llu PASS, %llu FAIL, %llu skipped (non-returning/timeout) | native C->C far_calls: %llu\n",
                (unsigned long long)g_shadow_total_pass, (unsigned long long)g_shadow_total_fail,
-               (unsigned long long)g_shadow_total_skip);
+               (unsigned long long)g_shadow_total_skip, (unsigned long long)g_native_far_calls);
         printf("  Routines: %d PASS, %d FAIL\n", routs_ok, routs_bad);
         if (routs_bad > 0) {
             printf("  Failing linked routines:\n");

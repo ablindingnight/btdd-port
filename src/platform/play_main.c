@@ -36,6 +36,7 @@
 #include "platform/nethost.h"
 #include "net/joincode.h"
 #include "platform/png.h"
+#include "platform/hdpack.h"
 #include "platform/rewind.h"
 #include "platform/screen.h"
 #include "platform/lagspr.h"
@@ -60,7 +61,66 @@ static Screen screen;
 static uint32_t pixels[WIDE_W * PPU_H]; /* 256 wide, or WIDE_W with the widescreen mod */
 static uint32_t pixel_idx[WIDE_W * PPU_H]; /* the same picture as palette index | emphasis << 8 (composite) */
 static int pixels_w = PPU_W;
+static HdPack hdpack;
+static uint32_t *hd_pixels = NULL;
+static size_t hd_pixels_cap = 0;
+static const uint32_t *display_pixels = pixels;
 static float samples[AUDIO_RATE / 10];
+
+static uint32_t *sdl_load_hdpack_png(const char *path, int *w, int *h, void *user)
+{
+    SDL_Surface *raw, *conv;
+    uint32_t *out;
+    size_t row_bytes;
+    int y;
+    (void)user;
+    raw = SDL_LoadPNG(path);
+    if (!raw)
+        return NULL;
+    conv = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_ARGB8888);
+    SDL_DestroySurface(raw);
+    if (!conv)
+        return NULL;
+    *w = conv->w;
+    *h = conv->h;
+    row_bytes = (size_t)conv->w * sizeof(uint32_t);
+    out = malloc((size_t)conv->h * row_bytes);
+    if (out) {
+        for (y = 0; y < conv->h; y++)
+            memcpy(out + (size_t)y * (size_t)conv->w, (const uint8_t *)conv->pixels + (size_t)y * (size_t)conv->pitch,
+                   row_bytes);
+    }
+    SDL_DestroySurface(conv);
+    return out;
+}
+
+static void load_hdpack(const char *pack_name)
+{
+    char dir[1024], err[256];
+    const char *base;
+    char *pref;
+    hdpack_free(&hdpack);
+    if (!pack_name || !pack_name[0])
+        return;
+    base = SDL_GetBasePath();
+    if (base) {
+        snprintf(dir, sizeof dir, "%shdpacks/%s", base, pack_name);
+        if (hdpack_load(&hdpack, dir, sdl_load_hdpack_png, NULL, err, sizeof err) == 0) {
+            SDL_Log("hdpack: loaded \"%s\" (%dx, %d tiles)", hdpack.name, hdpack.scale, hdpack.count);
+            return;
+        }
+    }
+    pref = SDL_GetPrefPath(NULL, "btdd");
+    if (pref) {
+        snprintf(dir, sizeof dir, "%shdpacks/%s", pref, pack_name);
+        SDL_free(pref);
+        if (hdpack_load(&hdpack, dir, sdl_load_hdpack_png, NULL, err, sizeof err) == 0) {
+            SDL_Log("hdpack: loaded \"%s\" (%dx, %d tiles)", hdpack.name, hdpack.scale, hdpack.count);
+            return;
+        }
+    }
+    SDL_Log("hdpack: could not load \"%s\" (%s)", pack_name, err[0] ? err : "not found");
+}
 
 /* ---- APU: owned by Nes (nes_enable_apu); the frame loop collects its samples ---- */
 
@@ -101,6 +161,28 @@ static void make_picture(Video *v)
         screen_to_rgb(&screen, pixels, PPU_W);
         pixels_w = PPU_W;
     }
+    if (hdpack.loaded) {
+        int sc = hdpack.scale;
+        int out_w = pixels_w * sc, out_h = PPU_H * sc;
+        size_t need = (size_t)out_w * (size_t)out_h;
+        if (need > hd_pixels_cap) {
+            uint32_t *nb = realloc(hd_pixels, need * sizeof(uint32_t));
+            if (nb) {
+                hd_pixels = nb;
+                hd_pixels_cap = need;
+            }
+        }
+        if (hd_pixels && hd_pixels_cap >= need && video_set_scale(v, sc) == 0) {
+            int x_off = (pixels_w == WIDE_W) ? WIDE_MARGIN : 0;
+            const uint8_t *oam_ovr = ((f & MODS_DISPLAY_LAG_SPRITES) && screen.lag_use) ? screen.lag_oam : NULL;
+            hdpack_render_frame(&hdpack, &nes.ppu, oam_ovr, pixels, pixels_w, pixels_w, x_off, hd_pixels, out_w);
+            display_pixels = hd_pixels;
+            v->idx = NULL;
+            return;
+        }
+    }
+    video_set_scale(v, 1);
+    display_pixels = pixels;
     if (v->gpu) { /* for the composite preset: its decode starts from palette indices (cheap, so always) */
         int x, y;
         for (y = 0; y < PPU_H; y++)
@@ -1889,6 +1971,7 @@ int main(int argc, char **argv)
             cfg.ppu_new = 1;
     }
     load_palette(cfg.palette);
+    load_hdpack(cfg.hd_pack);
     screen_set_no_sprite_limit(mods_display_flags() & MODS_DISPLAY_NO_SPRITE_LIMIT);
     screen_set_lag_sprite_fix(mods_display_flags() & MODS_DISPLAY_LAG_SPRITES);
     {
@@ -2176,7 +2259,7 @@ int main(int argc, char **argv)
                     SDL_UpdateJoysticks();
                 }
                 build_page(&menu, &ctx);
-                video_present_menu(&video, pixels, menu.lines, menu_render(&menu));
+                video_present_menu(&video, display_pixels, menu.lines, menu_render(&menu));
                 if (window_shot && SDL_GetTicksNS() - start_ns > (Uint64)window_shot_ms * 1000000u) { /* tests */
                     if (!shot_asked) {
                         video_request_shot(window_shot);
@@ -2185,7 +2268,7 @@ int main(int argc, char **argv)
                         quit = 1;
                 }
             } else {
-                video_present(&video, pixels, lines, overlay(&rb, &cfg, paused, lines));
+                video_present(&video, display_pixels, lines, overlay(&rb, &cfg, paused, lines));
             }
             next_tick = SDL_GetTicksNS();
             SDL_Delay(15);
@@ -2297,7 +2380,7 @@ int main(int argc, char **argv)
                 quit = 1;
             make_picture(&video);
             net_card_update();
-            video_present(&video, pixels, lines, overlay(&rb, &cfg, 0, lines));
+            video_present(&video, display_pixels, lines, overlay(&rb, &cfg, 0, lines));
             if (window_shot && SDL_GetTicksNS() - start_ns > (Uint64)window_shot_ms * 1000000u) {
                 if (!shot_asked) {
                     video_request_shot(window_shot);
@@ -2324,7 +2407,7 @@ int main(int argc, char **argv)
                 say("<< rewind: start of the history");
             }
             make_picture(&video);
-            video_present(&video, pixels, lines, overlay(&rb, &cfg, 0, lines));
+            video_present(&video, display_pixels, lines, overlay(&rb, &cfg, 0, lines));
             continue;
         }
 
@@ -2401,7 +2484,7 @@ int main(int argc, char **argv)
                 steps = cfg.ff_speed; /* the rest of the movie with fast-forward's frame loop */
         }
         make_picture(&video);
-        video_present(&video, pixels, lines, overlay(&rb, &cfg, 0, lines));
+        video_present(&video, display_pixels, lines, overlay(&rb, &cfg, 0, lines));
 
         if (max_frames >= 0 && frame >= max_frames)
             quit = 1;
@@ -2471,6 +2554,9 @@ int main(int argc, char **argv)
     if (audio)
         SDL_DestroyAudioStream(audio);
     video_close(&video);
+    hdpack_free(&hdpack);
+    free(hd_pixels);
+    hd_pixels = NULL;
     fm2_free(&movie);
     net_stop();
     SDL_Quit();

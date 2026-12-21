@@ -108,11 +108,11 @@ def build_proto(jobs=8, rebuild=False):
             rname, p = addr_to_c_name[r['start']]
             txt = open(p, encoding='utf-8', errors='replace').read()
             has_hw_io = bool(re.search(r'\b(?:bus_write|far_call|jump_to|m6_call)\s*\(', txt))
-            # Any bus_read of a literal address < $8000 (PPU/APU/JOY) or dynamic address not clearly ROM
+            # Reject literal hardware register reads (< $8000: PPU/APU/JOY), while allowing ROM table reads (ptr),y
             if not has_hw_io:
                 for m_br in re.finditer(r'\bbus_read\s*\([^,)]*,\s*([^)]+)\)', txt):
                     expr = m_br.group(1)
-                    if any(hw in expr for hw in ('0x200', '0x400', '0x401', 'ea', 'RAM(')):
+                    if any(hw in expr for hw in ('0x200', '0x400', '0x401')):
                         has_hw_io = True
                         break
             c_used = []

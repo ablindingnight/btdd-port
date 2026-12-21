@@ -1,0 +1,146 @@
+/* ROM-free, SDL-free unit test for M10 Mesen-HD-compatible sprite & tile pack loader (hdpack.c). */
+#include "platform/hdpack.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#ifdef _WIN32
+#include <direct.h>
+#define MKDIR(p) _mkdir(p)
+#else
+#include <sys/stat.h>
+#define MKDIR(p) mkdir(p, 0755)
+#endif
+
+static int fails = 0;
+
+static void check(int cond, const char *msg)
+{
+    if (cond) {
+        printf("ok  : %s\n", msg);
+    } else {
+        printf("FAIL: %s\n", msg);
+        fails++;
+    }
+}
+
+/* Synthetic 32x16 2x sheet: left 16x16 = solid red (0xFFFF0000) with top-left pixel semi-transparent blue,
+ * right 16x16 = solid green (0xFF00FF00) for default fallback. */
+static uint32_t *mock_load_img(const char *path, int *w, int *h, void *user)
+{
+    uint32_t *px;
+    int y, x;
+    (void)user;
+    if (!strstr(path, "sheet0.png"))
+        return NULL;
+    *w = 32;
+    *h = 16;
+    px = calloc(32 * 16, sizeof(uint32_t));
+    if (!px)
+        return NULL;
+    for (y = 0; y < 16; y++) {
+        for (x = 0; x < 16; x++)
+            px[y * 32 + x] = 0xFFFF0000u;
+        for (x = 16; x < 32; x++)
+            px[y * 32 + x] = 0xFF00FF00u;
+    }
+    /* Make (0,0) of tile 0 half-transparent blue (alpha=128) to test alpha blend & flip */
+    px[0] = 0x800000FFu;
+    /* Make (1,0) of tile 0 fully transparent to test passthrough */
+    px[1] = 0x00000000u;
+    return px;
+}
+
+int main(void)
+{
+    const char *dir = "hdpack_test_tmp";
+    const char *pack_dir = "hdpack_test_tmp/demo_2x";
+    char hires_path[256], err[256];
+    FILE *f;
+    HdPack hp;
+    uint8_t chr0[16] = {0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55,
+                        0x0F, 0xF0, 0x0F, 0xF0, 0x0F, 0xF0, 0x0F, 0xF0};
+    uint8_t pal_exact[4] = {0xFF, 0x16, 0x27, 0x30};
+    uint8_t pal_other[4] = {0xFF, 0x01, 0x02, 0x03};
+    char scanned[4][128];
+    int nscan;
+
+    MKDIR(dir);
+    MKDIR(pack_dir);
+    snprintf(hires_path, sizeof hires_path, "%s/hires.txt", pack_dir);
+    f = fopen(hires_path, "w");
+    check(f != NULL, "create temp hires.txt");
+    if (!f)
+        return 1;
+    fprintf(f, "# synthetic 2x Mesen HD pack\n");
+    fprintf(f, "<ver>100\n");
+    fprintf(f, "<scale>2\n");
+    fprintf(f, "<img>sheet0.png\n");
+    fprintf(f, "<tile>0,AA55AA55AA55AA550FF00FF00FF00FF0,FF162730,0,0,1.0,N\n");
+    fprintf(f, "<tile>0,AA55AA55AA55AA550FF00FF00FF00FF0,FF000000,16,0,0.5,Y\n");
+    fclose(f);
+
+    nscan = hdpack_scan_dir(dir, scanned, 4);
+    check(nscan == 1 && strcmp(scanned[0], "demo_2x") == 0, "hdpack_scan_dir finds pack folder");
+
+    memset(&hp, 0, sizeof hp);
+    check(hdpack_load(&hp, pack_dir, mock_load_img, NULL, err, sizeof err) == 0, "hdpack_load succeeds");
+    check(hp.scale == 2 && hp.count == 2, "parsed scale=2 and 2 tiles");
+
+    const HdPackEntry *e_exact = hdpack_lookup(&hp, chr0, pal_exact);
+    check(e_exact != NULL && e_exact->pixels[2] == 0xFFFF0000u, "exact (CHR, palette) match returns red tile");
+
+    const HdPackEntry *e_def = hdpack_lookup(&hp, chr0, pal_other);
+    check(e_def != NULL && ((e_def->pixels[0] >> 8) & 0xFFu) == 0x80u, "defaultTile=Y fallback applies 0.5 brightness");
+
+    /* Render one synthetic 2x frame with sprite 0 using chr0 + pal_exact at (x=16, y=17) */
+    Ppu ppu;
+    static uint32_t base[PPU_W * PPU_H];
+    static uint32_t out[(PPU_W * 2) * (PPU_H * 2)];
+    memset(&ppu, 0, sizeof ppu);
+    for (int i = 0; i < PPU_W * PPU_H; i++)
+        base[i] = 0xFF102030u;
+    memcpy(ppu.chr + 0x0010, chr0, 16);
+    ppu.mask = 0x1E; /* BG + sprites + left 8 visible */
+    ppu.pal[0x11] = 0x16;
+    ppu.pal[0x12] = 0x27;
+    ppu.pal[0x13] = 0x30;
+    /* Hide all sprites, then enable sprite 0 at y=16 (drawn at 17), tile 1, pal 0, x=16 */
+    for (int i = 0; i < 64; i++)
+        ppu.oam[i * 4] = 0xF8;
+    ppu.oam[0] = 16;
+    ppu.oam[1] = 1;
+    ppu.oam[2] = 0;
+    ppu.oam[3] = 16;
+    hdpack_render_frame(&hp, &ppu, NULL, base, PPU_W, PPU_W, 0, out, PPU_W * 2);
+    check(hp.hits_frame == 1, "rendered 1 HD sprite replacement");
+    /* At (x=16*2+2, y=17*2): opaque red from HD sheet */
+    check(out[(17 * 2) * (PPU_W * 2) + (16 * 2 + 2)] == 0xFFFF0000u, "HD opaque pixel replaces upscaled base");
+    /* At (x=16*2+1, y=17*2): alpha=0 transparent pixel preserves base 0xFF102030 */
+    check(out[(17 * 2) * (PPU_W * 2) + (16 * 2 + 1)] == 0xFF102030u, "HD transparent pixel preserves base frame");
+    /* At (x=16*2, y=17*2): alpha=128 blue blended over 0xFF102030 -> R~8, G~16, B~152 */
+    uint32_t blended = out[(17 * 2) * (PPU_W * 2) + (16 * 2)];
+    check(((blended >> 16) & 0xFFu) < 0x10u && (blended & 0xFFu) > 0x80u, "HD semi-transparent pixel alpha-blends cleanly");
+
+    /* Test horizontal flip: semi-transparent blue moves to right edge (x=16*2+15) */
+    ppu.oam[2] = 0x40;
+    hdpack_render_frame(&hp, &ppu, NULL, base, PPU_W, PPU_W, 0, out, PPU_W * 2);
+    check((out[(17 * 2) * (PPU_W * 2) + (16 * 2 + 15)] & 0xFFu) > 0x80u, "HD horizontal flip mirrors replacement tile");
+
+    /* Test behind-background priority: when fb bit 6 is clear (opaque BG), sprite pixel is skipped */
+    ppu.oam[2] = 0x20;
+    ppu.fb[17 * PPU_W + 16] = 0x00; /* opaque BG */
+    hdpack_render_frame(&hp, &ppu, NULL, base, PPU_W, PPU_W, 0, out, PPU_W * 2);
+    check(out[(17 * 2) * (PPU_W * 2) + (16 * 2 + 2)] == 0xFF102030u, "HD behind-BG sprite respects opaque background");
+
+    hdpack_free(&hp);
+    remove(hires_path);
+#ifdef _WIN32
+    _rmdir(pack_dir);
+    _rmdir(dir);
+#else
+    rmdir(pack_dir);
+    rmdir(dir);
+#endif
+    printf("hdpack_test: %s\n", fails ? "FAIL" : "PASS");
+    return fails ? 1 : 0;
+}
