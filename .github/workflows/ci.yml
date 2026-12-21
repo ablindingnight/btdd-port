@@ -1,4 +1,4 @@
-# Build and ROM-free tests on Windows.
+# Build and ROM-free tests on Windows, Linux, and macOS.
 #
 # CI has no game ROM and must never get one: not in the repository, not in secrets, not anything derived from it
 # (not even hashes of ROM windows). So the full ROM audit (tools/release_audit.py, which looks for ROM byte runs and
@@ -35,7 +35,7 @@ jobs:
           echo "clean"
 
   build:
-    name: Build (${{ matrix.compiler }})
+    name: Build Windows (${{ matrix.compiler }})
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -68,3 +68,36 @@ jobs:
           done
           python tools/m6/test_m6_lint.py
           python tools/m6/test_m6_lift.py
+
+  build-posix:
+    name: Build ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Linux (gcc)
+            os: ubuntu-latest
+            cc: gcc
+          - label: Linux (clang)
+            os: ubuntu-latest
+            cc: clang
+          - label: macOS (clang)
+            os: macos-latest
+            cc: clang
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure (headless + core + tools, warnings are errors)
+        run: cmake -S . -B build -DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_BUILD_TYPE=Release -DBTDD_SDL=OFF -DBTDD_WERROR=ON
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Unit tests (no ROM needed)
+        run: |
+          for t in cpu_call_test apu_synth_test; do
+            echo "== $t"
+            out=$(./build/$t) || { echo "$out"; exit 1; }
+            echo "$out" | tail -3
+            if echo "$out" | grep -q FAIL; then exit 1; fi
+          done
+          python3 tools/m6/test_m6_lint.py
+          python3 tools/m6/test_m6_lift.py

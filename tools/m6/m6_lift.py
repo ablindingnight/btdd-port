@@ -704,7 +704,7 @@ def structure_ir(nodes, is_root=True):
 
 # ---- Main lifter ----
 
-def lift_routine(bank, addr):
+def lift_routine(bank, addr, extra_outs=''):
     """Lift routine (bank, addr) to a C function string `void routine(M6 *m) { ... }`."""
     r, _, mem, outs = m6_prompt.routine_meta(bank, addr)
     ok, kind, targets, why = m6_pick.classify(mem, r)
@@ -732,7 +732,7 @@ def lift_routine(bank, addr):
         else:
             _, wr = insn_rw(dd)
             written_any |= wr
-    rts_outs = set(outs) | (written_any & {'a', 'x', 'y'})
+    rts_outs = set(outs) | set(extra_outs) | (written_any & {'a', 'x', 'y'})
     live_in, live_out = compute_liveness(ins_list, r, rts_outs, call_reads, call_writes)
 
     # Identify all internal branch/jump targets
@@ -1528,15 +1528,16 @@ def lift_routine(bank, addr):
     return '\n'.join(lines) + '\n', r, outs
 
 
-def lift_and_test(bank, addr, write=False, fuzz=2000):
-    code, r, outs = lift_routine(bank, addr)
+def lift_and_test(bank, addr, write=False, fuzz=2000, extra_outs=''):
+    code, r, outs = lift_routine(bank, addr, extra_outs=extra_outs)
+    test_outs = ','.join(ch for ch in 'axycznv' if ch in (set(outs) | set(extra_outs)))
     work = os.path.join(m6_test.M6, 'work', 'lift', 'b%d_%04x' % (bank, addr))
     os.makedirs(work, exist_ok=True)
     cand = os.path.join(work, 'lifted.c')
     with open(cand, 'w', encoding='utf-8', newline='\n') as f:
         f.write(code)
     has_corpus = bool(m6_test.corpus_files(bank, addr))
-    rc, msg = m6_test.run_test(bank, addr, cand, outs or '-', work=work, fuzz=fuzz,
+    rc, msg = m6_test.run_test(bank, addr, cand, test_outs or '-', work=work, fuzz=fuzz,
                                callees=r.get('callees'), random_only=not has_corpus)
     if rc == 0 and not has_corpus:
         msg = 'RANDOM-ONLY (no corpus anywhere) ' + msg
@@ -1562,6 +1563,7 @@ def main():
     ap.add_argument('--test', action='store_true', help='run differential test')
     ap.add_argument('--write', action='store_true', help='write passing C to private/m6/')
     ap.add_argument('--print', dest='do_print', action='store_true', help='print lifted C')
+    ap.add_argument('--extra-outs', default='', help='additional output regs/flags to sync and verify (e.g. axyc)')
     ap.add_argument('--fuzz', type=int, default=2000)
     ap.add_argument('--jobs', type=int, default=min(8, os.cpu_count() or 4))
     a = ap.parse_args()
@@ -1570,12 +1572,12 @@ def main():
         b, ad = a.routine.split(':')
         bank, addr = int(b), int(ad, 16)
         if a.test or a.write:
-            rc, msg, lscore, r, code = lift_and_test(bank, addr, write=a.write, fuzz=a.fuzz)
+            rc, msg, lscore, r, code = lift_and_test(bank, addr, write=a.write, fuzz=a.fuzz, extra_outs=a.extra_outs)
             if a.do_print:
                 print(code)
             print('b%d:%04X %-24s rc=%d lint=%.1f  %s' % (bank, addr, r['name'], rc, lscore, msg.splitlines()[0]))
             sys.exit(rc)
-        code, r, outs = lift_routine(bank, addr)
+        code, r, outs = lift_routine(bank, addr, extra_outs=a.extra_outs)
         print(code)
         return
 
@@ -1678,7 +1680,7 @@ def main():
 
         def worker(ba):
             try:
-                return ba, lift_and_test(ba[0], ba[1], write=a.write, fuzz=a.fuzz)
+                return ba, lift_and_test(ba[0], ba[1], write=a.write, fuzz=a.fuzz, extra_outs=a.extra_outs)
             except Exception as e:
                 return ba, (2, 'EXC: %r' % e, 0.0, {'name': '?'}, '')
 

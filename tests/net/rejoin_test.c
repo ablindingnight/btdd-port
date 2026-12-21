@@ -9,6 +9,11 @@
  *  3. joiner B (a new socket, so a new port) retries at once and keeps trying.
  * B must be accepted (after the host notices A is gone and waits again) and both must play 600 frames with every
  * confirmed frame equal to the solo run. */
+#ifndef _WIN32
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+#endif
 #include "net/netplay.h"
 #include "platform/nethost.h"
 #include "platform/udp.h"

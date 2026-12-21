@@ -136,7 +136,9 @@ def historical_ram_names():
         out = []
         seen = set()
         try:
-            log = subprocess.check_output(['git', '-C', REPO, 'log', '-p', '-U0', 'meta/btdd.meta'],
+            diff = subprocess.check_output(['git', '-C', REPO, 'diff', '-U0', 'HEAD', '--', 'meta/btdd.meta'],
+                                           text=True, errors='replace', stderr=subprocess.DEVNULL)
+            log = diff + '\n' + subprocess.check_output(['git', '-C', REPO, 'log', '-p', '-U0', 'meta/btdd.meta'],
                                           text=True, errors='replace', stderr=subprocess.DEVNULL)
             for line in log.splitlines():
                 if not line or line[0] not in ('-', '+') or line.startswith(('---', '+++')):
