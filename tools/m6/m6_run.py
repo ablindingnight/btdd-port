@@ -113,6 +113,17 @@ def log(entry):
         f.write(json.dumps(entry) + '\n')
 
 
+def repair_prompt(code, msg):
+    """A repair round's addition to the prompt: the failing C, the failing entry state, and (the harness's DETAIL
+    line) every RAM difference as entry -> expected / got plus both register sets at exit."""
+    head, _, detail = msg.partition('\nDETAIL ')
+    out = '\n\nA previous answer:\n```c\n%s```\nfailed the differential test:\n%s\n' % (code, head)
+    if detail:
+        out += 'What the original 6502 code did on that entry state compared with this C:\n%s\n' % detail.strip()
+    return out + ('Find the bug (check it against the 6502 listing instruction by instruction around what the failure '
+                  'points at, using the entry values above) and write the corrected complete function.')
+
+
 def solve(bank, addr, tries, keep_existing=False):
     messages, outs, r = m6_prompt.build(bank, addr)
     think = True
@@ -149,7 +160,7 @@ def solve(bank, addr, tries, keep_existing=False):
                 entry['random_only'] = True
                 msg = 'RANDOM-ONLY (no corpus anywhere) ' + msg
             result = {0: 'pass', 1: 'mismatch', 3: 'compile'}.get(rc, 'setup')
-        entry.update({'result': result, 'message': msg[:400]})
+        entry.update({'result': result, 'message': msg[:1200]})
         log(entry)
         print('  try %d: %s  (%s prompt + %s completion tokens, %.0f s)  %s' % (
             t + 1, result, usage.get('prompt_tokens'), usage.get('completion_tokens'), secs, msg[:160]))
@@ -170,9 +181,7 @@ def solve(bank, addr, tries, keep_existing=False):
         if code:
             last_code, last_msg = code, msg
         if last_code:
-            retry = ('\n\nA previous answer:\n```c\n%s```\nfailed the differential test:\n%s\nFind the bug (check it '
-                     'against the 6502 listing instruction by instruction around what the failure points at) and '
-                     'write the corrected complete function.' % (last_code, last_msg))
+            retry = repair_prompt(last_code, last_msg)
         else:
             retry = '\n\nA previous attempt gave no usable ```c block (%s). Keep the reasoning short this time.' % msg
         if result in ('cap', 'noanswer') and think and not LEGACY:
