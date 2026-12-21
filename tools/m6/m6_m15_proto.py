@@ -21,6 +21,8 @@ BATTLE = os.path.dirname(REPO)
 MOV = os.path.join(BATTLE, 'Gamefiles', 'Movies')
 M2P = os.path.join(MOV, 'tasvideos-4323M-2p.fm2')
 M1P = os.path.join(MOV, 'tasvideos-2312S-1p.fm2')
+REF2P = os.path.join(MOV, 'm1', 'fceux_2p.bin')
+REF1P = os.path.join(MOV, 'm1', 'fceux_1p.bin')
 
 sys.path.insert(0, HERE)
 import m6_pick  # noqa: E402
@@ -96,6 +98,42 @@ def build_proto(jobs=8, rebuild=False):
 
         defined_syms = set()
         called_syms = {}  # sym -> addr
+        # Determine transitive purity per routine in this bank (no bus_write, far_call, jump_to, m6_call,
+        # no hardware read < $8000, and every callee is also pure C in this bank)
+        local_pure = {}
+        local_callees = {}
+        for r in brouts:
+            if r['start'] not in addr_to_c_name:
+                continue
+            rname, p = addr_to_c_name[r['start']]
+            txt = open(p, encoding='utf-8', errors='replace').read()
+            has_hw_io = bool(re.search(r'\b(?:bus_write|far_call|jump_to|m6_call)\s*\(', txt))
+            # Any bus_read of a literal address < $8000 (PPU/APU/JOY) or dynamic address not clearly ROM
+            if not has_hw_io:
+                for m_br in re.finditer(r'\bbus_read\s*\([^,)]*,\s*([^)]+)\)', txt):
+                    expr = m_br.group(1)
+                    if any(hw in expr for hw in ('0x200', '0x400', '0x401', 'ea', 'RAM(')):
+                        has_hw_io = True
+                        break
+            c_used = []
+            for nm in re.findall(r'\b([A-Za-z_]\w*)\s*\(\s*m\s*\)', txt):
+                if nm in RESERVED or nm in ram_syms:
+                    continue
+                c_used.append(nm)
+            local_pure[rname] = not has_hw_io
+            local_callees[rname] = c_used
+        # Fixed-point propagation: a routine is pure iff locally pure and every callee is pure
+        changed = True
+        while changed:
+            changed = False
+            for rname, is_p in list(local_pure.items()):
+                if not is_p:
+                    continue
+                for cn in local_callees[rname]:
+                    if not local_pure.get(cn, False):
+                        local_pure[rname] = False
+                        changed = True
+                        break
 
         for idx, r in enumerate(brouts):
             has_c = r['start'] in addr_to_c_name
@@ -104,8 +142,8 @@ def build_proto(jobs=8, rebuild=False):
                 rname, p = addr_to_c_name[r['start']]
                 defined_syms.add(rname)
                 dispatch_decls.append('void %s(M6 *m);' % sym)
-                dispatch_rows.append('    { %d, 0x%04X, 0x%04X, 1, "%s", %s },' % (
-                    bank, r['start'], r['end'], rname, sym))
+                dispatch_rows.append('    { %d, 0x%04X, 0x%04X, 1, %d, "%s", %s },' % (
+                    bank, r['start'], r['end'], 1 if local_pure.get(rname, False) else 0, rname, sym))
 
                 txt = open(p, encoding='utf-8', errors='replace').read()
                 decl = set()
@@ -150,7 +188,7 @@ def build_proto(jobs=8, rebuild=False):
                 if rebuild or need_rebuild(obj, [u_path, nh, p, os.path.join(HERE, 'm6_api.h')]):
                     compile_jobs.append((u_path, obj, ['-I' + bdir, '-include', 'm6_api.h'], True))
             else:
-                dispatch_rows.append('    { %d, 0x%04X, 0x%04X, 0, "%s", NULL },' % (
+                dispatch_rows.append('    { %d, 0x%04X, 0x%04X, 0, 0, "%s", NULL },' % (
                     bank, r['start'], r['end'], r['name']))
 
         # Generate stubs for callees called in this bank that aren't defined in C
@@ -176,7 +214,7 @@ def build_proto(jobs=8, rebuild=False):
         '#include "m6_api.h"',
         '#include <stddef.h>',
         'typedef void (*M15Fn)(M6 *m);',
-        'typedef struct M15RoutInfo { uint8_t bank; uint16_t start; uint16_t end; uint8_t has_c; const char *name; M15Fn fn; } M15RoutInfo;',
+        'typedef struct M15RoutInfo { uint8_t bank; uint16_t start; uint16_t end; uint8_t has_c; uint8_t is_pure; const char *name; M15Fn fn; } M15RoutInfo;',
     ] + dispatch_decls + [
         'const M15RoutInfo m15_routs[] = {',
     ] + dispatch_rows + [
@@ -254,6 +292,9 @@ def main():
     ap.add_argument('--frames', type=int, default=0, help='limit frames (0 = full movie)')
     ap.add_argument('--shadow', type=int, default=0, help='shadow-verify up to K calls per routine')
     ap.add_argument('--shadow-strict', action='store_true', help='also verify A/X/Y regs in shadow mode')
+    ap.add_argument('--live-pure', action='store_true', help='execute pure M6 C routines live during TAS + compare RAM vs FCEUX')
+    ap.add_argument('--live-all', action='store_true', help='execute all linked M6 C routines live during TAS + compare RAM vs FCEUX')
+    ap.add_argument('--sync-cycles', action='store_true', help='charge exact 6502 cycle count in --live mode for FCEUX TAS lockstep')
     ap.add_argument('--jobs', type=int, default=min(8, os.cpu_count() or 4))
     ap.add_argument('--rebuild', action='store_true')
     a = ap.parse_args()
@@ -264,7 +305,7 @@ def main():
         sys.exit(r.returncode)
 
     rc = 0
-    for flag, mov, new_ppu in [(a.run_2p, M2P, False), (a.run_1p, M1P, True)]:
+    for flag, mov, ref, new_ppu in [(a.run_2p, M2P, REF2P, False), (a.run_1p, M1P, REF1P, True)]:
         if not flag:
             continue
         cmd = [exe, m6_test.ROM, mov]
@@ -276,6 +317,14 @@ def main():
             cmd += ['--shadow', str(a.shadow)]
         if a.shadow_strict:
             cmd.append('--shadow-strict')
+        if a.live_pure:
+            cmd.append('--live-pure')
+        elif a.live_all:
+            cmd.append('--live-all')
+        if a.sync_cycles:
+            cmd.append('--sync-cycles')
+        if (a.live_pure or a.live_all) and os.path.isfile(ref):
+            cmd += ['--ref', ref]
         r = subprocess.run(cmd)
         if r.returncode != 0:
             rc = r.returncode
