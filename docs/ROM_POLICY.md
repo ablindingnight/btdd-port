@@ -1,14 +1,9 @@
-# ROM and asset policy (v2)
+# ROM and asset policy (v3 — M15 Source Port)
 
-Release model: we ship a tool that builds the game from the player's own ROM. Nothing from Nintendo/Rare/Tradewest.
-
-Planned change (M15, user decision 2026-12-01): once the M6 C covers every routine, the readable C game engine is
-published zelda3-style and the port becomes a source port. Even then, graphics, music, text and data tables are read
-from the player's ROM at run time, and release_audit (no ROM byte runs, hex-spelled ROM data or ROM strings) still
-gates every commit. Until M15 lands, everything below applies unchanged: the C stays in private/.
+Release model: **zelda3-style C source port** (M15, user decision 2026-12-01). The readable C game engine (`src/game/bank0.c`..`bank7.c` + `m15_runtime.c`, 1,092/1,202 routines across all 8 PRG banks) compiles directly into the game executable. All graphics, music, text, and ROM data tables are still read from the player's own ROM at run time, and `tools/release_audit.py` (no ROM byte runs >= 16, hex-spelled ROM data, or ROM strings) still gates every commit and every release package.
 
 ## Released (allowed)
-- Our original code: runtime, hardware layer, recompiler, renderer, upscalers, mod/override functions we wrote.
+- Our original code: M15 native C game engine (`src/game/`), hardware layer (PPU, APU, controllers, mapper), runtime, renderer, shaders/upscalers, HD sprite-pack loader/creator, rollback netplay, launcher, and mods.
 - `btdd.meta`: addresses, names, types, function boundaries, jump-table locations, data-format descriptions,
   in our own words. No ROM bytes, no instruction listings, no extracted strings/graphics/music.
 - Third-party libraries under compatible licenses (SDL3 zlib, libtcc LGPL as a separate DLL).

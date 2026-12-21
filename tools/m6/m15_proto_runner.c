@@ -192,6 +192,12 @@ uint8_t m15_rom_read(M6 *m, uint8_t bank, uint16_t addr)
     return rom_read(&g_rom, bank & 7, addr);
 }
 
+void m15_delay_cycles(M6 *m, int cycles)
+{
+    if (g_live_nes && m->ctx == g_live_nes)
+        cpu_add_cycles(&g_live_nes->cpu, cycles);
+}
+
 static void run_at(M6 *m, uint16_t addr, uint8_t s)
 {
     M15Box *b = m->ctx;

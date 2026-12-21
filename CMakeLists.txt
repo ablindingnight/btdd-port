@@ -48,6 +48,33 @@ if(NOT WIN32 OR NOT MSVC)
 endif()
 btdd_warnings(btdd_core)
 
+# M15: standalone native C game engine (8 PRG banks, zero ROM data; graphics/music/tables read from ROM at runtime)
+add_library(btdd_game STATIC
+    src/game/m15_runtime.c
+    src/game/m15_dispatch.c
+    src/game/bank0.c
+    src/game/bank1.c
+    src/game/bank2.c
+    src/game/bank3.c
+    src/game/bank4.c
+    src/game/bank5.c
+    src/game/bank6.c
+    src/game/bank7.c
+)
+target_link_libraries(btdd_game PUBLIC btdd_core)
+btdd_warnings(btdd_game)
+set(BTDD_GAME_BANKS src/game/bank0.c src/game/bank1.c src/game/bank2.c src/game/bank3.c
+                    src/game/bank4.c src/game/bank5.c src/game/bank6.c src/game/bank7.c)
+if(MSVC)
+    set_source_files_properties(${BTDD_GAME_BANKS} PROPERTIES COMPILE_OPTIONS "/w")
+else()
+    set_source_files_properties(${BTDD_GAME_BANKS} PROPERTIES COMPILE_OPTIONS "-w")
+endif()
+
+add_executable(m15_test tests/m15/m15_test.c)
+target_link_libraries(m15_test PRIVATE btdd_game)
+btdd_warnings(m15_test)
+
 # Display layer without SDL: picture from the PPU, palette, PNG, M10 HD packs (M2/M10)
 add_library(btdd_screen STATIC
     src/platform/screen.c
@@ -338,7 +365,8 @@ if(BTDD_SDL)
     add_executable(btdd_gfxshot tools/gfxshot/gfxshot_main.c src/platform/gpu.c)
     target_link_libraries(btdd_gfxshot PRIVATE btdd_screen SDL3::SDL3-static)
     btdd_warnings(btdd_gfxshot)
-    target_link_libraries(btdd_play PRIVATE btdd_screen SDL3::SDL3-static)
+    target_link_libraries(btdd_play PRIVATE btdd_screen btdd_game SDL3::SDL3-static)
+    target_compile_definitions(btdd_play PRIVATE BTDD_HAVE_M15)
     if(WIN32)
         target_sources(btdd_play PRIVATE res/win/icon.rc)
     endif()

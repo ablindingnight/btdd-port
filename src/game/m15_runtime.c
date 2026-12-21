@@ -1,0 +1,285 @@
+/* M15 standalone native C game engine runtime bridge (see m15.h / m15_api.h).
+ *
+ * Bridges compiled bank0.c..bank7.c routines directly onto a live Nes machine (PPU, APU, controllers,
+ * AxROM bank switching, and runtime ROM data reads). Multi-instance safe (all state lives inside Nes,
+ * zero hidden mutable game state), M7-mod safe (defers to cpu->exec_hook on watched mod addresses),
+ * and M8/M13 save-state/rewind/netplay compatible. */
+#include "m15.h"
+#include "m15_api.h"
+#include "rom/rom.h"
+#include "runtime/cpu.h"
+#include <stddef.h>
+#include <string.h>
+
+static int g_tables_ready = 0;
+static int g_m15_mode = 1; /* 0 = pure C only, 1 = all non-polling C routines (default live play) */
+static M15Fn g_dispatch[8][0x8000];
+static int16_t g_entry_id[8][0x8000];
+static uint8_t g_hook_map_pure[65536];
+static uint8_t g_hook_map_all[65536];
+static int g_c_count = 0;
+static int g_pure_count = 0;
+static uint64_t g_stat_c_calls = 0;
+static uint64_t g_stat_far_calls = 0;
+
+static void init_tables(void)
+{
+    int i, b, off;
+    if (g_tables_ready)
+        return;
+    memset(g_dispatch, 0, sizeof g_dispatch);
+    memset(g_hook_map_pure, 0, sizeof g_hook_map_pure);
+    memset(g_hook_map_all, 0, sizeof g_hook_map_all);
+    for (b = 0; b < 8; b++)
+        for (off = 0; off < 0x8000; off++)
+            g_entry_id[b][off] = -1;
+
+    g_c_count = 0;
+    g_pure_count = 0;
+    for (i = 0; i < m15_rout_count; i++) {
+        const M15RoutInfo *ri = &m15_routs[i];
+        int b_i = ri->bank & 7;
+        if (ri->flags & M15_FLAG_HAS_C) {
+            g_c_count++;
+            if (ri->flags & M15_FLAG_PURE)
+                g_pure_count++;
+        }
+        if (ri->start >= 0x8000u) {
+            g_entry_id[b_i][ri->start - 0x8000u] = (int16_t)i;
+            if ((ri->flags & M15_FLAG_HAS_C) && ri->fn) {
+                g_dispatch[b_i][ri->start - 0x8000u] = ri->fn;
+                if (ri->flags & M15_FLAG_PURE)
+                    g_hook_map_pure[ri->start] = 1;
+                if (ri->flags & M15_FLAG_LIVE_SAFE)
+                    g_hook_map_all[ri->start] = 1;
+            }
+        }
+    }
+    g_tables_ready = 1;
+}
+
+static inline void sync_to_cpu(const M6 *m, Cpu *c)
+{
+    c->a = m->a;
+    c->x = m->x;
+    c->y = m->y;
+    c->p = (uint8_t)((c->p & 0x3Cu) | (m->c ? CPU_C : 0) | (m->z ? CPU_Z : 0) |
+                     (m->v ? CPU_V : 0) | (m->n ? CPU_N : 0));
+    c->p_before = c->p;
+}
+
+static inline void sync_from_cpu(M6 *m, const Cpu *c)
+{
+    m->a = c->a;
+    m->x = c->x;
+    m->y = c->y;
+    m->c = (c->p & CPU_C) ? 1u : 0u;
+    m->z = (c->p & CPU_Z) ? 1u : 0u;
+    m->v = (c->p & CPU_V) ? 1u : 0u;
+    m->n = (c->p & CPU_N) ? 1u : 0u;
+}
+
+/* ---- M15 internal runtime contract (called by bank0.c..bank7.c) ---- */
+
+uint8_t bus_read(M6 *m, uint16_t addr)
+{
+    Nes *nes = (Nes *)m->ctx;
+    return cpu_bus_read(&nes->cpu, addr);
+}
+
+void bus_write(M6 *m, uint16_t addr, uint8_t value)
+{
+    Nes *nes = (Nes *)m->ctx;
+    cpu_bus_write(&nes->cpu, addr, value);
+}
+
+uint8_t m15_get_s(M6 *m)
+{
+    Nes *nes = (Nes *)m->ctx;
+    return nes->cpu.s;
+}
+
+uint8_t m15_rom_read(M6 *m, uint8_t bank, uint16_t addr)
+{
+    Nes *nes = (Nes *)m->ctx;
+    return rom_read(nes->rom, bank & 7, addr);
+}
+
+void m15_delay_cycles(M6 *m, int cycles)
+{
+    Nes *nes = (Nes *)m->ctx;
+    if (cycles > 0)
+        cpu_add_cycles(&nes->cpu, cycles);
+}
+
+void m6_call(M6 *m, uint16_t addr)
+{
+    Nes *nes = (Nes *)m->ctx;
+    Cpu *c = &nes->cpu;
+    const uint8_t *saved_map = c->pc_hook_map;
+    c->pc_hook_map = NULL;
+    sync_to_cpu(m, c);
+    cpu_call(c, addr, 2000000);
+    sync_from_cpu(m, c);
+    c->pc_hook_map = saved_map;
+}
+
+void jump_to(M6 *m, uint16_t target)
+{
+    m6_call(m, target);
+}
+
+void far_call(M6 *m, uint8_t bank_index, uint8_t slot)
+{
+    Nes *nes = (Nes *)m->ctx;
+    int caller_bank = nes->prg_bank & 7;
+    uint8_t bank_byte = rom_read(nes->rom, caller_bank, (uint16_t)(0xFFB3u + bank_index));
+    int target_bank = bank_byte & 7;
+    uint16_t target_pc = (uint16_t)(0x8000u | (unsigned)slot);
+    int eid = (slot < 0x80u) ? g_entry_id[target_bank][target_pc - 0x8000u] : -1;
+    M15Fn fn = (eid >= 0) ? g_dispatch[target_bank][target_pc - 0x8000u] : NULL;
+
+    /* Native C->C cross-bank trampoline ($FFCB + $8000) when target is in C and safe to run directly */
+    if (fn && bank_index < 0x18u && rom_read(nes->rom, caller_bank, 0xFFCB) == 0xA9u &&
+        !(m15_routs[eid].flags & M15_FLAG_POLLS_2002) &&
+        !(nes->cpu.exec_hook && nes->cpu.exec_watch[target_pc])) {
+        uint8_t saved_13 = nes->ram[0x13];
+        uint8_t saved_34 = (uint8_t)caller_bank;
+        nes->ram[0x34] = saved_34;
+        nes->ram[0x13] = slot;
+        cpu_bus_write(&nes->cpu, (uint16_t)(0xFFB3u + bank_index), bank_byte);
+        m->a = bank_byte;
+        m->x = slot;
+        m->y = bank_index;
+        m->z = (bank_byte == 0);
+        m->n = (bank_byte >> 7) & 1u;
+        g_stat_far_calls++;
+        fn(m);
+        {
+            uint8_t ret_idx = nes->ram[0x34];
+            uint8_t ret_byte = rom_read(nes->rom, nes->prg_bank & 7, (uint16_t)(0xFFB3u + ret_idx));
+            nes->ram[0x13] = saved_13;
+            cpu_bus_write(&nes->cpu, (uint16_t)(0xFFB3u + ret_idx), ret_byte);
+            m->a = ret_byte;
+            m->y = ret_idx;
+            m->z = (ret_byte == 0);
+            m->n = (ret_byte >> 7) & 1u;
+        }
+        return;
+    }
+
+    m->x = slot;
+    m->y = bank_index;
+    m6_call(m, 0xFFCB);
+}
+
+/* ---- Live Nes PC-hook dispatcher ---- */
+
+static int on_m15_hook(void *ctx, Cpu *cpu)
+{
+    Nes *nes = (Nes *)ctx;
+    uint16_t pc = cpu->pc;
+    int bank, eid;
+    const M15RoutInfo *ri;
+    M6 m;
+    uint64_t cyc_before;
+    uint8_t lo, hi;
+
+    if (pc < 0x8000u)
+        return 0;
+    /* Defer to M7 mod hooks (e.g. starting lives, cheats) on watched addresses */
+    if (cpu->exec_hook && cpu->exec_watch[pc])
+        return 0;
+    bank = nes->prg_bank & 7;
+    eid = g_entry_id[bank][pc - 0x8000u];
+    if (eid < 0)
+        return 0;
+    ri = &m15_routs[eid];
+    if (!(ri->flags & M15_FLAG_HAS_C) || !ri->fn)
+        return 0;
+    if (g_m15_mode == 0 && !(ri->flags & M15_FLAG_PURE))
+        return 0;
+    if (g_m15_mode != 0 && !(ri->flags & M15_FLAG_LIVE_SAFE))
+        return 0;
+
+    sync_from_cpu(&m, cpu);
+    m.ram = nes->ram;
+    m.ctx = nes;
+    cyc_before = cpu->cycles;
+    g_stat_c_calls++;
+    ri->fn(&m);
+    sync_to_cpu(&m, cpu);
+
+    /* Simulate RTS: pop return address from 6502 stack and advance PC by 1 */
+    lo = nes->ram[0x100u + (++cpu->s)];
+    hi = nes->ram[0x100u + (++cpu->s)];
+    cpu->pc = (uint16_t)((((uint16_t)hi << 8) | lo) + 1u);
+
+    /* If routine did not already charge explicit delay cycles, charge its static baseline estimate */
+    if (cpu->cycles == cyc_before)
+        cpu_add_cycles(cpu, ri->est_cycles ? (int)ri->est_cycles : 12);
+    return 1;
+}
+
+/* ---- Public M15 API ---- */
+
+void m15_attach(Nes *nes)
+{
+    init_tables();
+    if (!nes)
+        return;
+    nes->cpu.pc_hook_map = (g_m15_mode == 0) ? g_hook_map_pure : g_hook_map_all;
+    nes->cpu.pc_hook = on_m15_hook;
+}
+
+void m15_detach(Nes *nes)
+{
+    if (!nes)
+        return;
+    if (nes->cpu.pc_hook == on_m15_hook) {
+        nes->cpu.pc_hook = NULL;
+        nes->cpu.pc_hook_map = NULL;
+    }
+}
+
+int m15_is_attached(const Nes *nes)
+{
+    return nes && nes->cpu.pc_hook == on_m15_hook;
+}
+
+void m15_set_mode(int mode)
+{
+    g_m15_mode = mode ? 1 : 0;
+}
+
+int m15_routine_count(void)
+{
+    init_tables();
+    return g_c_count;
+}
+
+int m15_total_routines(void)
+{
+    init_tables();
+    return m15_rout_count;
+}
+
+int m15_pure_count(void)
+{
+    init_tables();
+    return g_pure_count;
+}
+
+void m15_get_stats(uint64_t *c_calls, uint64_t *far_calls)
+{
+    if (c_calls)
+        *c_calls = g_stat_c_calls;
+    if (far_calls)
+        *far_calls = g_stat_far_calls;
+}
+
+void m15_reset_stats(void)
+{
+    g_stat_c_calls = 0;
+    g_stat_far_calls = 0;
+}

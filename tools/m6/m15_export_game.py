@@ -1,0 +1,581 @@
+"""m15_export_game.py: Export verified M6 + hardware-shell C routines into src/game/ (M15 source port).
+
+Generates a clean, self-contained, ROM-free C11 static library (`btdd_game`) under src/game/:
+  - src/game/m15.h         : Public API (m15_attach, m15_detach, m15_is_attached, m15_routine_count, m15_get_stats)
+  - src/game/m15_api.h     : Internal M6/M15 runtime contract
+  - src/game/m15_ram.h     : RAM address constants from meta/btdd.meta (zero ROM bytes)
+  - src/game/bank0.c..7.c  : Bank-prefixed native C routines (b<N>_<name>) calling each other directly in C
+  - src/game/m15_dispatch.c: [bank][addr] dispatch table + routine metadata
+  - src/game/m15_runtime.c : Portable Nes bridge (native cross-bank far_call, M7 mod passthrough, multi-instance safe)
+
+All graphics, music, text, and data tables remain read from the player's ROM at run time via bus_read() /
+m15_rom_read(). After running this script, verify `python tools/release_audit.py` reports CLEAN.
+"""
+import argparse
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+OUT_DIR = os.path.join(REPO, 'src', 'game')
+
+sys.path.insert(0, HERE)
+import m6_pick  # noqa: E402
+import m6_test  # noqa: E402
+
+RESERVED = {
+    'routine', 'far_call', 'jump_to', 'm6_call', 'bus_read', 'bus_write',
+    'm6_bus_read', 'm6_bus_write', 'm15_get_s', 'm15_rom_read', 'm15_delay_cycles',
+}
+
+
+def write_if_changed(path, content):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if os.path.isfile(path):
+        old = open(path, encoding='utf-8', errors='replace').read()
+        if old == content:
+            return False
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(content)
+    return True
+
+
+def strip_private_header(txt):
+    """Replace the private-only M6 comment header with a clean source-port doc header."""
+    m = re.match(r'^\s*/\*\s*([^:]+):\s*bank\s+(\d)\s+(\$[0-9A-F]{4}-\$[0-9A-F]{4})\.[^*]*\*/\s*', txt)
+    if m:
+        body = txt[m.end():].strip()
+        return '/* %s (bank %s %s) */\n%s' % (m.group(1), m.group(2), m.group(3), body)
+    return txt.strip()
+
+
+def find_local_decls(txt):
+    decl = set()
+    for m_d in re.finditer(r'\b(?:u?int(?:8|16|32)_t|int|unsigned|char|bool|long)\s+([^;(){}\n]+)', txt):
+        for part in m_d.group(1).split(','):
+            m_id = re.match(r'^\s*\*?\s*([A-Za-z_]\w*)', part)
+            if m_id:
+                decl.add(m_id.group(1))
+    return decl
+
+
+def polls_ppustatus(txt):
+    """True if the routine reads $2002 inside a loop or uses its return value in a branch."""
+    if '0x2002' not in txt:
+        return False
+    for line in txt.splitlines():
+        if '0x2002' in line:
+            s = line.strip()
+            # Plain latch reset `(void)bus_read(m, 0x2002);` or standalone `bus_read(m, 0x2002);` is NOT a poll
+            if re.match(r'^(?:\(void\)\s*)?bus_read\s*\(\s*m\s*,\s*0x2002\s*\)\s*;$', s):
+                continue
+            return True
+    return False
+
+
+def has_hw_io(txt):
+    if re.search(r'\b(?:bus_write|far_call|jump_to|m6_call)\s*\(', txt):
+        return True
+    for m_br in re.finditer(r'\bbus_read\s*\([^,)]*,\s*([^)]+)\)', txt):
+        expr = m_br.group(1)
+        if any(hw in expr for hw in ('0x200', '0x400', '0x401')):
+            return True
+    return False
+
+
+def collect_ram_defines(extra_texts=()):
+    """Return ordered list of (name, addr) from btdd-decomp/src/ram.inc + historical btdd.meta + unknown_XXXX."""
+    m6_test.ram_lines()
+    m6_test.historical_ram_names()
+    defs = {}
+    for nm, addr, _, _, _ in m6_test.ram_names():
+        defs[nm] = addr
+    meta = os.path.join(REPO, 'meta', 'btdd.meta')
+    if os.path.isfile(meta):
+        for nm, addr, _, _, _ in m6_test.ram_names(meta):
+            defs.setdefault(nm, addr)
+    for nm, addr in m6_test.historical_ram_names():
+        defs.setdefault(nm, addr)
+    for txt in extra_texts:
+        for m_u in re.finditer(r'\b(unknown_([0-9a-fA-F]{4}))\b', txt):
+            nm = m_u.group(1)
+            addr = int(m_u.group(2), 16)
+            if addr < 0x800:
+                defs.setdefault(nm, addr)
+    return sorted(defs.items(), key=lambda kv: (kv[1], kv[0]))
+
+
+def export_all(out_dir=OUT_DIR):
+    os.makedirs(out_dir, exist_ok=True)
+    passing = m6_test.passing_keys()
+    all_routs = m6_pick.routines()
+    entries = m6_pick.entries()
+    all_texts = []
+    for r in all_routs:
+        if (r['bank'], r['start']) in passing:
+            p = m6_test.private_file(r['name'], r['bank'])
+            if p and os.path.isfile(p):
+                all_texts.append(open(p, encoding='utf-8', errors='replace').read())
+    ram_defs = collect_ram_defines(all_texts)
+    ram_map = dict(ram_defs)
+    ram_syms = set(ram_map.keys())
+
+    # Discover optional hand-written hardware-shell modules in private/m6/shell/*.c
+    shell_dir = os.path.join(m6_test.PRIVATE, 'shell')
+    shell_files = []  # (path, bank, set_of_addrs, defined_syms, text)
+    shell_by_key = {}
+    if os.path.isdir(shell_dir):
+        for fn in sorted(os.listdir(shell_dir)):
+            if not fn.endswith('.c'):
+                continue
+            sp = os.path.join(shell_dir, fn)
+            stxt = open(sp, encoding='utf-8', errors='replace').read()
+            m_sh = re.match(r'/\*\s*M15_SHELL:\s*bank\s+(\d+)\s+([$\s0-9A-Fa-f]+)\*/', stxt)
+            if not m_sh:
+                continue
+            sbank = int(m_sh.group(1))
+            saddrs = [int(x, 16) for x in re.findall(r'\$([0-9A-Fa-f]{4})', m_sh.group(2))]
+            sdefs = set(re.findall(r'^\s*void\s+(b\d+_[A-Za-z_]\w*)\s*\(\s*M6\s*\*', stxt, re.M))
+            shell_files.append((sp, sbank, set(saddrs), sdefs, stxt))
+            for sa in saddrs:
+                shell_by_key[(sbank, sa)] = (sp, sdefs)
+
+    # 1. Write src/game/m15.h
+    m15_h = """/* M15 standalone native C game engine public API (Pond to Pavement).
+ *
+ * Compiles all 8 PRG banks of verified C routines directly into the game executable with zero ROM data
+ * (graphics, music, text, and tables are read from the player's own ROM at run time). */
+#ifndef BTDD_M15_H
+#define BTDD_M15_H
+#include "nes/nes.h"
+#include <stdint.h>
+
+/* Attach / detach the native M15 C engine on a Nes instance (safe across multiple Nes instances,
+ * M8 save states/rewind, M7 mods, M10 HD packs, and M13 rollback netplay). */
+void m15_attach(Nes *nes);
+void m15_detach(Nes *nes);
+int m15_is_attached(const Nes *nes);
+
+/* Modes: 0 = pure/RAM-only C routines (safe exact timing), 1 = all non-polling C routines (default live play). */
+void m15_set_mode(int mode);
+
+/* Introspection / telemetry for launcher, tests, and HUD/logs. */
+int m15_routine_count(void);
+int m15_total_routines(void);
+int m15_pure_count(void);
+void m15_get_stats(uint64_t *c_calls, uint64_t *far_calls);
+void m15_reset_stats(void);
+
+#endif
+"""
+    write_if_changed(os.path.join(out_dir, 'm15.h'), m15_h)
+
+    # 2. Write src/game/m15_api.h
+    m15_api_h = """/* Internal M15 C game-engine routine contract (compatible with M6 lifted routines). */
+#ifndef BTDD_M15_API_H
+#define BTDD_M15_API_H
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef struct M6 {
+    uint8_t a, x, y;
+    uint8_t c, z, n, v;
+    uint8_t *ram; /* 2 KB NES internal RAM ($0000-$07FF) */
+    void *ctx;    /* host Nes* instance */
+} M6;
+
+#define RAM(addr) (m->ram[(addr) & 0x7FFu])
+
+uint8_t bus_read(M6 *m, uint16_t addr);
+void bus_write(M6 *m, uint16_t addr, uint8_t value);
+void far_call(M6 *m, uint8_t bank_index, uint8_t slot);
+void jump_to(M6 *m, uint16_t target);
+void m6_call(M6 *m, uint16_t addr);
+uint8_t m15_get_s(M6 *m);
+uint8_t m15_rom_read(M6 *m, uint8_t bank, uint16_t addr);
+void m15_delay_cycles(M6 *m, int cycles);
+
+#define M15_FLAG_HAS_C      0x01u
+#define M15_FLAG_PURE       0x02u
+#define M15_FLAG_POLLS_2002 0x04u
+#define M15_FLAG_SHELL      0x08u
+#define M15_FLAG_LIVE_SAFE  0x10u
+
+typedef void (*M15Fn)(M6 *m);
+
+typedef struct M15RoutInfo {
+    uint8_t bank;
+    uint16_t start;
+    uint16_t end;
+    uint8_t flags;
+    uint16_t est_cycles;
+    const char *name;
+    M15Fn fn;
+} M15RoutInfo;
+
+extern const M15RoutInfo m15_routs[];
+extern const int m15_rout_count;
+
+#endif
+"""
+    write_if_changed(os.path.join(out_dir, 'm15_api.h'), m15_api_h)
+
+    # 3. Write src/game/m15_ram.h
+    ram_lines = [
+        '/* M15 RAM address constants (derived from meta/btdd.meta; contains no ROM data). */',
+        '#ifndef BTDD_M15_RAM_H',
+        '#define BTDD_M15_RAM_H',
+        '',
+    ]
+    for nm, addr in ram_defs:
+        ram_lines.append('#define %-40s 0x%04Xu' % (nm, addr))
+    ram_lines += ['', '#endif', '']
+    write_if_changed(os.path.join(out_dir, 'm15_ram.h'), '\n'.join(ram_lines))
+
+    # Pre-pass: compute transitive LIVE_SAFE across all 8 banks so on_m15_hook never enters a C routine
+    # that could spin inside cpu_call() waiting for a PPU scanline/VBlank/NMI.
+    # A routine is locally live-safe iff:
+    #   - it does not poll $2002,
+    #   - it does not call jump_to() or m6_call() (which fall back to non-PPU-stepping cpu_call),
+    #   - it does not call an undefined (non-C) intra-bank callee,
+    #   - it does not call far_call() with dynamic (non-constant) args or to a non-live-safe target,
+    #   - it does not busy-wait on an NMI counter (e.g. irq_frame_counter / game_timer loop).
+    bank_addr_to_c = {}
+    bank_name_to_addr = {}
+    for bank in range(8):
+        brouts = [r for r in all_routs if r['bank'] == bank]
+        nm2a = {}
+        a2c = {}
+        for r in brouts:
+            nm2a[r['name']] = r['start']
+            if (bank, r['start']) in passing:
+                p = m6_test.private_file(r['name'], bank)
+                if p and os.path.isfile(p):
+                    a2c[r['start']] = (r['name'], p)
+        for (b, a), nm in entries.items():
+            if b == bank:
+                nm2a.setdefault(nm, a)
+        bank_name_to_addr[bank] = nm2a
+        bank_addr_to_c[bank] = a2c
+
+    live_safe = {}   # (bank, addr) -> bool
+    live_deps = {}   # (bank, addr) -> list of (bank, addr)
+    for bank in range(8):
+        brouts = [r for r in all_routs if r['bank'] == bank]
+        a2c = bank_addr_to_c[bank]
+        nm2a = bank_name_to_addr[bank]
+        for r in brouts:
+            key = (bank, r['start'])
+            if r['start'] in a2c:
+                rname, p = a2c[r['start']]
+                txt = open(p, encoding='utf-8', errors='replace').read()
+                # Never mark PPU-register/VBlank-timing, APU-PCM, or dynamic jump_to/m6_call routines as live-safe
+                bad = (polls_ppustatus(txt) or
+                       bool(re.search(r'\b(?:jump_to|m6_call)\s*\(', txt)) or
+                       any(hw in txt for hw in ('0x2000', '0x2001', '0x2002', '0x2003', '0x2004', '0x2005', '0x2006', '0x2007',
+                                                '0x4014', '0x4011', '0x4016', '0x4017', '0xFFB', '0xFFC')))
+                deps = []
+                # Resolve constant far_call(m, y, x) targets (e.g. `x = 0x12; y = 0x05; far_call(m, y, x)`)
+                if not bad and 'far_call' in txt:
+                    fc_calls = list(re.finditer(r'\bfar_call\s*\(\s*m\s*,\s*([^,)]+)\s*,\s*([^)]+)\)', txt))
+                    for mf in fc_calls:
+                        b_arg = mf.group(1).strip()
+                        s_arg = mf.group(2).strip()
+                        b_val = None
+                        s_val = None
+                        if re.match(r'^(?:0x[0-9a-fA-F]+|\d+)$', b_arg):
+                            b_val = int(b_arg, 0)
+                        elif re.match(r'^[A-Za-z_]\w*$', b_arg):
+                            m_as = list(re.finditer(r'\b%s\s*=\s*(0x[0-9a-fA-F]+|\d+)\s*;' % re.escape(b_arg), txt[:mf.start()]))
+                            if m_as:
+                                b_val = int(m_as[-1].group(1), 0)
+                        if re.match(r'^(?:0x[0-9a-fA-F]+|\d+)$', s_arg):
+                            s_val = int(s_arg, 0)
+                        elif re.match(r'^[A-Za-z_]\w*$', s_arg):
+                            m_as = list(re.finditer(r'\b%s\s*=\s*(0x[0-9a-fA-F]+|\d+)\s*;' % re.escape(s_arg), txt[:mf.start()]))
+                            if m_as:
+                                s_val = int(m_as[-1].group(1), 0)
+                        if b_val is None or s_val is None or b_val >= 0x18 or s_val >= 0x80:
+                            bad = True
+                            break
+                        tb = b_val & 7
+                        ta = 0x8000 | s_val
+                        if ta not in bank_addr_to_c[tb] and (tb, ta) not in shell_by_key:
+                            bad = True
+                            break
+                        deps.append((tb, ta))
+                decls = find_local_decls(txt)
+                for nm in re.findall(r'\b([A-Za-z_]\w*)\s*\(\s*m\s*\)', txt):
+                    if nm in RESERVED or nm in ram_syms or nm in decls:
+                        continue
+                    ta = nm2a.get(nm)
+                    if ta is None:
+                        m_syn = re.match(r'^(?:code|sub|loc|unk|unknown|e)_([0-9a-fA-F]{4})$', nm)
+                        if m_syn:
+                            ta = int(m_syn.group(1), 16)
+                    if ta is None or (ta not in a2c and (bank, ta) not in shell_by_key):
+                        bad = True
+                    else:
+                        deps.append((bank, ta))
+                live_safe[key] = not bad
+                live_deps[key] = deps
+            elif key in shell_by_key:
+                # Bank 5 nametable prep (b5_sub_9f08) is pure RAM+ROM; VRAM blitter ($80EA) and PCM drums are VBlank/APU-timed
+                _, sdefs = shell_by_key[key]
+                sym = 'b%d_%s' % (bank, r['name'])
+                live_safe[key] = (bank == 5 and r['start'] == 0x9F08 and sym in sdefs)
+                live_deps[key] = []
+            else:
+                live_safe[key] = False
+                live_deps[key] = []
+
+    changed = True
+    while changed:
+        changed = False
+        for key, ok in list(live_safe.items()):
+            if not ok:
+                continue
+            for dep in live_deps[key]:
+                if not live_safe.get(dep, False):
+                    live_safe[key] = False
+                    changed = True
+                    break
+
+    # 4. Generate src/game/bank0.c .. src/game/bank7.c and collect dispatch rows
+    dispatch_decls = []
+    dispatch_rows = []
+    total_c = 0
+    total_pure = 0
+    total_live = 0
+
+    for bank in range(8):
+        brouts = [r for r in all_routs if r['bank'] == bank]
+        name_to_addr = {}
+        addr_to_c = {}
+        for r in brouts:
+            name_to_addr[r['name']] = r['start']
+            if (bank, r['start']) in passing:
+                p = m6_test.private_file(r['name'], bank)
+                if p and os.path.isfile(p):
+                    addr_to_c[r['start']] = (r['name'], p)
+        for (b, a), nm in entries.items():
+            if b == bank:
+                name_to_addr.setdefault(nm, a)
+
+        # Compute transitive purity and transitive $2002-polling per bank
+        local_pure = {}
+        local_polls = {}
+        local_callees = {}
+        for r in brouts:
+            if r['start'] not in addr_to_c:
+                continue
+            rname, p = addr_to_c[r['start']]
+            txt = open(p, encoding='utf-8', errors='replace').read()
+            local_pure[rname] = not has_hw_io(txt)
+            local_polls[rname] = polls_ppustatus(txt)
+            decls = find_local_decls(txt)
+            c_used = [nm for nm in re.findall(r'\b([A-Za-z_]\w*)\s*\(\s*m\s*\)', txt)
+                      if nm not in RESERVED and nm not in ram_syms and nm not in decls]
+            local_callees[rname] = c_used
+
+        changed = True
+        while changed:
+            changed = False
+            for rname in list(local_pure.keys()):
+                if local_pure[rname]:
+                    for cn in local_callees[rname]:
+                        if not local_pure.get(cn, False):
+                            local_pure[rname] = False
+                            changed = True
+                            break
+                if not local_polls[rname]:
+                    for cn in local_callees[rname]:
+                        if local_polls.get(cn, False):
+                            local_polls[rname] = True
+                            changed = True
+                            break
+
+        # Collect all defined symbols & called symbols in this bank
+        defined_syms = set()
+        called_syms = {}  # raw_name -> addr
+        rout_bodies = []  # (r, sym, raw_name, clean_body, callees_used, decls)
+
+        for r in brouts:
+            sym = 'b%d_%s' % (bank, r['name'])
+            size_b = max(1, r['end'] - r['start'] + 1)
+            est_cyc = min(60000, max(12, size_b * 2))
+            if r['start'] in addr_to_c:
+                rname, p = addr_to_c[r['start']]
+                defined_syms.add(rname)
+                txt = open(p, encoding='utf-8', errors='replace').read()
+                decls = find_local_decls(txt)
+                callees_used = set()
+                for nm in re.findall(r'\b([A-Za-z_]\w*)\s*\(\s*m\s*\)', txt):
+                    if nm in RESERVED or nm in decls or nm in ram_syms:
+                        continue
+                    callees_used.add(nm)
+                    if nm not in called_syms:
+                        addr_n = name_to_addr.get(nm)
+                        if addr_n is None:
+                            m_syn = re.match(r'^(?:code|sub|loc|unk|unknown|e)_([0-9a-fA-F]{4})$', nm)
+                            if m_syn:
+                                addr_n = int(m_syn.group(1), 16)
+                        if addr_n is not None:
+                            called_syms[nm] = addr_n
+
+                clean = strip_private_header(txt)
+                # Rename `void routine(M6 *m)` -> `void b<N>_<name>(M6 *m)`
+                clean = re.sub(r'\bvoid\s+routine\s*\(', 'void %s(' % sym, clean, count=1)
+                # Normalize any legacy 1-arg bus_read(addr) -> bus_read(m, addr)
+                clean = re.sub(r'\bbus_read\s*\(\s*(?!m\s*,)', 'bus_read(m, ', clean)
+                # Rewrite intra-bank callee calls `callee(m)` -> `b<N>_callee(m)`
+                for cn in sorted(callees_used, key=len, reverse=True):
+                    if cn in called_syms:
+                        clean = re.sub(r'\b%s(?=\s*\(\s*m\s*\))' % re.escape(cn), 'b%d_%s' % (bank, cn), clean)
+                # Check for any local variable colliding with a RAM macro name
+                colliding = sorted(decls & ram_syms)
+                rout_bodies.append((r, sym, rname, clean, colliding))
+
+                flags = 0x01
+                if local_pure.get(rname, False):
+                    flags |= 0x02
+                    total_pure += 1
+                if local_polls.get(rname, False):
+                    flags |= 0x04
+                if live_safe.get((bank, r['start']), False):
+                    flags |= 0x10
+                    total_live += 1
+                total_c += 1
+                dispatch_decls.append('void %s(M6 *m);' % sym)
+                dispatch_rows.append('    { %d, 0x%04Xu, 0x%04Xu, 0x%02Xu, %u, "%s", %s },' % (
+                    bank, r['start'], r['end'], flags, est_cyc, rname, sym))
+            elif (bank, r['start']) in shell_by_key:
+                _, sdefs = shell_by_key[(bank, r['start'])]
+                flags = 0x01 | 0x08
+                if live_safe.get((bank, r['start']), False):
+                    flags |= 0x10
+                    total_live += 1
+                total_c += 1
+                if sym in sdefs:
+                    defined_syms.add(r['name'])
+                    dispatch_decls.append('void %s(M6 *m);' % sym)
+                    dispatch_rows.append('    { %d, 0x%04Xu, 0x%04Xu, 0x%02Xu, %u, "%s", %s },' % (
+                        bank, r['start'], r['end'], flags, est_cyc, r['name'], sym))
+                else:
+                    dispatch_rows.append('    { %d, 0x%04Xu, 0x%04Xu, 0x%02Xu, %u, "%s", NULL },' % (
+                        bank, r['start'], r['end'], flags, est_cyc, r['name']))
+            else:
+                dispatch_rows.append('    { %d, 0x%04Xu, 0x%04Xu, 0x00u, %u, "%s", NULL },' % (
+                    bank, r['start'], r['end'], est_cyc, r['name']))
+
+        # Build bank<N>.c
+        blines = [
+            '/* M15 Bank %d native C routines (generated from verified M6 C; contains no ROM data). */' % bank,
+            '#include "m15_api.h"',
+            '#include "m15_ram.h"',
+            '',
+            '#if defined(__clang__)',
+            '#pragma clang diagnostic ignored "-Wunused-variable"',
+            '#pragma clang diagnostic ignored "-Wunused-parameter"',
+            '#pragma clang diagnostic ignored "-Wunused-label"',
+            '#pragma clang diagnostic ignored "-Wunused-but-set-variable"',
+            '#pragma clang diagnostic ignored "-Wsign-compare"',
+            '#pragma clang diagnostic ignored "-Wuninitialized"',
+            '#pragma clang diagnostic ignored "-Wbitwise-op-parentheses"',
+            '#elif defined(__GNUC__)',
+            '#pragma GCC diagnostic ignored "-Wunused-variable"',
+            '#pragma GCC diagnostic ignored "-Wunused-parameter"',
+            '#pragma GCC diagnostic ignored "-Wunused-label"',
+            '#pragma GCC diagnostic ignored "-Wunused-but-set-variable"',
+            '#pragma GCC diagnostic ignored "-Wsign-compare"',
+            '#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"',
+            '#pragma GCC diagnostic ignored "-Wuninitialized"',
+            '#elif defined(_MSC_VER)',
+            '#pragma warning(disable: 4100 4101 4102 4189 4244 4245 4310 4700 4701 4702)',
+            '#endif',
+            '',
+            '/* Forward declarations for all routines in bank %d */' % bank,
+        ]
+        all_bank_syms = sorted({('b%d_%s' % (bank, nm)) for nm in defined_syms} |
+                               {('b%d_%s' % (bank, nm)) for nm in called_syms})
+        for s in all_bank_syms:
+            blines.append('void %s(M6 *m);' % s)
+        blines.append('')
+
+        # Fallback stubs for any called symbol in this bank not defined in C (or alias forwarding)
+        addr_to_shell_sym = {}
+        for r in brouts:
+            if (bank, r['start']) in shell_by_key:
+                _, sdefs = shell_by_key[(bank, r['start'])]
+                ssym = 'b%d_%s' % (bank, r['name'])
+                if ssym in sdefs:
+                    addr_to_shell_sym[r['start']] = ssym
+        stub_count = 0
+        for nm, ta in sorted(called_syms.items()):
+            if nm not in defined_syms:
+                if ta in addr_to_c:
+                    target_sym = 'b%d_%s' % (bank, addr_to_c[ta][0])
+                    blines.append('void b%d_%s(M6 *m) { %s(m); }' % (bank, nm, target_sym))
+                elif ta in addr_to_shell_sym:
+                    blines.append('void b%d_%s(M6 *m) { %s(m); }' % (bank, nm, addr_to_shell_sym[ta]))
+                else:
+                    blines.append('void b%d_%s(M6 *m) { m6_call(m, 0x%04Xu); }' % (bank, nm, ta))
+                stub_count += 1
+        if stub_count:
+            blines.append('')
+
+        # Emit all M6 lifted routines for this bank
+        for r, sym, rname, clean, colliding in rout_bodies:
+            if colliding:
+                for col in colliding:
+                    blines.append('#undef %s' % col)
+            blines.append(clean)
+            if colliding:
+                for col in colliding:
+                    blines.append('#define %s 0x%04Xu' % (col, ram_map[col]))
+            blines.append('')
+
+        # Append any native C hardware-shell modules for this bank
+        for sp, sbank, _, _, stxt in shell_files:
+            if sbank != bank:
+                continue
+            # Strip #include "m6_api.h" and externs already in m15_api.h
+            sbody = re.sub(r'^\s*#include\s+"m6_api\.h"\s*$', '', stxt, flags=re.M)
+            sbody = re.sub(r'^\s*extern\s+(?:uint8_t|void)\s+m15_(?:get_s|rom_read|delay_cycles)\b[^;]*;\s*$', '', sbody, flags=re.M)
+            sbody = re.sub(r'^\s*extern\s+void\s+b%d_[A-Za-z_]\w*\s*\([^)]*\);\s*$' % bank, '', sbody, flags=re.M)
+            blines.append('/* ---- Native C hardware shell (%s) ---- */' % os.path.basename(sp))
+            blines.append(sbody.strip())
+            blines.append('')
+
+        write_if_changed(os.path.join(out_dir, 'bank%d.c' % bank), '\n'.join(blines))
+
+    # 5. Write src/game/m15_dispatch.c
+    disp = [
+        '/* M15 dispatch table across all 8 PRG banks (auto-generated by tools/m6/m15_export_game.py). */',
+        '#include "m15_api.h"',
+        '#include <stddef.h>',
+        '',
+    ] + dispatch_decls + [
+        '',
+        'const M15RoutInfo m15_routs[] = {',
+    ] + dispatch_rows + [
+        '};',
+        'const int m15_rout_count = %d;' % len(dispatch_rows),
+        '',
+    ]
+    write_if_changed(os.path.join(out_dir, 'm15_dispatch.c'), '\n'.join(disp))
+
+    print('Exported M15 src/game/: %d/%d routines in native C (%d live-safe, %d pure) across 8 banks' % (
+        total_c, len(dispatch_rows), total_live, total_pure))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('--out', default=OUT_DIR)
+    a = ap.parse_args()
+    export_all(a.out)
+
+
+if __name__ == '__main__':
+    main()

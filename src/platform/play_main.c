@@ -23,6 +23,9 @@
  * of sound, so sound never starves and the picture follows the sound card's clock. Without an audio
  * device it falls back to a timer. */
 #include "config.h"
+#ifdef BTDD_HAVE_M15
+#include "game/m15.h"
+#endif
 #include "nes/apu.h"
 #include "nes/nes.h"
 #include "nes/state.h"
@@ -66,6 +69,9 @@ static uint32_t *hd_pixels = NULL;
 static size_t hd_pixels_cap = 0;
 static const uint32_t *display_pixels = pixels;
 static float samples[AUDIO_RATE / 10];
+#ifdef BTDD_HAVE_M15
+static int use_m15 = 1;
+#endif
 
 static uint32_t *sdl_load_hdpack_png(const char *path, int *w, int *h, void *user)
 {
@@ -138,6 +144,10 @@ static void power_on(PpuModel model)
     lagspr_attach(&nes, &screen);
     attach_apu();
     mods_attach(&nes);
+#ifdef BTDD_HAVE_M15
+    if (use_m15)
+        m15_attach(&nes);
+#endif
 }
 
 static void say(const char *text);
@@ -1940,6 +1950,10 @@ int main(int argc, char **argv)
         }
         else if (!strcmp(argv[i], "--no-audio"))
             no_audio = 1;
+#ifdef BTDD_HAVE_M15
+        else if (!strcmp(argv[i], "--no-m15"))
+            use_m15 = 0;
+#endif
         else if (!strcmp(argv[i], "--fullscreen"))
             cfg.fullscreen = 1;
         else if (argv[i][0] != '-')
@@ -2048,6 +2062,12 @@ int main(int argc, char **argv)
     }
     rewind_setup(&cfg);
     power_on(cfg.ppu_new ? PPU_MODEL_NEW : PPU_MODEL_OLD);
+#ifdef BTDD_HAVE_M15
+    if (use_m15)
+        SDL_Log("M15 native C engine active (%d/%d routines across 8 banks)", m15_routine_count(), m15_total_routines());
+    else
+        SDL_Log("M15 native C engine disabled (--no-m15); using reference interpreter");
+#endif
     rewind_record(0);
     net_audio = audio;
     if (jukebox_start)

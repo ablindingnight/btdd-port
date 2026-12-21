@@ -60,7 +60,7 @@ jobs:
         shell: bash
         run: |
           dir=build/Release; [ -d "$dir" ] || dir=build
-          for t in cpu_call_test apu_synth_test hdpack_test; do
+          for t in cpu_call_test apu_synth_test hdpack_test m15_test; do
             echo "== $t"
             out=$("$dir/$t.exe") || { echo "$out"; exit 1; }
             echo "$out" | tail -3
@@ -93,7 +93,7 @@ jobs:
         run: cmake --build build --parallel
       - name: Unit tests (no ROM needed)
         run: |
-          for t in cpu_call_test apu_synth_test hdpack_test; do
+          for t in cpu_call_test apu_synth_test hdpack_test m15_test; do
             echo "== $t"
             out=$(./build/$t) || { echo "$out"; exit 1; }
             echo "$out" | tail -3
