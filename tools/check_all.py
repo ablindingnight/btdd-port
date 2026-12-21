@@ -445,6 +445,11 @@ def gate_m6_lint():
     return ('PASS' if code == 0 else 'FAIL'), (o.strip().splitlines()[-1][:200] if o.strip() else 'no output')
 
 
+def gate_m6_lift():
+    code, o = run([sys.executable, os.path.join(REPO, 'tools', 'm6', 'test_m6_lift.py')])
+    return ('PASS' if code == 0 else 'FAIL'), (o.strip().splitlines()[-1][:200] if o.strip() else 'no output')
+
+
 LAUNCHER_SCREENS = ['home', 'first-run', 'display', 'graphics', 'audio', 'controls', 'gameplay', 'mods', 'online',
                     'builds', 'logs', 'about', 'simple', 'pad-check', 'in-game']
 
@@ -631,6 +636,7 @@ def main():
             if built.get(b[0]):
                 gates.append(('unit-' + b[0], gate_unit(b)))
     gates.append(('m6-lint', gate_m6_lint))
+    gates.append(('m6-lift', gate_m6_lift))
     gates.append(('m6-repair', gate_m6_repair))
     gates.append(('m6-split', gate_m6_split))
     gates.append(('release-audit', gate_audit))

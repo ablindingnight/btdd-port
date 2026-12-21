@@ -348,10 +348,20 @@ def exits_text(bank, r, ins, mem):
     return '\n\n'.join(out)
 
 
-def build(bank, addr):
-    raw = open(m6_test.ROM, 'rb').read()[16:]
-    mem = raw[bank * 0x8000:(bank + 1) * 0x8000]
-    r = next(x for x in m6_pick.routines() if x['bank'] == bank and x['start'] == addr)
+_ROM_RAW = None
+
+
+def rom_bank(bank):
+    global _ROM_RAW
+    if _ROM_RAW is None:
+        _ROM_RAW = open(m6_test.ROM, 'rb').read()[16:]
+    return _ROM_RAW[bank * 0x8000:(bank + 1) * 0x8000]
+
+
+def routine_meta(bank, addr):
+    """Fast metadata for one routine (no git/decomp subprocesses): -> (r_copy, ins, mem, outs)."""
+    mem = rom_bank(bank)
+    r = dict(next(x for x in m6_pick.routines() if x['bank'] == bank and x['start'] == addr))
     ins, a = [], r['start']
     while a <= r['end']:
         d = decode(mem, a)
@@ -363,6 +373,14 @@ def build(bank, addr):
     r['kind'] = kind if ok else 'unsupported:' + why
     r['targets'] = targets if ok else []
     r['callees'] = list(dict.fromkeys((nm, a) for nm, a, how in r['targets'] if how in ('call', 'tail', 'alt', 'unknown')))
+    outs, sites = caller_outputs(bank, addr, mem)
+    if not sites:
+        outs = outputs_of(ins)
+    return r, ins, mem, outs
+
+
+def build(bank, addr):
+    r, ins, mem, outs = routine_meta(bank, addr)
     spans = [(a, a + size - 1, n, kind) for n, a, size, kind, naming in m6_test.ram_names()]
     used, tables = [], []
     for a, (m, mode, n, v) in ins:
@@ -374,9 +392,6 @@ def build(bank, addr):
                     used.append((nm, lo, kind))
         elif v >= 0x8000 and m not in ('jmp', 'jsr'):
             tables.append(v)
-    outs, sites = caller_outputs(bank, addr, mem)
-    if not sites:  # only reached by jumps, dispatch slots or far calls: fall back to what it writes
-        outs = outputs_of(ins)
     calls = m6_pick.call_counts().get((bank, addr), 0)
     asm = asm_listing(bank, r['name']) or '(decomp listing not found)'
     mech = api_calls(mechanical_c(bank, r['start'], r['end'], mem), r['targets'])

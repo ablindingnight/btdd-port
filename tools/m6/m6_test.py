@@ -9,10 +9,12 @@ harness's last line: "PASS n/n ..." or one compact "FAIL state ..." line. Exit c
 m6_names_N.h (RAM names from decomp HEAD, older btdd.meta names as aliases) is written per compile unit.
 """
 import argparse
+import hashlib
 import os
 import re
 import subprocess
 import sys
+import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -23,6 +25,65 @@ TIMEOUT = 120  # seconds for one harness run (normal runs take a few seconds)
 
 
 _RAM_CACHE = {}
+_LOCK = threading.Lock()
+_BASE_CACHE = {}
+
+
+def _base_objs():
+    """Precompile m6_harness.c + runtime/cpu.c + rom/rom.c + rom/sha1.c once per compiler + source mtime."""
+    src = os.path.join(REPO, 'src')
+    sources = [
+        ('m6_harness', os.path.join(HERE, 'm6_harness.c')),
+        ('cpu', os.path.join(src, 'runtime', 'cpu.c')),
+        ('rom', os.path.join(src, 'rom', 'rom.c')),
+        ('sha1', os.path.join(src, 'rom', 'sha1.c')),
+    ]
+    headers = [
+        os.path.join(HERE, 'm6_api.h'),
+        os.path.join(HERE, 'm6_corpus.h'),
+        os.path.join(src, 'runtime', 'cpu.h'),
+        os.path.join(src, 'rom', 'rom.h'),
+        os.path.join(src, 'rom', 'sha1.h'),
+    ]
+    h = hashlib.sha256((' '.join(CC) + '\n').encode())
+    for p in [s for _, s in sources] + headers:
+        try:
+            st = os.stat(p)
+            h.update(('%s:%d:%d\n' % (p, st.st_size, st.st_mtime_ns)).encode())
+        except OSError:
+            pass
+    key = h.hexdigest()[:16]
+    with _LOCK:
+        if key in _BASE_CACHE:
+            return _BASE_CACHE[key]
+        obj_dir = os.path.join(M6, 'work', '_base_objs', key)
+        os.makedirs(obj_dir, exist_ok=True)
+        objs = []
+        for stem, s_path in sources:
+            obj = os.path.join(obj_dir, stem + '.o')
+            if not os.path.isfile(obj):
+                tmp = os.path.join(obj_dir, '%s.%d.%d.o' % (stem, os.getpid(), threading.get_ident()))
+                cmd = CC + ['-O1', '-std=c11', '-w', '-D_CRT_SECURE_NO_WARNINGS',
+                            '-I' + src, '-I' + HERE, '-c', s_path, '-o', tmp]
+                r = subprocess.run(cmd, capture_output=True, text=True)
+                if r.returncode != 0:
+                    try:
+                        os.remove(tmp)
+                    except OSError:
+                        pass
+                    return None
+                try:
+                    os.replace(tmp, obj)
+                except OSError:
+                    if not os.path.isfile(obj):
+                        raise
+                    try:
+                        os.remove(tmp)
+                    except OSError:
+                        pass
+            objs.append(obj)
+        _BASE_CACHE[key] = objs
+        return objs
 
 
 def ram_lines(meta=None):
@@ -30,19 +91,24 @@ def ram_lines(meta=None):
     docs/RAM_PROPOSALS.md, read through git show) with the meta exporter's own build_ram, so names graded after
     the meta export reach the prompts; falls back to meta/btdd.meta (M6_META_NAMES=1 forces it)."""
     if meta is None and not os.environ.get('M6_META_NAMES'):
-        if 'head' not in _RAM_CACHE:
-            try:
-                sys.path.insert(0, os.path.join(REPO, 'tools'))
-                import export_meta
-                dec = os.path.join(REPO, '..', 'btdd-decomp')
-                _RAM_CACHE['head'] = export_meta.build_ram(export_meta.git_show(dec, 'HEAD', 'src/ram.inc'),
-                                                           export_meta.git_show(dec, 'HEAD', 'docs/RAM_PROPOSALS.md'))
-            except (SystemExit, OSError, ImportError):
-                _RAM_CACHE['head'] = None
-        if _RAM_CACHE['head']:
-            return _RAM_CACHE['head']
+        with _LOCK:
+            if 'head' not in _RAM_CACHE:
+                try:
+                    sys.path.insert(0, os.path.join(REPO, 'tools'))
+                    import export_meta
+                    dec = os.path.join(REPO, '..', 'btdd-decomp')
+                    _RAM_CACHE['head'] = export_meta.build_ram(export_meta.git_show(dec, 'HEAD', 'src/ram.inc'),
+                                                               export_meta.git_show(dec, 'HEAD', 'docs/RAM_PROPOSALS.md'))
+                except (SystemExit, OSError, ImportError):
+                    _RAM_CACHE['head'] = None
+            cached = _RAM_CACHE['head']
+        if cached:
+            return cached
     meta = meta or os.path.join(REPO, 'meta', 'btdd.meta')
-    return [l for l in open(meta, encoding='utf-8') if l.startswith('ram ')]
+    with _LOCK:
+        if meta not in _RAM_CACHE:
+            _RAM_CACHE[meta] = [l for l in open(meta, encoding='utf-8') if l.startswith('ram ')]
+        return _RAM_CACHE[meta]
 
 
 def ram_names(meta=None):
@@ -61,7 +127,36 @@ def ram_names(meta=None):
     return out
 
 
-def write_names(path, exclude=()):
+def historical_ram_names():
+    """Older RAM names from git history of meta/btdd.meta (most recent first), so passing C written before a
+    RAM rename continues to compile without modifying old files."""
+    with _LOCK:
+        if 'hist' in _RAM_CACHE:
+            return _RAM_CACHE['hist']
+        out = []
+        seen = set()
+        try:
+            log = subprocess.check_output(['git', '-C', REPO, 'log', '-p', '-U0', 'meta/btdd.meta'],
+                                          text=True, errors='replace', stderr=subprocess.DEVNULL)
+            for line in log.splitlines():
+                if not line or line[0] not in ('-', '+') or line.startswith(('---', '+++')):
+                    continue
+                s = line[1:].strip()
+                if not s.startswith('ram '):
+                    continue
+                f = s.split()
+                if len(f) >= 4 and f[1].startswith('$'):
+                    name = f[3]
+                    if name not in seen and re.match(r'^[A-Za-z_]\w*$', name):
+                        seen.add(name)
+                        out.append((name, int(f[1][1:], 16)))
+        except (OSError, subprocess.CalledProcessError, ValueError):
+            pass
+        _RAM_CACHE['hist'] = out
+        return out
+
+
+def write_names(path, exclude=(), extra_text=''):
     lines = ['/* RAM names from meta/btdd.meta (addresses only). naming=proposed names are unreviewed hints. */',
              '#ifndef M6_NAMES_H', '#define M6_NAMES_H']
     names = ram_names()
@@ -76,6 +171,17 @@ def write_names(path, exclude=()):
             if name not in have and name not in exclude:
                 have.add(name)
                 lines.append('#define %-24s 0x%04X /* older name (btdd.meta) */' % (name, addr))
+    for name, addr in historical_ram_names():
+        if name not in have and name not in exclude:
+            have.add(name)
+            lines.append('#define %-24s 0x%04X /* historical name (git meta) */' % (name, addr))
+    if extra_text:
+        for m_u in re.finditer(r'\b(unknown_([0-9a-fA-F]{4}))\b', extra_text):
+            name = m_u.group(1)
+            addr = int(m_u.group(2), 16)
+            if addr < 0x800 and name not in have and name not in exclude:
+                have.add(name)
+                lines.append('#define %-24s 0x%04X /* fallback unknown address */' % (name, addr))
     lines.append('#endif')
     with open(path, 'w', newline='\n') as f:
         f.write('\n'.join(lines) + '\n')
@@ -88,13 +194,14 @@ def base_files(bank, addr, limit=6):
     """Corpus files whose RAM images seed synthesized states for a routine without a corpus: its callers' first
     (same bank: jsr, jmp, branch, run-on), then the routines nearest to it in the bank."""
     import m6_pick
-    if not _CALLERS:
-        raw = open(ROM, 'rb').read()[16:]
-        for r in m6_pick.routines():
-            ok, kind, targets, why = m6_pick.classify(raw[r['bank'] * 0x8000:(r['bank'] + 1) * 0x8000], r)
-            for nm, ad, how in (targets if ok else []):
-                _CALLERS.setdefault((r['bank'], ad), []).append(r['start'])
-        _CALLERS[None] = True
+    with _LOCK:
+        if not _CALLERS:
+            raw = open(ROM, 'rb').read()[16:]
+            for r in m6_pick.routines():
+                ok, kind, targets, why = m6_pick.classify(raw[r['bank'] * 0x8000:(r['bank'] + 1) * 0x8000], r)
+                for nm, ad, how in (targets if ok else []):
+                    _CALLERS.setdefault((r['bank'], ad), []).append(r['start'])
+            _CALLERS[None] = True
     out = []
     for c in _CALLERS.get((bank, addr), []):
         out += corpus_files(bank, c)
@@ -211,18 +318,23 @@ def build(candidate, work, callees=None, bank=None):
                 m_id = re.match(r'^\s*\*?\s*([A-Za-z_]\w*)', part)
                 if m_id:
                     decl.add(m_id.group(1))
-        write_names(os.path.join(work, 'm6_names_%d.h' % i), decl)
+        write_names(os.path.join(work, 'm6_names_%d.h' % i), decl, text)
         wrap = os.path.join(work, 'unit_%d.c' % i)
         with open(wrap, 'w', newline='\n') as f:
             f.write('#include "m6_names_%d.h"\n#include "%s"\n' % (i, os.path.abspath(unit).replace('\\', '/')))
         units.append(wrap)
     exe = os.path.join(work, 'm6_harness.exe')
     src = os.path.join(REPO, 'src')
-    cmd = CC + ['-O1', '-std=c11', '-w', '-D_CRT_SECURE_NO_WARNINGS', '-I' + src, '-I' + HERE, '-I' + work,
-                '-include', 'm6_api.h', '-include', 'm6_callees.h',
-                os.path.join(HERE, 'm6_harness.c')] + units + [
-                os.path.join(src, 'runtime', 'cpu.c'), os.path.join(src, 'rom', 'rom.c'),
-                os.path.join(src, 'rom', 'sha1.c'), '-o', exe]
+    objs = _base_objs()
+    if objs:
+        cmd = CC + ['-O1', '-std=c11', '-w', '-D_CRT_SECURE_NO_WARNINGS', '-I' + src, '-I' + HERE, '-I' + work,
+                    '-include', 'm6_api.h', '-include', 'm6_callees.h'] + units + objs + ['-o', exe]
+    else:
+        cmd = CC + ['-O1', '-std=c11', '-w', '-D_CRT_SECURE_NO_WARNINGS', '-I' + src, '-I' + HERE, '-I' + work,
+                    '-include', 'm6_api.h', '-include', 'm6_callees.h',
+                    os.path.join(HERE, 'm6_harness.c')] + units + [
+                    os.path.join(src, 'runtime', 'cpu.c'), os.path.join(src, 'rom', 'rom.c'),
+                    os.path.join(src, 'rom', 'sha1.c'), '-o', exe]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         errs = [l for l in (r.stderr + r.stdout).splitlines() if 'error' in l][:5]

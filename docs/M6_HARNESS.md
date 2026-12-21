@@ -265,3 +265,26 @@ anywhere (76 never tried on random states, 50 whose only earlier tries were "no 
 - A candidate that never returns (seen on the first batch: an 8-bit loop counter compared with `>= 0`) is killed
   after 120 s and reported as a FAIL naming the state it hung on; batches log unexpected errors and go on.
 - Cycle mode: the harness is cycle-free; candidates that must keep timing (PCM, raster waits) stay asm.
+
+## Structured 6502-to-C lifter, object caching, and readability pass (2026-12-20)
+- **Build & recheck speedup**: `m6_test.py` now precompiles `m6_harness.c`, `cpu.c`, `rom.c`, and `sha1.c` once per
+  compiler/source hash into cached `.o` files (~0.5 s warm test), preserves historical RAM aliases from
+  `git log -p meta/btdd.meta` so renamed RAM symbols never break older passing callees, and is thread-safe.
+  `m6_recheck.py` uses `m6_prompt.routine_meta()` (no `git show`/`facts.py` subprocesses) and `--jobs N` parallel
+  workers (rechecks 800+ files in ~2.5 min instead of ~45 min).
+- **Structured lifter (`tools/m6/m6_lift.py`)**: compiler-grade 6502-to-C lifter with backward liveness over
+  `A/X/Y/C/Z/N/V`, interprocedural bank summaries, peephole compare/branch/load-store/ALU fusion, iterative
+  `if`/`if-else`/`do-while`/early-return CFG structuring, named RAM symbols, 6502 indexed dummy reads, `jump_to()`
+  stack-level matching for non-C tail jumps, and generic inline expansion for `PLA; PLA; JMP/RTS` caller-unwinding
+  guards. Covered by ROM-free + differential regression gate `tools/m6/test_m6_lift.py` (`m6-lift` in `check_all.py`
+  and GitHub Actions CI).
+- **Progress & M15 readiness tools**: `tools/m6/m6_status.py` (bank/kind/lint dashboard) and
+  `tools/m6/m6_engine_check.py` (whole-bank compile check toward `src/game/`).
+- **Core bug caught by differential lifting**: `src/runtime/cpu.c` `am_abs_idx_rd`/`am_ind_y_rd` used `ea ^ 0x100`
+  instead of `(ea & 0x00FF) | (base & 0xFF00)` on page-cross dummy reads (off by +256 on even-page crosses); fixed
+  and verified against `nestest` + both full TAS movies (2P 59,351/59,351, 1P 83,576/83,576).
+- **Current status** (`private/m6/`, never committed): **1,026 / 1,159 classifiable routines passing (88.5%)**
+  (Bank 0: 545/580 = 94.0%, Bank 2: 37/39 = 94.9%, Bank 5: 91/99 = 91.9%, dispatch: 12/12 = 100%, leaf: 208/216 =
+  96.3%; 952 self-contained). Remaining 133 include ~65 non-returning `reset`/`nmi`/main-loop/NMI-wait routines and
+  same-offset cross-bank trampolines. After `--simplify-above 25` (123 routines simplified, -7,128.5 lint pts),
+  readability across all 1,026 passing files is **mean lint 11.8, median 6.0** (49% `<= 5.0`, 69% `<= 15.0`).
