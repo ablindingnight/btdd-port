@@ -55,7 +55,7 @@
 
 #define AUDIO_RATE 48000
 #define FRAME_HZ (APU_CPU_HZ / 29780.5)
-#define QUEUE_TARGET_FRAMES 3
+#define QUEUE_TARGET_FRAMES 4
 #define TITLE "Battletoads & Double Dragon"
 
 static Rom rom;
@@ -319,10 +319,25 @@ static void apply_look(Video *v, const Config *cfg)
 static void window_size(Video *v, const Config *cfg)
 {
     int w, h;
+    SDL_DisplayID disp;
+    SDL_Rect ub;
     if (cfg->fullscreen)
         return;
     geometry_window(cfg->aspect, cfg->scale, v->pic_w ? v->pic_w : PPU_W, PPU_H - (cfg->crop ? 2 * GEOMETRY_CROP : 0),
                     &w, &h);
+    disp = SDL_GetDisplayForWindow(v->win);
+    if (disp && SDL_GetDisplayUsableBounds(disp, &ub) && ub.w > 0 && ub.h > 0) {
+        int max_w = ub.w - 16;
+        int max_h = ub.h - 40;
+        if (w > max_w && max_w > 0) {
+            h = h * max_w / w;
+            w = max_w;
+        }
+        if (h > max_h && max_h > 0) {
+            w = w * max_h / h;
+            h = max_h;
+        }
+    }
     SDL_SetWindowSize(v->win, w, h);
 }
 
@@ -1258,7 +1273,7 @@ enum {
 };
 enum {
     ID_RESUME = 1, ID_RESET, ID_POWER, ID_QUIT, ID_SLOT, ID_SAVE, ID_LOAD, ID_SCALE, ID_FULLSCREEN, ID_ASPECT,
-    ID_FILTER, ID_SCANLINES, ID_VIDEO, ID_SHADER, ID_VOLUME, ID_REBIND_ALL, ID_REWIND, ID_FF, ID_BACK,
+    ID_FILTER, ID_SCANLINES, ID_VIDEO, ID_SHADER, ID_HDPACK, ID_VOLUME, ID_REBIND_ALL, ID_REWIND, ID_FF, ID_BACK,
     ID_EVEN, ID_CROP, ID_CRT_CURVE, ID_CRT_CORNERS, ID_CRT_SCAN, ID_CRT_MASK, ID_CRT_BRIGHT,
     ID_NET_HOST, ID_NET_ADDR, ID_NET_JOIN, ID_NET_DELAY, ID_NET_LEAVE, ID_NET_RESYNC, ID_NET_JOINCODE,
     ID_NET_COPY, ID_NET_PEERCODE, ID_NET_CHECK, ID_NET_SHOWCODE,
@@ -1324,6 +1339,40 @@ static void add_back(Menu *m)
     menu_add(m, ITEM_ACTION, ID_BACK, "Back", "", "Esc / B: back");
 }
 
+static char menu_hdpacks[HDPACK_MAX_PACKS][128];
+static int menu_hdpacks_n = -1;
+
+static void scan_menu_hdpacks(void)
+{
+    char dir[1024];
+    const char *base;
+    char *pref;
+    if (menu_hdpacks_n >= 0)
+        return;
+    menu_hdpacks_n = 0;
+    base = SDL_GetBasePath();
+    if (base) {
+        snprintf(dir, sizeof dir, "%shdpacks", base);
+        menu_hdpacks_n += hdpack_scan_dir(dir, menu_hdpacks + menu_hdpacks_n, HDPACK_MAX_PACKS - menu_hdpacks_n);
+    }
+    pref = SDL_GetPrefPath(NULL, "btdd");
+    if (pref && menu_hdpacks_n < HDPACK_MAX_PACKS) {
+        char tmp[HDPACK_MAX_PACKS][128];
+        int k, j, m;
+        snprintf(dir, sizeof dir, "%shdpacks", pref);
+        m = hdpack_scan_dir(dir, tmp, HDPACK_MAX_PACKS);
+        for (k = 0; k < m && menu_hdpacks_n < HDPACK_MAX_PACKS; k++) {
+            int dup = 0;
+            for (j = 0; j < menu_hdpacks_n; j++)
+                if (!strcmp(menu_hdpacks[j], tmp[k]))
+                    dup = 1;
+            if (!dup)
+                snprintf(menu_hdpacks[menu_hdpacks_n++], 128, "%s", tmp[k]);
+        }
+    }
+    SDL_free(pref);
+}
+
 static void build_page(Menu *m, PlayCtx *c)
 {
     char v[32], h[64];
@@ -1340,11 +1389,30 @@ static void build_page(Menu *m, PlayCtx *c)
         menu_add(m, ITEM_INFO, 0, "Hold Tab: fast forward", "", "");
         add_back(m);
         break;
-    case PG_DISPLAY:
+    case PG_DISPLAY: {
+        int ww = 0, wh = 0;
+        int iw = mods_find("widescreen");
+        int wide_on = (iw >= 0 && mods_enabled(iw));
         menu_begin(m, "DISPLAY");
+        geometry_window(c->cfg->aspect, c->cfg->scale, wide_on ? WIDE_W : PPU_W,
+                        PPU_H - (c->cfg->crop ? 2 * GEOMETRY_CROP : 0), &ww, &wh);
         snprintf(v, sizeof v, "%dx", c->cfg->scale);
-        menu_add(m, ITEM_CHOICE, ID_SCALE, "Window size", v, "window size in NES pixels (1-10x)");
+        snprintf(h, sizeof h, "window %dx%d (clamped to screen)", ww, wh);
+        menu_add(m, ITEM_CHOICE, ID_SCALE, "Window size", v, h);
         menu_add(m, ITEM_CHOICE, ID_FULLSCREEN, "Fullscreen", onoff(c->cfg->fullscreen), "F11 / Alt+Enter in game");
+#ifdef BTDD_HAVE_MODS
+        if (iw >= 0 && !mods_shelved(iw)) {
+            int ihud = mods_find("widehud"), ifade = mods_find("widefade");
+            menu_add(m, ITEM_CHOICE, ID_MOD_BASE + iw, "Widescreen 16:9", onoff(wide_on),
+                     "native 424x240 16:9 with margin sprites (F10)");
+            if (wide_on && ihud >= 0)
+                menu_add(m, ITEM_CHOICE, ID_MOD_BASE + ihud, "Wide status bar", onoff(mods_enabled(ihud)),
+                         "move each player's HUD to the outer edges");
+            if (wide_on && ifade >= 0)
+                menu_add(m, ITEM_CHOICE, ID_MOD_BASE + ifade, "Wide edge fade", onoff(mods_enabled(ifade)),
+                         "optional subtle vignette on outer edges");
+        }
+#endif
         if (!c->video->gpu) {
             menu_add(m, ITEM_CHOICE, ID_FILTER, "Filter", video_filter_names[c->cfg->filter],
                      "nearest / sharp / bilinear (F3)");
@@ -1354,6 +1422,7 @@ static void build_page(Menu *m, PlayCtx *c)
         }
         add_back(m);
         break;
+    }
     case PG_GRAPHICS:
         menu_begin(m, "GRAPHICS");
         snprintf(h, sizeof h, "%s",
@@ -1371,6 +1440,21 @@ static void build_page(Menu *m, PlayCtx *c)
                  "whole-number line height when it fills within 15%");
         menu_add(m, ITEM_CHOICE, ID_CROP, "Overscan crop", c->cfg->crop ? "8 px" : "off",
                  "hide 8 lines top and bottom, as most TVs did");
+        scan_menu_hdpacks();
+        menu_add(m, ITEM_CHOICE, ID_HDPACK, "Sprite pack", c->cfg->hd_pack[0] ? c->cfg->hd_pack : "off",
+                 menu_hdpacks_n > 0 ? "Mesen-HD pack in hdpacks/ (applies live)"
+                                    : "drop packs into hdpacks/ folder");
+#ifdef BTDD_HAVE_MODS
+        {
+            int inl = mods_find("nolimit"), ilf = mods_find("lagfix");
+            if (inl >= 0)
+                menu_add(m, ITEM_CHOICE, ID_MOD_BASE + inl, "No flicker", onoff(mods_enabled(inl)),
+                         "no 8-sprites-per-line limit (F8)");
+            if (ilf >= 0)
+                menu_add(m, ITEM_CHOICE, ID_MOD_BASE + ilf, "Lag sprite fix", onoff(mods_enabled(ilf)),
+                         "hide torn sprites on late game frames");
+        }
+#endif
         if (c->video->gpu && gpu_preset_is_crt(c->cfg->shader)) {
             static const char *const curves[3] = {"flat", "light", "strong"};
             menu_add(m, ITEM_CHOICE, ID_CRT_CURVE, "Curvature", curves[c->cfg->crt_curve], "a curved glass screen");
@@ -1382,8 +1466,7 @@ static void build_page(Menu *m, PlayCtx *c)
             menu_add(m, ITEM_CHOICE, ID_CRT_MASK, "Mask", v, "strength of the red/green/blue stripes");
             snprintf(v, sizeof v, "%d%%", c->cfg->crt_bright);
             menu_add(m, ITEM_CHOICE, ID_CRT_BRIGHT, "Brightness", v, "makes up for the dark gaps and mask");
-        } else
-            menu_add(m, ITEM_INFO, 0, "CRT settings: CRT presets", "", "");
+        }
         add_back(m);
         break;
     case PG_AUDIO:
@@ -1604,6 +1687,7 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         attach_engine_hooks();
         screen_set_no_sprite_limit(mods_display_flags() & MODS_DISPLAY_NO_SPRITE_LIMIT);
         screen_set_lag_sprite_fix(mods_display_flags() & MODS_DISPLAY_LAG_SPRITES);
+        make_picture(c->video, cfg);
         c->dirty = 1;
         return;
     }
@@ -1668,11 +1752,14 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
     case ID_FULLSCREEN:
         cfg->fullscreen = !cfg->fullscreen;
         SDL_SetWindowFullscreen(c->video->win, cfg->fullscreen);
+        if (!cfg->fullscreen)
+            window_size(c->video, cfg);
         c->dirty = 1;
         break;
     case ID_ASPECT:
         cfg->aspect = wrap(cfg->aspect + dir, 0, ASPECT_COUNT - 1);
         apply_look(c->video, cfg);
+        window_size(c->video, cfg);
         c->dirty = 1;
         break;
     case ID_EVEN:
@@ -1683,6 +1770,7 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
     case ID_CROP:
         cfg->crop = !cfg->crop;
         apply_look(c->video, cfg);
+        window_size(c->video, cfg);
         c->dirty = 1;
         break;
     case ID_CRT_CURVE:
@@ -1727,6 +1815,24 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         c->video->preset = cfg->shader;
         c->dirty = 1;
         break;
+    case ID_HDPACK: {
+        int cur = -1, k;
+        scan_menu_hdpacks();
+        if (menu_hdpacks_n <= 0)
+            break;
+        for (k = 0; k < menu_hdpacks_n; k++)
+            if (!strcmp(cfg->hd_pack, menu_hdpacks[k]))
+                cur = k;
+        cur = wrap(cur + (dir ? dir : 1), -1, menu_hdpacks_n - 1);
+        if (cur < 0)
+            cfg->hd_pack[0] = 0;
+        else
+            snprintf(cfg->hd_pack, sizeof cfg->hd_pack, "%s", menu_hdpacks[cur]);
+        load_hdpack(cfg->hd_pack);
+        make_picture(c->video, cfg);
+        c->dirty = 1;
+        break;
+    }
     case ID_JB_SONG:
         jb_song = jukebox_next_song(jb_song, dir ? dir : 1, cfg->jukebox_heard);
         break;
@@ -2131,7 +2237,9 @@ int main(int argc, char **argv)
             return fail(msg);
         }
         apply_look(&video, &cfg);
-        if (cfg.crop)
+        if (mods_display_flags() & MODS_DISPLAY_WIDESCREEN)
+            video_set_width(&video, WIDE_W);
+        if (!cfg.fullscreen)
             window_size(&video, &cfg);
         stage("window+renderer");
         if (t)
@@ -2142,7 +2250,7 @@ int main(int argc, char **argv)
     audio = audio_opened;
     if (audio) {
         SDL_SetAudioStreamGain(audio, cfg.volume);
-        SDL_ResumeAudioStreamDevice(audio);
+        /* Keep device paused until gamepad init finishes and initial frames are pre-queued (no intro crackle). */
     } else if (no_audio) {
         SDL_Log("no audio (--no-audio); pacing by timer");
     }
@@ -2226,6 +2334,9 @@ int main(int argc, char **argv)
     ctx.frame = &frame;
     ctx.hash = hash;
     ctx.have_cfg = have_cfg;
+    {
+        int audio_paused = 1;
+        uint64_t audio_underruns = 0;
 
     while (!quit) {
         SDL_Event ev;
@@ -2309,11 +2420,14 @@ int main(int argc, char **argv)
                            (ev.key.key == SDLK_RETURN && (ev.key.mod & SDL_KMOD_ALT))) {
                     cfg.fullscreen = !cfg.fullscreen;
                     SDL_SetWindowFullscreen(video.win, cfg.fullscreen);
+                    if (!cfg.fullscreen)
+                        window_size(&video, &cfg);
                     if (have_cfg)
                         config_save(&cfg);
                 } else if (ev.key.key == SDLK_F2) { /* aspect: 8:7, stretch, square, 4:3 */
                     cfg.aspect = (cfg.aspect + 1) % ASPECT_COUNT;
                     apply_look(&video, &cfg);
+                    window_size(&video, &cfg);
                     if (have_cfg)
                         config_save(&cfg);
                     snprintf(msg, sizeof msg, "aspect: %s", aspect_name(cfg.aspect));
@@ -2381,10 +2495,18 @@ int main(int argc, char **argv)
             }
         }
         if (hold) { /* paused, redefining keys or in the settings: keep drawing the last picture with the overlay */
-            if (menu.open && menu.page == PG_EXTRAS && jb_playing)
+            if (menu.open && menu.page == PG_EXTRAS && jb_playing) {
+                if (audio && audio_paused) {
+                    SDL_ResumeAudioStreamDevice(audio);
+                    audio_paused = 0;
+                }
                 jb_feed(audio); /* sound test */
-            else {
+            } else {
                 jb_stop(audio);
+                if (audio && !audio_paused) {
+                    SDL_PauseAudioStreamDevice(audio);
+                    audio_paused = 1;
+                }
                 if (audio)
                     SDL_ClearAudioStream(audio);
             }
@@ -2433,6 +2555,10 @@ int main(int argc, char **argv)
         if (net_on) { /* online: one session tick per 60 Hz display frame (not paced by the audio queue) */
             Uint64 now = SDL_GetTicksNS();
             char st[160];
+            if (audio && audio_paused && pads_ready) {
+                SDL_ResumeAudioStreamDevice(audio);
+                audio_paused = 0;
+            }
             if (now < next_tick) {
                 SDL_Delay(1);
                 continue;
@@ -2560,8 +2686,15 @@ int main(int argc, char **argv)
         if (states_test) {
             run_frame = 1;
         } else if (audio) {
+            int target_bytes = (int)(QUEUE_TARGET_FRAMES * AUDIO_RATE / FRAME_HZ) * (int)sizeof(float);
             int queued = SDL_GetAudioStreamQueued(audio);
-            run_frame = queued < (int)(QUEUE_TARGET_FRAMES * AUDIO_RATE / FRAME_HZ) * (int)sizeof(float);
+            if (!audio_paused && queued == 0 && frame > QUEUE_TARGET_FRAMES)
+                audio_underruns++;
+            if (audio_paused && pads_ready && queued >= target_bytes - (int)(AUDIO_RATE / FRAME_HZ * sizeof(float))) {
+                SDL_ResumeAudioStreamDevice(audio);
+                audio_paused = 0;
+            }
+            run_frame = queued < target_bytes;
         } else {
             Uint64 now = SDL_GetTicksNS();
             run_frame = now >= next_tick;
@@ -2614,8 +2747,15 @@ int main(int argc, char **argv)
             }
             apu_render(&nes.apu, nes.cpu.cycles);
             n = apu_take(&nes.apu);
-            if (audio && n && step == steps - 1)
+            if (audio && n && step == steps - 1) {
                 SDL_PutAudioStreamData(audio, samples, (int)(n * sizeof(float)));
+                if (audio_paused && pads_ready &&
+                    SDL_GetAudioStreamQueued(audio) >=
+                        (int)((QUEUE_TARGET_FRAMES - 1) * AUDIO_RATE / FRAME_HZ) * (int)sizeof(float)) {
+                    SDL_ResumeAudioStreamDevice(audio);
+                    audio_paused = 0;
+                }
+            }
             apu_set_buffer(&nes.apu, samples, sizeof samples / sizeof samples[0]);
             rewind_record(frame);
             if (dump && frame > dumped) {
@@ -2642,14 +2782,15 @@ int main(int argc, char **argv)
 #ifdef BTDD_HAVE_M15
         uint64_t cc = 0, fc = 0;
         m15_get_stats(&cc, &fc);
-        SDL_Log("session summary: %ld frames in %.2fs (%.1f fps) | lag_frames=%u | audio_dropped=%llu | m15_calls=%llu | wide_spawns_pushed=%d",
+        SDL_Log("session summary: %ld frames in %.2fs (%.1f fps) | lag_frames=%u | audio_dropped=%llu | audio_underruns=%llu | m15_calls=%llu | wide_spawns_pushed=%d",
                 frame, secs, fps, (unsigned)screen.lag_frames, (unsigned long long)nes.apu.samples_dropped,
-                (unsigned long long)cc, wide_state.spawns_pushed);
+                (unsigned long long)audio_underruns, (unsigned long long)cc, wide_state.spawns_pushed);
 #else
-        SDL_Log("session summary: %ld frames in %.2fs (%.1f fps) | lag_frames=%u | audio_dropped=%llu | wide_spawns_pushed=%d",
+        SDL_Log("session summary: %ld frames in %.2fs (%.1f fps) | lag_frames=%u | audio_dropped=%llu | audio_underruns=%llu | wide_spawns_pushed=%d",
                 frame, secs, fps, (unsigned)screen.lag_frames, (unsigned long long)nes.apu.samples_dropped,
-                wide_state.spawns_pushed);
+                (unsigned long long)audio_underruns, wide_state.spawns_pushed);
 #endif
+    }
     }
     if (dump)
         fclose(dump);

@@ -504,8 +504,9 @@ static void chain(Gpu *g, SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target, SDL
         break;
     }
     if (overlay && g->overlay) {
-        SDL_FRect ov = dst; /* the text covers the middle 256-pixel part of a wide picture */
-        ov.w = dst.w * NES_W / (float)g->frame_w;
+        SDL_FRect ov = dst; /* the text covers the middle 256-pixel part of a wide picture (1x..4x HD pack safe) */
+        if (g->frame_h > 0 && (float)g->frame_w / (float)g->frame_h > 1.45f)
+            ov.w = dst.w * (float)NES_W / 424.0f;
         ov.x = dst.x + (dst.w - ov.w) / 2;
         draw(g, cmd, rp, fmt, SH_COPY, 1, g->overlay, g->overlay_w, g->overlay_h, g->nearest, ov, one, NULL);
     }

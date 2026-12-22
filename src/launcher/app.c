@@ -573,6 +573,7 @@ int app_launch_game(App *a, const char *what, const char *const *extra)
         app_toast(a, "btdd_play is missing next to the launcher");
         return -1;
     }
+    app_save_settings(a); /* flush current settings & mods to btdd.cfg before starting btdd_play */
     args[n++] = a->play_exe;
     args[n++] = a->cfg.rom;
     while (extra && *extra && n < 15)

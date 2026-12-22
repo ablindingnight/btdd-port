@@ -351,8 +351,11 @@ static void present(Video *v, const uint32_t *pixels, const char *const *text, i
     SDL_RenderTexture(v->ren, src, &vis, &dst);
     if (text_lines > 0 || (card_code[0][0] && style == TEXT_TOAST)) {
         float scale = SDL_max(1.0f, SDL_floorf(dst.h / NES_H));
+        float ox = dst.x / scale;
+        if (style == TEXT_MENU && v->pic_w > NES_W)
+            ox += ((float)(v->pic_w - NES_W)) * 0.5f;
         SDL_SetRenderScale(v->ren, scale, scale);
-        draw_overlay(v->ren, dst.x / scale, dst.y / scale, text, text_lines, style);
+        draw_overlay(v->ren, ox, dst.y / scale, text, text_lines, style);
         SDL_SetRenderScale(v->ren, 1, 1);
     }
     if (shot_path[0]) { /* tests: the whole window, text included */

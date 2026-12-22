@@ -610,6 +610,10 @@ static int ctl_toggle(It it, float cy, int on, int disabled)
     kit_pop();
     if (disabled)
         return 0;
+    if (it.clicked && inside(x, y, 112, 30)) {
+        int want_on = U.in->mx < x + 56;
+        return want_on != on;
+    }
     return it.activate || (it.dx < 0 && !on) || (it.dx > 0 && on);
 }
 
@@ -661,7 +665,9 @@ static int mod_toggle_row(const char *id, const char *label, const char *hint)
 static void window_text(const Config *c, char *v, size_t n)
 {
     int ww, wh;
-    geometry_window(c->aspect, c->scale, 256, c->crop ? 240 - 2 * GEOMETRY_CROP : 240, &ww, &wh);
+    int wi = mods_find("widescreen");
+    int pic_w = (wi >= 0 && mods_enabled(wi)) ? 424 : 256;
+    geometry_window(c->aspect, c->scale, pic_w, c->crop ? 240 - 2 * GEOMETRY_CROP : 240, &ww, &wh);
     snprintf(v, n, "%dx · %d × %d", c->scale, ww, wh);
 }
 
@@ -1078,13 +1084,27 @@ static void draw_mods(void)
                 snprintf(v, sizeof v, "‹ %d ›", mods_value(i));
                 kit_text(FONT_LABEL, 18, tx + 56, ty + 40, v, C_INK, 1, ALIGN_CENTER);
             }
-        }
-        if (it.activate) {
-            mods_enable(i, !on);
-            ch = 1;
-        } else if (it.dx && m->value_min != m->value_max && on) {
-            mods_set_value(i, mods_value(i) + it.dx);
-            ch = 1;
+            if (it.clicked && inside(tx, ty, 112, 30)) {
+                int want_on = U.in->mx < tx + 56;
+                if (want_on != on) {
+                    mods_enable(i, want_on);
+                    if (want_on && !strcmp(m->id, "widescreen")) {
+                        mods_enable(mods_find("widesprites"), 1);
+                        mods_enable(mods_find("widehud"), 1);
+                    }
+                    ch = 1;
+                }
+            } else if (it.activate) {
+                mods_enable(i, !on);
+                if (!on && !strcmp(m->id, "widescreen")) {
+                    mods_enable(mods_find("widesprites"), 1);
+                    mods_enable(mods_find("widehud"), 1);
+                }
+                ch = 1;
+            } else if (it.dx && m->value_min != m->value_max && on) {
+                mods_set_value(i, mods_value(i) + it.dx);
+                ch = 1;
+            }
         }
         k++;
     }
@@ -1496,6 +1516,14 @@ static void draw_simple(void)
     }
     if (row_toggle("Fullscreen", "fill the whole screen (F11 switches in game)", c->fullscreen, 0))
         c->fullscreen = !c->fullscreen, ch = 1;
+    if (!mods_shelved(mods_find("widescreen"))) {
+        int was_wide = mods_enabled(mods_find("widescreen"));
+        ch |= mod_toggle_row("widescreen", "Widescreen 16:9", "native 16:9 view with margin sprites and shadows (F10)");
+        if (!was_wide && mods_enabled(mods_find("widescreen"))) {
+            mods_enable(mods_find("widesprites"), 1);
+            mods_enable(mods_find("widehud"), 1);
+        }
+    }
     {
         It it = row_begin("Volume", "left / right in steps of 5%", 0);
         float x = PR - 10 - 300, y = RY + 14, w = 230;
