@@ -407,11 +407,30 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
             out[y][x] = (uint8_t)(m < 0 ? 0x0F : m);
             bg_opaque[y * WIDE_W + x] = (uint8_t)(m >= 0 && o);
         }
+        /* Record inner NES window background opacity for seamless behind-BG sprites straddling x=256 */
+        if (n->ppu.model == PPU_MODEL_OLD) {
+            const uint8_t *bg = n->ppu.fb + y * PPU_W;
+            for (x = 0; x < PPU_W; x++)
+                bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)!(bg[x] & 0x40u);
+        }
         /* Hidden leftmost 8 pixels of NES window: fill seamlessly with no seam */
         if (hide_left8) {
             for (x = 0; x < 8; x++) {
                 int o = 0, m = map_pixel_o(n, &L, camx + x, wy, &o);
                 if (m >= 0)
+                    out[y][win_x + x] = (uint8_t)m;
+                bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)(m >= 0 && o);
+            }
+        }
+        /* Rightmost 8 pixels of the 256px NES window (x=248..255): on single-screen AxROM mirroring the game
+         * updates the next scrolling column's attributes here right before it enters view, creating vertical
+         * purple/color clash lines in the middle of the 16:9 screen. Replace pure BG pixels from the clean
+         * block map while preserving all foreground sprites untouched. */
+        if (ws->clamp_edges && n->ppu.model == PPU_MODEL_OLD && win_x + PPU_W < WIDE_W) {
+            const uint8_t *bg = n->ppu.fb + y * PPU_W;
+            for (x = PPU_W - 8; x < PPU_W; x++) {
+                int o = 0, m = map_pixel_o(n, &L, camx + x, wy, &o);
+                if (m >= 0 && (s->idx[y][x] & 0x3Fu) == (bg[x] & 0x3Fu))
                     out[y][win_x + x] = (uint8_t)m;
                 bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)(m >= 0 && o);
             }
@@ -460,6 +479,14 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
 #define REC_HI_ENEMY 0xC244
 #define CHAR_PALETTE 0x8EBF
 #define CHAR_FACE_PALETTE 0x8138
+#define SPECIAL_ENT_TABLE 0x8041
+#define SCORE_POPUP_TABLE 0x83A6
+
+static int is_standard_metasprite_type(const Nes *n, uint8_t ent_type)
+{
+    uint8_t spec = B6(n, SPECIAL_ENT_TABLE + ent_type);
+    return spec == 0x00 || spec == 0x0C || spec == 0x24;
+}
 
 static void draw_tile_in_margin(const Ppu *p, const uint8_t *chr16, int tile, int x, int y, uint8_t attr, int pal_sel,
                                 int win_x, int clip_mode, int hide_left8, uint8_t out[PPU_H][WIDE_W],
@@ -500,6 +527,22 @@ static void draw_tile_in_margin(const Ppu *p, const uint8_t *chr16, int tile, in
                 continue;
             out[yy][ox] = p->pal[0x10 | pal_sel << 2 | pix] & 0x3F;
         }
+    }
+}
+
+static void draw_score_popup_raw(const Nes *n, uint8_t id, int ox, int sy, int win_x, int clip_mode, int hide_left8,
+                                 uint8_t out[PPU_H][WIDE_W], const uint8_t *widened, const uint8_t *bg_opaque)
+{
+    int idx = (int)id * 4, k, x0;
+    if (idx < 0 || idx > 36)
+        return;
+    x0 = ox - (int)B6(n, SCORE_POPUP_TABLE + idx);
+    for (k = 0; k < 3; k++) {
+        uint8_t tile = B6(n, SCORE_POPUP_TABLE + idx + 1 + k);
+        if (!tile)
+            break;
+        draw_tile_in_margin(&n->ppu, NULL, tile, x0 + k * 8, sy + 1, 0x02, 2, win_x, clip_mode, hide_left8, out,
+                            widened, bg_opaque);
     }
 }
 
@@ -688,7 +731,7 @@ static int draw_margin_sprites(WideState *ws, const Nes *n, uint8_t out[PPU_H][W
     for (slot = 2; slot < 15; slot++) {
         uint8_t t = n->ram[0x03C2 + slot];
         WideTrack *tr = &ws->track[slot];
-        if (t) {
+        if (t && is_standard_metasprite_type(n, t)) {
             int wx = n->ram[0x03FE + slot] | (n->ram[0x03EF + slot] << 8);
             int sy = entity_screen_y(n, slot, camy) + ddy;
             int vx = tr->valid && tr->type == t ? (int16_t)(wx - tr->wx) : 0;
@@ -767,14 +810,26 @@ static int draw_margin_sprites(WideState *ws, const Nes *n, uint8_t out[PPU_H][W
         /* If the NES PPU culled this entity (ent_flags_4a3 bit 7), allow drawing its straddling tiles inside
          * the 256px window too so crossing x=256 is 100% seamless with zero disappearing limbs. */
         {
+            uint8_t etype = n->ram[0x03C2 + slot];
+            uint8_t spec = (slot < 2) ? 0x00 : B6(n, SPECIAL_ENT_TABLE + etype);
             uint8_t eflags = n->ram[0x04A3 + slot];
             int clip_mode = (ws->clamp_edges && (eflags & 0x80u)) ? 2 : 0;
             sy_ground = entity_screen_y(n, slot, camy) + ddy;
             sy_anchor = sy_ground - (int)n->ram[0x0476 + slot];
-            draw_entity_shadow_raw(n, ox, sy_ground, n->ram[0x0476 + slot], eflags, win_x, clip_mode, hide_left8,
-                                   out, widened, bg_opaque);
-            draw_entity_raw(n, slot, n->ram[0x03D1 + slot], eflags, n->ram[0x05F0 + slot], ox, sy_anchor,
-                            win_x, clip_mode, ws->clamp_edges, hide_left8, out, widened, bg_opaque);
+            if (spec == 0x09) {
+                /* Bank 6 @L8359: floating score popups (100..5000) & 1UP */
+                if (ws->clamp_edges && (sx < 12 || sx >= PPU_W - 12))
+                    clip_mode = 2;
+                draw_score_popup_raw(n, n->ram[0x03D1 + slot], ox, sy_anchor, win_x, clip_mode, hide_left8, out,
+                                     widened, bg_opaque);
+            } else if (spec == 0x00 || spec == 0x0C || spec == 0x24) {
+                draw_entity_shadow_raw(n, ox, sy_ground, n->ram[0x0476 + slot], eflags, win_x, clip_mode, hide_left8,
+                                       out, widened, bg_opaque);
+                draw_entity_raw(n, slot, n->ram[0x03D1 + slot], eflags, n->ram[0x05F0 + slot], ox, sy_anchor,
+                                win_x, clip_mode, ws->clamp_edges, hide_left8, out, widened, bg_opaque);
+            } else {
+                continue; /* custom OAM drawer in bank 6 ($8041 != 0): $03D1 is not a $C093 metasprite ID */
+            }
         }
         if (sx < 0 || sx >= PPU_W)
             drawn++;
