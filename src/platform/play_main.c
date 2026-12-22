@@ -1557,6 +1557,8 @@ static void build_page(Menu *m, PlayCtx *c)
             const ModDef *d = mods_def(i);
             if ((strncmp(d->id, "cheat_", 6) == 0) != (m->page == PG_CHEATS) || mods_shelved(i))
                 continue;
+            if (!strcmp(d->id, "widesprites"))
+                continue; /* always on with native widescreen */
             if (d->value_min != d->value_max && mods_enabled(i))
                 snprintf(v, sizeof v, "%d", mods_value(i));
             else

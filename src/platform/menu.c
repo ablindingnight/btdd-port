@@ -101,6 +101,25 @@ MenuEvent menu_input(Menu *m, MenuInput in, int *id, int *dir)
     }
 }
 
+static void format_row(char out[MENU_COLS + 1], char lead, const char *label, const char *val)
+{
+    int vlen = (int)strlen(val), lmax, llen;
+    memset(out, ' ', 30);
+    out[0] = lead;
+    out[30] = '\0';
+    if (vlen > 20)
+        vlen = 20;
+    lmax = vlen > 0 ? 28 - vlen - 1 : 28;
+    if (lmax < 7)
+        lmax = 7;
+    llen = (int)strlen(label);
+    if (llen > lmax)
+        llen = lmax;
+    memcpy(out + 2, label, (size_t)llen);
+    if (vlen > 0)
+        memcpy(out + 30 - vlen, val, (size_t)vlen);
+}
+
 int menu_render(Menu *m)
 {
     int i, n = 0, c;
@@ -122,23 +141,31 @@ int menu_render(Menu *m)
         } else if (it->kind == ITEM_CHOICE) {
             char v[28];
             snprintf(v, sizeof v, sel ? "<%s>" : " %s ", it->value);
-            snprintf(t, MENU_COLS + 1, "%c %-16.16s%12.12s", sel ? '>' : ' ', it->label, v);
+            format_row(t, sel ? '>' : ' ', it->label, v);
         } else {
-            snprintf(t, MENU_COLS + 1, "%c %-16.16s %11.11s", sel ? '>' : ' ', it->label, it->value);
+            format_row(t, sel ? '>' : ' ', it->label, it->value);
         }
     }
-    if (help[0]) { /* up to two lines, wrapped at a space */
-        size_t len = strlen(help), cut = len;
+    if (help[0]) { /* up to 3 wrapped lines within 29 cols (fits cleanly inside 246 px box) */
+        const char *p = help;
+        int hlines = 0;
         snprintf(m->text[n++], MENU_COLS + 1, "%s", "");
-        if (len > MENU_COLS) {
-            for (cut = MENU_COLS; cut > 0 && help[cut] != ' '; cut--)
-                ;
-            if (!cut)
-                cut = MENU_COLS;
+        while (*p && hlines < 3) {
+            size_t len = strlen(p), cut = len;
+            if (len > 29) {
+                for (cut = 29; cut > 0 && p[cut] != ' '; cut--)
+                    ;
+                if (!cut)
+                    cut = 29;
+            }
+            memcpy(m->text[n], p, cut);
+            m->text[n][cut] = '\0';
+            n++;
+            p += cut;
+            while (*p == ' ')
+                p++;
+            hlines++;
         }
-        snprintf(m->text[n++], MENU_COLS + 1, "%.*s", (int)cut, help);
-        if (cut < len)
-            snprintf(m->text[n++], MENU_COLS + 1, "%s", help + cut + (help[cut] == ' '));
     }
     for (i = 0; i < n; i++)
         m->lines[i] = m->text[i];

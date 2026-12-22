@@ -7,8 +7,8 @@
 
 const ModDef mod_lagfix = {
     "lagfix",
-    "Fix sprite flicker on lag frames",
-    "on frames where the game was late, show the last complete sprite positions; picture only, game logic untouched",
+    "Lag sprite fix",
+    "show last complete sprites on late game frames; picture only",
     MOD_DISPLAY,
     0, 0, 0,
     NULL,

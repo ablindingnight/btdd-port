@@ -129,6 +129,11 @@ static int compute_viewport(const WideState *ws, const Level *L, int camx, int *
     int view_x = camx - WIDE_MARGIN;
     int win_x = WIDE_MARGIN;
     if (ws->clamp_edges && map_px >= WIDE_W) {
+        /* Forward-biased framing: the NES camera only scrolls right and clamps players at camx + 16,
+         * so anchoring view_x = camx eliminates the 84px unwalkable left "invisible wall" dead zone
+         * and puts all +168 extra pixels of 16:9 look-ahead in front of the players (sliding win_x
+         * smoothly rightward only at the very end of each stage so no black void appears). */
+        view_x = camx;
         if (view_x < 0)
             view_x = 0;
         if (view_x > map_px - WIDE_W)
@@ -359,13 +364,24 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
     }
     if (ws->sprites)
         ws->margin_entities = draw_margin_sprites(ws, n, out, widened, bg_opaque);
-    if (ws->hud && ws->lines_widened) { /* status bar lines at the top: halves out to the edges */
+    if (ws->hud && ws->lines_widened) { /* status bar lines at the top: pure BG HUD halves out to the edges */
         for (y = 0; y < hud_end; y++) {
-            uint8_t line[PPU_W], fill = s->idx[y][0];
-            memcpy(line, s->idx[y], PPU_W);
+            const uint8_t *bg = (n->ppu.model == PPU_MODEL_OLD) ? (n->ppu.fb + y * PPU_W) : s->idx[y];
+            uint8_t fill = bg[0] & 0x3Fu;
             memset(out[y], fill, WIDE_W);
-            memcpy(out[y], line, PPU_W / 2);
-            memcpy(out[y] + WIDE_W - PPU_W / 2, line + PPU_W / 2, PPU_W / 2);
+            /* Copy pure BG status bar (no jumping sprites!) to left & right edges */
+            for (x = 0; x < PPU_W / 2; x++) {
+                out[y][x] = bg[x] & 0x3Fu;
+                out[y][WIDE_W - PPU_W / 2 + x] = bg[PPU_W / 2 + x] & 0x3Fu;
+            }
+            /* Preserve any foreground sprite (e.g. high-jumping player) at its true world X (win_x + x) */
+            if (n->ppu.model == PPU_MODEL_OLD) {
+                for (x = 0; x < PPU_W; x++) {
+                    uint8_t px = s->idx[y][x] & 0x3Fu;
+                    if (px != (bg[x] & 0x3Fu))
+                        out[y][win_x + x] = px;
+                }
+            }
         }
     }
     ws->last_camx = camx;

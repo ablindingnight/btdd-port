@@ -21,7 +21,7 @@ typedef struct MenuItem {
     int id;          /* page number (PAGE) or the caller's item id */
     char label[32];
     char value[24];  /* shown right-aligned (CHOICE: the current value) */
-    char help[64];   /* shown at the bottom while selected */
+    char help[96];   /* shown at the bottom while selected */
 } MenuItem;
 
 typedef struct Menu {
@@ -32,8 +32,8 @@ typedef struct Menu {
     char title[32];
     MenuItem items[MENU_MAX_ITEMS];
     int count;
-    char text[MENU_MAX_ITEMS + 6][MENU_COLS + 1];
-    const char *lines[MENU_MAX_ITEMS + 6];
+    char text[MENU_MAX_ITEMS + 8][MENU_COLS + 1];
+    const char *lines[MENU_MAX_ITEMS + 8];
 } Menu;
 
 void menu_open(Menu *m, int page);

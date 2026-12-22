@@ -9,25 +9,25 @@
 #include "mods.h"
 
 const ModDef mod_widescreen = {
-    "widescreen", "Widescreen (16:9)",
-    "424x240 native widescreen with margin sprites, shadows, clamped stage edges, and spawn adjustment",
+    "widescreen", "Widescreen 16:9",
+    "424x240 native 16:9 view with margin sprites, shadows, and smooth spawns (F10)",
     MOD_DISPLAY, 0, 0, 0, NULL, 0,
 };
 
 const ModDef mod_widesprites = {
-    "widesprites", "Widescreen sprites",
-    "draw enemies, shadows, and players seamlessly across the 16:9 view (always on with widescreen)",
+    "widesprites", "Wide sprites",
+    "draw entities across the 16:9 margins (always on with widescreen)",
     MOD_DISPLAY, 0, 0, 0, NULL, 0,
 };
 
 const ModDef mod_widehud = {
-    "widehud", "Widescreen status bar",
-    "move each player's status bar to the edges of the wide picture",
+    "widehud", "Wide status bar",
+    "move each player's HUD to the outer edges of the 16:9 view",
     MOD_DISPLAY, 0, 0, 0, NULL, 0,
 };
 
 const ModDef mod_widefade = {
-    "widefade", "Widescreen edge fade",
-    "darken the outer margins (hides enemies appearing or vanishing at the edges)",
+    "widefade", "Wide edge fade",
+    "optional subtle vignette on the outer margins",
     MOD_DISPLAY, 0, 0, 0, NULL, 0,
 };
