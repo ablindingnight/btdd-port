@@ -19,12 +19,10 @@ void screen_set_lag_sprite_fix(int on)
     lag_fix = on != 0;
 }
 
-void screen_note_nmi(Screen *s, int torn, const uint8_t *oam_ram, const uint8_t *chr_ram)
+void screen_note_nmi(Screen *s, int torn, const uint8_t *oam_ram)
 {
     if (!torn) {
         memcpy(s->lag_oam, oam_ram, sizeof s->lag_oam);
-        if (chr_ram)
-            memcpy(s->lag_chr, chr_ram, sizeof s->lag_chr);
         s->lag_valid = 1;
         s->lag_use = 0;
     } else {
@@ -103,8 +101,9 @@ static void compose_old(Screen *scr, const Ppu *p, int y, uint8_t *out)
     int x, n, count = p->line_sprite_count;
 
     if (lag_fix && scr->lag_use && (p->mask & 0x10)) {
-        /* torn frame: the sprites of the last complete table + its matching CHR-RAM snapshot */
-        count = eval_all_sprites(p, scr->lag_oam, scr->lag_chr, y, all);
+        /* torn frame: last complete OAM + matching post-NMI CHR-RAM snapshot from that untorn frame */
+        const uint8_t *chr = scr->lag_chr_valid ? scr->lag_chr : p->chr;
+        count = eval_all_sprites(p, scr->lag_oam, chr, y, all);
         if (count > 8 && !no_limit)
             count = 8;
         list = all;
@@ -185,6 +184,11 @@ static void on_line(Ppu *p, int y, void *user)
             add_extra_sprites_new(s, p, y, s->idx[y]);
     }
     s->emph[y] = (uint8_t)(p->mask >> 5);
+    /* Snapshot CHR-RAM after an untorn frame finishes rendering (post-NMI!) so it matches lag_oam 1:1. */
+    if (y == PPU_H - 1 && s->lag_valid && !s->lag_use) {
+        memcpy(s->lag_chr, p->chr, sizeof s->lag_chr);
+        s->lag_chr_valid = 1;
+    }
 }
 
 void screen_attach(Screen *s, Ppu *ppu)

@@ -17,10 +17,10 @@ typedef struct Screen {
      * evaluation disagreed with the PPU's first 8 (then the PPU's are shown; should stay 0) */
     uint32_t extra_sprite_lines, sprite_mismatch_lines;
     uint8_t line_extra[PPU_H]; /* 1 if the line was drawn with more than 8 sprites */
-    /* mod "lagfix" (src/platform/lagspr.h): last complete sprite table + matching CHR-RAM snapshot */
+    /* mod "lagfix" (src/platform/lagspr.h): last complete sprite table + matching post-NMI CHR-RAM snapshot */
     uint8_t lag_oam[256];
     uint8_t lag_chr[0x2000];
-    uint8_t lag_valid, lag_use;
+    uint8_t lag_valid, lag_chr_valid, lag_use;
     uint32_t lag_frames;        /* frames whose OAM was torn (counted whether or not the fix is on) */
     uint32_t lag_frames_fixed;  /* frames drawn from the last complete table */
 } Screen;
@@ -38,6 +38,6 @@ void screen_set_no_sprite_limit(int on);
 /* Mod "lagfix": on frames whose sprite table was torn by a late NMI, draw the last complete table (display only;
  * old PPU model). screen_note_nmi is called by src/platform/lagspr.c at every NMI. */
 void screen_set_lag_sprite_fix(int on);
-void screen_note_nmi(Screen *s, int torn, const uint8_t *oam_ram, const uint8_t *chr_ram);
+void screen_note_nmi(Screen *s, int torn, const uint8_t *oam_ram);
 
 #endif

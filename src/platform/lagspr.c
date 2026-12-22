@@ -15,7 +15,7 @@ static void on_vector(void *ctx, Cpu *cpu, uint16_t vector)
     if (chained)
         chained(ctx, cpu, vector);
     if (vector == 0xFFFA && lag_screen) /* the PC of the interrupted instruction has just been pushed */
-        screen_note_nmi(lag_screen, lagspr_in_build(n->prg_bank, cpu->pc), n->ram + 0x200, n->ppu.chr);
+        screen_note_nmi(lag_screen, lagspr_in_build(n->prg_bank, cpu->pc), n->ram + 0x200);
 }
 
 void lagspr_attach(Nes *nes, Screen *scr)
