@@ -50,7 +50,7 @@ static void init_tables(void)
                 g_dispatch[b_i][ri->start - 0x8000u] = ri->fn;
                 if (ri->flags & M15_FLAG_PURE)
                     g_hook_map_pure[ri->start] = 1;
-                if (ri->flags & M15_FLAG_LIVE_SAFE)
+                if (ri->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE))
                     g_hook_map_all[ri->start] = 1;
             }
         }
@@ -116,12 +116,25 @@ void m6_call(M6 *m, uint16_t addr)
 {
     Nes *nes = (Nes *)m->ctx;
     Cpu *c = &nes->cpu;
-    const uint8_t *saved_map = c->pc_hook_map;
-    c->pc_hook_map = NULL;
-    sync_to_cpu(m, c);
-    cpu_call(c, addr, 2000000);
-    sync_from_cpu(m, c);
-    c->pc_hook_map = saved_map;
+    if (addr >= 0x8000u) {
+        int bank = nes->prg_bank & 7;
+        int eid = g_entry_id[bank][addr - 0x8000u];
+        if (eid >= 0 && (m15_routs[eid].flags & M15_FLAG_HAS_C) && m15_routs[eid].fn &&
+            !(m15_routs[eid].flags & M15_FLAG_POLLS_2002) &&
+            !(c->exec_hook && c->exec_watch[addr])) {
+            g_stat_c_calls++;
+            m15_routs[eid].fn(m);
+            return;
+        }
+    }
+    {
+        const uint8_t *saved_map = c->pc_hook_map;
+        c->pc_hook_map = NULL;
+        sync_to_cpu(m, c);
+        cpu_call(c, addr, 2000000);
+        sync_from_cpu(m, c);
+        c->pc_hook_map = saved_map;
+    }
 }
 
 void jump_to(M6 *m, uint16_t target)
@@ -199,13 +212,25 @@ static int on_m15_hook(void *ctx, Cpu *cpu)
         return 0;
     if (g_m15_mode == 0 && !(ri->flags & M15_FLAG_PURE))
         return 0;
-    if (g_m15_mode != 0 && !(ri->flags & M15_FLAG_LIVE_SAFE))
+    if (g_m15_mode != 0 && !(ri->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE)))
         return 0;
 
     int est = ri->est_cycles ? (int)ri->est_cycles : 12;
-    /* Never overrun the current PPU scanline/VBlank budget (protects cycle-timed raster splits & NMI phase). */
-    if ((int32_t)(est * CPU_CYCLE_UNITS) > cpu->budget)
-        return 0;
+    if (ri->flags & M15_FLAG_LIVE_SAFE) {
+        /* Exact straight-line routine: never overrun current scanline/VBlank budget (protects title & HUD splits). */
+        if ((int32_t)(est * CPU_CYCLE_UNITS) > cpu->budget)
+            return 0;
+    } else {
+        /* Multi-scanline / looping pure-RAM/ROM gameplay routine (e.g. OAM metasprites, collision, physics):
+         * safe strictly in the post-Sprite-0 active gameplay window (scanlines 32..194, well before VBlank). */
+        int32_t max_units;
+        if (nes->ppu.model != PPU_MODEL_OLD || nes->ram[0x14] != 0x80 || !(nes->ppu.status & 0x40) ||
+            nes->ppu.scanline < 32 || nes->ppu.scanline >= 195)
+            return 0;
+        max_units = (int32_t)(215 - nes->ppu.scanline) * 341;
+        if ((int32_t)(est * CPU_CYCLE_UNITS) > max_units)
+            return 0;
+    }
 
     sync_from_cpu(&m, cpu);
     m.ram = nes->ram;

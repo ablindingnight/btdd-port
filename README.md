@@ -2,11 +2,7 @@
 
 [![CI](https://github.com/ablindingnight/btdd-port/actions/workflows/ci.yml/badge.svg)](https://github.com/ablindingnight/btdd-port/actions/workflows/ci.yml)
 
-A native Windows (later Linux/macOS) build of *Battletoads & Double Dragon: The Ultimate Team* that runs from
-**your own backed-up ROM**. This repository contains no Nintendo/Rare/Tradewest code or data: on first run the
-exe recompiles the game from the player's ROM (guided by `btdd.meta`, which holds no ROM bytes), and graphics/
-music are read from the ROM at run time. The readable C decompile is private and never released
-(docs/ARCHITECTURE.md, docs/ROM_POLICY.md).
+A native PC port (**Pond to Pavement**) of *Battletoads & Double Dragon: The Ultimate Team* (USA, NES) powered by our **M15 standalone C11 game engine** (`src/game/`: **1,092 / 1,202** routines across all 8 PRG banks compiled cleanly into native C) that runs from **your own backed-up ROM**. This repository contains no Nintendo/Rare/Tradewest ROM data: graphics, music, text, and level tables are read from your own ROM at run time (see `docs/ARCHITECTURE.md`, `docs/ROM_POLICY.md`).
 
 ![Pond to Pavement launcher](docs/images/launcher-home.png)
 
@@ -14,8 +10,8 @@ music are read from the ROM at run time. The readable C decompile is private and
 1. **You need your own ROM** of *Battletoads & Double Dragon* (USA), backed up from a cartridge you own. We never
    include, link to or download ROMs. The launcher checks your file and explains in plain words if it's a different
    version or a damaged copy.
-2. **Download** the installer (`PondToPavement-setup-<date>.exe`, no admin rights needed) or the portable zip from
-   this repository's Releases page.
+2. **Download** the installer (`PondToPavement-setup-<date>.exe`, no admin rights needed) or the portable zip
+   (`PondToPavement-portable-<date>.zip`) from this repository's Releases page.
 3. **Start Pond to Pavement**, then drag your ROM onto the window, pick it with the file button, or let
    "Look for it for me" search your usual folders (opt-in; it only recognises the exact supported file).
 4. The first run builds the game from your ROM (a few seconds), then press **PLAY**.
@@ -23,11 +19,13 @@ music are read from the ROM at run time. The readable C decompile is private and
 ![First run: building the game from your ROM](docs/images/launcher-first-run.png)
 
 What you get:
+- **M15 native C11 game engine** (`src/game/`, active by default; `--no-m15` to compare with reference CPU) built directly from our companion disassembly ([`btdd-decomp`](https://github.com/ablindingnight/btdd-decomp));
+- **True Native 16:9 Widescreen (`F10`)**: edge-clamped 424×240 viewport with seamless margin sprites, entity shadows, smooth left-edge exits, and right-edge walk-in spawn adjustment;
+- **Mesen-HD-compatible custom sprite packs (M10)**: drop any `1x–4x` pack into `hdpacks/` (or dump starter PNG sheets + `hires.txt` with `btdd_shot --dump-hdpack`);
 - big-screen graphics presets (sharp pixels, CRT, CRT + Composite, MMPX, xBR) with shape, crop and curvature options;
 - gamepads and keyboard for 2 players, rebinding, save states, rewind and fast-forward;
 - online 2-player with rollback netcode, join codes and save states that work online;
-- optional fixes such as the sprite-flicker fix on lag frames (off by default for accuracy), and the game's own
-  cheat codes as switches.
+- optional fixes such as **No sprite flicker (`F8`)** and lag-frame sprite fix (`lagfix`), automatic session logging (`%APPDATA%\btdd\btdd.log`), and the game's own cheat codes as switches.
 
 Controls and online setup: docs/HOW_TO_PLAY.txt and docs/PLAY_ONLINE.md.
 
@@ -49,11 +47,7 @@ Sibling folders next to this repo (none of them in git):
 
 Start with `docs/ARCHITECTURE.md`, then `docs/ROADMAP.md`. Agents: read `AGENTS.md`.
 
-CI (`.github/workflows/ci.yml`, Windows, MSVC + clang) builds everything with warnings as errors, runs the unit
-tests that need no ROM, and fails if a file under `private/`, `generated/` or `assets/` (their README.md
-excepted) or a ROM-like file (.nes, .fds, .fm2, save states) is tracked. CI has no ROM and must never get one or
-anything derived from it, so the full ROM audit (`tools/release_audit.py`) runs only locally: in the pre-commit
-hook and in `tools/package.py`. The ROM tests run locally with `python tools/check_all.py`.
+CI (`.github/workflows/ci.yml`, **6 jobs**: Windows MSVC + clang, Linux gcc + clang, macOS clang, and ROM-policy guard) builds everything with warnings as errors, runs the ROM-free unit tests (`m15_test`, `hdpack_test`, `apu_synth_test`, `cpu_call_test`, `rewind_test`, `joincode_test`, `rejoin_test`, `nettest`), and fails if a file under `private/`, `generated/` or `assets/` (their README.md excepted) or a ROM-like file (.nes, .fds, .fm2, save states) is tracked. CI has no ROM and must never get one or anything derived from it, so the full ROM audit (`tools/release_audit.py`) runs only locally: in the pre-commit hook and in `tools/package.py`. The ROM tests run locally with `python tools/check_all.py`.
 
 ## Windows says "Windows protected your PC"?
 Our downloads aren't code-signed yet, so Windows SmartScreen warns the first time you start the installer or the
@@ -102,8 +96,8 @@ All gates in one command (builds with every compiler found, runs every check, pr
 Player 1: arrows, X = A, Z = B, Right Shift = Select, Enter = Start. Player 2: W/A/S/D, H = A, G = B, T = Select,
 Y = Start. Gamepads work too. Esc opens the settings menu (Guide or Back+Start on a pad; Quit is in it), P pauses, F11 fullscreen, F2 square pixels / 4:3, F12 screenshot,
 F6/F7 save/load state (0-9 pick a slot), hold Backspace to rewind, hold Tab to fast-forward.
-Mods (docs/M7_MODS.md): F8 no sprite flicker, F9 starting lives (`mod_*` keys in btdd.cfg, or the settings menu).
-Widescreen (F10, docs/M9_WIDESCREEN.md) is shelved: developers only, with `BTDD_DEV_WIDESCREEN=1`.
+Mods (docs/M7_MODS.md): `F8` no sprite flicker, `F9` starting lives, `F10` native 16:9 widescreen (`mod_*` keys in `btdd.cfg`, or the `Esc` settings menu).
+Session diagnostics are written automatically to `%APPDATA%\btdd\btdd.log` (pass `--no-log` to disable).
 GPU shader path (prototype, Direct3D 12): `video = gpu` and `shader = sharp | crt | smooth | ...` in btdd.cfg, F3 cycles
 presets; see docs/GRAPHICS_RESEARCH.md.
 Keys, scale and the ROM path are set in `%APPDATA%\btdd\btdd.cfg` (created on first run). Details:

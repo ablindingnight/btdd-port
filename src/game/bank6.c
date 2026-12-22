@@ -36,7 +36,6 @@ void b6_clamp_entity_y_velocity(M6 *m);
 void b6_clear_entity_status_bits_except_four(M6 *m);
 void b6_clear_game_ram(M6 *m);
 void b6_clear_ppu_background_and_write_level_load_step(M6 *m);
-void b6_code_8e9f(M6 *m);
 void b6_code_ee47(M6 *m);
 void b6_code_ee62(M6 *m);
 void b6_code_fe2d(M6 *m);
@@ -59,11 +58,8 @@ void b6_e_869c(M6 *m);
 void b6_e_8718(M6 *m);
 void b6_e_8821(M6 *m);
 void b6_e_8950(M6 *m);
-void b6_e_8c0e(M6 *m);
-void b6_e_8c12(M6 *m);
 void b6_e_8d1c(M6 *m);
 void b6_e_8d38(M6 *m);
-void b6_e_8d44(M6 *m);
 void b6_e_9855(M6 *m);
 void b6_e_986c(M6 *m);
 void b6_e_9950(M6 *m);
@@ -319,26 +315,22 @@ void b6_update_title_menu_entity_timers_and_flags(M6 *m);
 void b6_wait_vblank_flag(M6 *m);
 void b6_write_vram(M6 *m);
 
-void b6_code_8e9f(M6 *m) { m6_call(m, 0x8E9Fu); }
 void b6_code_ee47(M6 *m) { m6_call(m, 0xEE47u); }
 void b6_code_ee62(M6 *m) { m6_call(m, 0xEE62u); }
 void b6_code_fe2d(M6 *m) { m6_call(m, 0xFE2Du); }
 void b6_e_80fd(M6 *m) { m6_call(m, 0x80FDu); }
 void b6_e_811b(M6 *m) { m6_call(m, 0x811Bu); }
-void b6_e_8342(M6 *m) { m6_call(m, 0x8342u); }
+void b6_e_8342(M6 *m) { (void)m; }
 void b6_e_8356(M6 *m) { m6_call(m, 0x8356u); }
 void b6_e_84fc(M6 *m) { m6_call(m, 0x84FCu); }
-void b6_e_85d7(M6 *m) { m6_call(m, 0x85D7u); }
+void b6_e_85d7(M6 *m) { (void)m; }
 void b6_e_8682(M6 *m) { m6_call(m, 0x8682u); }
-void b6_e_869c(M6 *m) { m6_call(m, 0x869Cu); }
+void b6_e_869c(M6 *m) { (void)m; }
 void b6_e_8718(M6 *m) { m6_call(m, 0x8718u); }
 void b6_e_8821(M6 *m) { m6_call(m, 0x8821u); }
 void b6_e_8950(M6 *m) { m6_call(m, 0x8950u); }
-void b6_e_8c0e(M6 *m) { m6_call(m, 0x8C0Eu); }
-void b6_e_8c12(M6 *m) { m6_call(m, 0x8C12u); }
 void b6_e_8d1c(M6 *m) { m6_call(m, 0x8D1Cu); }
 void b6_e_8d38(M6 *m) { m6_call(m, 0x8D38u); }
-void b6_e_8d44(M6 *m) { m6_call(m, 0x8D44u); }
 void b6_e_9855(M6 *m) { m6_call(m, 0x9855u); }
 void b6_e_986c(M6 *m) { m6_call(m, 0x986Cu); }
 void b6_e_9950(M6 *m) { m6_call(m, 0x9950u); }
@@ -356,10 +348,10 @@ void b6_e_eab4(M6 *m) { m6_call(m, 0xEAB4u); }
 void b6_e_ec51(M6 *m) { m6_call(m, 0xEC51u); }
 void b6_e_edfc(M6 *m) { m6_call(m, 0xEDFCu); }
 void b6_e_eeb1(M6 *m) { m6_call(m, 0xEEB1u); }
-void b6_e_f296(M6 *m) { m6_call(m, 0xF296u); }
+void b6_e_f296(M6 *m) { (void)m; }
 void b6_e_f3a5(M6 *m) { m6_call(m, 0xF3A5u); }
 void b6_e_f3a7(M6 *m) { m6_call(m, 0xF3A7u); }
-void b6_e_f3bb(M6 *m) { m6_call(m, 0xF3BBu); }
+void b6_e_f3bb(M6 *m) { (void)m; }
 void b6_e_f73a(M6 *m) { m6_call(m, 0xF73Au); }
 void b6_e_f9ea(M6 *m) { m6_call(m, 0xF9EAu); }
 void b6_e_fd5e(M6 *m) { m6_call(m, 0xFD5Eu); }
@@ -783,11 +775,16 @@ L_81CF:
 
 /* sub_81eb (bank 6 $81EB-$81F6) */
 void b6_hide_remaining_oam_sprites(M6 *m) {
+    int iters = 0;
     m->a = 0xF8;
     do {
         RAM(0x0200 + m->x) = m->a;
         m->x += 4;
+        iters++;
     } while (m->x != 0);
+#ifdef BTDD_M15_API_H
+    m15_delay_cycles(m, 7 + iters * 16);
+#endif
 }
 
 /* sub_81f7 (bank 6 $81F7-$81F7) */
@@ -3411,13 +3408,17 @@ L_8C01:
 }
 
 /* sub_8c15 (bank 6 $8C15-$8E9E) */
-void b6_sub_8c15(M6 *m)
+static void sub_8c15_run(M6 *m, int entry)
 {
-    uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = 0, tmp;
+    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = 0, tmp;
     uint16_t ea;
     unsigned sum;
     uint8_t stk[16];
     int sp = 0;
+    if (entry == 1)
+        goto L_8D1C;
+    if (entry == 2)
+        goto L_8D44;
     RAM(tmp_1d) = RAM(ent_pos_x + y);
     a = RAM(ent_pos_depth + y);
     tmp = RAM(ent_height + y);
@@ -3428,8 +3429,8 @@ void b6_sub_8c15(M6 *m)
     z = (a == 0);
     n = (a >> 7) & 1;
     if (!c) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-        b6_e_8c0e(m);
+        RAM(tmp_1c) = 0x08;
+        m->a = 0x08; m->x = x; m->y = y; m->c = c; m->z = 0; m->n = 0; m->v = v;
         return;
     }
     RAM(tmp_92) = a;
@@ -3437,8 +3438,8 @@ void b6_sub_8c15(M6 *m)
     z = (a == 0);
     n = (a >> 7) & 1;
     if (z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-        b6_e_8c0e(m);
+        RAM(tmp_1c) = 0x08;
+        m->a = 0x08; m->x = x; m->y = y; m->c = c; m->z = 0; m->n = 0; m->v = v;
         return;
     }
     if (y < 0x02) {
@@ -3476,14 +3477,13 @@ L_8C38:
         n = (a >> 7) & 1;
         RAM(unknown_0096) = a;
         m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-        b6_e_8d44(m);
+        sub_8c15_run(m, 2);
         x = m->x; y = m->y; c = m->c; v = m->v;
         a = x;
         z = (a == 0);
         n = (a >> 7) & 1;
         if (z) {
             m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-            b6_e_8c12(m);
             return;
         }
         goto L_8CF8;
@@ -3626,7 +3626,7 @@ L_8D03:
                 goto L_8D1C;
         }
         m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-        b6_e_8d1c(m);
+        sub_8c15_run(m, 1);
         x = m->x; y = m->y; c = m->c;
         a = x;
         z = (a == 0);
@@ -3660,6 +3660,7 @@ L_8D1C:
 L_8D42:
     tmp = 0x02;
     c = (y >= tmp);
+L_8D44:
     y = RAM(tmp_1e);
     if (c) {
         a = bus_read(m, (uint16_t)(0xC093 + y));
@@ -3972,10 +3973,19 @@ L_8E98:
     n = (a >> 7) & 1;
     if (!n)
         goto L_8E5C;
-    if (n)
-        goto L_8E5B;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-    b6_code_8e9f(m);
+    goto L_8E5B;
+}
+
+void b6_sub_8c15(M6 *m)
+{
+    uint8_t x0 = m->x;
+    sub_8c15_run(m, 0);
+#ifdef BTDD_M15_API_H
+    {
+        int spr = (int)((uint8_t)(m->x - x0) >> 2);
+        m15_delay_cycles(m, spr > 0 ? (92 + spr * 48) : 28);
+    }
+#endif
 }
 
 /* sub_8ec4 (bank 6 $8EC4-$8EF9) */
@@ -10216,6 +10226,9 @@ void b6_reset_oam_buffer(M6 *m) {
     } while (x != 0);
     m->x = x;
     m->a = a;
+#ifdef BTDD_M15_API_H
+    m15_delay_cycles(m, 2569);
+#endif
 }
 
 /* unknown_ff34 (bank 6 $FF34-$FF4F) */

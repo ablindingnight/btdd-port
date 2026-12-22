@@ -22,11 +22,12 @@ uint8_t m15_get_s(M6 *m);
 uint8_t m15_rom_read(M6 *m, uint8_t bank, uint16_t addr);
 void m15_delay_cycles(M6 *m, int cycles);
 
-#define M15_FLAG_HAS_C      0x01u
-#define M15_FLAG_PURE       0x02u
-#define M15_FLAG_POLLS_2002 0x04u
-#define M15_FLAG_SHELL      0x08u
-#define M15_FLAG_LIVE_SAFE  0x10u
+#define M15_FLAG_HAS_C         0x01u
+#define M15_FLAG_PURE          0x02u
+#define M15_FLAG_POLLS_2002    0x04u
+#define M15_FLAG_SHELL         0x08u
+#define M15_FLAG_LIVE_SAFE     0x10u
+#define M15_FLAG_GAMEPLAY_SAFE 0x20u
 
 typedef void (*M15Fn)(M6 *m);
 

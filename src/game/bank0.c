@@ -1052,7 +1052,7 @@ void b0_e_8f0a(M6 *m) { m6_call(m, 0x8F0Au); }
 void b0_e_8f0d(M6 *m) { m6_call(m, 0x8F0Du); }
 void b0_e_8f17(M6 *m) { m6_call(m, 0x8F17u); }
 void b0_e_8f3c(M6 *m) { m6_call(m, 0x8F3Cu); }
-void b0_e_8f67(M6 *m) { m6_call(m, 0x8F67u); }
+void b0_e_8f67(M6 *m) { (void)m; }
 void b0_e_8f6d(M6 *m) { m6_call(m, 0x8F6Du); }
 void b0_e_91b7(M6 *m) { m6_call(m, 0x91B7u); }
 void b0_e_91ca(M6 *m) { m6_call(m, 0x91CAu); }
@@ -1146,7 +1146,7 @@ void b0_e_ba3f(M6 *m) { m6_call(m, 0xBA3Fu); }
 void b0_e_bb37(M6 *m) { m6_call(m, 0xBB37u); }
 void b0_e_bb4b(M6 *m) { m6_call(m, 0xBB4Bu); }
 void b0_e_bb81(M6 *m) { m6_call(m, 0xBB81u); }
-void b0_e_bbfa(M6 *m) { m6_call(m, 0xBBFAu); }
+void b0_e_bbfa(M6 *m) { (void)m; }
 void b0_e_bbfd(M6 *m) { m6_call(m, 0xBBFDu); }
 void b0_e_bc1d(M6 *m) { m6_call(m, 0xBC1Du); }
 void b0_e_bc2a(M6 *m) { m6_call(m, 0xBC2Au); }
@@ -1154,7 +1154,7 @@ void b0_e_be16(M6 *m) { m6_call(m, 0xBE16u); }
 void b0_e_bea4(M6 *m) { m6_call(m, 0xBEA4u); }
 void b0_e_bea7(M6 *m) { m6_call(m, 0xBEA7u); }
 void b0_e_bebe(M6 *m) { m6_call(m, 0xBEBEu); }
-void b0_e_bf40(M6 *m) { m6_call(m, 0xBF40u); }
+void b0_e_bf40(M6 *m) { (void)m; }
 void b0_e_bf50(M6 *m) { m6_call(m, 0xBF50u); }
 void b0_e_bfb4(M6 *m) { m6_call(m, 0xBFB4u); }
 void b0_e_bfc1(M6 *m) { m6_call(m, 0xBFC1u); }
@@ -1164,9 +1164,9 @@ void b0_e_c0e3(M6 *m) { m6_call(m, 0xC0E3u); }
 void b0_e_c100(M6 *m) { m6_call(m, 0xC100u); }
 void b0_e_c110(M6 *m) { m6_call(m, 0xC110u); }
 void b0_e_c1bf(M6 *m) { m6_call(m, 0xC1BFu); }
-void b0_e_c1c2(M6 *m) { m6_call(m, 0xC1C2u); }
-void b0_e_c2c2(M6 *m) { m6_call(m, 0xC2C2u); }
-void b0_e_c36d(M6 *m) { m6_call(m, 0xC36Du); }
+void b0_e_c1c2(M6 *m) { (void)m; }
+void b0_e_c2c2(M6 *m) { (void)m; }
+void b0_e_c36d(M6 *m) { (void)m; }
 void b0_e_c473(M6 *m) { m6_call(m, 0xC473u); }
 void b0_e_c47d(M6 *m) { m6_call(m, 0xC47Du); }
 void b0_e_c495(M6 *m) { m6_call(m, 0xC495u); }
@@ -1188,19 +1188,19 @@ void b0_e_cc01(M6 *m) { m6_call(m, 0xCC01u); }
 void b0_e_cc42(M6 *m) { m6_call(m, 0xCC42u); }
 void b0_e_cc7b(M6 *m) { m6_call(m, 0xCC7Bu); }
 void b0_e_ccce(M6 *m) { m6_call(m, 0xCCCEu); }
-void b0_e_cccf(M6 *m) { m6_call(m, 0xCCCFu); }
+void b0_e_cccf(M6 *m) { (void)m; }
 void b0_e_cd34(M6 *m) { m6_call(m, 0xCD34u); }
 void b0_e_cd7b(M6 *m) { m6_call(m, 0xCD7Bu); }
 void b0_e_ced3(M6 *m) { m6_call(m, 0xCED3u); }
 void b0_e_cf13(M6 *m) { m6_call(m, 0xCF13u); }
-void b0_e_cf2b(M6 *m) { m6_call(m, 0xCF2Bu); }
+void b0_e_cf2b(M6 *m) { (void)m; }
 void b0_e_cf42(M6 *m) { m6_call(m, 0xCF42u); }
 void b0_e_cf60(M6 *m) { m6_call(m, 0xCF60u); }
 void b0_e_cf68(M6 *m) { m6_call(m, 0xCF68u); }
 void b0_e_cf86(M6 *m) { m6_call(m, 0xCF86u); }
 void b0_e_cfc7(M6 *m) { m6_call(m, 0xCFC7u); }
 void b0_e_d007(M6 *m) { m6_call(m, 0xD007u); }
-void b0_e_d016(M6 *m) { m6_call(m, 0xD016u); }
+void b0_e_d016(M6 *m) { (void)m; }
 void b0_e_d21b(M6 *m) { m6_call(m, 0xD21Bu); }
 void b0_e_d290(M6 *m) { m6_call(m, 0xD290u); }
 void b0_e_d316(M6 *m) { m6_call(m, 0xD316u); }
@@ -1217,12 +1217,12 @@ void b0_e_d649(M6 *m) { m6_call(m, 0xD649u); }
 void b0_e_d66d(M6 *m) { m6_call(m, 0xD66Du); }
 void b0_e_d7e6(M6 *m) { m6_call(m, 0xD7E6u); }
 void b0_e_d824(M6 *m) { m6_call(m, 0xD824u); }
-void b0_e_d906(M6 *m) { m6_call(m, 0xD906u); }
+void b0_e_d906(M6 *m) { (void)m; }
 void b0_e_d90d(M6 *m) { m6_call(m, 0xD90Du); }
 void b0_e_d920(M6 *m) { m6_call(m, 0xD920u); }
 void b0_e_d9e4(M6 *m) { m6_call(m, 0xD9E4u); }
 void b0_e_da7e(M6 *m) { m6_call(m, 0xDA7Eu); }
-void b0_e_dace(M6 *m) { m6_call(m, 0xDACEu); }
+void b0_e_dace(M6 *m) { (void)m; }
 void b0_e_daf8(M6 *m) { m6_call(m, 0xDAF8u); }
 void b0_e_db6f(M6 *m) { m6_call(m, 0xDB6Fu); }
 void b0_e_df61(M6 *m) { m6_call(m, 0xDF61u); }
@@ -1268,22 +1268,22 @@ void b0_e_efb6(M6 *m) { m6_call(m, 0xEFB6u); }
 void b0_e_efb9(M6 *m) { m6_call(m, 0xEFB9u); }
 void b0_e_f094(M6 *m) { m6_call(m, 0xF094u); }
 void b0_e_f0d7(M6 *m) { m6_call(m, 0xF0D7u); }
-void b0_e_f2af(M6 *m) { m6_call(m, 0xF2AFu); }
+void b0_e_f2af(M6 *m) { (void)m; }
 void b0_e_f334(M6 *m) { m6_call(m, 0xF334u); }
 void b0_e_f346(M6 *m) { m6_call(m, 0xF346u); }
 void b0_e_f3ce(M6 *m) { m6_call(m, 0xF3CEu); }
 void b0_e_f3d1(M6 *m) { m6_call(m, 0xF3D1u); }
 void b0_e_f3d9(M6 *m) { m6_call(m, 0xF3D9u); }
-void b0_e_f3dc(M6 *m) { m6_call(m, 0xF3DCu); }
-void b0_e_f4bf(M6 *m) { m6_call(m, 0xF4BFu); }
+void b0_e_f3dc(M6 *m) { (void)m; }
+void b0_e_f4bf(M6 *m) { (void)m; }
 void b0_e_f595(M6 *m) { m6_call(m, 0xF595u); }
-void b0_e_f718(M6 *m) { m6_call(m, 0xF718u); }
+void b0_e_f718(M6 *m) { (void)m; }
 void b0_e_f860(M6 *m) { m6_call(m, 0xF860u); }
 void b0_e_f90f(M6 *m) { m6_call(m, 0xF90Fu); }
 void b0_e_fa31(M6 *m) { m6_call(m, 0xFA31u); }
-void b0_e_fd43(M6 *m) { m6_call(m, 0xFD43u); }
-void b0_e_fdc2(M6 *m) { m6_call(m, 0xFDC2u); }
-void b0_e_fdd0(M6 *m) { m6_call(m, 0xFDD0u); }
+void b0_e_fd43(M6 *m) { (void)m; }
+void b0_e_fdc2(M6 *m) { (void)m; }
+void b0_e_fdd0(M6 *m) { (void)m; }
 void b0_e_fdd8(M6 *m) { m6_call(m, 0xFDD8u); }
 void b0_loc_8c3b(M6 *m) { b0_check_entity_state_and_call_attack_handler(m); }
 void b0_loc_903a(M6 *m) { b0_update_entity_position_and_decrement_timers(m); }
@@ -22584,6 +22584,7 @@ void b0_clear_entity_collision_buffer(M6 *m)
     uint8_t a, x, y, c = m->c, z = 0, tmp;
     uint16_t ea;
     unsigned sum;
+    int carries = 0;
     RAM(ptr_1f) = 0xC2;
     RAM(ptr_1f_hi) = 0x03;
     a = RAM(player_1_input);
@@ -22598,6 +22599,9 @@ void b0_clear_entity_collision_buffer(M6 *m)
             x--;
             if (x == 0) {
                 m->a = a; m->x = x; m->y = y; m->c = c;
+#ifdef BTDD_M15_API_H
+                m15_delay_cycles(m, 771 + carries * 7);
+#endif
                 return;
             }
             a = y;
@@ -22606,11 +22610,15 @@ void b0_clear_entity_collision_buffer(M6 *m)
             c = (sum > 0xFF);
             a = (uint8_t)sum;
         } while (!c);
+        carries++;
         tmp = (uint8_t)(RAM(ptr_1f_hi) + 1);
         RAM(ptr_1f_hi) = tmp;
         z = (tmp == 0);
     } while (!z);
     m->a = a; m->x = x; m->y = y; m->c = c;
+#ifdef BTDD_M15_API_H
+    m15_delay_cycles(m, 771 + carries * 7);
+#endif
 }
 
 /* update_entity_z_and_decrement_state_timer (bank 0 $EE62-$EEC2) */

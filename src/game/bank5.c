@@ -178,8 +178,8 @@ void b5_code_b4fe(M6 *m) { m6_call(m, 0xB4FEu); }
 void b5_e_8079(M6 *m) { m6_call(m, 0x8079u); }
 void b5_e_8342(M6 *m) { m6_call(m, 0x8342u); }
 void b5_e_8384(M6 *m) { m6_call(m, 0x8384u); }
-void b5_e_9e32(M6 *m) { m6_call(m, 0x9E32u); }
-void b5_e_a21d(M6 *m) { m6_call(m, 0xA21Du); }
+void b5_e_9e32(M6 *m) { (void)m; }
+void b5_e_a21d(M6 *m) { (void)m; }
 void b5_e_a236(M6 *m) { m6_call(m, 0xA236u); }
 void b5_e_a24f(M6 *m) { m6_call(m, 0xA24Fu); }
 void b5_e_a2e3(M6 *m) { m6_call(m, 0xA2E3u); }

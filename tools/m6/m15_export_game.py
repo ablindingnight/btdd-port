@@ -259,11 +259,12 @@ uint8_t m15_get_s(M6 *m);
 uint8_t m15_rom_read(M6 *m, uint8_t bank, uint16_t addr);
 void m15_delay_cycles(M6 *m, int cycles);
 
-#define M15_FLAG_HAS_C      0x01u
-#define M15_FLAG_PURE       0x02u
-#define M15_FLAG_POLLS_2002 0x04u
-#define M15_FLAG_SHELL      0x08u
-#define M15_FLAG_LIVE_SAFE  0x10u
+#define M15_FLAG_HAS_C         0x01u
+#define M15_FLAG_PURE          0x02u
+#define M15_FLAG_POLLS_2002    0x04u
+#define M15_FLAG_SHELL         0x08u
+#define M15_FLAG_LIVE_SAFE     0x10u
+#define M15_FLAG_GAMEPLAY_SAFE 0x20u
 
 typedef void (*M15Fn)(M6 *m);
 
@@ -322,8 +323,9 @@ extern const int m15_rout_count;
         bank_name_to_addr[bank] = nm2a
         bank_addr_to_c[bank] = a2c
 
-    live_safe = {}   # (bank, addr) -> bool
-    live_deps = {}   # (bank, addr) -> list of (bank, addr)
+    live_safe = {}     # (bank, addr) -> bool (safe on any scanline, incl. title & pre-Sprite-0)
+    gameplay_safe = {} # (bank, addr) -> bool (pure RAM/ROM incl. loops; safe post-Sprite-0 in gameplay)
+    live_deps = {}     # (bank, addr) -> list of (bank, addr)
     for bank in range(8):
         brouts = [r for r in all_routs if r['bank'] == bank]
         a2c = bank_addr_to_c[bank]
@@ -333,18 +335,23 @@ extern const int m15_rout_count;
             if r['start'] in a2c:
                 rname, p = a2c[r['start']]
                 txt = open(p, encoding='utf-8', errors='replace').read()
-                # Never mark PPU-register/VBlank-timing, APU-PCM, dynamic jump_to/m6_call, or variable-cycle
-                # looping routines (except proven exact-cycle fixed loops like b0:$8609) as live-safe, so
-                # cycle-timed raster splits (e.g. title screen logo split) never drift.
+                # Never mark PPU-register/VBlank-timing, APU-PCM, dynamic jump_to/m6_call, or cycle-delay loops
+                # (b0:$FFEB delay_xy, b6:$9A54 title palette fade) as live-safe or gameplay-safe.
                 is_fixed_loop = (bank == 0 and r['start'] == 0x8609)
-                has_var_loop = (not is_fixed_loop) and bool(re.search(r'\b(while|for)\s*\(', txt))
-                bad = (polls_ppustatus(txt) or has_var_loop or
-                       bool(re.search(r'\b(?:jump_to|m6_call)\s*\(', txt)) or
-                       any(hw in txt for hw in ('0x2000', '0x2001', '0x2002', '0x2003', '0x2004', '0x2005', '0x2006', '0x2007',
-                                                '0x4014', '0x4011', '0x4016', '0x4017', '0xFFB', '0xFFC')))
+                has_var_loop = (not is_fixed_loop) and bool(re.search(r'\b(while|for|do)\b', txt))
+                has_exact_delay = 'm15_delay_cycles(' in txt
+                is_pure_delay = has_var_loop and ('RAM(' not in txt and 'bus_write(' not in txt and 'm->ram[' not in txt)
+                is_delay_loop = is_pure_delay or (bank == 0 and r['start'] == 0xFFEB) or (bank == 6 and r['start'] == 0x9A54)
+                base_bad = (polls_ppustatus(txt) or is_delay_loop or
+                            bool(re.search(r'\b(?:jump_to|m6_call)\s*\(', txt)) or
+                            any(hw in txt for hw in ('0x2000', '0x2001', '0x2002', '0x2003', '0x2004', '0x2005', '0x2006', '0x2007',
+                                                     '0x4014', '0x4011', '0x4016', '0x4017', '0xFFB', '0xFFC')))
+                bad = base_bad or has_var_loop
+                # Only allow variable-cycle loops in GAMEPLAY_SAFE when explicitly instrumented with m15_delay_cycles()
+                gp_bad = base_bad or (has_var_loop and not has_exact_delay)
                 deps = []
                 # Resolve constant far_call(m, y, x) targets (e.g. `x = 0x12; y = 0x05; far_call(m, y, x)`)
-                if not bad and 'far_call' in txt:
+                if not gp_bad and 'far_call' in txt:
                     fc_calls = list(re.finditer(r'\bfar_call\s*\(\s*m\s*,\s*([^,)]+)\s*,\s*([^)]+)\)', txt))
                     for mf in fc_calls:
                         b_arg = mf.group(1).strip()
@@ -365,11 +372,13 @@ extern const int m15_rout_count;
                                 s_val = int(m_as[-1].group(1), 0)
                         if b_val is None or s_val is None or b_val >= 0x18 or s_val >= 0x80:
                             bad = True
+                            gp_bad = True
                             break
                         tb = b_val & 7
                         ta = 0x8000 | s_val
                         if ta not in bank_addr_to_c[tb] and (tb, ta) not in shell_by_key:
                             bad = True
+                            gp_bad = True
                             break
                         deps.append((tb, ta))
                 decls = find_local_decls(txt)
@@ -381,33 +390,48 @@ extern const int m15_rout_count;
                         m_syn = re.match(r'^(?:code|sub|loc|unk|unknown|e)_([0-9a-fA-F]{4})$', nm)
                         if m_syn:
                             ta = int(m_syn.group(1), 16)
+                    is_rts = (ta is not None and rom_prg is not None and ta >= 0x8000 and
+                              rom_prg[bank * 0x8000 + (ta - 0x8000)] == 0x60)
+                    if is_rts:
+                        continue
                     if ta is None or (ta not in a2c and (bank, ta) not in shell_by_key):
                         bad = True
+                        gp_bad = True
                     else:
                         deps.append((bank, ta))
                 live_safe[key] = not bad
+                gameplay_safe[key] = not gp_bad
                 live_deps[key] = deps
             elif key in shell_by_key:
                 # Bank 5 nametable prep (b5_sub_9f08) is pure RAM+ROM; VRAM blitter ($80EA) and PCM drums are VBlank/APU-timed
                 _, sdefs = shell_by_key[key]
                 sym = 'b%d_%s' % (bank, r['name'])
-                live_safe[key] = (bank == 5 and r['start'] == 0x9F08 and sym in sdefs)
+                is_nt_prep = False  # b5_sub_9f08 is variable-cycle without per-strip delay accounting yet
+                live_safe[key] = False
+                gameplay_safe[key] = is_nt_prep
                 live_deps[key] = []
             else:
                 live_safe[key] = False
+                gameplay_safe[key] = False
                 live_deps[key] = []
 
     changed = True
     while changed:
         changed = False
         for key, ok in list(live_safe.items()):
-            if not ok:
-                continue
-            for dep in live_deps[key]:
-                if not live_safe.get(dep, False):
-                    live_safe[key] = False
-                    changed = True
-                    break
+            if ok:
+                for dep in live_deps[key]:
+                    if not live_safe.get(dep, False):
+                        live_safe[key] = False
+                        changed = True
+                        break
+        for key, ok in list(gameplay_safe.items()):
+            if ok:
+                for dep in live_deps[key]:
+                    if not gameplay_safe.get(dep, False):
+                        gameplay_safe[key] = False
+                        changed = True
+                        break
 
     # 4. Generate src/game/bank0.c .. src/game/bank7.c and collect dispatch rows
     dispatch_decls = []
@@ -415,6 +439,7 @@ extern const int m15_rout_count;
     total_c = 0
     total_pure = 0
     total_live = 0
+    total_gp = 0
 
     for bank in range(8):
         brouts = [r for r in all_routs if r['bank'] == bank]
@@ -512,6 +537,9 @@ extern const int m15_rout_count;
                 if live_safe.get((bank, r['start']), False):
                     flags |= 0x10
                     total_live += 1
+                if gameplay_safe.get((bank, r['start']), False):
+                    flags |= 0x20
+                    total_gp += 1
                 total_c += 1
                 dispatch_decls.append('void %s(M6 *m);' % sym)
                 dispatch_rows.append('    { %d, 0x%04Xu, 0x%04Xu, 0x%02Xu, %u, "%s", %s },' % (
@@ -522,6 +550,9 @@ extern const int m15_rout_count;
                 if live_safe.get((bank, r['start']), False):
                     flags |= 0x10
                     total_live += 1
+                if gameplay_safe.get((bank, r['start']), False):
+                    flags |= 0x20
+                    total_gp += 1
                 total_c += 1
                 if sym in sdefs:
                     defined_syms.add(r['name'])
@@ -585,6 +616,8 @@ extern const int m15_rout_count;
                     blines.append('void b%d_%s(M6 *m) { %s(m); }' % (bank, nm, target_sym))
                 elif ta in addr_to_shell_sym:
                     blines.append('void b%d_%s(M6 *m) { %s(m); }' % (bank, nm, addr_to_shell_sym[ta]))
+                elif rom_prg is not None and ta >= 0x8000 and rom_prg[bank * 0x8000 + (ta - 0x8000)] == 0x60:
+                    blines.append('void b%d_%s(M6 *m) { (void)m; }' % (bank, nm))
                 else:
                     blines.append('void b%d_%s(M6 *m) { m6_call(m, 0x%04Xu); }' % (bank, nm, ta))
                 stub_count += 1
@@ -632,8 +665,8 @@ extern const int m15_rout_count;
     ]
     write_if_changed(os.path.join(out_dir, 'm15_dispatch.c'), '\n'.join(disp))
 
-    print('Exported M15 src/game/: %d/%d routines in native C (%d live-safe, %d pure) across 8 banks' % (
-        total_c, len(dispatch_rows), total_live, total_pure))
+    print('Exported M15 src/game/: %d/%d routines in native C (%d live-safe, %d gameplay-safe, %d pure) across 8 banks' % (
+        total_c, len(dispatch_rows), total_live, total_gp, total_pure))
 
 
 def main():
