@@ -679,13 +679,17 @@ static void draw_display(void)
     }
     if (row_toggle("Fullscreen", "start the game fullscreen", c->fullscreen, 0))
         c->fullscreen = !c->fullscreen, ch = 1;
-    if (!mods_shelved(mods_find("widescreen"))) { /* M9 widescreen is shelved for players: developers only */
+    if (!mods_shelved(mods_find("widescreen"))) {
+        int was_wide = mods_enabled(mods_find("widescreen"));
         RY += 8;
         group("WIDESCREEN");
-        ch |= mod_toggle_row("widescreen", "Widescreen 16:9", "draws the level past the old screen edges (F10 in game)");
-        ch |= mod_toggle_row("widesprites", "Sprites in the margins", "enemies and players stay visible in the wide area");
+        ch |= mod_toggle_row("widescreen", "Widescreen 16:9", "native 16:9 view with margin sprites, shadows, and smooth spawns (F10)");
+        if (!was_wide && mods_enabled(mods_find("widescreen"))) {
+            mods_enable(mods_find("widesprites"), 1);
+            mods_enable(mods_find("widehud"), 1);
+        }
         ch |= mod_toggle_row("widehud", "Status bar at the edges", "each player's half moves outward");
-        ch |= mod_toggle_row("widefade", "Fade outer edges", "hides enemies popping in at the far edges");
+        ch |= mod_toggle_row("widefade", "Fade outer edges", "optional subtle vignette on the far outer edges");
     }
     if (ch)
         app_save_settings(a);

@@ -238,22 +238,13 @@ void mods_attach(Nes *nes)
     nes->cpu.pc_hook = any ? on_pc : NULL;
 }
 
-/* ---- shelved mods (M9 widescreen, 2026-11-25) ---- */
-
-static int dev_wide = -1; /* -1 = not looked up yet */
-
-static int dev_widescreen(void)
-{
-    if (dev_wide < 0) {
-        const char *e = getenv("BTDD_DEV_WIDESCREEN");
-        dev_wide = e && e[0] && strcmp(e, "0") != 0;
-    }
-    return dev_wide;
-}
-
+/* ---- shelved mods ---- */
+/* Native 16:9 widescreen (seamless sprites, shadows, clamped stage edges, and spawn-edge adjustment)
+ * is ready for players; no mods are currently shelved. */
 int mods_shelved(int i)
 {
-    return i >= 0 && i < n_mods && !strncmp(all[i]->id, "wide", 4) && !dev_widescreen();
+    (void)i;
+    return 0;
 }
 
 /* ---- settings ---- */
@@ -314,8 +305,6 @@ int mods_apply_arg(const char *arg)
     key[4 + len] = 0;
     if (mods_find(key + 4) < 0)
         return -1;
-    if (!strncmp(key + 4, "wide", 4))
-        dev_wide = 1; /* --mod widescreen etc.: the developer way back to the shelved mods */
     mods_apply_setting(key, eq ? eq + 1 : "on");
     return 0;
 }

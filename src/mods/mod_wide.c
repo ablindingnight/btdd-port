@@ -10,13 +10,13 @@
 
 const ModDef mod_widescreen = {
     "widescreen", "Widescreen (16:9)",
-    "424x240: extra columns from the level map where the stage allows it (black where not)",
+    "424x240 native widescreen with margin sprites, shadows, clamped stage edges, and spawn adjustment",
     MOD_DISPLAY, 0, 0, 0, NULL, 0,
 };
 
 const ModDef mod_widesprites = {
     "widesprites", "Widescreen sprites",
-    "draw enemies and players outside the original 256-pixel window too",
+    "draw enemies, shadows, and players seamlessly across the 16:9 view (always on with widescreen)",
     MOD_DISPLAY, 0, 0, 0, NULL, 0,
 };
 

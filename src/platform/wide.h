@@ -1,16 +1,7 @@
-/* M9 widescreen prototype (display only): a 424x240 picture = the game's 256x240 picture in the middle and 84
- * columns on each side drawn by the port from the level's block map (the NES has one 256-pixel nametable here, so
- * the extra columns exist only in the level data; docs/WIDESCREEN_NOTES.md, DATA_FORMATS.md sections 1-3).
- *
- * How the margins are placed: world X = camera X ($8E:$8D) + screen x; world Y = camera Y ($90:$8F) + screen y +
- * dy, where dy is found per frame by drawing the map under the visible picture and matching it against the
- * background the PPU drew (sample lines; last frame's dy first). Each line is then checked the same way: a line
- * whose middle does not match the map (status bar, transitions, text screens, the generated map of stage 4) gets
- * black margins, so nothing wrong is ever drawn. Blocks are drawn with the live CHR-RAM, palette and pattern
- * table; columns outside the map are black.
- *
- * Game logic is untouched: this reads RAM / PPU state after a frame. Sprites outside the 256-pixel window are not
- * drawn yet (the game culls them; see the notes). */
+/* Native 16:9 widescreen (424x240): seamless level-map margins, edge-clamped viewport (no black bars at
+ * stage starts/ends), full margin sprites + shadows without 256px seam chopping, smooth left-exit glide,
+ * and native spawn-edge adjustment so walk-in enemies enter from outside the 424px viewport.
+ * Reads the player's ROM through Nes.rom at run time; no game data is stored here. */
 #ifndef BTDD_WIDE_H
 #define BTDD_WIDE_H
 #include "nes/nes.h"
@@ -19,20 +10,57 @@
 
 #define WIDE_MARGIN 84
 #define WIDE_W (PPU_W + 2 * WIDE_MARGIN) /* 424: about 16:9 with 8:7 pixels */
+#define WIDE_MAX_GHOSTS 8
+
+typedef struct WideTrack {
+    uint8_t type;
+    uint8_t frame_id;
+    uint8_t flags;
+    uint8_t height;
+    uint8_t char_id;
+    int wx, wy, vx;
+    int valid;
+} WideTrack;
+
+typedef struct WideGhost {
+    int active;
+    int slot;
+    uint8_t frame_id;
+    uint8_t flags;
+    uint8_t height;
+    uint8_t char_id;
+    int wx, wy, vx;
+    int ttl;
+} WideGhost;
 
 typedef struct WideState {
     int dy, dx, have_dy;      /* calibration, kept between frames */
     int retry_wait;           /* frames until the next full search after a miss */
-    int sprites;              /* draw the entities the game culls (outside its window) into the margins */
+    int sprites;              /* draw entities + shadows in the margins (always on for native widescreen) */
     int hud;                  /* move the status bar halves to the edges */
+    int clamp_edges;          /* 1 = clamp 424px viewport inside [0, map_px] (zero stage-edge black void) */
     int hud_lines;            /* last frame: lines treated as the status bar */
+    int win_x;                /* X position of the 256px NES window inside [0, WIDE_W) (default WIDE_MARGIN) */
+    int view_x;               /* world X of column 0 of the 424px picture */
     /* last frame's statistics */
     int lines_widened;        /* lines whose margins were drawn from the map */
     int margin_entities;      /* entities drawn into the margins */
+    int spawns_pushed;        /* total walk-in enemies pushed past the 424px right edge */
     int calib_match;          /* per mille of matching sample pixels at the chosen dx, dy */
     int level, map_cols, map_rows;
+    /* tracking for smooth left-exit glide & spawn-edge push-out */
+    WideTrack track[15];
+    WideGhost ghosts[WIDE_MAX_GHOSTS];
+    uint8_t spawn_prev_type[15];
+    int last_camx;
+    int last_level;
 } WideState;
 
+/* Resets transient visual tracking (call on power-on, state load, or rewind). */
+void wide_reset(WideState *ws);
+/* Native spawn-edge adjustment for local play (call right after nes_run_frame): pushes walk-in enemies
+ * that spawn inside the visible right/left margin out past the 424px screen edge so nothing pops in. */
+void wide_adjust_spawns(WideState *ws, Nes *nes);
 /* Builds the wide picture (palette indices, emphasis per line in s->emph) from the frame just finished. */
 void wide_render(WideState *ws, const Nes *nes, const Screen *s, uint8_t out[PPU_H][WIDE_W]);
 /* 0xFFRRGGBB conversion like screen_to_rgb, for a WIDE_W-wide index picture */

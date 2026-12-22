@@ -209,7 +209,7 @@ static void test_widescreen(const Fm2 *m, PpuModel model, long frames, const cha
         if (ram_diff < 0 && memcmp(a.ram, b.ram, sizeof a.ram))
             ram_diff = f + 1;
         for (y = 0; y < PPU_H && center_bad < 0; y++)
-            if (memcmp(widx[y] + WIDE_MARGIN + 8, sa.idx[y] + 8, PPU_W - 8))
+            if (memcmp(widx[y] + ws.win_x + 8, sa.idx[y] + 8, PPU_W - 8))
                 center_bad = f + 1;
         widened += ws.lines_widened > 150;
         margin_entities += ws.margin_entities;

@@ -71,6 +71,51 @@ static const uint32_t *display_pixels = pixels;
 static float samples[AUDIO_RATE / 10];
 #ifdef BTDD_HAVE_M15
 static int use_m15 = 1;
+static int (*chained_mods_hook)(void *, Cpu *);
+static const uint8_t *chained_mods_map;
+static int (*chained_m15_hook)(void *, Cpu *);
+static const uint8_t *chained_m15_map;
+static uint8_t chained_pc_map[65536];
+
+static int on_chained_pc(void *ctx, Cpu *cpu)
+{
+    if (chained_mods_hook && chained_mods_map && chained_mods_map[cpu->pc]) {
+        if (chained_mods_hook(ctx, cpu))
+            return 1;
+        return 0;
+    }
+    if (chained_m15_hook && chained_m15_map && chained_m15_map[cpu->pc])
+        return chained_m15_hook(ctx, cpu);
+    return 0;
+}
+
+static void attach_engine_hooks(void)
+{
+    mods_attach(&nes);
+    chained_mods_hook = nes.cpu.pc_hook;
+    chained_mods_map = nes.cpu.pc_hook_map;
+    if (!use_m15)
+        return;
+    m15_attach(&nes);
+    if (!chained_mods_hook)
+        return;
+    chained_m15_hook = nes.cpu.pc_hook;
+    chained_m15_map = nes.cpu.pc_hook_map;
+    if (chained_m15_hook && chained_m15_map) {
+        /* Logic mods may dynamically mark return PCs in chained_mods_map (MOD_AFTER), so cover all PCs while active */
+        memset(chained_pc_map, 1, sizeof chained_pc_map);
+        nes.cpu.pc_hook_map = chained_pc_map;
+        nes.cpu.pc_hook = on_chained_pc;
+    } else {
+        nes.cpu.pc_hook_map = chained_mods_map;
+        nes.cpu.pc_hook = chained_mods_hook;
+    }
+}
+#else
+static void attach_engine_hooks(void)
+{
+    mods_attach(&nes);
+}
 #endif
 
 static uint32_t *sdl_load_hdpack_png(const char *path, int *w, int *h, void *user)
@@ -136,6 +181,62 @@ static void attach_apu(void)
     apu_set_buffer(&nes.apu, samples, sizeof samples / sizeof samples[0]);
 }
 
+static WideState wide_state;
+
+/* ---- automatic session log (btdd.log next to btdd.cfg) ---- */
+static FILE *session_log;
+static SDL_LogOutputFunction default_log_fn;
+static void *default_log_ud;
+static Uint64 log_start_ns;
+
+static void SDLCALL session_log_output(void *userdata, int category, SDL_LogPriority priority, const char *message)
+{
+    (void)userdata;
+    if (default_log_fn)
+        default_log_fn(default_log_ud, category, priority, message);
+    if (session_log) {
+        double secs = log_start_ns ? (double)(SDL_GetTicksNS() - log_start_ns) / 1e9 : 0.0;
+        fprintf(session_log, "[+%08.3fs] %s\n", secs, message ? message : "");
+        fflush(session_log);
+    }
+}
+
+static void session_log_open(const Config *cfg)
+{
+    char path[1200];
+    const char *slash = NULL, *p;
+    if (!cfg || !cfg->path[0])
+        return;
+    for (p = cfg->path; *p; p++)
+        if (*p == '/' || *p == '\\')
+            slash = p;
+    if (slash) {
+        size_t dlen = (size_t)(slash - cfg->path);
+        if (dlen + 12 >= sizeof path)
+            return;
+        memcpy(path, cfg->path, dlen);
+        snprintf(path + dlen, sizeof path - dlen, "/btdd.log");
+    } else {
+        snprintf(path, sizeof path, "btdd.log");
+    }
+    session_log = fopen(path, "w");
+    if (!session_log)
+        return;
+    log_start_ns = SDL_GetTicksNS();
+    SDL_GetLogOutputFunction(&default_log_fn, &default_log_ud);
+    SDL_SetLogOutputFunction(session_log_output, NULL);
+    SDL_Log("session log: %s", path);
+}
+
+static void session_log_close(void)
+{
+    if (!session_log)
+        return;
+    SDL_SetLogOutputFunction(default_log_fn, default_log_ud);
+    fclose(session_log);
+    session_log = NULL;
+}
+
 static void power_on(PpuModel model)
 {
     nes_init(&nes, &rom);
@@ -143,11 +244,8 @@ static void power_on(PpuModel model)
     screen_attach(&screen, &nes.ppu);
     lagspr_attach(&nes, &screen);
     attach_apu();
-    mods_attach(&nes);
-#ifdef BTDD_HAVE_M15
-    if (use_m15)
-        m15_attach(&nes);
-#endif
+    attach_engine_hooks();
+    wide_reset(&wide_state);
 }
 
 static void say(const char *text);
@@ -155,15 +253,18 @@ static void say(const char *text);
 /* F8 / F9: toggle a mod, apply it at once, keep it in btdd.cfg */
 /* The finished frame as RGB in `pixels`: the game's 256x240 picture, or the 424x240 one with the widescreen mod
  * (M9, src/platform/wide.c) when the video path supports it. */
-static void make_picture(Video *v)
+static void window_size(Video *v, const Config *cfg);
+
+static void make_picture(Video *v, const Config *cfg)
 {
-    static WideState ws;
     static uint8_t widx[PPU_H][WIDE_W];
     int f = mods_display_flags();
+    int old_w = v->pic_w ? v->pic_w : PPU_W;
     if ((f & MODS_DISPLAY_WIDESCREEN) && video_set_width(v, WIDE_W) == 0) {
-        ws.sprites = (f & MODS_DISPLAY_WIDE_SPRITES) != 0;
-        ws.hud = (f & MODS_DISPLAY_WIDE_HUD) != 0;
-        wide_render(&ws, &nes, &screen, widx);
+        wide_state.clamp_edges = 1;
+        wide_state.sprites = 1; /* native widescreen always renders margin sprites + shadows */
+        wide_state.hud = (f & MODS_DISPLAY_WIDE_HUD) != 0;
+        wide_render(&wide_state, &nes, &screen, widx);
         wide_to_rgb(&screen, widx, pixels, WIDE_W, (f & MODS_DISPLAY_WIDE_FADE) != 0);
         pixels_w = WIDE_W;
     } else {
@@ -171,6 +272,8 @@ static void make_picture(Video *v)
         screen_to_rgb(&screen, pixels, PPU_W);
         pixels_w = PPU_W;
     }
+    if (cfg && (v->pic_w ? v->pic_w : PPU_W) != old_w)
+        window_size(v, cfg);
     if (hdpack.loaded) {
         int sc = hdpack.scale;
         int out_w = pixels_w * sc, out_h = PPU_H * sc;
@@ -183,7 +286,7 @@ static void make_picture(Video *v)
             }
         }
         if (hd_pixels && hd_pixels_cap >= need && video_set_scale(v, sc) == 0) {
-            int x_off = (pixels_w == WIDE_W) ? WIDE_MARGIN : 0;
+            int x_off = (pixels_w == WIDE_W) ? wide_state.win_x : 0;
             const uint8_t *oam_ovr = ((f & MODS_DISPLAY_LAG_SPRITES) && screen.lag_use) ? screen.lag_oam : NULL;
             hdpack_render_frame(&hdpack, &nes.ppu, oam_ovr, pixels, pixels_w, pixels_w, x_off, hd_pixels, out_w);
             display_pixels = hd_pixels;
@@ -230,7 +333,15 @@ static void toggle_mod(const char *id, Config *cfg, int have_cfg)
     if (i < 0)
         return;
     mods_enable(i, !mods_enabled(i));
-    mods_attach(&nes);
+    if (!strcmp(id, "widescreen") && mods_enabled(i)) {
+        int ispr = mods_find("widesprites"), ihud = mods_find("widehud");
+        if (ispr >= 0)
+            mods_enable(ispr, 1);
+        if (ihud >= 0)
+            mods_enable(ihud, 1);
+        wide_reset(&wide_state);
+    }
+    attach_engine_hooks();
     screen_set_no_sprite_limit(mods_display_flags() & MODS_DISPLAY_NO_SPRITE_LIMIT);
     screen_set_lag_sprite_fix(mods_display_flags() & MODS_DISPLAY_LAG_SPRITES);
     if (mods_def(i)->value_min != mods_def(i)->value_max)
@@ -289,6 +400,7 @@ static long blob_restore(const uint8_t *b)
     int64_t f;
     nes_state_restore(&nes, b);
     mods_forget_pending(); /* the routine frames of pending after-hooks are gone */
+    wide_reset(&wide_state);
     memcpy(&screen, b + nes_state_size(), sizeof screen);
     memcpy(&f, b + nes_state_size() + sizeof screen, 8);
     return (long)f;
@@ -1474,6 +1586,14 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         }
         if (d->value_min == d->value_max) {
             mods_enable(i, !mods_enabled(i));
+            if (!strcmp(d->id, "widescreen") && mods_enabled(i)) {
+                int ispr = mods_find("widesprites"), ihud = mods_find("widehud");
+                if (ispr >= 0)
+                    mods_enable(ispr, 1);
+                if (ihud >= 0)
+                    mods_enable(ihud, 1);
+                wide_reset(&wide_state);
+            }
         } else { /* cycle: off, min..max */
             int v = mods_enabled(i) ? mods_value(i) : d->value_min - 1;
             v = wrap(v + dir, d->value_min - 1, d->value_max);
@@ -1481,7 +1601,7 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
             if (v >= d->value_min)
                 mods_set_value(i, v);
         }
-        mods_attach(&nes);
+        attach_engine_hooks();
         screen_set_no_sprite_limit(mods_display_flags() & MODS_DISPLAY_NO_SPRITE_LIMIT);
         screen_set_lag_sprite_fix(mods_display_flags() & MODS_DISPLAY_LAG_SPRITES);
         c->dirty = 1;
@@ -1852,7 +1972,7 @@ int main(int argc, char **argv)
     Rebind rb;
     const char *movie_path = NULL, *dump_path = NULL;
     long max_frames = -1, frame = 0, dumped = 0;
-    int i, quit = 0, paused = 0, have_cfg, no_audio = 0, selftest_on = 0, seen[SELFTEST_STEPS] = {0};
+    int i, quit = 0, paused = 0, have_cfg, no_audio = 0, no_log = 0, selftest_on = 0, seen[SELFTEST_STEPS] = {0};
     int net_cli = 0; /* 1 = --host, 2 = --join, 3 = --host-loopback */
     int slot = 0, states_test = 0, st_phase = 0, st_fail = 0, rewinding = 0, ff = 0, step, steps, pads_ready = 0;
     int menu_step = 0, menu_nav_ok = 0, menu_close_ok = 0; /* --selftest-gamepad, menu part */
@@ -1950,6 +2070,8 @@ int main(int argc, char **argv)
         }
         else if (!strcmp(argv[i], "--no-audio"))
             no_audio = 1;
+        else if (!strcmp(argv[i], "--no-log"))
+            no_log = 1;
 #ifdef BTDD_HAVE_M15
         else if (!strcmp(argv[i], "--no-m15"))
             use_m15 = 0;
@@ -1964,6 +2086,8 @@ int main(int argc, char **argv)
                         "[--selftest-states] [--console] | online: [--host [PORT]] [--join IP:PORT] [--join-code CODE] "
                         "[--net-delay 0-3] [--host-loopback [PORT]] [--net-loopback] [--selftest-netpad [late]] [--window-shot PNG MS]");
     }
+    if (!no_log && have_cfg)
+        session_log_open(&cfg);
     if (!have_cfg)
         SDL_Log("could not read or create btdd.cfg; using defaults");
     else
@@ -2398,7 +2522,7 @@ int main(int argc, char **argv)
             if ((movie.frames && (long)net.reported >= movie.count) || (max_frames >= 0 && (long)net.reported >= max_frames) ||
                 (netsave_test && net.state == NET_GONE)) /* the self-test's other instance finished first */
                 quit = 1;
-            make_picture(&video);
+            make_picture(&video, &cfg);
             net_card_update();
             video_present(&video, display_pixels, lines, overlay(&rb, &cfg, 0, lines));
             if (window_shot && SDL_GetTicksNS() - start_ns > (Uint64)window_shot_ms * 1000000u) {
@@ -2426,7 +2550,7 @@ int main(int argc, char **argv)
             } else {
                 say("<< rewind: start of the history");
             }
-            make_picture(&video);
+            make_picture(&video, &cfg);
             video_present(&video, display_pixels, lines, overlay(&rb, &cfg, 0, lines));
             continue;
         }
@@ -2478,6 +2602,8 @@ int main(int argc, char **argv)
                 nes_set_pads(&nes, read_pad(&cfg, 0, gp[0]), read_pad(&cfg, 1, gp[1]));
             }
             nes_run_frame(&nes);
+            if (!net_on && !movie.frames && (mods_display_flags() & MODS_DISPLAY_WIDESCREEN))
+                wide_adjust_spawns(&wide_state, &nes);
             frame++;
             if (vjoy) {
                 int k;
@@ -2503,14 +2629,28 @@ int main(int argc, char **argv)
             if (states_test && st_phase == 4)
                 steps = cfg.ff_speed; /* the rest of the movie with fast-forward's frame loop */
         }
-        make_picture(&video);
+        make_picture(&video, &cfg);
         video_present(&video, display_pixels, lines, overlay(&rb, &cfg, 0, lines));
 
         if (max_frames >= 0 && frame >= max_frames)
             quit = 1;
     }
 
-    SDL_Log("ran %ld frames", frame);
+    {
+        double secs = (double)(SDL_GetTicksNS() - start_ns) / 1e9;
+        double fps = secs > 0.05 ? (double)frame / secs : 0.0;
+#ifdef BTDD_HAVE_M15
+        uint64_t cc = 0, fc = 0;
+        m15_get_stats(&cc, &fc);
+        SDL_Log("session summary: %ld frames in %.2fs (%.1f fps) | lag_frames=%u | audio_dropped=%llu | m15_calls=%llu | wide_spawns_pushed=%d",
+                frame, secs, fps, (unsigned)screen.lag_frames, (unsigned long long)nes.apu.samples_dropped,
+                (unsigned long long)cc, wide_state.spawns_pushed);
+#else
+        SDL_Log("session summary: %ld frames in %.2fs (%.1f fps) | lag_frames=%u | audio_dropped=%llu | wide_spawns_pushed=%d",
+                frame, secs, fps, (unsigned)screen.lag_frames, (unsigned long long)nes.apu.samples_dropped,
+                wide_state.spawns_pushed);
+#endif
+    }
     if (dump)
         fclose(dump);
     if (states_test) {
@@ -2579,6 +2719,7 @@ int main(int argc, char **argv)
     hd_pixels = NULL;
     fm2_free(&movie);
     net_stop();
+    session_log_close();
     SDL_Quit();
     return quit == 2 ? 1 : 0;
 }
