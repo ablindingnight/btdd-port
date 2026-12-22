@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""package.py: build the tester zip (Windows, MSVC).
+"""package.py: build the Windows release installer and portable zip (MSVC).
 
   python tools/package.py [--out DIR] [--skip-build] [--rom ROM] [--no-test]
 
@@ -12,7 +12,7 @@
 4. Builds the per-user installer OUT/PondToPavement-setup-<date>.exe with Inno Setup (installer/PondToPavement.iss;
    ISCC from the ISCC environment variable, the per-user Programs folder or Program Files; skipped with a note
    if absent or with --no-installer) and test-installs it silently into a temporary folder (no shortcuts), checks the files, then uninstalls it.
-5. Zips to OUT/PondToPavement-tester-<date>.zip, audits the zip's files again (extracted to a fresh folder) and, with
+5. Zips to OUT/PondToPavement-portable-<date>.zip, audits the zip's files again (extracted to a fresh folder) and, with
    --rom, runs "PondToPavement --selftest --rom ROM" from that folder with settings and cache kept inside it.
 OUT defaults to ..\\..\\release (C:\\Users\\...\\Battle\\release), outside the repo.
 """
@@ -236,7 +236,7 @@ def main():
     print('staged:', dest)
     ok &= audit(dest)
     ok &= deps_ok(dest)
-    zpath = os.path.join(a.out, 'PondToPavement-tester-%s%s.zip' % (date, a.suffix))
+    zpath = os.path.join(a.out, 'PondToPavement-portable-%s%s.zip' % (date, a.suffix))
     if os.path.exists(zpath):
         os.remove(zpath)
     with zipfile.ZipFile(zpath, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
