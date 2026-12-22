@@ -245,11 +245,36 @@ def _header_key(path):
     return (int(m.group(1)), int(m.group(2), 16)) if m else None
 
 
-def private_file(name, bank, for_write=False):
+_KEY_TO_PRIVATE_CACHE = None
+
+
+def _key_to_private():
+    global _KEY_TO_PRIVATE_CACHE
+    if _KEY_TO_PRIVATE_CACHE is None:
+        m = {}
+        if os.path.isdir(PRIVATE):
+            for f in sorted(os.listdir(PRIVATE)):
+                if not f.endswith('.c'):
+                    continue
+                p = os.path.join(PRIVATE, f)
+                k = _header_key(p)
+                if k and k not in m:
+                    m[k] = p
+        _KEY_TO_PRIVATE_CACHE = m
+    return _KEY_TO_PRIVATE_CACHE
+
+
+def private_file(name, bank, for_write=False, start=None):
     """The passing C of routine `name` in `bank`. Names repeat across banks (32 of them), so the file is
-    name.c, or name_b<bank>.c when name.c belongs to another bank; the header line says which bank."""
+    name.c, or name_b<bank>.c when name.c belongs to another bank; the header line says which bank.
+    When `start` is given, also falls back to matching by (bank, start) header so renaming routines in
+    btdd-decomp never orphans existing passing C files."""
     for p in (os.path.join(PRIVATE, name + '.c'), os.path.join(PRIVATE, '%s_b%d.c' % (name, bank))):
         if os.path.isfile(p) and (_header_key(p) or (bank,))[0] == bank:
+            return p
+    if start is not None and not for_write:
+        p = _key_to_private().get((bank, start))
+        if p and os.path.isfile(p):
             return p
     if for_write:
         p = os.path.join(PRIVATE, name + '.c')

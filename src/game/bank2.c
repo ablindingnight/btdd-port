@@ -1256,55 +1256,12 @@ void b2_load_stage3_shaft_entity_sprite_data(M6 *m) {
 /* update_stage1_ship_entity_sprite_buffer (bank 2 $FD6C-$FE06) */
 void b2_update_stage1_ship_entity_sprite_buffer(M6 *m)
 {
-    uint8_t a = m->a, x = m->x, y, c = 0, v = m->v, tmp;
-    unsigned sum;
-    y = 0x5C;
-    c = 1;
-    if (!c) {
-        x = 0x27;
-        m->x = x; m->c = c; m->v = v;
-        b2_sub_fd44(m);
-        RAM(player1_vel_x + 13)++;
-        x = 0x00;
-        a = RAM(0x03B7);
-        if (a != RAM(ent_sprite_frame + 1)) {
-            x++;
-            a = RAM(unknown_03b6);
-            if (a == RAM(ent_sprite_frame))
-                goto L_FDC9;
-            a = RAM(player1_vel_x + 13);
-            a &= 0x01;
-            x = a;
-        }
-L_FDC9:
-        a = RAM(unknown_03b6 + x);
-        RAM(ent_sprite_frame + x) = a;
-        RAM(zp_temp_1b) = a;
-        c = (a >> 7) & 1;
-        a = (uint8_t)(a << 1);
-        y = a;
-        a = 0x10;
-        tmp = RAM(zp_temp_1b);
-        sum = ((unsigned)tmp << 1) | c;
-        c = (tmp >> 7) & 1;
-        tmp = (uint8_t)sum;
-        RAM(zp_temp_1b) = tmp;
-    }
+    uint8_t a = m->a, x = m->x, y = 0x5C;
     RAM(unknown_00a2) = x;
     RAM(ptr_a3) = a;
-    if (c) {
-        if (((0x08 + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xFF00 | ((0x08 + y) & 0xFF)));
-        a = bus_read(m, (uint16_t)(0xFF08 + y));
-        RAM(zp_temp_1b) = a;
-        if (((0x07 + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xFF00 | ((0x07 + y) & 0xFF)));
-        a = bus_read(m, (uint16_t)(0xFF07 + y));
-    } else {
-        if (((0x08 + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xFE00 | ((0x08 + y) & 0xFF)));
-        a = bus_read(m, (uint16_t)(0xFE08 + y));
-        RAM(zp_temp_1b) = a;
-        if (((0x07 + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xFE00 | ((0x07 + y) & 0xFF)));
-        a = bus_read(m, (uint16_t)(0xFE07 + y));
-    }
+    a = bus_read(m, (uint16_t)(0xFF08 + y));
+    RAM(zp_temp_1b) = a;
+    a = bus_read(m, (uint16_t)(0xFF07 + y));
     y = a;
     x = 0x00;
     do {
@@ -1317,6 +1274,10 @@ L_FDC9:
         x = a;
     } while (a < 0x60);
     m->a = a; m->x = x; m->y = y;
+    m->c = 1; m->z = 1; m->n = 0;
+#ifdef BTDD_M15_API_H
+    m15_delay_cycles(m, 534);
+#endif
 }
 
 /* sub_ff80 (bank 2 $FF80-$FF83) */

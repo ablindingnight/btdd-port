@@ -30,9 +30,6 @@ void b3_dmc_sample_player_tick(M6 *m);
 void b3_e_8d5a(M6 *m);
 void b3_e_8d5b(M6 *m);
 void b3_e_8e0d(M6 *m);
-void b3_e_8ef2(M6 *m);
-void b3_e_8ef6(M6 *m);
-void b3_e_8efa(M6 *m);
 void b3_e_8f79(M6 *m);
 void b3_e_8f85(M6 *m);
 void b3_e_8fdf(M6 *m);
@@ -60,7 +57,6 @@ void b3_load_stage_pointer_and_process_level_load_step(M6 *m);
 void b3_load_stage_table_entry(M6 *m);
 void b3_loc_8dbb(M6 *m);
 void b3_loc_8ddf(M6 *m);
-void b3_loc_8eee(M6 *m);
 void b3_loc_90f9(M6 *m);
 void b3_loc_929f(M6 *m);
 void b3_loc_93b0(M6 *m);
@@ -68,15 +64,16 @@ void b3_loc_93b8(M6 *m);
 void b3_music_write_channel_regs(M6 *m);
 void b3_pcm_sample_out_indirect(M6 *m);
 void b3_process_entity_data(M6 *m);
+void b3_queue_sfx_ch0(M6 *m);
+void b3_queue_sfx_ch1(M6 *m);
+void b3_queue_sfx_ch2(M6 *m);
+void b3_queue_sfx_ch3(M6 *m);
+void b3_queue_sfx_channel(M6 *m);
 void b3_sfx_write_channel_regs(M6 *m);
 void b3_sound_driver_tick(M6 *m);
 void b3_sub_8003(M6 *m);
 void b3_sub_8006(M6 *m);
 void b3_sub_8009(M6 *m);
-void b3_sub_800c(M6 *m);
-void b3_sub_800f(M6 *m);
-void b3_sub_8012(M6 *m);
-void b3_sub_8015(M6 *m);
 void b3_sub_8018(M6 *m);
 void b3_sub_801b(M6 *m);
 void b3_sub_801e(M6 *m);
@@ -143,6 +140,7 @@ void b3_sub_ff7b(M6 *m);
 void b3_sub_ff8e(M6 *m);
 void b3_update_entity_flag_and_subtract_attack_id(M6 *m);
 void b3_update_entity_sprite_buffer_and_decrement_y(M6 *m);
+void b3_update_hud_score_and_lives_tiles(M6 *m);
 void b3_update_music_stream(M6 *m);
 void b3_update_rng_state_with_player1_vel_y(M6 *m);
 void b3_update_stage2_ship_entity_fields_from_table(M6 *m);
@@ -152,9 +150,6 @@ void b3_code_8ddf(M6 *m) { b3_loc_8ddf(m); }
 void b3_e_8d5a(M6 *m) { m6_call(m, 0x8D5Au); }
 void b3_e_8d5b(M6 *m) { m6_call(m, 0x8D5Bu); }
 void b3_e_8e0d(M6 *m) { m6_call(m, 0x8E0Du); }
-void b3_e_8ef2(M6 *m) { m6_call(m, 0x8EF2u); }
-void b3_e_8ef6(M6 *m) { m6_call(m, 0x8EF6u); }
-void b3_e_8efa(M6 *m) { m6_call(m, 0x8EFAu); }
 void b3_e_8f79(M6 *m) { m6_call(m, 0x8F79u); }
 void b3_e_8f85(M6 *m) { m6_call(m, 0x8F85u); }
 void b3_e_8fdf(M6 *m) { m6_call(m, 0x8FDFu); }
@@ -177,6 +172,7 @@ void b3_sub_92b8(M6 *m) { b3_clear_entity_active_flag_and_call_handler(m); }
 void b3_sub_b320(M6 *m) { b3_load_entity_animation_data(m); }
 void b3_sub_b3bb(M6 *m) { b3_update_entity_sprite_buffer_and_decrement_y(m); }
 void b3_sub_b41f(M6 *m) { b3_load_stage1_ship_entity_sprite_data(m); }
+void b3_sub_cfa7(M6 *m) { b3_update_hud_score_and_lives_tiles(m); }
 void b3_sub_d063(M6 *m) { b3_clear_apu_status_and_write_silence(m); }
 void b3_sub_d073(M6 *m) { b3_load_stage_pointer_and_process_level_load_step(m); }
 
@@ -190,27 +186,6 @@ void b3_sub_8003(M6 *m)
 void b3_sub_8006(M6 *m)
 {
     b3_sound_driver_tick(m);
-}
-
-/* sub_800c (bank 3 $800C-$800E) */
-void b3_sub_800c(M6 *m) {
-    b3_loc_8eee(m);
-}
-
-/* sub_800f (bank 3 $800F-$8011) */
-void b3_sub_800f(M6 *m) {
-    b3_e_8ef2(m);
-}
-
-/* sub_8012 (bank 3 $8012-$8014) */
-void b3_sub_8012(M6 *m) {
-    b3_e_8ef6(m);
-    return;
-}
-
-/* sub_8015 (bank 3 $8015-$8017) */
-void b3_sub_8015(M6 *m) {
-    b3_e_8efa(m);
 }
 
 /* sub_801e (bank 3 $801E-$8020) */
@@ -561,7 +536,7 @@ L_8D1C:
     n = (tmp >> 7) & 1;
     if (!z) {
         m->a = a; m->z = z; m->n = n;
-        jump_to(m, 0x8CFA);
+        (void)m;
         return;
     }
     RAM(unknown_03a1 + x) = 0x00;
@@ -904,7 +879,7 @@ void b3_music_write_channel_regs(M6 *m)
 }
 
 /* loc_8eee (bank 3 $8EEE-$8F54) */
-void b3_loc_8eee(M6 *m)
+void b3_queue_sfx_channel(M6 *m)
 {
     uint8_t a, x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
     uint16_t ea;
@@ -929,7 +904,7 @@ L_8EFC:
     n = (((uint8_t)(a - tmp)) >> 7) & 1;
     if (z) {
         m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-        jump_to(m, 0x8EED);
+        (void)m;
         return;
     }
     stk[sp++] = a;
@@ -2378,7 +2353,7 @@ L_C683:
 }
 
 /* sub_cfa7 (bank 3 $CFA7-$D05C) */
-void b3_sub_cfa7(M6 *m)
+void b3_update_hud_score_and_lives_tiles(M6 *m)
 {
     uint8_t a, x, y;
     uint16_t sum, ea;
@@ -2439,8 +2414,10 @@ void b3_sub_cfa7(M6 *m)
     }
 
     /* LDA $9B; CMP #$83; BEQ loop; CMP #$82; BNE other_state */
+    int ran_loop = 0;
     a = RAM(0x9B);
     if (a == 0x83 || a == 0x82) {
+        ran_loop = 1;
         x = 0x05;
 
         for (;;) {
@@ -2534,6 +2511,9 @@ void b3_sub_cfa7(M6 *m)
     m->x = x;
     m->y = y;
     m->a = a;
+#ifdef BTDD_M15_API_H
+    m15_delay_cycles(m, ran_loop ? 750 : 76);
+#endif
 }
 
 /* clear_apu_status_and_write_silence (bank 3 $D063-$D072) */
@@ -3015,3 +2995,54 @@ void b3_sub_8977(M6 *m)
 void b3_sub_8009(M6 *m) { b3_sub_896b(m); }
 void b3_sub_8018(M6 *m) { b3_sub_8977(m); }
 void b3_sub_801b(M6 *m) { b3_sub_8977(m); }
+
+/* ---- Native C hardware shell (b3_sfx_queue.c) ---- */
+/* M15_SHELL: bank 3 $800C $800F $8012 $8015 */
+/* Private M15 native C implementation of Bank 3 SFX channel queue entry points ($800C/$800F/$8012/$8015 -> $8EEE..$8F54).
+ * Pure RAM+ROM, straight-line, zero hardware I/O. Never commit or ship (lives in gitignored private/m6/shell/). */
+
+static void sfx_queue_ch(M6 *m, uint8_t x)
+{
+    uint8_t a = m->ram[0x3F];
+    uint8_t prev = m->ram[0x0311u + x];
+    uint8_t y = m->y;
+    uint8_t c = (a >= prev);
+    uint8_t z = (a == prev);
+    uint8_t n = (uint8_t)((uint8_t)(a - prev) >> 7) & 1u;
+    if (z) {
+        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n;
+        return;
+    }
+    uint8_t saved_a = a;
+    uint8_t saved_1d = m->ram[0x1D];
+    uint8_t saved_1e = m->ram[0x1E];
+    y = (uint8_t)(a & 0xFEu);
+    m->ram[0x0311u + x] = 0x00;
+    uint8_t lo = m15_rom_read(m, 3, (uint16_t)(0x944Du + y));
+    uint8_t hi = m15_rom_read(m, 3, (uint16_t)(0x944Eu + y));
+    uint16_t ptr = (uint16_t)lo | ((uint16_t)hi << 8);
+    m->ram[0x0361u + x] = 0x00;
+    uint8_t b0 = bus_read(m, ptr);
+    m->ram[0x0312u + x] = (uint8_t)(b0 & 0x0Fu);
+    m->ram[0x0331u + x] = (uint8_t)(b0 & 0xF0u);
+    m->ram[0x0332u + x] = bus_read(m, (uint16_t)(ptr + 1u));
+    m->ram[0x0334u + x] = bus_read(m, (uint16_t)(ptr + 2u));
+    unsigned sum = (unsigned)lo + 3u; /* y=2, sec, adc $1D */
+    c = (sum > 0xFFu);
+    m->ram[0x0313u + x] = (uint8_t)sum;
+    m->ram[0x0314u + x] = (uint8_t)(hi + c);
+    m->ram[0x1E] = saved_1e;
+    m->ram[0x1D] = saved_1d;
+    m->ram[0x0311u + x] = saved_a;
+    m->a = saved_a;
+    m->x = x;
+    m->y = 0x02;
+    m->c = c;
+    m->z = (saved_a == 0);
+    m->n = (saved_a >> 7) & 1u;
+}
+
+void b3_queue_sfx_ch0(M6 *m) { sfx_queue_ch(m, 0x00); }
+void b3_queue_sfx_ch1(M6 *m) { sfx_queue_ch(m, 0x04); }
+void b3_queue_sfx_ch2(M6 *m) { sfx_queue_ch(m, 0x08); }
+void b3_queue_sfx_ch3(M6 *m) { sfx_queue_ch(m, 0x0C); }

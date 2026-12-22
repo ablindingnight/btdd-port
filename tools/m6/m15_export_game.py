@@ -62,9 +62,25 @@ def compute_routine_cycles(rom_prg, bank, start, end):
     if not rom_prg:
         return min(60000, max(12, (end - start + 1) * 2))
     mem = rom_prg[bank * 0x8000:(bank + 1) * 0x8000]
-    # Exact fixed-iteration loop: b0:$8609 (stir_random_seed: ldx #3 .. dex; bpl -> 163 cycles exact)
-    if bank == 0 and start == 0x8609:
-        return 163
+    # Exact / worst-case cycle counts for cycle-instrumented & fixed-iteration loops
+    CYC_OVERRIDES = {
+        (0, 0x8609): 163,   # stir_random_seed (exact 4-iter fixed loop)
+        (0, 0x8B5F): 450,   # update_attack_id_and_timer_bits (instrumented)
+        (0, 0xEE43): 778,   # clear_entity_collision_buffer (instrumented)
+        (2, 0xFD6C): 534,   # update_stage1_ship_entity_sprite_buffer (exact 16-iter fixed loop)
+        (3, 0xCFA7): 800,   # sub_cfa7 (instrumented HUD tile updater)
+        (4, 0xAF7C): 3852,  # sub_af7c (instrumented CHR-RAM buffer builder)
+        (5, 0x9F08): 1701,  # b5_nt_prep (instrumented nametable strip prep)
+        (5, 0xB501): 781,   # b5_stage1_floor (instrumented floor/slope collision)
+        (6, 0x813D): 385,   # update_entity_sprite_buffer_and_decrement_timer (instrumented)
+        (6, 0x8168): 1800,  # draw_entity_shadows (instrumented)
+        (6, 0x81EB): 1031,  # hide_remaining_oam_sprites (instrumented)
+        (6, 0x81F8): 1200,  # update_stage5_entity_metasprite_attributes (instrumented)
+        (6, 0x82D1): 3000,  # sub_82d1 (instrumented Stage 5 particle loop)
+        (6, 0xFE19): 2569,  # reset_oam_buffer (exact 64-iter instrumented)
+    }
+    if (bank, start) in CYC_OVERRIDES:
+        return CYC_OVERRIDES[(bank, start)]
     p = start
     total = 0
     straight = True
@@ -177,7 +193,7 @@ def export_all(out_dir=OUT_DIR):
     all_texts = []
     for r in all_routs:
         if (r['bank'], r['start']) in passing:
-            p = m6_test.private_file(r['name'], r['bank'])
+            p = m6_test.private_file(r['name'], r['bank'], start=r['start'])
             if p and os.path.isfile(p):
                 all_texts.append(open(p, encoding='utf-8', errors='replace').read())
     ram_defs = collect_ram_defines(all_texts)
@@ -314,7 +330,7 @@ extern const int m15_rout_count;
         for r in brouts:
             nm2a[r['name']] = r['start']
             if (bank, r['start']) in passing:
-                p = m6_test.private_file(r['name'], bank)
+                p = m6_test.private_file(r['name'], bank, start=r['start'])
                 if p and os.path.isfile(p):
                     a2c[r['start']] = (r['name'], p)
         for (b, a), nm in entries.items():
@@ -332,7 +348,17 @@ extern const int m15_rout_count;
         nm2a = bank_name_to_addr[bank]
         for r in brouts:
             key = (bank, r['start'])
-            if r['start'] in a2c:
+            if key in shell_by_key:
+                # Bank 3 SFX channel queue ($800C/$800F/$8012/$8015) is pure straight-line RAM+ROM (LIVE_SAFE).
+                # Bank 5 nametable prep (b5_sub_9f08) is cycle-instrumented pure RAM+ROM (GAMEPLAY_SAFE).
+                # Bank 5 VRAM blitter ($80EA) and Bank 3 PCM drums are VBlank/APU-timed (not hooked in live play).
+                is_sfx_q = (bank == 3 and r['start'] in (0x800C, 0x800F, 0x8012, 0x8015))
+                is_nt_prep = (bank == 5 and r['start'] == 0x9F08)
+                is_b5_floor = (bank == 5 and r['start'] in (0xB501, 0xB5EC, 0xB66E))
+                live_safe[key] = is_sfx_q
+                gameplay_safe[key] = is_sfx_q or is_nt_prep or is_b5_floor
+                live_deps[key] = []
+            elif r['start'] in a2c:
                 rname, p = a2c[r['start']]
                 txt = open(p, encoding='utf-8', errors='replace').read()
                 # Never mark PPU-register/VBlank-timing, APU-PCM, dynamic jump_to/m6_call, or cycle-delay loops
@@ -342,8 +368,17 @@ extern const int m15_rout_count;
                 has_exact_delay = 'm15_delay_cycles(' in txt
                 is_pure_delay = has_var_loop and ('RAM(' not in txt and 'bus_write(' not in txt and 'm->ram[' not in txt)
                 is_delay_loop = is_pure_delay or (bank == 0 and r['start'] == 0xFFEB) or (bank == 6 and r['start'] == 0x9A54)
-                base_bad = (polls_ppustatus(txt) or is_delay_loop or
-                            bool(re.search(r'\b(?:jump_to|m6_call)\s*\(', txt)) or
+                # Check if any jump_to/m6_call targets something OTHER than a 1-byte RTS (0x60)
+                has_non_rts_jt = False
+                for fn_jt, arg_jt in re.findall(r'\b(jump_to|m6_call)\s*\(\s*m\s*,\s*([^)]+)\)', txt):
+                    arg_jt = arg_jt.strip()
+                    if fn_jt == 'jump_to' and re.match(r'^0x[0-9a-fA-F]+$', arg_jt) and rom_prg is not None:
+                        ta_jt = int(arg_jt, 16)
+                        if ta_jt >= 0x8000 and rom_prg[bank * 0x8000 + (ta_jt - 0x8000)] == 0x60:
+                            continue
+                    has_non_rts_jt = True
+                    break
+                base_bad = (polls_ppustatus(txt) or is_delay_loop or has_non_rts_jt or
                             any(hw in txt for hw in ('0x2000', '0x2001', '0x2002', '0x2003', '0x2004', '0x2005', '0x2006', '0x2007',
                                                      '0x4014', '0x4011', '0x4016', '0x4017', '0xFFB', '0xFFC')))
                 bad = base_bad or has_var_loop
@@ -402,14 +437,6 @@ extern const int m15_rout_count;
                 live_safe[key] = not bad
                 gameplay_safe[key] = not gp_bad
                 live_deps[key] = deps
-            elif key in shell_by_key:
-                # Bank 5 nametable prep (b5_sub_9f08) is pure RAM+ROM; VRAM blitter ($80EA) and PCM drums are VBlank/APU-timed
-                _, sdefs = shell_by_key[key]
-                sym = 'b%d_%s' % (bank, r['name'])
-                is_nt_prep = False  # b5_sub_9f08 is variable-cycle without per-strip delay accounting yet
-                live_safe[key] = False
-                gameplay_safe[key] = is_nt_prep
-                live_deps[key] = []
             else:
                 live_safe[key] = False
                 gameplay_safe[key] = False
@@ -448,7 +475,7 @@ extern const int m15_rout_count;
         for r in brouts:
             name_to_addr[r['name']] = r['start']
             if (bank, r['start']) in passing:
-                p = m6_test.private_file(r['name'], bank)
+                p = m6_test.private_file(r['name'], bank, start=r['start'])
                 if p and os.path.isfile(p):
                     addr_to_c[r['start']] = (r['name'], p)
         for (b, a), nm in entries.items():
@@ -496,7 +523,25 @@ extern const int m15_rout_count;
         for r in brouts:
             sym = 'b%d_%s' % (bank, r['name'])
             est_cyc = compute_routine_cycles(rom_prg, bank, r['start'], r['end'])
-            if r['start'] in addr_to_c:
+            if (bank, r['start']) in shell_by_key:
+                _, sdefs = shell_by_key[(bank, r['start'])]
+                flags = 0x01 | 0x08
+                if live_safe.get((bank, r['start']), False):
+                    flags |= 0x10
+                    total_live += 1
+                if gameplay_safe.get((bank, r['start']), False):
+                    flags |= 0x20
+                    total_gp += 1
+                total_c += 1
+                if sym in sdefs:
+                    defined_syms.add(r['name'])
+                    dispatch_decls.append('void %s(M6 *m);' % sym)
+                    dispatch_rows.append('    { %d, 0x%04Xu, 0x%04Xu, 0x%02Xu, %u, "%s", %s },' % (
+                        bank, r['start'], r['end'], flags, est_cyc, r['name'], sym))
+                else:
+                    dispatch_rows.append('    { %d, 0x%04Xu, 0x%04Xu, 0x%02Xu, %u, "%s", NULL },' % (
+                        bank, r['start'], r['end'], flags, est_cyc, r['name']))
+            elif r['start'] in addr_to_c:
                 rname, p = addr_to_c[r['start']]
                 defined_syms.add(rname)
                 txt = open(p, encoding='utf-8', errors='replace').read()
@@ -520,6 +565,14 @@ extern const int m15_rout_count;
                 clean = re.sub(r'\bvoid\s+routine\s*\(', 'void %s(' % sym, clean, count=1)
                 # Normalize any legacy 1-arg bus_read(addr) -> bus_read(m, addr)
                 clean = re.sub(r'\bbus_read\s*\(\s*(?!m\s*,)', 'bus_read(m, ', clean)
+                # Replace constant jump_to(m, 0xXXXX) targeting a 1-byte RTS (0x60) with no-op
+                if rom_prg is not None:
+                    def _repl_rts_jt(m_jt):
+                        ta_jt = int(m_jt.group(1), 16)
+                        if ta_jt >= 0x8000 and rom_prg[bank * 0x8000 + (ta_jt - 0x8000)] == 0x60:
+                            return '(void)m'
+                        return m_jt.group(0)
+                    clean = re.sub(r'\bjump_to\s*\(\s*m\s*,\s*(0x[0-9a-fA-F]+)\s*\)', _repl_rts_jt, clean)
                 # Rewrite intra-bank callee calls `callee(m)` -> `b<N>_callee(m)`
                 for cn in sorted(callees_used, key=len, reverse=True):
                     if cn in called_syms:
@@ -544,24 +597,6 @@ extern const int m15_rout_count;
                 dispatch_decls.append('void %s(M6 *m);' % sym)
                 dispatch_rows.append('    { %d, 0x%04Xu, 0x%04Xu, 0x%02Xu, %u, "%s", %s },' % (
                     bank, r['start'], r['end'], flags, est_cyc, rname, sym))
-            elif (bank, r['start']) in shell_by_key:
-                _, sdefs = shell_by_key[(bank, r['start'])]
-                flags = 0x01 | 0x08
-                if live_safe.get((bank, r['start']), False):
-                    flags |= 0x10
-                    total_live += 1
-                if gameplay_safe.get((bank, r['start']), False):
-                    flags |= 0x20
-                    total_gp += 1
-                total_c += 1
-                if sym in sdefs:
-                    defined_syms.add(r['name'])
-                    dispatch_decls.append('void %s(M6 *m);' % sym)
-                    dispatch_rows.append('    { %d, 0x%04Xu, 0x%04Xu, 0x%02Xu, %u, "%s", %s },' % (
-                        bank, r['start'], r['end'], flags, est_cyc, r['name'], sym))
-                else:
-                    dispatch_rows.append('    { %d, 0x%04Xu, 0x%04Xu, 0x%02Xu, %u, "%s", NULL },' % (
-                        bank, r['start'], r['end'], flags, est_cyc, r['name']))
             else:
                 dispatch_rows.append('    { %d, 0x%04Xu, 0x%04Xu, 0x00u, %u, "%s", NULL },' % (
                     bank, r['start'], r['end'], est_cyc, r['name']))

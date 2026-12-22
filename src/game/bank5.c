@@ -23,7 +23,9 @@
 #endif
 
 /* Forward declarations for all routines in bank 5 */
+void b5_apply_stage1_floor_height(M6 *m);
 void b5_calc_stage2_ship_entity_z_diff(M6 *m);
+void b5_check_entity_floor_and_pit(M6 *m);
 void b5_check_entity_z_threshold_and_call_handler(M6 *m);
 void b5_check_stage1_ship_entity_x_alignment(M6 *m);
 void b5_check_stage3_shaft_entity_flags_and_call_handler(M6 *m);
@@ -69,6 +71,7 @@ void b5_e_b9f5(M6 *m);
 void b5_e_ba12(M6 *m);
 void b5_e_ba14(M6 *m);
 void b5_e_ba99(M6 *m);
+void b5_eval_stage_slope_offset(M6 *m);
 void b5_init_entity_state_index_and_load_fields(M6 *m);
 void b5_init_entity_z_and_x_from_camera(M6 *m);
 void b5_load_entity_xy_from_stage_table(M6 *m);
@@ -97,7 +100,7 @@ void b5_loc_b209(M6 *m);
 void b5_loc_b261(M6 *m);
 void b5_loc_b2dd(M6 *m);
 void b5_loc_b4eb(M6 *m);
-void b5_loc_b5ec(M6 *m);
+void b5_prep_nametable_scroll_strip(M6 *m);
 void b5_sub_8003(M6 *m);
 void b5_sub_8006(M6 *m);
 void b5_sub_8009(M6 *m);
@@ -140,16 +143,12 @@ void b5_sub_b24b(M6 *m);
 void b5_sub_b2dc(M6 *m);
 void b5_sub_b2f5(M6 *m);
 void b5_sub_b412(M6 *m);
-void b5_sub_b4ac(M6 *m);
 void b5_sub_b4c3(M6 *m);
 void b5_sub_b501(M6 *m);
-void b5_sub_b66e(M6 *m);
 void b5_sub_b77b(M6 *m);
 void b5_sub_b79f(M6 *m);
 void b5_sub_b7b8(M6 *m);
 void b5_sub_b83c(M6 *m);
-void b5_sub_b856(M6 *m);
-void b5_sub_ba5a(M6 *m);
 void b5_sub_ba8e(M6 *m);
 void b5_sub_fe1d(M6 *m);
 void b5_sub_fe26(M6 *m);
@@ -158,6 +157,7 @@ void b5_unknown_a35e(M6 *m);
 void b5_update_attack_id_and_process_entity_state(M6 *m);
 void b5_update_entity_attack_id_and_timer_bits(M6 *m);
 void b5_update_noise_volume_and_frequency(M6 *m);
+void b5_update_stage1_floor_collision(M6 *m);
 void b5_update_stage2_ship_sprite_buffer(M6 *m);
 void b5_update_stage3_shaft_entity_collision_buffer(M6 *m);
 void b5_update_stage3_shaft_entity_data(M6 *m);
@@ -206,14 +206,14 @@ void b5_e_b9f5(M6 *m) { m6_call(m, 0xB9F5u); }
 void b5_e_ba12(M6 *m) { m6_call(m, 0xBA12u); }
 void b5_e_ba14(M6 *m) { m6_call(m, 0xBA14u); }
 void b5_e_ba99(M6 *m) { m6_call(m, 0xBA99u); }
-void b5_loc_b5ec(M6 *m) { b5_check_stage1_ship_entity_x_alignment(m); }
 void b5_sub_802d(M6 *m) { b5_update_stage4_background_data(m); }
 void b5_sub_80ea(M6 *m) { b5_vram_stack_blit_dispatch(m); }
 void b5_sub_8415(M6 *m) { b5_load_stage4_entity_state(m); }
 void b5_sub_9e19(M6 *m) { b5_update_stage4_space_entity_sprite_depth(m); }
+void b5_sub_9f08(M6 *m) { b5_prep_nametable_scroll_strip(m); }
 void b5_sub_a452(M6 *m) { b5_init_entity_state_index_and_load_fields(m); }
 void b5_sub_b24b(M6 *m) { b5_check_stage5_entity_flag_and_call_handler(m); }
-void b5_sub_b4ac(M6 *m) { b5_clamp_stage1_ship_entity_x_and_speed(m); }
+void b5_sub_b501(M6 *m) { b5_update_stage1_floor_collision(m); }
 void b5_sub_b77b(M6 *m) { b5_update_stage6_entity_x_and_clamp_y(m); }
 void b5_sub_b79f(M6 *m) { b5_clamp_entity_y_to_table_bounds(m); }
 void b5_sub_b83c(M6 *m) { b5_check_entity_z_threshold_and_call_handler(m); }
@@ -2604,7 +2604,7 @@ void b5_check_stage3_shaft_entity_flags_and_call_handler(M6 *m)
         n = (a >> 7) & 1;
         if (z) {
             m->a = a; m->y = y; m->c = c; m->z = z; m->n = n;
-            jump_to(m, 0xB181);
+            (void)m;
             return;
         }
         c = (a >> 7) & 1;
@@ -3168,642 +3168,6 @@ void b5_loc_b4eb(M6 *m) {
     b5_code_b4fe(m);
 }
 
-/* sub_b501 (bank 5 $B501-$B5EB) */
-void b5_sub_b501(M6 *m) {
-    uint8_t x = m->x;
-
-    uint8_t move_dir = RAM(ent_move_dir + x);
-    RAM(tmp_97) = move_dir;
-
-    uint8_t speed = RAM(ent_speed + x);
-    RAM(ent_field_0098) = speed;
-
-    /* Decrement the facing/timer field for the first two entities. */
-    if (x < 0x02) {
-        uint8_t facing = RAM(ent_facing_dir_5 + x);
-        if (facing != 0) {
-            RAM(ent_facing_dir_5 + x) = (uint8_t)(facing - 1);
-        }
-    }
-
-    /*
-     * Build a 24-bit value from:
-     *   low  = $80 - y_frac
-     *   mid  = $08 - y - borrow
-     *   high = $01 - y_hi - borrow
-     * then shift it left by one bit.
-     */
-    uint8_t low = (uint8_t)(0x80 - RAM(ent_y_frac + x));
-    uint8_t carry = (0x80 >= RAM(ent_y_frac + x));
-    RAM(ptr_a5) = low;
-
-    uint8_t yval = RAM(ent_y + x);
-    uint8_t old_carry = carry;
-    uint16_t res = (uint16_t)0x08 - yval - (1 - old_carry);
-    uint8_t mid = (uint8_t)res;
-    carry = (res <= 0xFF);
-    RAM(tmp_1d) = mid;
-
-    uint8_t yhi = RAM(ent_y_hi + x);
-    old_carry = carry;
-    res = (uint16_t)0x01 - yhi - (1 - old_carry);
-    uint8_t high = (uint8_t)res;
-
-    /* ASL $A5 / ROL tmp_1d / ROL A / STA tmp_1e */
-    uint8_t c_low = (low >> 7) & 1;
-    low = (uint8_t)(low << 1);
-    RAM(ptr_a5) = low;
-
-    uint8_t c_mid = (mid >> 7) & 1;
-    mid = (uint8_t)((mid << 1) | c_low);
-    RAM(tmp_1d) = mid;
-
-    high = (uint8_t)((high << 1) | c_mid);
-    RAM(tmp_1e) = high;
-
-    /* Add entity X fraction / X / X_hi into the shifted value. */
-    uint8_t xfrac = RAM(ent_x_frac + x);
-    res = (uint16_t)low + xfrac; /* CLC */
-    low = (uint8_t)res;
-    uint8_t adc_carry = (res > 0xFF);
-
-    uint8_t xval = RAM(ent_x + x);
-    res = (uint16_t)mid + xval + adc_carry;
-    mid = (uint8_t)res;
-    RAM(tmp_1d) = mid;
-    adc_carry = (res > 0xFF);
-
-    uint8_t xhi = RAM(ent_x_hi + x);
-    res = (uint16_t)high + xhi + adc_carry;
-    high = (uint8_t)res;
-    RAM(tmp_1e) = high;
-
-    RAM(ptr_a5) = 0x00;
-
-    uint8_t y = 0x00;
-    uint8_t end_carry = 0;
-
-    for (;;) {
-        uint8_t rom_hi = bus_read(m, (uint16_t)(0xB471 + y));
-
-        /* SEC; SBC tmp_1d */
-        res = (uint16_t)rom_hi - mid;
-        uint8_t high_carry = (res <= 0xFF);
-
-        uint8_t rom_lo = bus_read(m, (uint16_t)(0xB470 + y));
-
-        if (rom_lo & 0x80) {
-            /* Event entry: check special case before falling into normal exit logic. */
-            if (RAM(tmp_c7) == 0x02) {
-                uint8_t y_plus = (uint8_t)(RAM(ent_y + x) + 0x09); /* CLC; ADC #$09 */
-                if (y_plus < 0x20) {
-                    /* JSR $B4AC */
-                    m->a = y_plus;
-                    m->x = x;
-                    m->y = y;
-                    m->c = 0;
-                    m->z = 0;
-                    m->n = 0;
-                    m->v = 0;
-                    b5_sub_b4ac(m);
-
-                    /* LDX #$37; BNE end */
-                    y = 0x37;
-                    m->y = y;
-                    m->a = RAM(ent_y_hi + x);
-                    m->z = (m->a == 0);
-                    m->n = (m->a >> 7) & 1;
-                    b5_loc_b5ec(m);
-                    return;
-                }
-            }
-
-            /* @LB573 */
-            uint8_t cpx_carry = (x >= 0x02);
-            uint8_t a = RAM(ent_facing_dir_5 + x);
-
-            if (cpx_carry) {
-                uint8_t f3c2 = RAM(ent_field_3c2 + x);
-                if (f3c2 != 0x4F) {
-                    end_carry = (f3c2 >= 0x4F);
-                    m->a = RAM(ent_y_hi + x);
-                    m->y = y;
-                    m->c = end_carry;
-                    m->z = (m->a == 0);
-                    m->n = (m->a >> 7) & 1;
-                    b5_loc_b5ec(m);
-                    return;
-                }
-                a = RAM(tmp_84 + x);
-            }
-
-            if (a != 0) {
-                /* @LB59C with carry from the last CMP/CXP above. */
-                end_carry = cpx_carry;
-            } else {
-                uint8_t dir = RAM(ent_move_dir + x);
-                end_carry = (dir >= 0x40);
-
-                if (dir == 0x40) {
-                    uint8_t f476 = RAM(unknown_0476 + x);
-                    if (f476 != 0) {
-                        RAM(ent_speed + x) = 0x60;
-                    } else {
-                        /* beq @LB59C: skip clearing move_dir */
-                        goto lb59c;
-                    }
-                }
-
-                RAM(ent_move_dir + x) = 0x00;
-            }
-
-lb59c:
-            /* LDA #$08; CXP #$02; store to $0584,x or $05B1,x */
-            if (x >= 0x02) {
-                RAM(tmp_84 + x) = 0x08;
-            } else {
-                RAM(ent_facing_dir_5 + x) = 0x08;
-            }
-
-            {
-                uint8_t dir = RAM(ent_move_dir + x);
-                end_carry = (dir >= 0x80);
-
-                if (dir != 0x80 && RAM(unknown_0476 + x) != 0) {
-                    m->a = RAM(ent_y_hi + x);
-                    m->y = y;
-                    m->c = end_carry;
-                    m->z = (m->a == 0);
-                    m->n = (m->a >> 7) & 1;
-                    b5_loc_b5ec(m);
-                    return;
-                }
-
-                dir = RAM(ent_move_dir + x);
-                end_carry = (dir >= 0x80);
-
-                if (dir == 0x80) {
-                    /* @LB5CE: speed + $0C, store unless result is negative */
-                    uint8_t spd = RAM(ent_speed + x);
-                    uint16_t sum = (uint16_t)0x0C + spd; /* CLC; ADC #$0C */
-                    uint8_t new_spd = (uint8_t)sum;
-                    end_carry = (sum > 0xFF);
-
-                    if ((new_spd & 0x80) == 0) {
-                        RAM(ent_speed + x) = new_spd;
-                    }
-                } else {
-                    /* speed - $02; if borrow, set direction/speed constants */
-                    uint8_t spd = RAM(ent_speed + x);
-                    uint8_t new_spd = (uint8_t)(spd - 0x02);
-                    uint8_t sbc_carry = (spd >= 0x02);
-
-                    if (sbc_carry) {
-                        RAM(ent_speed + x) = new_spd;
-                        end_carry = 1;
-                    } else {
-                        RAM(ent_move_dir + x) = 0x80;
-                        RAM(ent_speed + x) = 0x20;
-                        end_carry = 0;
-                    }
-                }
-            }
-
-            m->a = RAM(ent_y_hi + x);
-            m->y = y;
-            m->c = end_carry;
-            m->z = (m->a == 0);
-            m->n = (m->a >> 7) & 1;
-            b5_loc_b5ec(m);
-            return;
-        }
-
-        /* @LB5DC: SBC tmp_1e using the carry from the high-byte subtraction */
-        res = (uint16_t)rom_lo - high - (1 - high_carry);
-        if (res <= 0xFF) {
-            end_carry = 1;
-            break;
-        }
-
-        /* TYA; ADC #$05; TAY */
-        uint16_t y_sum = (uint16_t)y + 0x05; /* carry was 0 because we only reach here on borrow */
-        y = (uint8_t)y_sum;
-        if (y == 0x00) {
-            end_carry = (y_sum > 0xFF);
-            break;
-        }
-    }
-
-    m->a = RAM(ent_y_hi + x);
-    m->y = y;
-    m->c = end_carry;
-    m->z = (m->a == 0);
-    m->n = (m->a >> 7) & 1;
-    b5_loc_b5ec(m);
-}
-
-/* check_stage1_ship_entity_x_alignment (bank 5 $B5EC-$B66D) */
-void b5_check_stage1_ship_entity_x_alignment(M6 *m)
-{
-    uint8_t a, x = m->x, y = m->y, c = m->c, z = m->z, n = 0, v = m->v, tmp;
-    unsigned sum;
-    if (!z)
-        goto L_B624;
-    if (((0x73 + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xB400 | ((0x73 + y) & 0xFF)));
-    a = bus_read(m, (uint16_t)(0xB473 + y));
-    tmp = (uint8_t)((a >> 1) | (c << 7));
-    c = a & 1;
-    a = tmp;
-    if (c) {
-        a = RAM(ent_x_hi + x);
-        tmp = 0x04;
-        c = (a >= tmp);
-        z = (a == tmp);
-        if (c) {
-            if (!z)
-                goto L_B613;
-            a = 0x10;
-            tmp = RAM(ent_x + x);
-            sum = (unsigned)a - tmp - (unsigned)(1 - c);
-            v = (((a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-            c = (sum < 0x100);
-            a = (uint8_t)sum;
-            if (c)
-                goto L_B60E;
-            if (((0x6E + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xB400 | ((0x6E + y) & 0xFF)));
-            tmp = bus_read(m, (uint16_t)(0xB46E + y));
-            sum = (unsigned)a + tmp + c;
-            v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-            a = (uint8_t)sum;
-            if (((0x73 + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xB400 | ((0x73 + y) & 0xFF)));
-            tmp = bus_read(m, (uint16_t)(0xB473 + y));
-            c = (a >= tmp);
-            if (c)
-                goto L_B616;
-            if (!c)
-                goto L_B613;
-        }
-L_B60E:
-        if (((0x6E + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xB400 | ((0x6E + y) & 0xFF)));
-        a = bus_read(m, (uint16_t)(0xB46E + y));
-        if (a != 0)
-            goto L_B616;
-    }
-L_B613:
-    if (((0x73 + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xB400 | ((0x73 + y) & 0xFF)));
-    a = bus_read(m, (uint16_t)(0xB473 + y));
-L_B616:
-    tmp = RAM(ent_y + x);
-    c = (a >= tmp);
-    z = (a == tmp);
-    n = (((uint8_t)(a - tmp)) >> 7) & 1;
-    if (z) {
-        m->a = a; m->c = c; m->z = z; m->n = n; m->v = v;
-        jump_to(m, 0xB6BC);
-        return;
-    }
-    if (c) {
-        m->a = a; m->v = v;
-        b5_sub_b66e(m);
-        return;
-    }
-    m->a = a; m->c = c; m->z = z; m->n = n; m->v = v;
-    jump_to(m, 0xB6BC);
-    return;
-L_B620:
-    a = 0x18;
-    if (a != 0)
-        goto L_B669;
-L_B624:
-    if (((0x74 + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xB400 | ((0x74 + y) & 0xFF)));
-    a = bus_read(m, (uint16_t)(0xB474 + y));
-    c = a & 1;
-    a >>= 1;
-    if (c) {
-        if (a == 0x0C) {
-            a = RAM(ent_x_hi + x);
-            tmp = 0x04;
-            c = (a >= tmp);
-            z = (a == tmp);
-            if (!z)
-                goto L_B662;
-            a = RAM(ent_x + x);
-            tmp = 0x30;
-            sum = (unsigned)a - tmp - (unsigned)(1 - c);
-            c = (sum < 0x100);
-            a = (uint8_t)sum;
-            if (!c)
-                goto L_B662;
-            tmp = 0x40;
-            c = (a >= tmp);
-            if (c) {
-                a ^= 0x7F;
-                if ((a & 0x80) != 0)
-                    goto L_B662;
-            }
-            tmp = 0x20;
-            c = (a >= tmp);
-            if (c)
-                a = 0x1F;
-            tmp = 0x18;
-            sum = (unsigned)a + tmp + c;
-            v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-            a = (uint8_t)sum;
-            z = (a == 0);
-            if (!z)
-                goto L_B669;
-        }
-        a = RAM(ent_x_hi + x);
-        tmp = 0x05;
-        c = (a >= tmp);
-        z = (a == tmp);
-        if (!z)
-            goto L_B662;
-        a = RAM(ent_x + x);
-        tmp = 0xD0;
-        sum = (unsigned)a - tmp - (unsigned)(1 - c);
-        v = (((a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-        c = (sum < 0x100);
-        a = (uint8_t)sum;
-        if (!c)
-            goto L_B620;
-        tmp = 0x17;
-        sum = (unsigned)a + tmp + c;
-        v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-        a = (uint8_t)sum;
-        tmp = 0x38;
-        c = (a >= tmp);
-        if (!c)
-            goto L_B669;
-    }
-L_B662:
-    if (((0x74 + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xB400 | ((0x74 + y) & 0xFF)));
-    a = bus_read(m, (uint16_t)(0xB474 + y));
-    tmp = 0x02;
-    sum = (unsigned)a + tmp + c;
-    v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-    a = (uint8_t)sum;
-    a &= 0xF8;
-L_B669:
-    tmp = RAM(ent_y + x);
-    c = (a >= tmp);
-    z = (a == tmp);
-    n = (((uint8_t)(a - tmp)) >> 7) & 1;
-    if (c) {
-        m->a = a; m->c = c; m->z = z; m->n = n; m->v = v;
-        jump_to(m, 0xB6BC);
-        return;
-    }
-    m->a = a; m->v = v;
-    b5_sub_b66e(m);
-}
-
-/* sub_b66e (bank 5 $B66E-$B77A) */
-void b5_sub_b66e(M6 *m)
-{
-    uint8_t a = m->a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
-    unsigned sum;
-    RAM(tmp_93) = a;
-    a = RAM(ent_field_3c2 + x);
-    tmp = 0x3E;
-    c = (a >= tmp);
-    z = (a == tmp);
-    n = (((uint8_t)(a - tmp)) >> 7) & 1;
-    if (z) {
-        m->a = a; m->c = c; m->z = z; m->n = n; m->v = v;
-        jump_to(m, 0xBA12);
-        return;
-    }
-    tmp = 0x0F;
-    c = (a >= tmp);
-    z = (a == tmp);
-    n = (((uint8_t)(a - tmp)) >> 7) & 1;
-    if (z) {
-        m->a = a; m->c = c; m->z = z; m->n = n; m->v = v;
-        jump_to(m, 0xBA12);
-        return;
-    }
-    RAM(ent_y + x) = RAM(tmp_93);
-    a = RAM(ent_flags_4b2 + x);
-    a &= 0x09;
-    if (a == 0) {
-        tmp = 0x02;
-        c = (x >= tmp);
-        if (!c) {
-            if (RAM(unknown_0539 + x) != 0)
-                goto L_B6CA;
-            a = RAM(ent_index + x);
-            tmp = 0x02;
-            sum = (unsigned)a + tmp + c;
-            v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-            a = (uint8_t)sum;
-            RAM(ent_index + x) = a;
-            if (a < 0x08)
-                goto L_B6CA;
-            a = 0x00;
-            RAM(ent_index + x) = a;
-        }
-        RAM(ent_field_5a2 + x) = a;
-        RAM(ent_field_4d0 + x) = a;
-        RAM(unknown_04fd + x) = a;
-        a = RAM(ent_flags_4b2 + x);
-        a |= 0x08;
-        RAM(ent_flags_4b2 + x) = a;
-        a = 0x01;
-        z = (a == 0);
-        RAM(ent_vel_y + x) = a;
-        if (!z)
-            goto L_B6CA;
-        RAM(zp_temp_1b) = a;
-        a = RAM(ent_flags_4b2 + x);
-        if ((uint8_t)(a & 0x08) == 0)
-            goto L_B6CA;
-        RAM(ent_y + x) = RAM(zp_temp_1b);
-    }
-L_B6CA:
-    a = RAM(level_load_step);
-    tmp = 0x03;
-    c = (a >= tmp);
-    z = (a == tmp);
-    if (z) {
-        a = RAM(tmp_1d);
-        if (((0x6C + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xB400 | ((0x6C + y) & 0xFF)));
-        tmp = bus_read(m, (uint16_t)(0xB46C + y));
-        sum = (unsigned)a - tmp;
-        c = (sum < 0x100);
-        a = (uint8_t)sum;
-        RAM(zp_temp_1b) = a;
-        a = RAM(tmp_1e);
-        if (((0x6B + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xB400 | ((0x6B + y) & 0xFF)));
-        tmp = bus_read(m, (uint16_t)(0xB46B + y));
-        sum = (unsigned)a - tmp - (unsigned)(1 - c);
-        v = (((a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-        c = (sum < 0x100);
-        a = (uint8_t)sum;
-        z = (a == 0);
-        if (z) {
-            if (((0x6D + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xB400 | ((0x6D + y) & 0xFF)));
-            a = bus_read(m, (uint16_t)(0xB46D + y));
-            if (((0x72 + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xB400 | ((0x72 + y) & 0xFF)));
-            tmp = bus_read(m, (uint16_t)(0xB472 + y));
-            c = (a >= tmp);
-            if (c) {
-                a = 0x19;
-                tmp = RAM(ent_y + x);
-                sum = (unsigned)a - tmp;
-                v = (((a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-                c = (sum < 0x100);
-                a = (uint8_t)sum;
-                n = (a >> 7) & 1;
-                if (n)
-                    goto L_B71A;
-                RAM(tmp_1c) = a;
-                a = (uint8_t)(a << 1);
-                if (a < RAM(zp_temp_1b)) {
-                    a = RAM(zp_temp_1b);
-                    tmp = RAM(tmp_1c);
-                    sum = (unsigned)a - tmp;
-                    v = (((a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-                    a = (uint8_t)sum;
-                    c = (a >> 7) & 1;
-                    a = (uint8_t)(a << 1);
-                    if (c)
-                        goto L_B71A;
-                    RAM(zp_temp_1b) = a;
-                }
-                tmp = RAM(zp_temp_1b);
-                tmp >>= 1;
-                RAM(zp_temp_1b) = tmp;
-                if (((0x6D + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xB400 | ((0x6D + y) & 0xFF)));
-                a = bus_read(m, (uint16_t)(0xB46D + y));
-                tmp = RAM(zp_temp_1b);
-                sum = (unsigned)a - tmp;
-                v = (((a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-                c = (sum < 0x100);
-                a = (uint8_t)sum;
-                if (!c)
-                    goto L_B71A;
-                if (((0x72 + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xB400 | ((0x72 + y) & 0xFF)));
-                tmp = bus_read(m, (uint16_t)(0xB472 + y));
-                c = (a >= tmp);
-                if (!c)
-                    goto L_B71A;
-                if (c)
-                    goto L_B71D;
-            }
-            tmp = RAM(zp_temp_1b);
-            sum = (unsigned)a + tmp + c;
-            v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-            c = (sum > 0xFF);
-            a = (uint8_t)sum;
-            if (c)
-                goto L_B71A;
-            if (((0x72 + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xB400 | ((0x72 + y) & 0xFF)));
-            tmp = bus_read(m, (uint16_t)(0xB472 + y));
-            c = (a >= tmp);
-            if (!c)
-                goto L_B71D;
-        }
-L_B71A:
-        if (((0x72 + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xB400 | ((0x72 + y) & 0xFF)));
-        a = bus_read(m, (uint16_t)(0xB472 + y));
-L_B71D:
-        RAM(ptr_26) = a;
-        RAM(unknown_00a4) = a;
-    }
-    a = RAM(ent_flags_4b2 + x);
-    if ((uint8_t)(a & 0x08) == 0) {
-        a = RAM(level_load_step);
-        tmp = 0x03;
-        c = (a >= tmp);
-        z = (a == tmp);
-        if (!z) {
-            tmp = (uint8_t)(RAM(ent_y + x) - 1);
-            RAM(ent_y + x) = tmp;
-            z = (tmp == 0);
-            n = (tmp >> 7) & 1;
-            m->a = a; m->c = c; m->z = z; m->n = n; m->v = v;
-            jump_to(m, 0xB966);
-            return;
-        }
-        a = RAM(tmp_c7);
-        tmp = 0x02;
-        c = (a >= tmp);
-        z = (a == tmp);
-        n = (((uint8_t)(a - tmp)) >> 7) & 1;
-        if (!z) {
-            m->a = a; m->c = c; m->z = z; m->n = n; m->v = v;
-            jump_to(m, 0xB966);
-            return;
-        }
-        a = RAM(ent_z_hi + x);
-        z = (a == 0);
-        n = (a >> 7) & 1;
-        if (!z) {
-            m->a = a; m->c = c; m->z = z; m->n = n; m->v = v;
-            jump_to(m, 0xB966);
-            return;
-        }
-        a = RAM(ptr_26);
-        tmp = 0x0A;
-        sum = (unsigned)a - tmp - (unsigned)(1 - c);
-        c = (sum < 0x100);
-        a = (uint8_t)sum;
-        tmp = RAM(ent_z + x);
-        sum = (unsigned)a - tmp - (unsigned)(1 - c);
-        v = (((a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-        c = (sum < 0x100);
-        a = (uint8_t)sum;
-        z = (a == 0);
-        n = (a >> 7) & 1;
-        if (!c) {
-            m->a = a; m->c = c; m->z = z; m->n = n; m->v = v;
-            jump_to(m, 0xB966);
-            return;
-        }
-        a = RAM(ent_y + x);
-        tmp = 0x10;
-        sum = (unsigned)a + tmp + c;
-        v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-        c = (sum > 0xFF);
-        a = (uint8_t)sum;
-        z = (a == 0);
-        n = (a >> 7) & 1;
-        if (!c) {
-            m->a = a; m->c = c; m->z = z; m->n = n; m->v = v;
-            jump_to(m, 0xB966);
-            return;
-        }
-        a = 0x00;
-        RAM(ent_timer_584 + x) = a;
-        tmp = 0x02;
-        c = (x >= tmp);
-        if (c)
-            RAM(ent_facing_dir_5 + x) = a;
-        RAM(ent_y + x) = 0xF7;
-        RAM(ent_move_dir + x) = RAM(tmp_97);
-        RAM(ent_speed + x) = RAM(ent_field_0098);
-        m->c = c;
-        b5_clamp_stage1_ship_entity_x_and_speed(m);
-        c = m->c;
-        a = 0x90;
-        z = (a == 0);
-        n = (a >> 7) & 1;
-        RAM(ptr_26) = a;
-        if (!z) {
-            m->a = a; m->c = c; m->z = z; m->n = n; m->v = v;
-            jump_to(m, 0xB966);
-            return;
-        }
-    }
-    a = RAM(ptr_26);
-    z = (a == 0);
-    n = (a >> 7) & 1;
-    RAM(ent_player_dir + x) = a;
-    m->a = a; m->c = c; m->z = z; m->n = n; m->v = v;
-    jump_to(m, 0xBA18);
-}
-
 /* update_stage6_entity_x_and_clamp_y (bank 5 $B77B-$B792) */
 void b5_update_stage6_entity_x_and_clamp_y(M6 *m) {
     // Skip processing if the entity's high X coordinate is non-zero.
@@ -3978,13 +3342,13 @@ void b5_check_entity_z_threshold_and_call_handler(M6 *m) {
 }
 
 /* sub_b856 (bank 5 $B856-$BA35) */
-void b5_sub_b856(M6 *m)
+void b5_check_entity_floor_and_pit(M6 *m)
 {
     b5_loc_ad6b(m);
 }
 
 /* sub_ba5a (bank 5 $BA5A-$BA8B) */
-void b5_sub_ba5a(M6 *m)
+void b5_eval_stage_slope_offset(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = 0, tmp;
     uint16_t ea;
@@ -4041,8 +3405,12 @@ void b5_sub_ba5a(M6 *m)
         b5_sub_ba8e(m);
         return;
     }
+    /* $BA8C: INC $1C; RTS */
+    tmp = (uint8_t)(RAM(tmp_1c) + 1);
+    RAM(tmp_1c) = tmp;
+    z = (tmp == 0);
+    n = (tmp >> 7) & 1;
     m->a = a; m->c = c; m->z = z; m->n = n; m->v = v;
-    jump_to(m, 0xBA8C);
 }
 
 /* sub_ba8e (bank 5 $BA8E-$BB48) */
@@ -4237,6 +3605,7 @@ void b5_sub_ff7b(M6 *m) {
  * Never commit or ship (lives in gitignored private/m6/shell/). */
 
 
+
 extern void b5_update_stage3_shaft_entity_collision_buffer(M6 *m); /* $9EE0 */
 extern void b5_unknown_a35e(M6 *m);                                /* $A35E */
 extern void b5_sub_a305(M6 *m);                                    /* $A305 */
@@ -4253,6 +3622,7 @@ static void nt_prep_entry(M6 *m, uint8_t init_x)
 {
     uint8_t a, x = init_x, y = 0x13, c = 0, sp;
     unsigned sum;
+    int tiles = 0;
 
     do {
         m->ram[0x05D3 + y] = m15_rom_read(m, 5, (uint16_t)(0x9E55u + x));
@@ -4267,6 +3637,7 @@ static void nt_prep_entry(M6 *m, uint8_t init_x)
             if (a == 0xFF) {
                 m->ram[0x37] = a;
                 m->a = a; m->x = x; m->y = y;
+                m15_delay_cycles(m, 375);
                 return;
             }
             a = (uint8_t)((a << 3) - m->ram[0x8F]);
@@ -4281,6 +3652,7 @@ static void nt_prep_entry(M6 *m, uint8_t init_x)
             if (a == 0)
                 m->ram[0xC7] = a;
             m->a = a; m->x = x; m->y = y;
+            m15_delay_cycles(m, 405);
             return;
         }
     }
@@ -4300,12 +3672,14 @@ static void nt_prep_entry(M6 *m, uint8_t init_x)
     a = m->ram[0x10];
     if (a == 0x04 || a == 0x05 || a == 0x08) {
         m->a = a; m->x = x; m->y = y;
+        m15_delay_cycles(m, 385);
         return;
     }
     a = m->ram[0x8F];
     x = a;
     if (((a ^ m->ram[0x9A]) & 0xF8u) == 0) {
         m->a = a; m->x = x; m->y = y;
+        m15_delay_cycles(m, 400);
         return;
     }
     c = (a >= m->ram[0x9A]);
@@ -4513,6 +3887,7 @@ L_A164:
     }
 
 L_A0DF:
+    tiles++;
     a = rd16(m, 0x21, y);
     {
         uint16_t v = (uint16_t)a << 4;
@@ -4545,6 +3920,7 @@ L_A0DF:
     m->ram[0x100u + (sp--)] = rd16(m, 0x1F, m->ram[0x1B]);
 
 L_A12A:
+    m15_delay_cycles(m, 560 + tiles * 92);
     a = m->ram[0x37];
     m->a = a; m->x = m->ram[0x36]; m->y = y;
     m->z = (a == 0);
@@ -4555,9 +3931,577 @@ L_A12A:
         b5_loc_a215(m);
 }
 
-void b5_sub_9f08(M6 *m)
+void b5_prep_nametable_scroll_strip(M6 *m)
 {
     nt_prep_entry(m, 0x27);
+}
+
+/* ---- Native C hardware shell (b5_stage1_floor.c) ---- */
+/* M15_SHELL: bank 5 $B501 $B5EC $B66E */
+/* Private M15 native C implementation of Bank 5 Stage 1/3 floor & slope collision
+ * ($B501 sub_b501 + $B5EC check_stage1_ship_entity_x_alignment + $B66E/$B6BC sub_b66e + $B966-$BA35 floor tail).
+ * 100% pure RAM+ROM, cycle-instrumented. Never commit or ship (lives in gitignored private/m6/shell/). */
+
+
+extern void b5_clamp_stage1_ship_entity_x_and_speed(M6 *m); /* $B4AC */
+
+static void b5_b66e_impl(M6 *m, uint8_t a, uint8_t x, uint8_t y, uint8_t v, int at_b6bc);
+
+static void b5_floor_tail_b966(M6 *m, uint8_t a, uint8_t x, uint8_t y, uint8_t v, int entry_mode)
+{
+    unsigned sum;
+    uint8_t c = 0, z = 0, n = 0;
+    if (entry_mode == 1) goto L_BA12;
+    if (entry_mode == 2) goto L_BA18;
+
+    a = m->ram[0x26];
+    m->ram[0xCE] = a;
+    if (a == 0) goto L_B985;
+    if (a == 0xF0) goto L_B9A2;
+    sum = (unsigned)m->ram[0x043Au + x] - a;
+    c = (sum < 0x100u);
+    a = (uint8_t)sum;
+    m->ram[0x0476u + x] = a;
+    sum = (unsigned)m->ram[0x042Bu + x] - (unsigned)(1u - c);
+    c = (sum < 0x100u);
+    a = (uint8_t)sum;
+    if (!c) goto L_B997;
+    if (a != 0) goto L_BA18;
+    goto L_BA27;
+
+L_B985:
+    if (m->ram[0xEA] != 0) goto L_BA18;
+    {
+        uint16_t base = (uint16_t)m->ram[0x1F] | ((uint16_t)m->ram[0x20] << 8);
+        a = bus_read(m, (uint16_t)(base + y));
+    }
+    m->ram[0x26] = a;
+    m->ram[0xA4] = a;
+    a = m->ram[0x1B];
+    b5_b66e_impl(m, a, x, y, v, 0);
+    return;
+
+L_B997:
+    if (m->ram[0xA5] != 0) goto L_BA17;
+    if (m->ram[0xA4] >= m->ram[0x26]) goto L_B9F3;
+
+L_B9A2:
+    m->ram[0xCD] = 0x80;
+    m->ram[0x041Cu + x] = m->ram[0x1D];
+    m->ram[0x040Du + x] = m->ram[0x1E];
+    if (m->ram[0x98] != 0) {
+        if (x >= 2 || m->ram[0x0548u + x] != 0)
+            m->ram[0x0566u + x] = 0x00;
+    }
+    m->ram[0x04A3u + x] &= 0xEFu;
+    if (x < 2) {
+        y = m->ram[0x10];
+        a = m15_rom_read(m, 5, (uint16_t)(0xBA35u + y));
+        if (a < m->ram[0x0566u + x])
+            m->ram[0x0566u + x] = a;
+    }
+    y = m->ram[0x042Bu + x];
+    if (y == 0) {
+        a = m->ram[0x27];
+        if (a == 0) goto L_BA18;
+        m->ram[0x26] = a;
+    }
+    sum = (unsigned)m->ram[0x043Au + x] - m->ram[0x27];
+    c = (sum < 0x100u);
+    a = (uint8_t)sum;
+    y = m->ram[0x042Bu + x];
+    if (y != 0) goto L_BA14;
+    if (c) goto L_BA24;
+
+L_B9F3:
+    m->ram[0x043Au + x] = m->ram[0x26];
+    if (m->ram[0x0548u + x] == 0) {
+        y = m->ram[0x10];
+        if (y != 3 || !(m->ram[0x04B2u + x] & 0x10u)) {
+            m->ram[0x04C1u + x] = 0xFD;
+            m->ram[0x04D0u + x] = 0xFD;
+        }
+    }
+
+L_BA12:
+    a = 0x00;
+L_BA14:
+    m->ram[0x0476u + x] = a;
+L_BA17:
+    z = (a == 0);
+    n = (a >> 7) & 1u;
+    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    return;
+
+L_BA18:
+    m->ram[0x04A3u + x] |= 0x08u;
+    a = 0x08;
+    goto L_BA14;
+
+L_BA24:
+    m->ram[0x0476u + x] = a;
+L_BA27:
+    if (m->ram[0xA5] != 0) goto L_BA17;
+    a = m->ram[0xA4];
+    c = (a >= 0x08);
+    if (!c) goto L_BA17;
+    sum = (unsigned)a - m->ram[0x26];
+    c = (sum < 0x100u);
+    a = (uint8_t)sum;
+    if (!c) goto L_B9F3;
+    goto L_BA17;
+}
+
+static void b5_b66e_impl(M6 *m, uint8_t a, uint8_t x, uint8_t y, uint8_t v, int at_b6bc)
+{
+    uint8_t c = 0, z = 0, n = 0, tmp;
+    unsigned sum;
+
+    if (at_b6bc) {
+        m->ram[0x1B] = a;
+        if ((m->ram[0x04B2u + x] & 0x08u) != 0)
+            m->ram[0x041Cu + x] = m->ram[0x1B];
+        goto L_B6CA;
+    }
+
+    m->ram[0x93] = a;
+    a = m->ram[0x03C2u + x];
+    if (a == 0x3E || a == 0x0F) {
+        b5_floor_tail_b966(m, a, x, y, v, 1);
+        return;
+    }
+    m->ram[0x041Cu + x] = m->ram[0x93];
+    if ((m->ram[0x04B2u + x] & 0x09u) == 0) {
+        c = (x >= 0x02);
+        if (!c) {
+            if (m->ram[0x0539u + x] != 0)
+                goto L_B6CA;
+            a = (uint8_t)(m->ram[0x052Au + x] + 0x02);
+            m->ram[0x052Au + x] = a;
+            if (a < 0x08)
+                goto L_B6CA;
+            a = 0x00;
+            m->ram[0x052Au + x] = a;
+        }
+        m->ram[0x05A2u + x] = a;
+        m->ram[0x04D0u + x] = a;
+        m->ram[0x04FDu + x] = a;
+        m->ram[0x04B2u + x] |= 0x08u;
+        m->ram[0x04C1u + x] = 0x01;
+    }
+
+L_B6CA:
+    if (m->ram[0x10] == 0x03) {
+        a = m->ram[0x1D];
+        tmp = m15_rom_read(m, 5, (uint16_t)(0xB46Cu + y));
+        sum = (unsigned)a - tmp;
+        c = (sum < 0x100u);
+        a = (uint8_t)sum;
+        m->ram[0x1B] = a;
+        a = m->ram[0x1E];
+        tmp = m15_rom_read(m, 5, (uint16_t)(0xB46Bu + y));
+        sum = (unsigned)a - tmp - (unsigned)(1u - c);
+        v = (((a ^ tmp) & (a ^ sum)) & 0x80u) != 0;
+        c = (sum < 0x100u);
+        a = (uint8_t)sum;
+        if (a == 0) {
+            a = m15_rom_read(m, 5, (uint16_t)(0xB46Du + y));
+            tmp = m15_rom_read(m, 5, (uint16_t)(0xB472u + y));
+            c = (a >= tmp);
+            if (c) {
+                a = 0x19;
+                tmp = m->ram[0x041Cu + x];
+                sum = (unsigned)a - tmp;
+                v = (((a ^ tmp) & (a ^ sum)) & 0x80u) != 0;
+                c = (sum < 0x100u);
+                a = (uint8_t)sum;
+                if (a & 0x80u) goto L_B71A;
+                m->ram[0x1C] = a;
+                a = (uint8_t)(a << 1);
+                if (a < m->ram[0x1B]) {
+                    a = m->ram[0x1B];
+                    tmp = m->ram[0x1C];
+                    sum = (unsigned)a - tmp;
+                    v = (((a ^ tmp) & (a ^ sum)) & 0x80u) != 0;
+                    a = (uint8_t)sum;
+                    c = (a >> 7) & 1u;
+                    a = (uint8_t)(a << 1);
+                    if (c) goto L_B71A;
+                    m->ram[0x1B] = a;
+                }
+                m->ram[0x1B] >>= 1;
+                a = m15_rom_read(m, 5, (uint16_t)(0xB46Du + y));
+                tmp = m->ram[0x1B];
+                sum = (unsigned)a - tmp;
+                v = (((a ^ tmp) & (a ^ sum)) & 0x80u) != 0;
+                c = (sum < 0x100u);
+                a = (uint8_t)sum;
+                if (!c) goto L_B71A;
+                tmp = m15_rom_read(m, 5, (uint16_t)(0xB472u + y));
+                c = (a >= tmp);
+                if (!c) goto L_B71A;
+                goto L_B71D;
+            }
+            tmp = m->ram[0x1B];
+            sum = (unsigned)a + tmp + c;
+            v = ((~(a ^ tmp) & (a ^ sum)) & 0x80u) != 0;
+            c = (sum > 0xFFu);
+            a = (uint8_t)sum;
+            if (c) goto L_B71A;
+            tmp = m15_rom_read(m, 5, (uint16_t)(0xB472u + y));
+            c = (a >= tmp);
+            if (!c) goto L_B71D;
+        }
+L_B71A:
+        a = m15_rom_read(m, 5, (uint16_t)(0xB472u + y));
+L_B71D:
+        m->ram[0x26] = a;
+        m->ram[0xA4] = a;
+    }
+
+    if ((m->ram[0x04B2u + x] & 0x08u) == 0) {
+        if (m->ram[0x10] != 0x03) {
+            m->ram[0x041Cu + x]--;
+            b5_floor_tail_b966(m, a, x, y, v, 0);
+            return;
+        }
+        if (m->ram[0xC7] != 0x02 || m->ram[0x042Bu + x] != 0) {
+            b5_floor_tail_b966(m, a, x, y, v, 0);
+            return;
+        }
+        /* CMP #$02 left C=1, LDA $042B,X did not touch C -> SEC-equivalent SBC #$0A */
+        a = m->ram[0x26];
+        sum = (unsigned)a - 0x0Au;
+        c = (sum < 0x100u);
+        a = (uint8_t)sum;
+        tmp = m->ram[0x043Au + x];
+        sum = (unsigned)a - tmp - (unsigned)(1u - c);
+        v = (((a ^ tmp) & (a ^ sum)) & 0x80u) != 0;
+        c = (sum < 0x100u);
+        a = (uint8_t)sum;
+        if (!c) {
+            b5_floor_tail_b966(m, a, x, y, v, 0);
+            return;
+        }
+        a = m->ram[0x041Cu + x];
+        sum = (unsigned)a + 0x10u + c;
+        v = ((~(a ^ 0x10u) & (a ^ sum)) & 0x80u) != 0;
+        c = (sum > 0xFFu);
+        a = (uint8_t)sum;
+        if (!c) {
+            b5_floor_tail_b966(m, a, x, y, v, 0);
+            return;
+        }
+        m->ram[0x0584u + x] = 0x00;
+        c = (x >= 0x02);
+        if (c)
+            m->ram[0x05B1u + x] = 0x00;
+        m->ram[0x041Cu + x] = 0xF7;
+        m->ram[0x0575u + x] = m->ram[0x97];
+        m->ram[0x0566u + x] = m->ram[0x98];
+        m->x = x; m->y = y; m->c = c;
+        b5_clamp_stage1_ship_entity_x_and_speed(m);
+        c = m->c;
+        m->ram[0x26] = 0x90;
+        b5_floor_tail_b966(m, 0x90, x, y, v, 0);
+        return;
+    }
+
+    a = m->ram[0x26];
+    m->ram[0x0557u + x] = a;
+    b5_floor_tail_b966(m, a, x, y, v, 2);
+}
+
+static void b5_b5ec_impl(M6 *m, uint8_t x, uint8_t y, uint8_t c, uint8_t z, uint8_t v)
+{
+    uint8_t a, tmp;
+    unsigned sum;
+
+    if (!z)
+        goto L_B624;
+    a = m15_rom_read(m, 5, (uint16_t)(0xB473u + y));
+    tmp = (uint8_t)((a >> 1) | (c << 7));
+    c = a & 1u;
+    a = tmp;
+    if (c) {
+        a = m->ram[0x03EFu + x];
+        c = (a >= 0x04);
+        z = (a == 0x04);
+        if (c) {
+            if (!z) goto L_B613;
+            a = 0x10;
+            tmp = m->ram[0x03FEu + x];
+            sum = (unsigned)a - tmp - (unsigned)(1u - c);
+            v = (((a ^ tmp) & (a ^ sum)) & 0x80u) != 0;
+            c = (sum < 0x100u);
+            a = (uint8_t)sum;
+            if (c) goto L_B60E;
+            tmp = m15_rom_read(m, 5, (uint16_t)(0xB46Eu + y));
+            sum = (unsigned)a + tmp + c;
+            v = ((~(a ^ tmp) & (a ^ sum)) & 0x80u) != 0;
+            a = (uint8_t)sum;
+            tmp = m15_rom_read(m, 5, (uint16_t)(0xB473u + y));
+            c = (a >= tmp);
+            if (c) goto L_B616;
+            goto L_B613;
+        }
+L_B60E:
+        a = m15_rom_read(m, 5, (uint16_t)(0xB46Eu + y));
+        if (a != 0) goto L_B616;
+    }
+L_B613:
+    a = m15_rom_read(m, 5, (uint16_t)(0xB473u + y));
+L_B616:
+    tmp = m->ram[0x041Cu + x];
+    c = (a >= tmp);
+    z = (a == tmp);
+    if (z) {
+        b5_b66e_impl(m, a, x, y, v, 1);
+        return;
+    }
+    if (c) {
+        b5_b66e_impl(m, a, x, y, v, 0);
+        return;
+    }
+    b5_b66e_impl(m, a, x, y, v, 1);
+    return;
+
+L_B620:
+    a = 0x18;
+    goto L_B669;
+
+L_B624:
+    a = m15_rom_read(m, 5, (uint16_t)(0xB474u + y));
+    c = a & 1u;
+    a >>= 1;
+    if (c) {
+        if (a == 0x0C) {
+            a = m->ram[0x03EFu + x];
+            c = (a >= 0x04);
+            z = (a == 0x04);
+            if (!z) goto L_B662;
+            a = m->ram[0x03FEu + x];
+            tmp = 0x30;
+            sum = (unsigned)a - tmp - (unsigned)(1u - c);
+            c = (sum < 0x100u);
+            a = (uint8_t)sum;
+            if (!c) goto L_B662;
+            c = (a >= 0x40);
+            if (c) {
+                a ^= 0x7Fu;
+                if (a & 0x80u) goto L_B662;
+            }
+            c = (a >= 0x20);
+            if (c) a = 0x1F;
+            sum = (unsigned)a + 0x18u + c;
+            v = ((~(a ^ 0x18u) & (a ^ sum)) & 0x80u) != 0;
+            a = (uint8_t)sum;
+            if (a != 0) goto L_B669;
+        }
+        a = m->ram[0x03EFu + x];
+        c = (a >= 0x05);
+        z = (a == 0x05);
+        if (!z) goto L_B662;
+        a = m->ram[0x03FEu + x];
+        tmp = 0xD0;
+        sum = (unsigned)a - tmp - (unsigned)(1u - c);
+        v = (((a ^ tmp) & (a ^ sum)) & 0x80u) != 0;
+        c = (sum < 0x100u);
+        a = (uint8_t)sum;
+        if (!c) goto L_B620;
+        sum = (unsigned)a + 0x17u + c;
+        v = ((~(a ^ 0x17u) & (a ^ sum)) & 0x80u) != 0;
+        a = (uint8_t)sum;
+        c = (a >= 0x38);
+        if (!c) goto L_B669;
+    }
+L_B662:
+    a = m15_rom_read(m, 5, (uint16_t)(0xB474u + y));
+    sum = (unsigned)a + 0x02u + c;
+    v = ((~(a ^ 0x02u) & (a ^ sum)) & 0x80u) != 0;
+    a = (uint8_t)sum;
+    a &= 0xF8u;
+L_B669:
+    tmp = m->ram[0x041Cu + x];
+    c = (a >= tmp);
+    if (c) {
+        b5_b66e_impl(m, a, x, y, v, 1);
+        return;
+    }
+    b5_b66e_impl(m, a, x, y, v, 0);
+}
+
+void b5_apply_stage1_floor_height(M6 *m)
+{
+    b5_b66e_impl(m, m->a, m->x, m->y, m->v, 0);
+    m15_delay_cycles(m, 145);
+}
+
+void b5_check_stage1_ship_entity_x_alignment(M6 *m)
+{
+    b5_b5ec_impl(m, m->x, m->y, m->c, m->z, m->v);
+    m15_delay_cycles(m, 185);
+}
+
+void b5_update_stage1_floor_collision(M6 *m)
+{
+    uint8_t x = m->x;
+    uint8_t move_dir = m->ram[0x0575u + x];
+    m->ram[0x97] = move_dir;
+    m->ram[0x98] = m->ram[0x0566u + x];
+
+    if (x < 0x02) {
+        uint8_t facing = m->ram[0x05B1u + x];
+        if (facing != 0)
+            m->ram[0x05B1u + x] = (uint8_t)(facing - 1);
+    }
+
+    uint8_t low = (uint8_t)(0x80u - m->ram[0x0458u + x]);
+    uint8_t carry = (0x80u >= m->ram[0x0458u + x]);
+    m->ram[0xA5] = low;
+
+    uint16_t res = (uint16_t)0x08u - m->ram[0x041Cu + x] - (1u - carry);
+    uint8_t mid = (uint8_t)res;
+    carry = (res <= 0xFFu);
+    m->ram[0x1D] = mid;
+
+    res = (uint16_t)0x01u - m->ram[0x040Du + x] - (1u - carry);
+    uint8_t high = (uint8_t)res;
+
+    uint8_t c_low = (low >> 7) & 1u;
+    low = (uint8_t)(low << 1);
+    m->ram[0xA5] = low;
+    uint8_t c_mid = (mid >> 7) & 1u;
+    mid = (uint8_t)((mid << 1) | c_low);
+    m->ram[0x1D] = mid;
+    high = (uint8_t)((high << 1) | c_mid);
+    m->ram[0x1E] = high;
+
+    res = (uint16_t)low + m->ram[0x0449u + x];
+    low = (uint8_t)res;
+    uint8_t adc_carry = (res > 0xFFu);
+
+    res = (uint16_t)mid + m->ram[0x03FEu + x] + adc_carry;
+    mid = (uint8_t)res;
+    m->ram[0x1D] = mid;
+    adc_carry = (res > 0xFFu);
+
+    res = (uint16_t)high + m->ram[0x03EFu + x] + adc_carry;
+    high = (uint8_t)res;
+    m->ram[0x1E] = high;
+    m->ram[0xA5] = 0x00;
+
+    uint8_t y = 0x00;
+    uint8_t end_carry = 0;
+    int iters = 0;
+
+    for (;;) {
+        iters++;
+        uint8_t rom_hi = m15_rom_read(m, 5, (uint16_t)(0xB471u + y));
+        res = (uint16_t)rom_hi - mid;
+        uint8_t high_carry = (res <= 0xFFu);
+        uint8_t rom_lo = m15_rom_read(m, 5, (uint16_t)(0xB470u + y));
+
+        if (rom_lo & 0x80u) {
+            if (m->ram[0xC7] == 0x02) {
+                uint8_t y_plus = (uint8_t)(m->ram[0x041Cu + x] + 0x09u);
+                if (y_plus < 0x20u) {
+                    m->a = y_plus; m->x = x; m->y = y; m->c = 0; m->z = 0; m->n = 0; m->v = 0;
+                    b5_clamp_stage1_ship_entity_x_and_speed(m);
+                    y = 0x37;
+                    uint8_t yh = m->ram[0x040Du + x];
+                    b5_b5ec_impl(m, x, y, m->c, (yh == 0), m->v);
+                    m15_delay_cycles(m, 330 + iters * 30);
+                    return;
+                }
+            }
+
+            uint8_t cpx_carry = (x >= 0x02);
+            uint8_t a = m->ram[0x05B1u + x];
+            if (cpx_carry) {
+                uint8_t f3c2 = m->ram[0x03C2u + x];
+                if (f3c2 != 0x4F) {
+                    end_carry = (f3c2 >= 0x4F);
+                    uint8_t yh = m->ram[0x040Du + x];
+                    b5_b5ec_impl(m, x, y, end_carry, (yh == 0), m->v);
+                    m15_delay_cycles(m, 330 + iters * 30);
+                    return;
+                }
+                a = m->ram[0x0584u + x];
+            }
+
+            if (a != 0) {
+                end_carry = cpx_carry;
+            } else {
+                uint8_t dir = m->ram[0x0575u + x];
+                end_carry = (dir >= 0x40);
+                if (dir == 0x40) {
+                    if (m->ram[0x0476u + x] != 0)
+                        m->ram[0x0566u + x] = 0x60;
+                    else
+                        goto lb59c;
+                }
+                m->ram[0x0575u + x] = 0x00;
+            }
+
+lb59c:
+            if (x >= 0x02) m->ram[0x0584u + x] = 0x08;
+            else m->ram[0x05B1u + x] = 0x08;
+
+            {
+                uint8_t dir = m->ram[0x0575u + x];
+                end_carry = (dir >= 0x80);
+                if (dir != 0x80 && m->ram[0x0476u + x] != 0) {
+                    uint8_t yh = m->ram[0x040Du + x];
+                    b5_b5ec_impl(m, x, y, end_carry, (yh == 0), m->v);
+                    m15_delay_cycles(m, 350 + iters * 30);
+                    return;
+                }
+                dir = m->ram[0x0575u + x];
+                end_carry = (dir >= 0x80);
+                if (dir == 0x80) {
+                    uint16_t s = (uint16_t)0x0Cu + m->ram[0x0566u + x];
+                    uint8_t ns = (uint8_t)s;
+                    end_carry = (s > 0xFFu);
+                    if (!(ns & 0x80u)) m->ram[0x0566u + x] = ns;
+                } else {
+                    uint8_t spd = m->ram[0x0566u + x];
+                    if (spd >= 0x02) {
+                        m->ram[0x0566u + x] = (uint8_t)(spd - 0x02u);
+                        end_carry = 1;
+                    } else {
+                        m->ram[0x0575u + x] = 0x80;
+                        m->ram[0x0566u + x] = 0x20;
+                        end_carry = 0;
+                    }
+                }
+            }
+            {
+                uint8_t yh = m->ram[0x040Du + x];
+                b5_b5ec_impl(m, x, y, end_carry, (yh == 0), m->v);
+                m15_delay_cycles(m, 360 + iters * 30);
+                return;
+            }
+        }
+
+        res = (uint16_t)rom_lo - high - (1u - high_carry);
+        if (res <= 0xFFu) {
+            end_carry = 1;
+            break;
+        }
+        uint16_t y_sum = (uint16_t)y + 0x05u;
+        y = (uint8_t)y_sum;
+        if (y == 0x00) {
+            end_carry = (y_sum > 0xFFu);
+            break;
+        }
+    }
+
+    {
+        uint8_t yh = m->ram[0x040Du + x];
+        b5_b5ec_impl(m, x, y, end_carry, (yh == 0), m->v);
+        m15_delay_cycles(m, 300 + iters * 30);
+    }
 }
 
 /* ---- Native C hardware shell (b5_vram_blit.c) ---- */

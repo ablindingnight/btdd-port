@@ -23,6 +23,7 @@
 #endif
 
 /* Forward declarations for all routines in bank 4 */
+void b4_build_stage4_chr_tile_buffer(M6 *m);
 void b4_clamp_stage1_ship_camera_x(M6 *m);
 void b4_clamp_stage2_ship_camera_x(M6 *m);
 void b4_clear_ppu_background_to_zero(M6 *m);
@@ -125,6 +126,7 @@ void b4_sub_ab62(M6 *m) { b4_clear_stage5_entity_fields(m); }
 void b4_sub_ab77(M6 *m) { b4_update_entity_position_and_state(m); }
 void b4_sub_abb5(M6 *m) { b4_invoke_player_1_input_handler(m); }
 void b4_sub_abc3(M6 *m) { b4_entity_interaction_handler(m); }
+void b4_sub_af7c(M6 *m) { b4_build_stage4_chr_tile_buffer(m); }
 void b4_sub_b465(M6 *m) { b4_update_stage2_ship_camera_x_and_call_handlers(m); }
 void b4_sub_b947(M6 *m) { b4_load_stage5_entity_metasprite_data(m); }
 void b4_sub_c691(M6 *m) { b4_update_entity_metasprite_data_and_render(m); }
@@ -805,7 +807,7 @@ L_ADA2:
 }
 
 /* sub_af7c (bank 4 $AF7C-$B053) */
-void b4_sub_af7c(M6 *m) {
+void b4_build_stage4_chr_tile_buffer(M6 *m) {
     uint8_t ec = RAM(unknown_00ec);
     uint8_t eb = RAM(unknown_00eb);
 
@@ -839,7 +841,7 @@ void b4_sub_af7c(M6 *m) {
             uint16_t base = (uint16_t)RAM(ptr_1f) | ((uint16_t)RAM(ptr_1f_hi) << 8);
             uint16_t addr = (uint16_t)(base + off);
             uint8_t val;
-            if (addr >= 0x2000) {
+            if (addr >= 0x0800) {
                 val = bus_read(m, addr);
             } else {
                 val = RAM(addr);
@@ -910,6 +912,9 @@ void b4_sub_af7c(M6 *m) {
     m->z = 1;
     m->n = 0;
     m->v = 0;
+#ifdef BTDD_M15_API_H
+    m15_delay_cycles(m, 3769);
+#endif
 }
 
 /* sub_b3a0 (bank 4 $B3A0-$B3C8) */

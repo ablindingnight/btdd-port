@@ -227,7 +227,8 @@ static int on_m15_hook(void *ctx, Cpu *cpu)
         if (nes->ppu.model != PPU_MODEL_OLD || nes->ram[0x14] != 0x80 || !(nes->ppu.status & 0x40) ||
             nes->ppu.scanline < 32 || nes->ppu.scanline >= 195)
             return 0;
-        max_units = (int32_t)(215 - nes->ppu.scanline) * 341;
+        /* 1 NTSC scanline = 341 PPU dots = 341 * 16 = 5456 CPU_CYCLE_UNITS. */
+        max_units = (int32_t)(215 - nes->ppu.scanline) * (341 * 16);
         if ((int32_t)(est * CPU_CYCLE_UNITS) > max_units)
             return 0;
     }

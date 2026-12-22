@@ -45,8 +45,10 @@ void b6_decrement_stage6_entity_timer(M6 *m);
 void b6_decrement_timer_and_clear_entity_flags(M6 *m);
 void b6_decrement_timer_and_increment_level_load_step(M6 *m);
 void b6_display_player_status_text(M6 *m);
+void b6_draw_entity_metasprite(M6 *m);
 void b6_draw_entity_shadows(M6 *m);
 void b6_draw_entity_sprite(M6 *m);
+void b6_draw_stage5_particle_sprites(M6 *m);
 void b6_e_80fd(M6 *m);
 void b6_e_811b(M6 *m);
 void b6_e_8342(M6 *m);
@@ -146,6 +148,7 @@ void b6_loc_f927(M6 *m);
 void b6_next_random(M6 *m);
 void b6_ppu_frame_setup(M6 *m);
 void b6_read_stage2_ship_sprite_data(M6 *m);
+void b6_render_all_entities_oam(M6 *m);
 void b6_reset_oam_buffer(M6 *m);
 void b6_rotate_attack_id_and_update_fields(M6 *m);
 void b6_rotate_entity_fields_and_update_sprite_buffer(M6 *m);
@@ -358,15 +361,18 @@ void b6_e_fd5e(M6 *m) { m6_call(m, 0xFD5Eu); }
 void b6_e_fdaa(M6 *m) { m6_call(m, 0xFDAAu); }
 void b6_e_fdff(M6 *m) { m6_call(m, 0xFDFFu); }
 void b6_e_ffcd(M6 *m) { m6_call(m, 0xFFCDu); }
+void b6_loc_80d9(M6 *m) { b6_render_all_entities_oam(m); }
 void b6_loc_8168(M6 *m) { b6_draw_entity_shadows(m); }
 void b6_loc_869d(M6 *m) { b6_update_stage1_ship_entity_z_and_x(m); }
 void b6_sub_8030(M6 *m) { b6_update_sprite_buffer_and_wait(m); }
 void b6_sub_81eb(M6 *m) { b6_hide_remaining_oam_sprites(m); }
 void b6_sub_8244(M6 *m) { b6_update_player_1_x_frac_and_level_load_step(m); }
+void b6_sub_82d1(M6 *m) { b6_draw_stage5_particle_sprites(m); }
 void b6_sub_8651(M6 *m) { b6_rotate_attack_id_and_update_fields(m); }
 void b6_sub_87e3(M6 *m) { b6_load_entity_sprite_data(m); }
 void b6_sub_8852(M6 *m) { b6_update_stage3_sprite_data(m); }
 void b6_sub_8897(M6 *m) { m6_call(m, 0x8897u); }
+void b6_sub_8c15(M6 *m) { b6_draw_entity_metasprite(m); }
 void b6_sub_9510(M6 *m) { b6_update_stage2_to_7_sprite_buffer(m); }
 void b6_sub_99f7(M6 *m) { b6_check_stage_timer_and_process_entity_events(m); }
 void b6_sub_9a09(M6 *m) { b6_update_stage_timer_and_reset_flags(m); }
@@ -542,7 +548,7 @@ void b6_loc_80ce(M6 *m) {
 }
 
 /* loc_80d9 (bank 6 $80D9-$8137) */
-void b6_loc_80d9(M6 *m)
+void b6_render_all_entities_oam(M6 *m)
 {
     uint8_t a, x, y, c = 0, z = 0, n = 0, v = m->v, tmp;
     x = 0x04;
@@ -630,7 +636,12 @@ L_811E:
 /* update_entity_sprite_buffer_and_decrement_timer (bank 6 $813D-$8167) */
 void b6_update_entity_sprite_buffer_and_decrement_timer(M6 *m) {
     uint8_t count = RAM(ent_field_94) & 0x0F;
-    if (count == 0) return;
+    if (count == 0) {
+#ifdef BTDD_M15_API_H
+        m15_delay_cycles(m, 13);
+#endif
+        return;
+    }
     RAM(ent_field_94) = count;
 
     uint8_t y_idx = RAM(tmp_1c) + 1;
@@ -642,15 +653,24 @@ void b6_update_entity_sprite_buffer_and_decrement_timer(M6 *m) {
 
     uint8_t data = (RAM(0x0202 + m->y) & 0xFC) | RAM(tmp_1c);
 
+    int iters = 0;
+    int exited_by_count = 0;
     do {
+        iters++;
         RAM(0x0202 + m->y) = data;
         count--;
         RAM(ent_field_94) = count;
-        if (count == 0) break;
+        if (count == 0) {
+            exited_by_count = 1;
+            break;
+        }
 
         m->y += 4;
         if (m->y == 0) break;
     } while (1);
+#ifdef BTDD_M15_API_H
+    m15_delay_cycles(m, 40 + (iters - 1) * 23 + (exited_by_count ? 19 : 28));
+#endif
 }
 
 /* loc_8168 (bank 6 $8168-$81EA) */
@@ -658,18 +678,24 @@ void b6_draw_entity_shadows(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y, c = 0, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
+    int drawn = 0, skipped = 0;
     y = 0x00;
     do {
         if (x >= 0xF9) {
             m->a = a; m->x = x; m->y = y;
+#ifdef BTDD_M15_API_H
+            m15_delay_cycles(m, 30 + drawn * 105 + skipped * 22);
+#endif
             b6_sub_81eb(m);
             return;
         }
         a = RAM(ent_type + y);
         if (a != 0) {
             a = RAM(ent_height + y);
-            if (a == 0)
+            if (a == 0) {
+                skipped++;
                 goto L_81CF;
+            }
             a >>= 1;
             a >>= 1;
             a >>= 1;
@@ -679,8 +705,11 @@ void b6_draw_entity_shadows(M6 *m)
             RAM(zp_temp_91) = a;
             a = RAM(ent_flags_4a3 + y);
             a &= 0x88;
-            if (a != 0)
+            if (a != 0) {
+                skipped++;
                 goto L_81CF;
+            }
+            drawn++;
             a = RAM(ent_pos_depth + y);
             a = (uint8_t)(a + 0x05);
             RAM(oam_buffer + x) = a;
@@ -729,9 +758,13 @@ void b6_draw_entity_shadows(M6 *m)
             n = (x >> 7) & 1;
             if (z) {
                 m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-                jump_to(m, 0x81F6);
+#ifdef BTDD_M15_API_H
+                m15_delay_cycles(m, 30 + drawn * 105 + skipped * 22);
+#endif
                 return;
             }
+        } else {
+            skipped++;
         }
 L_81CF:
         y++;
@@ -750,26 +783,82 @@ L_81CF:
     a ^= 0x03;
     z = (a == 0);
     n = (a >> 7) & 1;
-    if (z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-        jump_to(m, 0x81FA);
-        return;
+    if (z || (uint8_t)(a ^ 0x07) == 0) {
+        /* $81FA entry of update_stage5_entity_metasprite_attributes with y = 0x00 */
+        int p_iters = 0, p_subs = 0;
+        uint16_t diff2, sum2;
+        m->x = x; m->y = 0x00; m->a = 0x00; m->c = c; m->z = 1; m->n = 0; m->v = v;
+        while (1) {
+            p_iters++;
+            m->a = RAM(0x0160 + m->y);
+            uint8_t sub2 = RAM(0x0162 + m->y);
+            diff2 = (uint16_t)m->a - sub2 - 1;
+            m->a = (uint8_t)diff2;
+            RAM(0x0160 + m->y) = m->a;
+            RAM(0x0203 + m->x) = m->a;
+            m->a = RAM(0x0161 + m->y);
+            RAM(0x0200 + m->x) = m->a;
+            m->a = (uint8_t)((m->a & 0x03) | 0x20);
+            RAM(0x0202 + m->x) = m->a;
+            m->a = RAM(0x0C) & 0x02;
+            m->c = m->a & 1;
+            m->a >>= 1;
+            uint8_t add2 = RAM(0x0163 + m->y);
+            sum2 = (uint16_t)m->a + add2 + m->c;
+            m->a = (uint8_t)sum2;
+            m->c = (sum2 & 0x100) ? 1 : 0;
+            m->v = ((m->a ^ add2) & (m->a ^ (uint8_t)sum2) & 0x80) ? 1 : 0;
+            RAM(0x0163 + m->y) = m->a;
+            RAM(0x1B) = m->y;
+            m->y = m->a;
+            m->a = bus_read(m, (uint16_t)(0x8279 + m->y));
+            if (m->a == 0) {
+                p_subs++;
+                b6_sub_8244(m);
+                m->a = 0x2A;
+            }
+            RAM(0x0201 + m->x) = m->a;
+            sum2 = (uint16_t)m->x + 0x04;
+            m->a = (uint8_t)sum2;
+            m->c = (sum2 & 0x100) ? 1 : 0;
+            m->z = (m->a == 0);
+            m->n = (m->a & 0x80) ? 1 : 0;
+            if (m->z) {
+#ifdef BTDD_M15_API_H
+                m15_delay_cycles(m, 55 + drawn * 105 + skipped * 22 + p_iters * 116 + p_subs * 56);
+#endif
+                return;
+            }
+            m->x = m->a;
+            sum2 = (uint16_t)RAM(0x1B) + 0x04;
+            m->a = (uint8_t)sum2;
+            m->c = (sum2 & 0x100) ? 1 : 0;
+            m->y = m->a;
+            m->a &= 0x1F;
+            m->z = (m->a == 0);
+            m->n = (m->a & 0x80) ? 1 : 0;
+            if (!m->z) continue;
+#ifdef BTDD_M15_API_H
+            m15_delay_cycles(m, 55 + drawn * 105 + skipped * 22 + p_iters * 116 + p_subs * 56);
+#endif
+            b6_sub_81eb(m);
+            return;
+        }
     }
     a ^= 0x07;
-    z = (a == 0);
-    n = (a >> 7) & 1;
-    if (z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-        jump_to(m, 0x81FA);
-        return;
-    }
     a ^= 0x0C;
     if (a == 0) {
         m->a = a; m->x = x; m->y = y;
+#ifdef BTDD_M15_API_H
+        m15_delay_cycles(m, 55 + drawn * 105 + skipped * 22);
+#endif
         b6_update_stage5_entity_metasprite_attributes(m);
         return;
     }
     m->a = a; m->x = x; m->y = y;
+#ifdef BTDD_M15_API_H
+    m15_delay_cycles(m, 55 + drawn * 105 + skipped * 22);
+#endif
     b6_sub_81eb(m);
 }
 
@@ -801,7 +890,10 @@ void b6_update_stage5_entity_metasprite_attributes(M6 *m) {
     m->z = (m->y == 0);
     m->n = (m->y & 0x80);
 
+    int iters = 0;
+    int sub_calls = 0;
     while (1) {
+        iters++;
         m->a = RAM(0x0160 + m->y);
         m->z = (m->a == 0);
         m->n = (m->a & 0x80);
@@ -868,6 +960,7 @@ void b6_update_stage5_entity_metasprite_attributes(M6 *m) {
 
         if (m->z == 0) goto L822D;
 
+        sub_calls++;
         b6_sub_8244(m);
 
         m->a = 0x2A;
@@ -890,6 +983,9 @@ void b6_update_stage5_entity_metasprite_attributes(M6 *m) {
         m->n = (m->a & 0x80);
 
         if (m->z) {
+#ifdef BTDD_M15_API_H
+            m15_delay_cycles(m, 14 + iters * 116 + sub_calls * 56);
+#endif
             b6_sub_81f7(m);
             return;
         }
@@ -920,6 +1016,9 @@ void b6_update_stage5_entity_metasprite_attributes(M6 *m) {
 
         if (m->z == 0) continue;
 
+#ifdef BTDD_M15_API_H
+        m15_delay_cycles(m, 14 + iters * 116 + sub_calls * 56);
+#endif
         b6_sub_81eb(m);
         return;
     }
@@ -988,15 +1087,19 @@ void b6_update_player_1_x_frac_and_level_load_step(M6 *m) {
 }
 
 /* sub_82d1 (bank 6 $82D1-$8358) */
-void b6_sub_82d1(M6 *m)
+void b6_draw_stage5_particle_sprites(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y, c = 0, z = 0, n = 0, v = 0, tmp;
     unsigned sum;
+    int active = 0, inactive = 0;
 L_82D1:
     y = a;
     RAM(zp_temp_1b) = y;
-    if (RAM(ent_field_0681 + y) == 0)
+    if (RAM(ent_field_0681 + y) == 0) {
+        inactive++;
         goto L_8339;
+    }
+    active++;
     a = RAM(unknown_0680 + y);
     tmp = RAM(unknown_0684 + y);
     sum = (unsigned)a + tmp;
@@ -1070,6 +1173,9 @@ L_832F:
     z = (a == 0);
     if (z) {
         m->a = a; m->x = x; m->y = y; m->c = c;
+#ifdef BTDD_M15_API_H
+        m15_delay_cycles(m, 30 + active * 165 + inactive * 26);
+#endif
         return;
     }
     x = a;
@@ -1081,6 +1187,9 @@ L_8339:
     if (!c)
         goto L_82D1;
     m->a = a; m->x = x; m->y = y; m->c = c;
+#ifdef BTDD_M15_API_H
+    m15_delay_cycles(m, 30 + active * 165 + inactive * 26);
+#endif
     return;
 L_8343:
     y = RAM(zp_temp_1b);
@@ -1097,7 +1206,9 @@ L_834C:
     if (!z)
         goto L_832F;
     m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-    jump_to(m, 0x811B);
+#ifdef BTDD_M15_API_H
+    m15_delay_cycles(m, 30 + active * 165 + inactive * 26);
+#endif
 }
 
 /* loc_8359 (bank 6 $8359-$83A5) */
@@ -2943,7 +3054,7 @@ void b6_check_stage7_entity_attack_flag_and_calc_damage(M6 *m)
     n = (((uint8_t)(a - tmp)) >> 7) & 1;
     if (!z) {
         m->a = a; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-        jump_to(m, 0x886B);
+        (void)m;
         return;
     }
     a = RAM(ent_pos_depth + y);
@@ -3976,7 +4087,7 @@ L_8E98:
     goto L_8E5B;
 }
 
-void b6_sub_8c15(M6 *m)
+void b6_draw_entity_metasprite(M6 *m)
 {
     uint8_t x0 = m->x;
     sub_8c15_run(m, 0);
