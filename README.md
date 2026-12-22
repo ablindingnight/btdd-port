@@ -33,12 +33,12 @@ Our downloads aren't code-signed yet, so Windows SmartScreen warns on first laun
 
 ## Highlights & Features
 
-- **M15 Native C11 Game Engine (`src/game/`)**: **1,094 / 1,230** routines across all 8 PRG banks compiled directly in native C (active by default; pass `--no-m15` to compare against the reference CPU) — including Dave Wise's Bank 3 music/SFX driver, Bank 5 floor/slope collision & nametable prep, Bank 6 entity/boss OAM renderer, and Bank 0 core helpers (**54.7%** live native C execution / **~76%** of non-hardware-timing game logic).
+- **M15 Native C11 Game Engine (`src/game/`)**: **1,094 / 1,264** routines across all 8 PRG banks compiled directly in native C (active by default; pass `--no-m15` to compare against the reference CPU) — including Dave Wise's Bank 3 music/SFX driver, Bank 5 floor/slope collision & nametable prep, Bank 6 entity/boss OAM renderer, and Bank 0 core physics/helper routines (**55.1%** live native C execution / **~77%** of non-hardware-timing game logic).
 - **Native 16:9 Widescreen (`F10`)**: Edge-clamped `424×240` viewport with seamless margin sprites, entity shadows, sprite-clean outer-edge HUD, and right-edge walk-in spawn adjustment.
 - **Mesen-HD-Compatible Custom Sprite Packs**: Drop any `1x–4x` CHR-RAM pack folder (`hires.txt` + PNG sheets) into `hdpacks/` and toggle it live in **Graphics → Sprite pack**, or generate starter sheets with `btdd_shot --dump-hdpack`.
 - **Modern Display & CRT Shaders (Direct3D 12 / SDL3)**: Sharp pixels, CRT, CRT + Composite NTSC, MMPX, and xBR presets with curvature, scanlines, aperture grille mask, aspect ratio (`8:7`, `4:3`, square, stretch), and overscan crop.
 - **Sprite Enhancements**: **No sprite flicker (`F8`)** (removes the NES 8-sprites-per-line limit) and **Lag sprite fix** (hides torn sprites on late game frames) — picture-only, leaving game logic untouched.
-- **Quality of Life**: 10 save state slots (`F6`/`F7` + `0–9`), up to 10 minutes of instant **Rewind** (`Backspace`), **Fast-Forward** (`Tab`), built-in **Sound Test** (using the game's own Bank 3 driver), and the game's original cheat codes as clean switches.
+- **Quality of Life**: 10 save state slots (`F6`/`F7` + `0–9`), up to 10 minutes of instant **Rewind** (`Backspace`), **Fast-Forward** (`Tab`), selectable **Audio tone** (`Authentic NES`, `Warm TV`, `Crisp`), auto-pause on minimize, built-in **Sound Test** (using the game's own Bank 3 driver), and the game's original cheat codes as clean switches.
 - **Online 2-Player Rollback Netplay**: Peer-to-peer rollback netcode with one-click join codes (UPnP + STUN hole-punching, no manual port forwarding needed) and synchronized online save states.
 
 > Full player guides: [`docs/HOW_TO_PLAY.txt`](docs/HOW_TO_PLAY.txt) · [`docs/PLAY_ONLINE.md`](docs/PLAY_ONLINE.md)
@@ -104,8 +104,8 @@ Gamepads work automatically for Player 1 and Player 2 (press **Guide** or **Back
 
 | Metric | Current Status |
 |---|---|
-| **Companion Disassembly ([`btdd-decomp`](https://github.com/ablindingnight/btdd-decomp))** | **99.51% carved** (`260,862 / 262,144` PRG bytes, byte-identical `MATCH`) |
-| **M15 Native C11 Engine (`src/game/`)** | **1,094 / 1,230** routines lifted across all 8 banks (**54.7%** live C / **~76%** of game logic) |
+| **Companion Disassembly ([`btdd-decomp`](https://github.com/ablindingnight/btdd-decomp))** | **99.71% carved** (`261,394 / 262,144` PRG bytes, Bank 1 **100%**, byte-identical `MATCH`) |
+| **M15 Native C11 Engine (`src/game/`)** | **1,094 / 1,264** routines lifted across all 8 banks (**55.1%** live C / **~77%** of game logic) |
 | **Cross-Platform CI** | **6 / 6 passing** — Windows (MSVC + Clang), Linux (GCC + Clang), macOS (Clang), ROM-policy guard |
 | **TAS Parity Verified** | Full 1P (`83,576` frames) & 2P (`59,351` frames) FCEUX parity, `mods_test` **27/27 PASS** |
 

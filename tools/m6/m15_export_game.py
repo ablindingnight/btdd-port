@@ -217,7 +217,7 @@ def export_all(out_dir=OUT_DIR):
                 continue
             sp = os.path.join(shell_dir, fn)
             stxt = open(sp, encoding='utf-8', errors='replace').read()
-            m_sh = re.match(r'/\*\s*M15_SHELL:\s*bank\s+(\d+)\s+(?:(LIVE|GAMEPLAY)\s+)?([$\s0-9A-Fa-f]+)\*/', stxt)
+            m_sh = re.match(r'/\*\s*M15_SHELL:\s*bank\s+(\d+)\s*(?:(LIVE|GAMEPLAY)\b)?([$\s0-9A-Fa-f]*)\*/', stxt)
             if not m_sh:
                 continue
             sbank = int(m_sh.group(1))

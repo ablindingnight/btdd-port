@@ -1,6 +1,6 @@
 btdd.meta 1
 rom sha1=0218a66c6ee9887ec9115213a2f5b64055d79599 prg=262144 mapper=7 banks=8
-source decomp=be11e1e0730a exporter=tools/export_meta.py cdl_logs=65
+source decomp=d1bba568e827 exporter=tools/export_meta.py cdl_logs=65
 conv farcall stub=$FFCB x=slot_lo y=bank_index bank_table=$FFB3 ptr=$13 slot=$8000+x
 conv xycall bank=0 stub=$85CF x=lo y=hi
 conv entity_slots count=15 slot0=player1 slot1=player2
@@ -9,7 +9,7 @@ indirect 0 $8000 ptr=$13 kind=dispatch targets=jlist
 code 0 $8003 $8005 sub_8003 naming=auto end=jmp src=carve cdl=0/3 conf=static
 jlist 0 $8003 $EC2F set_ent_x_from_camera_plus_a
 code 0 $8006 $8008 sub_8006 naming=auto end=jmp src=carve cdl=0/3 conf=static
-jlist 0 $8006 $8319 unk_8319
+jlist 0 $8006 $8319 copy_active_player_lives_8319
 code 0 $8009 $800B sub_8009 naming=auto end=jmp src=carve cdl=0/3 conf=static
 jlist 0 $8009 $EC2F set_ent_x_from_camera_plus_a
 code 0 $800C $800E sub_800c naming=auto end=jmp src=carve cdl=0/3 conf=static
@@ -36,7 +36,7 @@ code 0 $802A $802C sub_802a naming=auto end=jmp src=carve cdl=0/3 conf=static
 jlist 0 $802A $EC2F set_ent_x_from_camera_plus_a
 code 0 $802D $802F sub_802d naming=auto end=jmp src=carve cdl=0/3 conf=static
 jlist 0 $802D $EC2F set_ent_x_from_camera_plus_a
-unknown 0 $8030 $8032 cdl_exec=0 cdl_read=0
+code 0 $8030 $8032 bank0_pad_8030 naming=reviewed end=fall src=carve cdl=0/3 conf=static notes=embedded_data
 code 0 $8033 $8070 sub_8033 naming=auto end=rts src=carve cdl=62/62 conf=verified
 code 0 $8071 $80A6 clear_chr_bytes_11xx_from_f6 naming=reviewed end=jmp src=carve cdl=54/54 conf=verified
 code 0 $80A7 $80AC loc_80a7 naming=auto end=jmp src=carve cdl=6/6 conf=verified
@@ -52,7 +52,8 @@ timing 0 $8190 ppustatus_poll bit=sprite0 loop=$8193
 entry 0 $8195 e_8195 in=vblank_sprite0_split_handler via=jmp@$818B
 timing 0 $8201 bank_switch store=$FFB3 mode=abs
 entry 0 $820B e_820b in=vblank_sprite0_split_handler via=jmp@$8250
-unknown 0 $822B $8248 cdl_exec=0 cdl_read=0
+code 0 $822B $8243 wait_and_set_ppuscroll_822b naming=reviewed end=rts src=carve cdl=0/25 conf=static
+unknown 0 $8244 $8248 cdl_exec=0 cdl_read=0
 code 0 $8249 $8252 init_entity_position_and_call_handler naming=reviewed end=jmp src=carve cdl=10/10 conf=verified
 unknown 0 $8253 $8253 cdl_exec=0 cdl_read=0
 data 0 $8254 $8258 data_8254 kind=unknown naming=auto src=datacarve cdl_read=5/5 cdl_exec=0
@@ -61,10 +62,9 @@ code 0 $8261 $8290 update_camera_scroll_and_check_flag naming=reviewed end=rts s
 code 0 $8291 $82F4 game_start naming=reviewed end=jmp src=carve cdl=100/100 conf=verified
 timing 0 $82A2 ppustatus_poll bit=vblank loop=$82A5
 timing 0 $82A7 ppustatus_poll bit=vblank loop=$82AA
-unknown 0 $82F5 $8311 cdl_exec=0 cdl_read=0
+code 0 $82F5 $8311 init_demo_or_player_defaults_82f5 naming=reviewed end=fall src=carve cdl=0/29 conf=static
 code 0 $8312 $8318 sub_8312 naming=auto end=jmp src=carve cdl=7/7 conf=verified
-unknown 0 $8319 $8324 cdl_exec=0 cdl_read=0
-xref 0 $8319 unknown from=$8006 in=unk_8319
+code 0 $8319 $8324 copy_active_player_lives_8319 naming=reviewed end=fall src=carve cdl=0/12 conf=static notes=code_read_as_data
 code 0 $8325 $835C sub_8325 naming=auto end=jmp src=carve cdl=56/56 conf=verified
 entry 0 $8328 e_8328 in=sub_8325 via=jmp@$867E
 farcall 0 $8335 bank=6 slot=$8006 target=$A24E sub_a24e
@@ -921,7 +921,7 @@ code 0 $D1A4 $D1C7 sub_d1a4 naming=auto end=jmp src=carve cdl=36/36 conf=verifie
 data 0 $D1C8 $D1CB data_d1c8 kind=table naming=auto src=datacarve cdl_read=4/4 cdl_exec=0
 unknown 0 $D1CC $D1CC cdl_exec=0 cdl_read=0
 code 0 $D1CD $D1D7 calc_hp_level_from_entity_hp naming=reviewed end=rts src=carve cdl=11/11 conf=verified
-unknown 0 $D1D8 $D1E1 cdl_exec=0 cdl_read=0
+code 0 $D1D8 $D1E1 read_pads_and_delay_d1d8 naming=reviewed end=fall src=carve cdl=0/10 conf=static
 code 0 $D1E2 $D1FA sub_d1e2 naming=auto end=jmp src=carve cdl=25/25 conf=verified proposed=unknown_d1e2
 entry 0 $D1E6 e_d1e6 in=sub_d1e2 via=jmp@$FEA9
 farcall 0 $D1F5 bank=3 slot=$801B target=$8977 sub_8977
@@ -1208,7 +1208,8 @@ code 0 $EC51 $ECA6 check_entity_x_alignment_and_set_flag naming=reviewed end=rts
 entry 0 $EC6E e_ec6e in=check_entity_x_alignment_and_set_flag via=jsr@$E2F6,jsr@$F853,jsr@$F932
 entry 0 $EC7F e_ec7f in=check_entity_x_alignment_and_set_flag via=jsr@$FCD0
 entry 0 $EC90 e_ec90 in=check_entity_x_alignment_and_set_flag via=jmp@$FAD2
-unknown 0 $ECA7 $ECB5 cdl_exec=0 cdl_read=0
+code 0 $ECA7 $ECB3 check_entity_y_vs_cam_eca7 naming=reviewed end=rts src=carve cdl=0/13 conf=static
+unknown 0 $ECB4 $ECB5 cdl_exec=0 cdl_read=0
 code 0 $ECB6 $ECC1 queue_dual_channel_sfx naming=reviewed end=jmp src=carve cdl=12/12 conf=verified
 entry 0 $ECBD e_ecbd in=queue_dual_channel_sfx via=jmp@$EF84
 unknown 0 $ECC2 $ECC4 cdl_exec=0 cdl_read=0
@@ -1373,12 +1374,13 @@ entry 0 $FE70 e_fe70 in=nmi_oam_and_bank_dispatch via=jmp@$FEAC
 data 0 $FEC3 $FED9 orphan_fec3 kind=unknown naming=reviewed src=orphan cdl_read=0/23 cdl_exec=0
 code 0 $FEDA $FF0D update_stage2_ship_camera_and_attack_offset naming=reviewed end=rts src=carve cdl=52/52 conf=verified
 timing 0 $FEFB delay_loop loop=$FEFC
-unknown 0 $FF0E $FF1B cdl_exec=0 cdl_read=0
+code 0 $FF0E $FF17 bank0_pad_ff0e naming=reviewed end=fall src=carve cdl=0/10 conf=static notes=embedded_data
+code 0 $FF18 $FF1B init_ff18_entry naming=reviewed end=fall src=carve cdl=0/4 conf=static
 code 0 $FF1C $FF62 fill_chr_tiles_11a0_from_0700 naming=reviewed end=fall src=carve cdl=71/71 conf=verified
 code 0 $FF63 $FF6B clear_ppu_ctrl_and_wait_for_vblank naming=reviewed end=rts src=carve cdl=9/9 conf=verified
 timing 0 $FF65 bank_switch store=$FFC3 mode=abs
 timing 0 $FF68 delay_loop loop=$FF69
-unknown 0 $FF6C $FF6D cdl_exec=0 cdl_read=0
+code 0 $FF6C $FF6D bank0_pad_ff6c naming=reviewed end=fall src=carve cdl=0/2 conf=static notes=embedded_data
 code 0 $FF6E $FF77 sub_ff6e naming=auto end=rts src=carve cdl=4/10 conf=verified
 timing 0 $FF6E bank_switch store=$FFB6 mode=abs
 timing 0 $FF74 bank_switch store=$FFB3 mode=abs
@@ -1440,7 +1442,7 @@ code 1 $8138 $8148 sub_8138 naming=auto end=jmp src=carve cdl=17/17 conf=verifie
 code 1 $8149 $8173 sub_8149 naming=auto end=rts src=carve cdl=43/43 conf=verified
 entry 1 $8159 e_8159 in=sub_8149 via=jmp@$8124,jmp@$8135,jmp@$8146
 code 1 $8174 $817D sub_8174 naming=auto end=rts src=carve cdl=10/10 conf=verified proposed=update_ppu_data_for_entity_rendering
-unknown 1 $817E $8189 cdl_exec=0 cdl_read=0
+code 1 $817E $8189 upload_inverted_chr_tiles_817e naming=reviewed end=rts src=carve cdl=0/12 conf=static
 code 1 $818A $8192 sub_818a naming=auto end=rts src=carve cdl=9/9 conf=verified proposed=unknown_818a
 code 1 $8193 $81F2 chr_set_ptr_table naming=reviewed end=open_into_data src=carve cdl=0/96 conf=suspect notes=embedded_data
 data 1 $81F3 $8228 common_table_81f3 kind=table naming=reviewed src=datacarve cdl_read=54/54 cdl_exec=0 fmt=chr_list_mode
@@ -1470,7 +1472,15 @@ data 1 $F6A1 $F6A1 orphan_f6a1 kind=unknown naming=reviewed src=orphan cdl_read=
 data 1 $F6A2 $FF5B data_f6a2 kind=graphics naming=auto src=datacarve cdl_read=2234/2234 cdl_exec=0 fmt=chr_rle
 code 1 $FF5C $FF5C irq naming=reviewed end=rti src=carve cdl=1/1 conf=verified
 data 1 $FF5D $FF6B data_ff5d kind=graphics naming=auto src=datacarve cdl_read=15/15 cdl_exec=0 fmt=chr_rle
-unknown 1 $FF6C $FF97 cdl_exec=0 cdl_read=0
+xref 1 $FF5D data from=$FF7B in=data_ff5d
+xref 1 $FF5D data from=$FF8E in=data_ff5d
+code 1 $FF6C $FF77 bank1_pad_ff6c naming=reviewed end=fall src=carve cdl=0/12 conf=static notes=embedded_data
+code 1 $FF78 $FF83 bank1_trampoline_ff78 naming=reviewed end=rts src=carve cdl=0/12 conf=static
+timing 1 $FF78 bank_switch store=$FFB3 mode=absy
+timing 1 $FF80 bank_switch store=$FFB3 mode=abs
+code 1 $FF84 $FF97 bank1_trampoline_ff84 naming=reviewed end=rts src=carve cdl=0/20 conf=static
+timing 1 $FF8B bank_switch store=$FFB3 mode=absy
+timing 1 $FF94 bank_switch store=$FFB3 mode=absy
 code 1 $FF98 $FFA5 nmi naming=reviewed end=jmp src=carve cdl=11/14 conf=verified
 timing 1 $FFA0 bank_switch store=$FFB3 mode=abs
 code 1 $FFA6 $FFAD orphan_ffa6 naming=reviewed end=fall src=orphan cdl=0/8 conf=static
@@ -1516,7 +1526,7 @@ code 2 $8024 $8026 sub_8024 naming=auto end=jmp src=carve cdl=3/3 conf=verified
 jlist 2 $8024 $FBBA sub_fbba
 code 2 $8027 $8029 sub_8027 naming=auto end=jmp src=carve cdl=3/3 conf=verified
 jlist 2 $8027 $FB50 sub_fb50
-unknown 2 $802A $802F cdl_exec=0 cdl_read=0
+code 2 $802A $802F bank2_pad_802a naming=reviewed end=open_into_data src=carve cdl=0/6 conf=suspect notes=embedded_data
 data 2 $8030 $AF8F data_8030 kind=graphics naming=auto src=datacarve cdl_read=12128/12128 cdl_exec=0 proposed=unknown_table_8030 fmt=chr_raw
 data 2 $AF90 $AFAF data_af90 kind=graphics naming=auto src=datacarve cdl_read=32/32 cdl_exec=0 fmt=chr_tiles_raw
 data 2 $AFB0 $B09F data_afb0 kind=graphics naming=auto src=datacarve cdl_read=240/240 cdl_exec=0 fmt=chr_tiles_raw
@@ -1545,7 +1555,7 @@ code 2 $EFC0 $EFE0 update_stage4_space_entity_flags naming=reviewed end=rts src=
 code 2 $EFE1 $F130 sub_efe1 naming=auto end=rts src=carve cdl=336/336 conf=verified proposed=process_entity_collision
 entry 2 $F072 e_f072 in=sub_efe1 via=jmp@$F10A
 entry 2 $F0EB e_f0eb in=sub_efe1 via=jmp@$F045
-unknown 2 $F131 $F13F cdl_exec=0 cdl_read=0
+code 2 $F131 $F13F bank2_pad_f131 naming=reviewed end=open_into_data src=carve cdl=0/15 conf=suspect notes=embedded_data
 data 2 $F140 $F2B8 data_f140 kind=unknown naming=auto src=datacarve cdl_read=377/377 cdl_exec=0
 data 2 $F2B9 $F2C0 data_f2b9 kind=unknown naming=auto src=datacarve cdl_read=8/8 cdl_exec=0
 data 2 $F2C1 $F37A data_f2c1 kind=unknown naming=auto src=datacarve cdl_read=186/186 cdl_exec=0
@@ -1652,10 +1662,14 @@ data 2 $FF53 $FF5E data_ff53 kind=ptrtable naming=auto src=datacarve cdl_read=12
 data 2 $FF5F $FF64 data_ff5f kind=ptrtable naming=auto src=datacarve cdl_read=6/6 cdl_exec=0 fmt=chr_player_frame_ptrs
 unknown 2 $FF65 $FF68 cdl_exec=0 cdl_read=0
 code 2 $FF69 $FF69 irq naming=reviewed end=rti src=carve cdl=1/1 conf=verified
-unknown 2 $FF6A $FF7F cdl_exec=0 cdl_read=0
+code 2 $FF6A $FF77 bank2_pad_ff6a naming=reviewed end=fall src=carve cdl=0/14 conf=static notes=embedded_data
+code 2 $FF78 $FF7F bank2_trampoline_ff78 naming=reviewed end=fall src=carve cdl=0/8 conf=static
+timing 2 $FF78 bank_switch store=$FFB3 mode=absy
 code 2 $FF80 $FF83 sub_ff80 naming=auto end=rts src=carve cdl=3/4 conf=verified
 timing 2 $FF80 bank_switch store=$FFB3 mode=abs
-unknown 2 $FF84 $FF97 cdl_exec=0 cdl_read=0
+code 2 $FF84 $FF97 bank2_trampoline_ff84 naming=reviewed end=rts src=carve cdl=0/20 conf=static
+timing 2 $FF8B bank_switch store=$FFB3 mode=absy
+timing 2 $FF94 bank_switch store=$FFB3 mode=absy
 code 2 $FF98 $FFA5 nmi naming=reviewed end=jmp src=carve cdl=11/14 conf=verified
 timing 2 $FFA0 bank_switch store=$FFB3 mode=abs
 code 2 $FFA6 $FFAD orphan_ffa6 naming=reviewed end=fall src=orphan cdl=0/8 conf=static
@@ -2148,14 +2162,16 @@ data 3 $ED0F $F98D data_ed0f kind=unknown naming=auto src=datacarve cdl_read=319
 data 3 $F98E $F98E orphan_f98e kind=unknown naming=reviewed src=orphan cdl_read=0/1 cdl_exec=0
 data 3 $F98F $FF1F data_f98f kind=unknown naming=auto src=datacarve cdl_read=1425/1425 cdl_exec=0
 code 3 $FF20 $FF2D sub_ff20 naming=auto end=rts src=carve cdl=14/14 conf=verified
-unknown 3 $FF2E $FF70 cdl_exec=0 cdl_read=0
-xref 3 $FF2E unknown from=$FFA3 in=unk_ff2e
+code 3 $FF2E $FF6D bank3_pad_ff2e naming=reviewed end=fall src=carve cdl=0/64 conf=static notes=embedded_data
+code 3 $FF6E $FF70 bank3_trampoline_ff6e naming=reviewed end=fall src=carve cdl=0/3 conf=static
+timing 3 $FF6E bank_switch store=$FFB6 mode=abs
 code 3 $FF71 $FF77 sub_ff71 naming=auto end=rts src=carve cdl=6/7 conf=verified
 timing 3 $FF74 bank_switch store=$FFB3 mode=abs
 unknown 3 $FF78 $FF7A cdl_exec=0 cdl_read=0
 code 3 $FF7B $FF83 sub_ff7b naming=auto end=rts src=carve cdl=8/9 conf=verified
 timing 3 $FF80 bank_switch store=$FFB3 mode=abs
-unknown 3 $FF84 $FF8D cdl_exec=0 cdl_read=0
+code 3 $FF84 $FF8D bank3_trampoline_ff84 naming=reviewed end=fall src=carve cdl=0/10 conf=static
+timing 3 $FF8B bank_switch store=$FFB3 mode=absy
 code 3 $FF8E $FF97 sub_ff8e naming=auto end=rts src=carve cdl=9/10 conf=verified
 timing 3 $FF94 bank_switch store=$FFB3 mode=absy
 code 3 $FF98 $FFA5 nmi naming=reviewed end=jmp src=carve cdl=11/14 conf=verified
@@ -2173,7 +2189,7 @@ code 3 $FFEB $FFF1 orphan_ffeb naming=reviewed end=rts src=orphan cdl=0/7 conf=s
 timing 3 $FFEB delay_loop loop=$FFEC
 code 3 $FFF2 $FFF9 reset naming=reviewed end=jmp src=label cdl=0/8 conf=static
 timing 3 $FFF4 bank_switch store=$FFB3 mode=abs
-vec 3 irq $FF2E unk_ff2e
+vec 3 irq $FF2E bank3_pad_ff2e
 vec 3 nmi $FF98 nmi
 vec 3 reset $FFF2 reset
 data 3 $FFFA $FFFF vectors kind=vectors naming=reviewed src=vectors cdl_read=2/6 cdl_exec=0
@@ -2387,7 +2403,13 @@ data 4 $DFB0 $E089 data_dfb0 kind=unknown naming=auto src=datacarve cdl_read=218
 data 4 $E08A $E0AC data_e08a kind=unknown naming=auto src=datacarve cdl_read=35/35 cdl_exec=0
 data 4 $E0AD $FF71 data_e0ad kind=graphics naming=auto src=datacarve cdl_read=7877/7877 cdl_exec=0 fmt=chr_rle
 code 4 $FF72 $FF72 irq naming=reviewed end=rti src=carve cdl=1/1 conf=verified
-unknown 4 $FF73 $FF97 cdl_exec=0 cdl_read=0
+code 4 $FF73 $FF77 bank4_pad_ff73 naming=reviewed end=fall src=carve cdl=0/5 conf=static notes=embedded_data
+code 4 $FF78 $FF83 bank4_trampoline_ff78 naming=reviewed end=rts src=carve cdl=0/12 conf=static
+timing 4 $FF78 bank_switch store=$FFB3 mode=absy
+timing 4 $FF80 bank_switch store=$FFB3 mode=abs
+code 4 $FF84 $FF97 bank4_trampoline_ff84 naming=reviewed end=rts src=carve cdl=0/20 conf=static
+timing 4 $FF8B bank_switch store=$FFB3 mode=absy
+timing 4 $FF94 bank_switch store=$FFB3 mode=absy
 code 4 $FF98 $FFA5 nmi naming=reviewed end=jmp src=carve cdl=11/14 conf=verified
 timing 4 $FFA0 bank_switch store=$FFB3 mode=abs
 code 4 $FFA6 $FFAD orphan_ffa6 naming=reviewed end=fall src=orphan cdl=0/8 conf=static
@@ -2440,7 +2462,7 @@ code 5 $802D $8046 update_stage4_background_data naming=reviewed end=rts src=car
 code 5 $8047 $8076 update_noise_volume_and_frequency naming=reviewed end=rts src=carve cdl=48/48 conf=verified
 code 5 $8077 $8092 sub_8077 naming=auto end=rts src=carve cdl=28/28 conf=verified
 entry 5 $8079 e_8079 in=sub_8077 via=jsr@$9E06,jsr@$9E0A
-unknown 5 $8093 $8093 cdl_exec=0 cdl_read=0
+code 5 $8093 $8093 bank5_pad_8093 naming=reviewed end=fall src=carve cdl=0/1 conf=static notes=embedded_data
 code 5 $8094 $80BA vram_stack_blit_horiz_strip naming=reviewed end=jmpind src=carve cdl=39/39 conf=verified
 entry 5 $80AE e_80ae in=vram_stack_blit_horiz_strip via=jmp@$81C8
 indirect 5 $80B8 ptr=$26 targets=unknown
@@ -2504,6 +2526,7 @@ entry 5 $9F0C e_9f0c in=prep_nametable_scroll_strip via=jmp@$8003
 code 5 $A004 $A14F loc_a004 naming=auto end=fall src=carve cdl=332/332 conf=verified notes=code_read_as_data
 entry 5 $A06C e_a06c in=loc_a004 via=jmp@$A046
 entry 5 $A0DF e_a0df in=loc_a004 via=jmp@$A18B
+entry 5 $A12A e_a12a in=loc_a004 via=jmp@$FF5A
 code 5 $A150 $A158 loc_a150 naming=auto end=fall src=carve cdl=9/9 conf=verified notes=code_read_as_data
 code 5 $A159 $A18D sub_a159 naming=auto end=jmp src=carve cdl=53/53 conf=verified
 entry 5 $A164 e_a164 in=sub_a159 via=jmp@$A092
@@ -2633,12 +2656,14 @@ code 5 $B2DD $B2F4 loc_b2dd naming=auto end=jmp src=carve cdl=24/24 conf=verifie
 code 5 $B2F5 $B312 sub_b2f5 naming=auto end=rts src=carve cdl=30/30 conf=verified
 code 5 $B313 $B352 init_entity_z_and_x_from_camera naming=reviewed end=rts src=carve cdl=64/64 conf=verified
 entry 5 $B337 e_b337 in=init_entity_z_and_x_from_camera via=jmp@$8015
+entry 5 $B352 e_b352 in=init_entity_z_and_x_from_camera via=jmp@$B3DF
 data 5 $B353 $B36E data_b353 kind=unknown naming=auto src=datacarve cdl_read=28/28 cdl_exec=0
 unknown 5 $B36F $B37E cdl_exec=0 cdl_read=0
 data 5 $B37F $B38E data_b37f kind=unknown naming=auto src=datacarve cdl_read=16/16 cdl_exec=0
 unknown 5 $B38F $B3CE cdl_exec=0 cdl_read=0
+xref 5 $B393 unknown from=$B40E in=unk_b38f
 data 5 $B3CF $B3DE data_b3cf kind=unknown naming=auto src=datacarve cdl_read=16/16 cdl_exec=0
-unknown 5 $B3DF $B411 cdl_exec=0 cdl_read=0
+code 5 $B3DF $B411 stage_floor_check_b3df naming=reviewed end=rts src=carve cdl=0/51 conf=static
 code 5 $B412 $B46A sub_b412 naming=auto end=rts src=carve cdl=89/89 conf=verified
 unknown 5 $B46B $B46F cdl_exec=0 cdl_read=4
 data 5 $B470 $B477 stage1_table_b470 kind=table naming=reviewed src=datacarve cdl_read=8/8 cdl_exec=0 fmt=coll_stage1_segments
@@ -2668,7 +2693,7 @@ code 5 $B83C $B855 check_entity_z_threshold_and_call_handler naming=reviewed end
 code 5 $B856 $BA35 check_entity_floor_and_pit naming=reviewed end=rts src=carve cdl=480/480 conf=verified
 entry 5 $B865 e_b865 in=check_entity_floor_and_pit via=bne@$B841
 entry 5 $B875 e_b875 in=check_entity_floor_and_pit via=jmp@$AC69
-entry 5 $B886 e_b886 in=check_entity_floor_and_pit via=jmp@$8012
+entry 5 $B886 e_b886 in=check_entity_floor_and_pit via=jmp@$8012,jsr@$B3F9,jsr@$B3FC
 entry 5 $B8AF e_b8af in=check_entity_floor_and_pit via=jsr@$B8A9
 entry 5 $B913 e_b913 in=check_entity_floor_and_pit via=jmp@$B7C0
 entry 5 $B966 e_b966 in=check_entity_floor_and_pit via=jmp@$B731
@@ -2889,7 +2914,17 @@ code 5 $FE26 $FF2B sub_fe26 naming=auto end=rts src=carve cdl=262/262 conf=verif
 entry 5 $FF1B e_ff1b in=sub_fe26 via=jmp@$FE48
 unknown 5 $FF2C $FF30 cdl_exec=0 cdl_read=2
 code 5 $FF31 $FF31 irq naming=reviewed end=rti src=carve cdl=1/1 conf=verified
-unknown 5 $FF32 $FF7A cdl_exec=0 cdl_read=2
+code 5 $FF32 $FF4F bank5_pad_ff32 naming=reviewed end=fall src=carve cdl=0/30 conf=static notes=embedded_data
+code 5 $FF50 $FF6B bank5_trampoline_ff50 naming=reviewed end=jmp src=carve cdl=0/28 conf=static
+timing 5 $FF50 bank_switch store=$FFB9 mode=abs
+timing 5 $FF57 bank_switch store=$FFB3 mode=absy
+timing 5 $FF5F bank_switch store=$FFB8 mode=abs
+timing 5 $FF66 bank_switch store=$FFB9 mode=abs
+entry 5 $FF69 e_ff69 in=bank5_trampoline_ff50 via=jmp@$FF69
+timing 5 $FF69 idle_loop
+code 5 $FF6C $FF77 bank5_pad_ff6c naming=reviewed end=fall src=carve cdl=0/12 conf=static notes=embedded_data
+code 5 $FF78 $FF7A bank5_trampoline_ff78 naming=reviewed end=fall src=carve cdl=0/3 conf=static
+timing 5 $FF78 bank_switch store=$FFB3 mode=absy
 code 5 $FF7B $FF83 sub_ff7b naming=auto end=rts src=carve cdl=9/9 conf=verified
 timing 5 $FF80 bank_switch store=$FFB3 mode=abs
 data 5 $FF84 $FF97 data_ff84 kind=unknown naming=auto src=datacarve cdl_read=20/20 cdl_exec=0
@@ -3259,7 +3294,7 @@ data 6 $A1EB $A217 stage6_table_a1eb kind=table naming=reviewed src=datacarve cd
 code 6 $A218 $A24D clear_ppu_background_and_write_level_load_step naming=reviewed end=rts src=carve cdl=54/54 conf=verified
 timing 6 $A220 bank_switch store=$FFC9 mode=abs
 code 6 $A24E $A253 sub_a24e naming=auto end=jmp src=carve cdl=6/6 conf=verified
-unknown 6 $A254 $A255 cdl_exec=0 cdl_read=0
+code 6 $A254 $A255 bank6_pad_a254 naming=reviewed end=open_into_data src=carve cdl=0/2 conf=suspect notes=embedded_data
 data 6 $A256 $A25A data_a256 kind=unknown naming=auto src=datacarve cdl_read=5/5 cdl_exec=0
 data 6 $A25B $A261 orphan_a25b kind=unknown naming=reviewed src=orphan cdl_read=2/7 cdl_exec=0
 code 6 $A262 $A276 sub_a262 naming=auto end=rts src=carve cdl=21/21 conf=verified proposed=rotate_checksum_and_sub_pointer
@@ -3754,7 +3789,10 @@ timing 6 $FEEA bank_switch store=$FFC9 mode=abs
 timing 6 $FEFE bank_switch store=$FFB9 mode=abs
 code 6 $FF34 $FF4F unknown_ff34 naming=reviewed end=rts src=carve cdl=28/28 conf=verified
 entry 6 $FF3C e_ff3c in=unknown_ff34 via=jsr@$FF05
-unknown 6 $FF50 $FF83 cdl_exec=0 cdl_read=0
+code 6 $FF50 $FF77 bank6_pad_ff50 naming=reviewed end=fall src=carve cdl=0/40 conf=static notes=embedded_data
+code 6 $FF78 $FF83 bank6_trampoline_ff78 naming=reviewed end=rts src=carve cdl=0/12 conf=static
+timing 6 $FF78 bank_switch store=$FFB3 mode=absy
+timing 6 $FF80 bank_switch store=$FFB3 mode=abs
 code 6 $FF84 $FF97 sub_ff84 naming=auto end=rts src=carve cdl=11/20 conf=verified proposed=update_ppu_scroll_and_irq_handler
 timing 6 $FF8B bank_switch store=$FFB3 mode=absy
 timing 6 $FF94 bank_switch store=$FFB3 mode=absy
@@ -3819,7 +3857,7 @@ code 7 $8200 $8210 upload_stage7_chr_plane_pair naming=reviewed end=jmp src=carv
 code 7 $8211 $823B sub_8211 naming=auto end=rts src=carve cdl=43/43 conf=verified
 entry 7 $8221 e_8221 in=sub_8211 via=jmp@$81EC,jmp@$81FD,jmp@$820E
 code 7 $823C $8245 copy_ptr06_to_ppudata naming=reviewed end=rts src=carve cdl=10/10 conf=verified
-unknown 7 $8246 $8251 cdl_exec=0 cdl_read=0
+code 7 $8246 $8251 upload_inverted_chr_tiles_8246 naming=reviewed end=rts src=carve cdl=0/12 conf=static
 code 7 $8252 $825A clear_stage7_vram_with_zero naming=reviewed end=rts src=carve cdl=9/9 conf=verified
 unknown 7 $825B $825C cdl_exec=0 cdl_read=0
 data 7 $825D $82A4 data_825d kind=ptrtable naming=auto src=datacarve cdl_read=72/72 cdl_exec=0 proposed=unknown_table_825d fmt=chr_list_ptrs
