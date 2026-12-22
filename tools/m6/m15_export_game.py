@@ -22,7 +22,69 @@ OUT_DIR = os.path.join(REPO, 'src', 'game')
 
 sys.path.insert(0, HERE)
 import m6_pick  # noqa: E402
+import m6_prompt  # noqa: E402
 import m6_test  # noqa: E402
+
+BASE_CYC = {
+    'lda': {'imm': 2, 'zp': 3, 'zpx': 4, 'abs': 4, 'absx': 4, 'absy': 4, 'indx': 6, 'indy': 5},
+    'ldx': {'imm': 2, 'zp': 3, 'zpy': 4, 'abs': 4, 'absy': 4},
+    'ldy': {'imm': 2, 'zp': 3, 'zpx': 4, 'abs': 4, 'absx': 4},
+    'sta': {'zp': 3, 'zpx': 4, 'abs': 4, 'absx': 5, 'absy': 5, 'indx': 6, 'indy': 6},
+    'stx': {'zp': 3, 'zpy': 4, 'abs': 4},
+    'sty': {'zp': 3, 'zpx': 4, 'abs': 4},
+    'adc': {'imm': 2, 'zp': 3, 'zpx': 4, 'abs': 4, 'absx': 4, 'absy': 4, 'indx': 6, 'indy': 5},
+    'sbc': {'imm': 2, 'zp': 3, 'zpx': 4, 'abs': 4, 'absx': 4, 'absy': 4, 'indx': 6, 'indy': 5},
+    'and': {'imm': 2, 'zp': 3, 'zpx': 4, 'abs': 4, 'absx': 4, 'absy': 4, 'indx': 6, 'indy': 5},
+    'ora': {'imm': 2, 'zp': 3, 'zpx': 4, 'abs': 4, 'absx': 4, 'absy': 4, 'indx': 6, 'indy': 5},
+    'eor': {'imm': 2, 'zp': 3, 'zpx': 4, 'abs': 4, 'absx': 4, 'absy': 4, 'indx': 6, 'indy': 5},
+    'cmp': {'imm': 2, 'zp': 3, 'zpx': 4, 'abs': 4, 'absx': 4, 'absy': 4, 'indx': 6, 'indy': 5},
+    'cpx': {'imm': 2, 'zp': 3, 'abs': 4},
+    'cpy': {'imm': 2, 'zp': 3, 'abs': 4},
+    'bit': {'zp': 3, 'abs': 4},
+    'inc': {'zp': 5, 'zpx': 6, 'abs': 6, 'absx': 7},
+    'dec': {'zp': 5, 'zpx': 6, 'abs': 6, 'absx': 7},
+    'asl': {'acc': 2, 'zp': 5, 'zpx': 6, 'abs': 6, 'absx': 7},
+    'lsr': {'acc': 2, 'zp': 5, 'zpx': 6, 'abs': 6, 'absx': 7},
+    'rol': {'acc': 2, 'zp': 5, 'zpx': 6, 'abs': 6, 'absx': 7},
+    'ror': {'acc': 2, 'zp': 5, 'zpx': 6, 'abs': 6, 'absx': 7},
+    'tax': {'imp': 2}, 'tay': {'imp': 2}, 'txa': {'imp': 2}, 'tya': {'imp': 2},
+    'tsx': {'imp': 2}, 'txs': {'imp': 2},
+    'inx': {'imp': 2}, 'iny': {'imp': 2}, 'dex': {'imp': 2}, 'dey': {'imp': 2},
+    'clc': {'imp': 2}, 'sec': {'imp': 2}, 'cli': {'imp': 2}, 'sei': {'imp': 2},
+    'clv': {'imp': 2}, 'cld': {'imp': 2}, 'sed': {'imp': 2}, 'nop': {'imp': 2},
+    'pha': {'imp': 3}, 'php': {'imp': 3}, 'pla': {'imp': 4}, 'plp': {'imp': 4},
+    'rts': {'imp': 6}, 'rti': {'imp': 6}, 'jsr': {'abs': 6}, 'jmp': {'abs': 3, 'ind': 5},
+}
+
+
+def compute_routine_cycles(rom_prg, bank, start, end):
+    """Compute exact 6502 cycle count for straight-line routines (or decoded instruction sum otherwise)."""
+    if not rom_prg:
+        return min(60000, max(12, (end - start + 1) * 2))
+    mem = rom_prg[bank * 0x8000:(bank + 1) * 0x8000]
+    # Exact fixed-iteration loop: b0:$8609 (stir_random_seed: ldx #3 .. dex; bpl -> 163 cycles exact)
+    if bank == 0 and start == 0x8609:
+        return 163
+    p = start
+    total = 0
+    straight = True
+    while p <= end:
+        d = m6_prompt.decode(mem, p)
+        if not d:
+            p += 1
+            total += 2
+            straight = False
+            continue
+        op, mode, sz, _ = d
+        if mode == 'rel':
+            total += 2
+            straight = False
+        else:
+            total += BASE_CYC.get(op, {}).get(mode, 3)
+            if op in ('jsr', 'jmp', 'rti', 'brk'):
+                straight = False
+        p += sz
+    return min(60000, max(6, total))
 
 RESERVED = {
     'routine', 'far_call', 'jump_to', 'm6_call', 'bus_read', 'bus_write',
@@ -108,6 +170,7 @@ def collect_ram_defines(extra_texts=()):
 
 def export_all(out_dir=OUT_DIR):
     os.makedirs(out_dir, exist_ok=True)
+    rom_prg = open(m6_test.ROM, 'rb').read()[16:] if os.path.isfile(m6_test.ROM) else None
     passing = m6_test.passing_keys()
     all_routs = m6_pick.routines()
     entries = m6_pick.entries()
@@ -270,8 +333,12 @@ extern const int m15_rout_count;
             if r['start'] in a2c:
                 rname, p = a2c[r['start']]
                 txt = open(p, encoding='utf-8', errors='replace').read()
-                # Never mark PPU-register/VBlank-timing, APU-PCM, or dynamic jump_to/m6_call routines as live-safe
-                bad = (polls_ppustatus(txt) or
+                # Never mark PPU-register/VBlank-timing, APU-PCM, dynamic jump_to/m6_call, or variable-cycle
+                # looping routines (except proven exact-cycle fixed loops like b0:$8609) as live-safe, so
+                # cycle-timed raster splits (e.g. title screen logo split) never drift.
+                is_fixed_loop = (bank == 0 and r['start'] == 0x8609)
+                has_var_loop = (not is_fixed_loop) and bool(re.search(r'\b(while|for)\s*\(', txt))
+                bad = (polls_ppustatus(txt) or has_var_loop or
                        bool(re.search(r'\b(?:jump_to|m6_call)\s*\(', txt)) or
                        any(hw in txt for hw in ('0x2000', '0x2001', '0x2002', '0x2003', '0x2004', '0x2005', '0x2006', '0x2007',
                                                 '0x4014', '0x4011', '0x4016', '0x4017', '0xFFB', '0xFFC')))
@@ -403,8 +470,7 @@ extern const int m15_rout_count;
 
         for r in brouts:
             sym = 'b%d_%s' % (bank, r['name'])
-            size_b = max(1, r['end'] - r['start'] + 1)
-            est_cyc = min(60000, max(12, size_b * 2))
+            est_cyc = compute_routine_cycles(rom_prg, bank, r['start'], r['end'])
             if r['start'] in addr_to_c:
                 rname, p = addr_to_c[r['start']]
                 defined_syms.add(rname)

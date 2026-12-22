@@ -202,6 +202,11 @@ static int on_m15_hook(void *ctx, Cpu *cpu)
     if (g_m15_mode != 0 && !(ri->flags & M15_FLAG_LIVE_SAFE))
         return 0;
 
+    int est = ri->est_cycles ? (int)ri->est_cycles : 12;
+    /* Never overrun the current PPU scanline/VBlank budget (protects cycle-timed raster splits & NMI phase). */
+    if ((int32_t)(est * CPU_CYCLE_UNITS) > cpu->budget)
+        return 0;
+
     sync_from_cpu(&m, cpu);
     m.ram = nes->ram;
     m.ctx = nes;
@@ -217,7 +222,7 @@ static int on_m15_hook(void *ctx, Cpu *cpu)
 
     /* If routine did not already charge explicit delay cycles, charge its static baseline estimate */
     if (cpu->cycles == cyc_before)
-        cpu_add_cycles(cpu, ri->est_cycles ? (int)ri->est_cycles : 12);
+        cpu_add_cycles(cpu, est);
     return 1;
 }
 
