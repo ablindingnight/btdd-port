@@ -1273,7 +1273,7 @@ enum {
 };
 enum {
     ID_RESUME = 1, ID_RESET, ID_POWER, ID_QUIT, ID_SLOT, ID_SAVE, ID_LOAD, ID_SCALE, ID_FULLSCREEN, ID_ASPECT,
-    ID_FILTER, ID_SCANLINES, ID_VIDEO, ID_SHADER, ID_HDPACK, ID_VOLUME, ID_REBIND_ALL, ID_REWIND, ID_FF, ID_BACK,
+    ID_FILTER, ID_SCANLINES, ID_VIDEO, ID_SHADER, ID_HDPACK, ID_VOLUME, ID_REBIND_ALL, ID_RESET_KEYS, ID_REWIND, ID_FF, ID_BACK,
     ID_EVEN, ID_CROP, ID_CRT_CURVE, ID_CRT_CORNERS, ID_CRT_SCAN, ID_CRT_MASK, ID_CRT_BRIGHT,
     ID_NET_HOST, ID_NET_ADDR, ID_NET_JOIN, ID_NET_DELAY, ID_NET_LEAVE, ID_NET_RESYNC, ID_NET_JOINCODE,
     ID_NET_COPY, ID_NET_PEERCODE, ID_NET_CHECK, ID_NET_SHOWCODE,
@@ -1326,7 +1326,7 @@ static void jb_feed(SDL_AudioStream *audio)
             SDL_PutAudioStreamData(audio, buf, (int)(n * sizeof(float)));
     }
 }
-static const int rewind_choices[] = {0, 10, 30, 60, 120, 300};
+static const int rewind_choices[] = {0, 10, 30, 60, 120, 300, 600};
 
 static const char *onoff(int v)
 {
@@ -1413,13 +1413,6 @@ static void build_page(Menu *m, PlayCtx *c)
                          "optional subtle vignette on outer edges");
         }
 #endif
-        if (!c->video->gpu) {
-            menu_add(m, ITEM_CHOICE, ID_FILTER, "Filter", video_filter_names[c->cfg->filter],
-                     "nearest / sharp / bilinear (F3)");
-            menu_add(m, ITEM_CHOICE, ID_SCANLINES, "Scanlines", onoff(c->cfg->scanlines), "F4 in game");
-        } else {
-            menu_add(m, ITEM_INFO, 0, "Filters: see Graphics", "", "");
-        }
         add_back(m);
         break;
     }
@@ -1429,8 +1422,14 @@ static void build_page(Menu *m, PlayCtx *c)
                  (c->cfg->gpu != (c->video->gpu != NULL)) ? "applies at the next start"
                                                           : "gpu = shader presets (Direct3D 12)");
         menu_add(m, ITEM_CHOICE, ID_VIDEO, "Renderer", c->cfg->gpu ? "gpu" : "sdl", h);
-        menu_add(m, ITEM_CHOICE, ID_SHADER, "Shader preset", gpu_preset_names[c->cfg->shader],
-                 c->video->gpu ? gpu_preset_help[c->cfg->shader] : "used with renderer = gpu");
+        if (c->cfg->gpu) {
+            menu_add(m, ITEM_CHOICE, ID_SHADER, "Shader", gpu_preset_names[c->cfg->shader],
+                     c->video->gpu ? gpu_preset_help[c->cfg->shader] : "used with renderer = gpu");
+        } else {
+            menu_add(m, ITEM_CHOICE, ID_FILTER, "Filter", video_filter_names[c->cfg->filter],
+                     "nearest / sharp / bilinear (F3)");
+            menu_add(m, ITEM_CHOICE, ID_SCANLINES, "Scanlines", onoff(c->cfg->scanlines), "F4 in game");
+        }
         menu_add(m, ITEM_CHOICE, ID_ASPECT, "Aspect", aspect_name(c->cfg->aspect),
                  c->cfg->aspect == ASPECT_8_7    ? "8:7 = the NES pixel shape on a TV (F2)"
                  : c->cfg->aspect == ASPECT_4_3  ? "the whole picture 4:3, like a TV (F2)"
@@ -1448,7 +1447,7 @@ static void build_page(Menu *m, PlayCtx *c)
         {
             int inl = mods_find("nolimit"), ilf = mods_find("lagfix");
             if (inl >= 0)
-                menu_add(m, ITEM_CHOICE, ID_MOD_BASE + inl, "No flicker", onoff(mods_enabled(inl)),
+                menu_add(m, ITEM_CHOICE, ID_MOD_BASE + inl, "No sprite flicker", onoff(mods_enabled(inl)),
                          "no 8-sprites-per-line limit (F8)");
             if (ilf >= 0)
                 menu_add(m, ITEM_CHOICE, ID_MOD_BASE + ilf, "Lag sprite fix", onoff(mods_enabled(ilf)),
@@ -1472,7 +1471,11 @@ static void build_page(Menu *m, PlayCtx *c)
     case PG_AUDIO:
         menu_begin(m, "AUDIO");
         snprintf(v, sizeof v, "%d%%", (int)(c->cfg->volume * 100.0f + 0.5f));
-        menu_add(m, ITEM_CHOICE, ID_VOLUME, "Volume", v, c->audio ? "" : "no audio device");
+        menu_add(m, ITEM_CHOICE, ID_VOLUME, "Volume", v, c->audio ? "left/right in 5% steps" : "no audio device");
+        menu_add(m, ITEM_CHOICE, ID_JB_LOBBY, "Lobby music",
+                 c->cfg->lobby_music ? jukebox_song_name(c->cfg->lobby_music) : "off",
+                 "music played while waiting online");
+        menu_add(m, ITEM_PAGE, PG_EXTRAS, "Sound test", "", "play the game's songs and sound effects");
         add_back(m);
         break;
     case PG_CONTROLS:
@@ -1480,6 +1483,7 @@ static void build_page(Menu *m, PlayCtx *c)
         menu_add(m, ITEM_PAGE, PG_KEYS1, "Player 1 keys", "", "");
         menu_add(m, ITEM_PAGE, PG_KEYS2, "Player 2 keys", "", "");
         menu_add(m, ITEM_ACTION, ID_REBIND_ALL, "Redefine all keys", "", "prompts for every key (F5)");
+        menu_add(m, ITEM_ACTION, ID_RESET_KEYS, "Reset default keys", "", "restore default P1 and P2 bindings");
         for (i = 0; i < 2; i++) {
             snprintf(h, sizeof h, "Pad %d: %.20s", i + 1, c->gp[i] ? SDL_GetGamepadName(c->gp[i]) : "none");
             menu_add(m, ITEM_INFO, 0, h, "", "");
@@ -1533,9 +1537,9 @@ static void build_page(Menu *m, PlayCtx *c)
             menu_add(m, ITEM_INFO, 0, net_check_line[0], "", "");
             menu_add(m, ITEM_INFO, 0, net_check_line[1], "", "");
         }
-        menu_add(m, ITEM_INFO, 0, "No port forwarding needed: the", "", "");
-        menu_add(m, ITEM_INFO, 0, "game tries UPnP and join codes", "", "");
-        menu_add(m, ITEM_INFO, 0, "(a STUN server sees your IP).", "", "");
+        menu_add(m, ITEM_INFO, 0, "No port forwarding needed:", "", "");
+        menu_add(m, ITEM_INFO, 0, "uses UPnP and join codes", "", "");
+        menu_add(m, ITEM_INFO, 0, "(STUN sees your public IP)", "", "");
         add_back(m);
         break;
     case PG_GAMEPLAY:
@@ -1547,6 +1551,20 @@ static void build_page(Menu *m, PlayCtx *c)
         menu_add(m, ITEM_CHOICE, ID_REWIND, "Rewind length", v, "about 1 MB of memory per second");
         snprintf(v, sizeof v, "%dx", c->cfg->ff_speed);
         menu_add(m, ITEM_CHOICE, ID_FF, "Fast forward", v, "speed while Tab is held");
+#ifdef BTDD_HAVE_MODS
+        {
+            int il = mods_find("lives");
+            if (il >= 0 && !mods_shelved(il)) {
+                if (mods_enabled(il))
+                    snprintf(v, sizeof v, "%d", mods_value(il));
+                else
+                    snprintf(v, sizeof v, "3 (std)");
+                menu_add(m, ITEM_CHOICE, ID_MOD_BASE + il, "Starting lives", v,
+                         "start and continue with N lives (F9)");
+            }
+        }
+#endif
+        menu_add(m, ITEM_PAGE, PG_CHEATS, "Cheats", "", "the game's own codes, entered for you");
         add_back(m);
         break;
     case PG_MODS:
@@ -1877,8 +1895,9 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         jb_stop(c->audio);
         break;
     case ID_VOLUME: {
-        int v = (int)(cfg->volume * 10.0f + 0.5f) + dir;
-        cfg->volume = (float)SDL_clamp(v, 0, 10) / 10.0f;
+        int pct = (int)(cfg->volume * 100.0f + 0.5f) + 5 * dir;
+        pct = SDL_clamp(pct, 0, 100);
+        cfg->volume = (float)pct / 100.0f;
         if (c->audio)
             SDL_SetAudioStreamGain(c->audio, cfg->volume);
         c->dirty = 1;
@@ -1890,6 +1909,14 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         c->rb->step = 0;
         memcpy(c->rb->backup, cfg->keys, sizeof c->rb->backup);
         break;
+    case ID_RESET_KEYS: {
+        Config def;
+        config_defaults(&def);
+        memcpy(cfg->keys, def.keys, sizeof cfg->keys);
+        c->dirty = 1;
+        say("default keys restored");
+        break;
+    }
     case ID_REWIND: {
         int n = (int)(sizeof rewind_choices / sizeof rewind_choices[0]), k = 0;
         for (i = 0; i < n; i++)

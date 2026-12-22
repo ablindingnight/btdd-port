@@ -826,7 +826,7 @@ static void draw_graphics(void)
     RY += 8;
     group("SPRITES");
     ch |= mod_toggle_row("nolimit", "No sprite flicker", "draw every sprite on every line (F8); picture only");
-    ch |= mod_toggle_row("lagfix", "Fix sprite flicker on lag frames",
+    ch |= mod_toggle_row("lagfix", "Lag sprite fix",
                          "when the game runs late, show the last complete sprites; picture only");
     {
         static char packs[HDPACK_MAX_PACKS][128];
@@ -1060,7 +1060,7 @@ static void draw_mods(void)
         float cw = (PR - PX - 16) / 2, x = PX + (float)(k % 2) * (cw + 16), y = RY + (float)(k / 2) * 112;
         It it;
         int on = mods_enabled(i);
-        if (!strncmp(m->id, "cheat_", 6) || mods_shelved(i))
+        if (!strncmp(m->id, "cheat_", 6) || mods_shelved(i) || !strcmp(m->id, "widesprites"))
             continue;
         it = item(x, y, cw, 100);
         if (on)

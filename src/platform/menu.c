@@ -135,7 +135,7 @@ int menu_render(Menu *m)
         if (sel)
             help = it->help;
         if (it->kind == ITEM_INFO) {
-            snprintf(t, MENU_COLS + 1, "  %s", it->label);
+            snprintf(t, MENU_COLS + 1, "  %.28s", it->label);
         } else if (it->kind == ITEM_PAGE) {
             snprintf(t, MENU_COLS + 1, "%c %-26s >", sel ? '>' : ' ', it->label);
         } else if (it->kind == ITEM_CHOICE) {
