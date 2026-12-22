@@ -18,6 +18,8 @@
 #pragma GCC diagnostic ignored "-Wsign-compare"
 #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 #pragma GCC diagnostic ignored "-Wuninitialized"
+#pragma GCC diagnostic ignored "-Wparentheses"
+#pragma GCC diagnostic ignored "-Wtype-limits"
 #elif defined(_MSC_VER)
 #pragma warning(disable: 4100 4101 4102 4189 4244 4245 4310 4700 4701 4702)
 #endif
@@ -67,10 +69,10 @@ void b5_e_b254(M6 *m);
 void b5_e_b337(M6 *m);
 void b5_e_b865(M6 *m);
 void b5_e_b875(M6 *m);
-void b5_e_b886(M6 *m);
 void b5_e_b9f5(M6 *m);
 void b5_e_ba12(M6 *m);
 void b5_e_ba14(M6 *m);
+void b5_e_ba18(M6 *m);
 void b5_e_ba99(M6 *m);
 void b5_eval_stage_slope_offset(M6 *m);
 void b5_init_entity_state_index_and_load_fields(M6 *m);
@@ -201,9 +203,7 @@ void b5_e_b254(M6 *m) { m6_call(m, 0xB254u); }
 void b5_e_b337(M6 *m) { m6_call(m, 0xB337u); }
 void b5_e_b865(M6 *m) { m6_call(m, 0xB865u); }
 void b5_e_b875(M6 *m) { m6_call(m, 0xB875u); }
-void b5_e_b886(M6 *m) { m6_call(m, 0xB886u); }
 void b5_e_b9f5(M6 *m) { m6_call(m, 0xB9F5u); }
-void b5_e_ba12(M6 *m) { m6_call(m, 0xBA12u); }
 void b5_e_ba14(M6 *m) { m6_call(m, 0xBA14u); }
 void b5_e_ba99(M6 *m) { m6_call(m, 0xBA99u); }
 void b5_sub_802d(M6 *m) { b5_update_stage4_background_data(m); }
@@ -245,11 +245,6 @@ void b5_sub_800c(M6 *m)
 void b5_sub_800f(M6 *m)
 {
     b5_sub_8077(m);
-}
-
-/* sub_8012 (bank 5 $8012-$8014) */
-void b5_sub_8012(M6 *m) {
-    b5_e_b886(m);
 }
 
 /* sub_8015 (bank 5 $8015-$8017) */
@@ -1948,7 +1943,7 @@ void b5_sub_ada4(M6 *m)
     n = (((uint8_t)(a - tmp)) >> 7) & 1;
     if (z) {
         m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-        jump_to(m, 0xBA18);
+        b5_e_ba18(m);
         return;
     }
     if (a == 0x40) {
@@ -1992,15 +1987,15 @@ L_ADE6:
         n = (((uint8_t)(a - tmp)) >> 7) & 1;
         if (!c) {
             m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-            jump_to(m, 0xBA18);
+            b5_e_ba18(m);
             return;
         }
         RAM(ent_z + x) = a;
         m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-        jump_to(m, 0xBA12);
+        b5_e_ba12(m);
         return;
         m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-        jump_to(m, 0xBA18);
+        b5_e_ba18(m);
         return;
     }
 L_ADF8:
@@ -2020,7 +2015,7 @@ L_ADF8:
             n = (((uint8_t)(a - tmp)) >> 7) & 1;
             if (z) {
                 m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-                jump_to(m, 0xBA18);
+                b5_e_ba18(m);
                 return;
             }
         }
@@ -3347,12 +3342,6 @@ void b5_check_entity_z_threshold_and_call_handler(M6 *m) {
     b5_e_ba14(m);
 }
 
-/* sub_b856 (bank 5 $B856-$BA35) */
-void b5_check_entity_floor_and_pit(M6 *m)
-{
-    b5_loc_ad6b(m);
-}
-
 /* sub_ba5a (bank 5 $BA5A-$BA8B) */
 void b5_eval_stage_slope_offset(M6 *m)
 {
@@ -3943,13 +3932,25 @@ void b5_prep_nametable_scroll_strip(M6 *m)
 }
 
 /* ---- Native C hardware shell (b5_stage1_floor.c) ---- */
-/* M15_SHELL: bank 5 $B501 $B5EC $B66E */
-/* Private M15 native C implementation of Bank 5 Stage 1/3 floor & slope collision
- * ($B501 sub_b501 + $B5EC check_stage1_ship_entity_x_alignment + $B66E/$B6BC sub_b66e + $B966-$BA35 floor tail).
+/* M15_SHELL: bank 5 GAMEPLAY $8012 $B501 $B5EC $B66E $B856 */
+/* Private M15 native C implementation of Bank 5 floor & slope collision:
+ *   $8012 sub_8012 (far_call entry -> $B886 per-stage floor/pit dispatcher + loop)
+ *   $B856 check_entity_floor_and_pit (entry -> $AD6B)
+ *   $B501 update_stage1_floor_collision + $B5EC check_stage1_ship_entity_x_alignment
+ *   $B66E/$B6BC apply_stage1_floor_height + $B966-$BA35 floor tail ($BA12/$BA18 entries).
  * 100% pure RAM+ROM, cycle-instrumented. Never commit or ship (lives in gitignored private/m6/shell/). */
 
 
 extern void b5_clamp_stage1_ship_entity_x_and_speed(M6 *m); /* $B4AC */
+extern void b5_loc_ad6b(M6 *m);                             /* $AD6B */
+extern void b5_loc_b4eb(M6 *m);                             /* $B4EB */
+extern void b5_loc_ae61(M6 *m);                             /* $AE61 */
+extern void b5_update_stage6_red_hall_entity_x_and_move_dir(M6 *m); /* $B7C3 */
+extern void b5_check_entity_z_threshold_and_call_handler(M6 *m);    /* $B83C */
+extern void b5_clamp_entity_y_to_table_bounds(M6 *m);       /* $B79F */
+extern void b5_sub_acfb(M6 *m);                             /* $ACFB */
+extern void b5_sub_b412(M6 *m);                             /* $B412 */
+extern void b5_eval_stage_slope_offset(M6 *m);              /* $BA5A */
 
 static void b5_b66e_impl(M6 *m, uint8_t a, uint8_t x, uint8_t y, uint8_t v, int at_b6bc);
 
@@ -4023,9 +4024,14 @@ L_B9F3:
     m->ram[0x043Au + x] = m->ram[0x26];
     if (m->ram[0x0548u + x] == 0) {
         y = m->ram[0x10];
-        if (y != 3 || !(m->ram[0x04B2u + x] & 0x10u)) {
-            m->ram[0x04C1u + x] = 0xFD;
-            m->ram[0x04D0u + x] = 0xFD;
+        if (y != 3) {
+            a = 0x00;
+            m->ram[0x04C1u + x] = a;
+            m->ram[0x04D0u + x] = a;
+        } else if (!(m->ram[0x04B2u + x] & 0x10u)) {
+            a = 0xFD;
+            m->ram[0x04C1u + x] = a;
+            m->ram[0x04D0u + x] = a;
         }
     }
 
@@ -4078,16 +4084,17 @@ static void b5_b66e_impl(M6 *m, uint8_t a, uint8_t x, uint8_t y, uint8_t v, int 
     }
     m->ram[0x041Cu + x] = m->ram[0x93];
     if ((m->ram[0x04B2u + x] & 0x09u) == 0) {
+        a = 0x00;
         c = (x >= 0x02);
         if (!c) {
             if (m->ram[0x0539u + x] != 0)
                 goto L_B6CA;
-            a = (uint8_t)(m->ram[0x052Au + x] + 0x02);
-            m->ram[0x052Au + x] = a;
+            a = (uint8_t)(m->ram[0x05B7u + x] + 0x02);
+            m->ram[0x05B7u + x] = a;
             if (a < 0x08)
                 goto L_B6CA;
             a = 0x00;
-            m->ram[0x052Au + x] = a;
+            m->ram[0x05B7u + x] = a;
         }
         m->ram[0x05A2u + x] = a;
         m->ram[0x04D0u + x] = a;
@@ -4203,7 +4210,7 @@ L_B71D:
         if (c)
             m->ram[0x05B1u + x] = 0x00;
         m->ram[0x041Cu + x] = 0xF7;
-        m->ram[0x0575u + x] = m->ram[0x97];
+        m->ram[0x0557u + x] = m->ram[0x97];
         m->ram[0x0566u + x] = m->ram[0x98];
         m->x = x; m->y = y; m->c = c;
         b5_clamp_stage1_ship_entity_x_and_speed(m);
@@ -4214,7 +4221,7 @@ L_B71D:
     }
 
     a = m->ram[0x26];
-    m->ram[0x0557u + x] = a;
+    m->ram[0x04EEu + x] = a;
     b5_floor_tail_b966(m, a, x, y, v, 2);
 }
 
@@ -4352,7 +4359,7 @@ void b5_check_stage1_ship_entity_x_alignment(M6 *m)
 void b5_update_stage1_floor_collision(M6 *m)
 {
     uint8_t x = m->x;
-    uint8_t move_dir = m->ram[0x0575u + x];
+    uint8_t move_dir = m->ram[0x0557u + x];
     m->ram[0x97] = move_dir;
     m->ram[0x98] = m->ram[0x0566u + x];
 
@@ -4439,7 +4446,7 @@ void b5_update_stage1_floor_collision(M6 *m)
             if (a != 0) {
                 end_carry = cpx_carry;
             } else {
-                uint8_t dir = m->ram[0x0575u + x];
+                uint8_t dir = m->ram[0x0557u + x];
                 end_carry = (dir >= 0x40);
                 if (dir == 0x40) {
                     if (m->ram[0x0476u + x] != 0)
@@ -4447,7 +4454,7 @@ void b5_update_stage1_floor_collision(M6 *m)
                     else
                         goto lb59c;
                 }
-                m->ram[0x0575u + x] = 0x00;
+                m->ram[0x0557u + x] = 0x00;
             }
 
 lb59c:
@@ -4455,7 +4462,7 @@ lb59c:
             else m->ram[0x05B1u + x] = 0x08;
 
             {
-                uint8_t dir = m->ram[0x0575u + x];
+                uint8_t dir = m->ram[0x0557u + x];
                 end_carry = (dir >= 0x80);
                 if (dir != 0x80 && m->ram[0x0476u + x] != 0) {
                     uint8_t yh = m->ram[0x040Du + x];
@@ -4463,7 +4470,7 @@ lb59c:
                     m15_delay_cycles(m, 350 + iters * 30);
                     return;
                 }
-                dir = m->ram[0x0575u + x];
+                dir = m->ram[0x0557u + x];
                 end_carry = (dir >= 0x80);
                 if (dir == 0x80) {
                     uint16_t s = (uint16_t)0x0Cu + m->ram[0x0566u + x];
@@ -4476,7 +4483,7 @@ lb59c:
                         m->ram[0x0566u + x] = (uint8_t)(spd - 0x02u);
                         end_carry = 1;
                     } else {
-                        m->ram[0x0575u + x] = 0x80;
+                        m->ram[0x0557u + x] = 0x80;
                         m->ram[0x0566u + x] = 0x20;
                         end_carry = 0;
                     }
@@ -4508,6 +4515,177 @@ lb59c:
         b5_b5ec_impl(m, x, y, end_carry, (yh == 0), m->v);
         m15_delay_cycles(m, 300 + iters * 30);
     }
+}
+
+void b5_e_ba12(M6 *m)
+{
+    b5_floor_tail_b966(m, m->a, m->x, m->y, m->v, 1);
+}
+
+void b5_e_ba18(M6 *m)
+{
+    b5_floor_tail_b966(m, m->a, m->x, m->y, m->v, 2);
+}
+
+void b5_check_entity_floor_and_pit(M6 *m)
+{
+    b5_loc_ad6b(m);
+}
+
+static void b5_b8af_impl(M6 *m)
+{
+    uint8_t x = m->x;
+    uint8_t stg = m->ram[0x10];
+    if (stg == 0x04) { m->a = stg; m->c = 1; m->z = 1; m->n = 0; m6_call(m, 0xBA99u); return; }
+    if (stg == 0x03) { m->a = stg; m->c = 1; m->z = 1; m->n = 0; b5_loc_b4eb(m); return; }
+    if (stg == 0x06) { m->a = stg; m->c = 1; m->z = 1; m->n = 0; m6_call(m, 0xB7C6u); return; }
+    if (stg == 0x02) { m->a = stg; m->c = 1; m->z = 1; m->n = 0; b5_loc_ae61(m); return; }
+    if (stg == 0x08) {
+        uint8_t y = m->ram[0xEA];
+        m->y = y;
+        if (y != 0) {
+            m->a = stg; m->c = 1; m->z = 0; m->n = (y >> 7) & 1u;
+            m6_call(m, 0xB7BBu);
+            return;
+        }
+        if (m->ram[0x041Cu + x] == 0xFAu || (m->ram[0x04B2u + x] & 0x10u) != 0) {
+            b5_loc_ad6b(m);
+            return;
+        }
+        b5_floor_tail_b966(m, 0, x, y, m->v, 1);
+        return;
+    }
+    if (stg == 0x09) {
+        m->a = stg; m->c = 1; m->z = 1; m->n = 0;
+        b5_update_stage6_red_hall_entity_x_and_move_dir(m);
+        return;
+    }
+
+    /* @LB8CD: default / Stage 1, 5, etc. */
+    if (x < 0x02 && m->ram[0x0584u + x] != 0) {
+        b5_floor_tail_b966(m, m->ram[0x0584u + x], x, m->y, m->v, 1);
+        m15_delay_cycles(m, 45);
+        return;
+    }
+    if (m->ram[0x8E] >= 0x06) {
+        m->a = 0x40; m->c = 1; m->z = 0; m->n = 0;
+        b5_check_entity_z_threshold_and_call_handler(m);
+        m->y = 0x05;
+        b5_clamp_entity_y_to_table_bounds(m);
+        m15_delay_cycles(m, 120);
+        return;
+    }
+    if (x < 0x02) {
+        int do_acfb = 0;
+        if (m->ram[0x04B2u + x] & 0x10u) {
+            do_acfb = 1;
+        } else if (m->ram[0x041Cu + x] < 0xA4u) {
+            uint8_t f = (uint8_t)(((m->ram[0x052Au + x] | m->ram[0x0539u + x]) & 0xE0u) | m->ram[0x0476u + x]);
+            if (f == 0) do_acfb = 1;
+        }
+        if (do_acfb) {
+            m->x = x;
+            b5_sub_acfb(m);
+            x = m->x;
+            uint8_t f4b2 = (uint8_t)(m->ram[0x04B2u + x] & 0x10u);
+            if (f4b2 != 0) {
+                m->a = f4b2; m->z = 0; m->n = 0;
+                m15_delay_cycles(m, 110);
+                return;
+            }
+        }
+    }
+
+    /* @LB913 */
+    m->x = x;
+    b5_sub_b412(m);
+    x = m->x;
+    uint8_t y = 0x00;
+    m->ram[0x26] = 0x00;
+    m->ram[0x1B] = 0x00;
+    m->ram[0x1C] = 0x00;
+    m->ram[0x1D] = 0x00;
+    m->ram[0x1E] = 0x00;
+
+    int iters = 0;
+    uint8_t a = 0;
+    for (;;) {
+        iters++;
+        uint16_t base = (uint16_t)m->ram[0x1F] | ((uint16_t)m->ram[0x20] << 8);
+        uint8_t b0 = bus_read(m, (uint16_t)(base + y));
+        m->ram[0x1B] = b0;
+        y = (uint8_t)(y + 1u);
+        uint8_t b1 = bus_read(m, (uint16_t)(base + y));
+        a = (uint8_t)(b0 | b1);
+        if (a == 0) break;
+
+        m->a = a; m->x = x; m->y = y;
+        b5_eval_stage_slope_offset(m);
+        x = m->x; y = m->y;
+
+        unsigned s1 = (unsigned)m->ram[0x041Cu + x] - m->ram[0x1B];
+        unsigned c1 = (s1 < 0x100u) ? 1u : 0u;
+        unsigned s2 = (unsigned)m->ram[0x040Du + x] - m->ram[0x1C] - (1u - c1);
+        unsigned c2 = (s2 < 0x100u) ? 1u : 0u;
+        a = (uint8_t)s2;
+        if (c2) break;
+
+        m->ram[0x27] = m->ram[0x26];
+        base = (uint16_t)m->ram[0x1F] | ((uint16_t)m->ram[0x20] << 8);
+        a = (uint8_t)(bus_read(m, (uint16_t)(base + y)) & 0xF0u);
+        m->ram[0x26] = a;
+        /* c2 is 0 here: sbc #$0A subtracts 0x0A + 1 = 0x0B */
+        unsigned z1 = (unsigned)a - 0x0Bu;
+        unsigned zc1 = (z1 < 0x100u) ? 1u : 0u;
+        a = (uint8_t)z1;
+        unsigned z2 = (unsigned)a - m->ram[0x043Au + x] - (1u - zc1);
+        unsigned zc2 = (z2 < 0x100u) ? 1u : 0u;
+        a = (uint8_t)z2;
+        if (zc2 && m->ram[0x042Bu + x] == 0) {
+            m->ram[0x21] = 0x01;
+        }
+        m->ram[0x1D] = m->ram[0x1B];
+        m->ram[0x1E] = m->ram[0x1C];
+        m->ram[0x98] = m->ram[0x97];
+        y = (uint8_t)(y + 1u);
+        m->ram[0x21] = (uint8_t)(m->ram[0x21] - 1u);
+        if (m->ram[0x21] == 0) break;
+    }
+
+    b5_floor_tail_b966(m, a, x, y, m->v, 0);
+    m15_delay_cycles(m, 145 + iters * 95);
+}
+
+void b5_e_b886(M6 *m)
+{
+    m->ram[0xCD] = 0x00;
+    m->ram[0xCE] = 0x00;
+    uint8_t x = m->ram[0x88];
+    m->x = x;
+    if (x < 0x02) {
+        if (m->ram[0xDA] != 0 && (m->ram[0x04A3u + x] & 0x80u) != 0) {
+            b5_floor_tail_b966(m, m->ram[0x04A3u + x], x, m->y, m->v, 2);
+            m15_delay_cycles(m, 45);
+            return;
+        }
+        if (m->ram[0x05C1u + x] != 0) {
+            m->ram[0x05C1u + x]--;
+            if (m->ram[0x10] == 0x04) {
+                m->a = 0x04; m->c = 1; m->z = 1; m->n = 0;
+                m6_call(m, 0xBA99u);
+                return;
+            }
+            b5_b8af_impl(m);
+            b5_floor_tail_b966(m, m->a, m->x, m->y, m->v, 2);
+            return;
+        }
+    }
+    b5_b8af_impl(m);
+}
+
+void b5_sub_8012(M6 *m)
+{
+    b5_e_b886(m);
 }
 
 /* ---- Native C hardware shell (b5_vram_blit.c) ---- */

@@ -18,6 +18,8 @@
 #pragma GCC diagnostic ignored "-Wsign-compare"
 #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 #pragma GCC diagnostic ignored "-Wuninitialized"
+#pragma GCC diagnostic ignored "-Wparentheses"
+#pragma GCC diagnostic ignored "-Wtype-limits"
 #elif defined(_MSC_VER)
 #pragma warning(disable: 4100 4101 4102 4189 4244 4245 4310 4700 4701 4702)
 #endif

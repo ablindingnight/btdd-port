@@ -18,6 +18,8 @@
 #pragma GCC diagnostic ignored "-Wsign-compare"
 #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 #pragma GCC diagnostic ignored "-Wuninitialized"
+#pragma GCC diagnostic ignored "-Wparentheses"
+#pragma GCC diagnostic ignored "-Wtype-limits"
 #elif defined(_MSC_VER)
 #pragma warning(disable: 4100 4101 4102 4189 4244 4245 4310 4700 4701 4702)
 #endif
@@ -112,7 +114,6 @@ void b0_code_f312(M6 *m);
 void b0_code_f3cb(M6 *m);
 void b0_code_f3e0(M6 *m);
 void b0_code_f5cb(M6 *m);
-void b0_code_fdb6(M6 *m);
 void b0_decrement_entity_state_bit_and_call_handler(M6 *m);
 void b0_decrement_entity_state_timer_and_handle_zero(M6 *m);
 void b0_decrement_entity_timer_and_handle_attack(M6 *m);
@@ -373,7 +374,6 @@ void b0_e_f860(M6 *m);
 void b0_e_f90f(M6 *m);
 void b0_e_fa31(M6 *m);
 void b0_e_fd43(M6 *m);
-void b0_e_fdc2(M6 *m);
 void b0_e_fdd0(M6 *m);
 void b0_e_fdd8(M6 *m);
 void b0_far_call_bank3_sfx(M6 *m);
@@ -1031,7 +1031,6 @@ void b0_code_f312(M6 *m) { m6_call(m, 0xF312u); }
 void b0_code_f3cb(M6 *m) { m6_call(m, 0xF3CBu); }
 void b0_code_f3e0(M6 *m) { m6_call(m, 0xF3E0u); }
 void b0_code_f5cb(M6 *m) { m6_call(m, 0xF5CBu); }
-void b0_code_fdb6(M6 *m) { m6_call(m, 0xFDB6u); }
 void b0_e_8109(M6 *m) { m6_call(m, 0x8109u); }
 void b0_e_820b(M6 *m) { m6_call(m, 0x820Bu); }
 void b0_e_837a(M6 *m) { m6_call(m, 0x837Au); }
@@ -1205,7 +1204,6 @@ void b0_e_cfc7(M6 *m) { m6_call(m, 0xCFC7u); }
 void b0_e_d007(M6 *m) { m6_call(m, 0xD007u); }
 void b0_e_d016(M6 *m) { (void)m; }
 void b0_e_d21b(M6 *m) { m6_call(m, 0xD21Bu); }
-void b0_e_d290(M6 *m) { m6_call(m, 0xD290u); }
 void b0_e_d316(M6 *m) { m6_call(m, 0xD316u); }
 void b0_e_d31a(M6 *m) { m6_call(m, 0xD31Au); }
 void b0_e_d320(M6 *m) { m6_call(m, 0xD320u); }
@@ -1284,7 +1282,6 @@ void b0_e_f860(M6 *m) { m6_call(m, 0xF860u); }
 void b0_e_f90f(M6 *m) { m6_call(m, 0xF90Fu); }
 void b0_e_fa31(M6 *m) { m6_call(m, 0xFA31u); }
 void b0_e_fd43(M6 *m) { (void)m; }
-void b0_e_fdc2(M6 *m) { (void)m; }
 void b0_e_fdd0(M6 *m) { (void)m; }
 void b0_e_fdd8(M6 *m) { m6_call(m, 0xFDD8u); }
 void b0_loc_8c3b(M6 *m) { b0_check_entity_state_and_call_attack_handler(m); }
@@ -1388,7 +1385,6 @@ void b0_sub_fdc3(M6 *m) { b0_scan_entity_flags(m); }
 void b0_sub_fdd1(M6 *m) { b0_check_entity_data_block_for_zero(m); }
 void b0_sub_feda(M6 *m) { b0_update_stage2_ship_camera_and_attack_offset(m); }
 void b0_sub_ff63(M6 *m) { b0_clear_ppu_ctrl_and_wait_for_vblank(m); }
-void b0_sub_ff6e(M6 *m) { m6_call(m, 0xFF6Eu); }
 void b0_sub_ff84(M6 *m) { m6_call(m, 0xFF84u); }
 void b0_sub_ffcb(M6 *m) { m6_call(m, 0xFFCBu); }
 void b0_sub_ffeb(M6 *m) { b0_delay_xy_busy_wait(m); }
@@ -1622,17 +1618,6 @@ void b0_sub_84a6(M6 *m)
     a = 0x84;
     RAM(ent_field_94 + 7) = a;
     m->a = a; m->c = c;
-}
-
-/* sub_84c0 (bank 0 $84C0-$84C6) */
-void b0_far_call_bank3_sfx(M6 *m) {
-    // Store accumulator into temporary variable
-    RAM(tmp_3f) = m->a;
-    // Set Y register to 3
-    m->y = 3;
-    // Tail jump to sub_ffcb
-    b0_sub_ffcb(m);
-    return;
 }
 
 /* swap_camera_x_and_y (bank 0 $8550-$855E) */
@@ -3354,52 +3339,6 @@ void b0_calc_entity_z_diff_and_set_sign(M6 *m)
     a = 0x00;
     z = (a == 0);
     m->a = a; m->z = z;
-}
-
-/* read_controllers (bank 0 $8DD2-$8E02) */
-void b0_read_controllers(M6 *m)
-{
-    uint8_t a, x, c = m->c, tmp;
-    unsigned sum;
-    x = 0x01;
-    bus_write(m, 0x4016, x);
-    x--;
-    bus_write(m, 0x4016, x);
-    x = 0x08;
-    do {
-        a = bus_read(m, 0x4016);
-        tmp = (uint8_t)((a >> 1) | (c << 7));
-        c = a & 1;
-        a = tmp;
-        tmp = RAM(zp_temp_1b);
-        sum = ((unsigned)tmp << 1) | c;
-        c = (tmp >> 7) & 1;
-        tmp = (uint8_t)sum;
-        RAM(zp_temp_1b) = tmp;
-        a = bus_read(m, 0x4017);
-        tmp = (uint8_t)((a >> 1) | (c << 7));
-        c = a & 1;
-        a = tmp;
-        tmp = RAM(tmp_1c);
-        sum = ((unsigned)tmp << 1) | c;
-        c = (tmp >> 7) & 1;
-        tmp = (uint8_t)sum;
-        RAM(tmp_1c) = tmp;
-        x--;
-    } while (x != 0);
-    a = RAM(zp_temp_1b);
-    x = a;
-    a ^= RAM(joy_held);
-    RAM(joy_held) = x;
-    a &= RAM(zp_temp_1b);
-    RAM(joy_pressed) = a;
-    a = RAM(tmp_1c);
-    x = a;
-    a ^= RAM(joy_held + 1);
-    RAM(joy_held + 1) = x;
-    a &= RAM(tmp_1c);
-    RAM(player1_direction) = a;
-    m->a = a; m->x = x; m->c = c;
 }
 
 /* sub_8e1f (bank 0 $8E1F-$8E1F) */
@@ -16914,109 +16853,6 @@ void b0_clear_entity_flag_bit5_and_reset_fields(M6 *m)
     m->a = a; m->c = c;
 }
 
-/* step_entity_anim_script (bank 0 $D282-$D2C5) */
-void b0_step_entity_anim_script(M6 *m) {
-    /* $D282: and game_timer */
-    m->a &= RAM(game_timer);
-    if (m->a != 0) goto skip_inc;
-
-    /* $D286: inc $050C,x */
-    RAM(ent_field_50c + m->x)++;
-
-skip_inc:
-    /* $D289: ldy $04FD,x */
-    m->y = RAM(unknown_04fd + m->x);
-
-    /* $D28C: sty zp_temp_1b */
-    RAM(zp_temp_1b) = m->y;
-
-    /* $D28E: ldy #$FF */
-    m->y = 0xFF;
-
-    /* $D290: lda #$03 */
-    m->a = 0x03;
-
-    /* $D292: jsr $FF6E */
-    b0_sub_ff6e(m);
-
-    /* $D295: lda $7E */
-    m->a = RAM(0x7E);
-
-    /* $D297: beq $D266 */
-    if (m->a == 0) {
-        b0_sub_d266(m);
-        return;
-    }
-
-    /* $D299: cmp #$E0 */
-    if (m->a < 0xE0) goto handle_below_e0;
-
-    /* $D29D: and #$1F */
-    m->a &= 0x1F;
-
-    /* $D29F: stx zp_temp_1b */
-    RAM(zp_temp_1b) = m->x;
-
-    /* $D2A1: asl a */
-    m->a <<= 1;
-
-    /* $D2A2: tax */
-    m->x = m->a;
-
-    /* $D2A3: lda $D2C6,x */
-    m->a = bus_read(m, 0xD2C6 + m->x);
-
-    /* $D2A6: sta ptr_21 */
-    RAM(ptr_21) = m->a;
-
-    /* $D2A8: lda $D2C7,x */
-    m->a = bus_read(m, 0xD2C7 + m->x);
-
-    /* $D2AB: sta ptr_21_hi */
-    RAM(ptr_21_hi) = m->a;
-
-    /* $D2AD: ldx zp_temp_1b */
-    m->x = RAM(zp_temp_1b);
-
-    /* $D2AF: iny */
-    m->y++;
-
-    /* $D2B0: sty tmp_29 */
-    RAM(tmp_29) = m->y;
-
-    /* $D2B2: jmp ($0021) */
-    {
-        uint16_t target = RAM(ptr_21) | ((uint16_t)RAM(ptr_21_hi) << 8);
-        jump_to(m, target);
-        return;
-    }
-
-handle_below_e0:
-    /* $D2B5: cpx #$02 */
-    /* $D2B7: bcs $D2BE */
-    if (m->x >= 2) goto store_to_03d1;
-
-    /* $D2B9: sta $03B6,x */
-    RAM(unknown_03b6 + m->x) = m->a;
-
-    /* $D2BC: bcc $D2C1 */
-    goto end_routine;
-
-store_to_03d1:
-    /* $D2BE: sta $03D1,x */
-    RAM(unknown_03d1 + m->x) = m->a;
-
-end_routine:
-    /* $D2C1: tya */
-    m->a = m->y;
-
-    /* $D2C2: sta $050C,x */
-    RAM(ent_field_50c + m->x) = m->a;
-
-    /* $D2C5: rts */
-    return;
-}
-
 /* update_entity_speed_and_flags (bank 0 $D304-$D325) */
 void b0_update_entity_speed_and_flags(M6 *m)
 {
@@ -17134,7 +16970,7 @@ void b0_sub_d35c(M6 *m)
         n = (a >> 7) & 1;
         if (!z) {
             m->a = a; m->y = y; m->c = c; m->z = z; m->n = n;
-            jump_to(m, 0xD290);
+            b0_e_d290(m);
             return;
         }
     }
@@ -17144,7 +16980,7 @@ L_D36C:
     z = (y == 0);
     n = (y >> 7) & 1;
     m->a = a; m->y = y; m->c = c; m->z = z; m->n = n;
-    jump_to(m, 0xD290);
+    b0_e_d290(m);
 }
 
 /* sub_d371 (bank 0 $D371-$D375) */
@@ -17235,7 +17071,7 @@ void b0_sub_d39c(M6 *m)
     b0_e_8a2e(m);
     a = m->a; c = m->c; z = m->z; n = m->n; v = m->v;
     m->a = a; m->c = c; m->z = z; m->n = n; m->v = v;
-    jump_to(m, 0xD290);
+    b0_e_d290(m);
 }
 
 /* update_entity_y_velocity_and_field (bank 0 $D3A2-$D3BF) */
@@ -17388,7 +17224,7 @@ void b0_loc_d40f(M6 *m)
     z = (y == 0);
     n = (y >> 7) & 1;
     m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-    jump_to(m, 0xD290);
+    b0_e_d290(m);
 }
 
 /* loc_d447 (bank 0 $D447-$D46B) */
@@ -17446,7 +17282,7 @@ void b0_sub_d46c(M6 *m)
     z = (y == 0);
     n = (y >> 7) & 1;
     m->y = y; m->z = z; m->n = n;
-    jump_to(m, 0xD290);
+    b0_e_d290(m);
 }
 
 /* check_entity_action_and_call_attack_handler (bank 0 $D472-$D49F) */
@@ -18019,7 +17855,7 @@ void b0_sub_d75f(M6 *m)
     n = (a >> 7) & 1;
     RAM(ent_flags_4a3 + x) = a;
     m->a = a; m->z = z; m->n = n;
-    jump_to(m, 0xD290);
+    b0_e_d290(m);
 }
 
 /* sub_d76a (bank 0 $D76A-$D788) */
@@ -26045,40 +25881,6 @@ void b0_sub_fd9c(M6 *m) {
     return;
 }
 
-/* sub_fda3 (bank 0 $FDA3-$FDB5) */
-void b0_sub_fda3(M6 *m) {
-    b0_sub_fdb8(m);
-    if (m->z) { b0_e_fdc2(m); return; }
-
-    m->x = 3;
-    m->z = (m->x == 0);
-    m->n = (m->x & 0x80) != 0;
-
-    for (;;) {
-        m->a = RAM(0x03C2 + m->x);
-        m->z = (m->a == 0);
-        m->n = (m->a & 0x80) != 0;
-
-        m->a ^= 4;
-        m->z = (m->a == 0);
-        m->n = (m->a & 0x80) != 0;
-
-        if (m->z) { b0_e_fdc2(m); return; }
-
-        m->x++;
-        m->z = (m->x == 0);
-        m->n = (m->x & 0x80) != 0;
-
-        m->c = (m->x >= 0x0E);
-        m->z = (m->x == 0x0E);
-
-        if (!m->z) continue;
-        break;
-    }
-
-    b0_code_fdb6(m);
-}
-
 /* scan_entity_flags_and_set_x_threshold_result (bank 0 $FDB8-$FDC2) */
 void b0_scan_entity_flags_and_set_x_threshold_result(M6 *m)
 {
@@ -26096,28 +25898,6 @@ void b0_scan_entity_flags_and_set_x_threshold_result(M6 *m)
     }
     a = x;
     z = (a == 0);
-    m->a = a; m->x = x; m->c = c; m->z = z;
-}
-
-/* scan_entity_flags (bank 0 $FDC3-$FDD0) */
-void b0_scan_entity_flags(M6 *m)
-{
-    uint8_t a, x, c = m->c, z = 0, tmp;
-    x = 0x02;
-    do {
-        a = RAM(ent_type + x);
-        z = (a == 0);
-        if (z) {
-            m->a = a; m->x = x; m->c = c; m->z = z;
-            return;
-        }
-        x++;
-        tmp = 0x0F;
-        c = (x >= tmp);
-        z = (x == tmp);
-    } while (!z);
-    x--;
-    z = (x == 0);
     m->a = a; m->x = x; m->c = c; m->z = z;
 }
 
@@ -26267,4 +26047,208 @@ void b0_delay_xy_busy_wait(M6 *m) {
         if (m->x == 0) m->y--;
     } while (m->x != 0 || m->y != 0);
     m->z = 1;
+}
+
+/* ---- Native C hardware shell (b0_core_helpers.c) ---- */
+/* M15_SHELL: bank 0 GAMEPLAY $8DD2 $FDC3 $FDA3 $FF6E $84C0 $D282 */
+/* Private M15 native C implementation of Bank 0 core helpers:
+ *   $8DD2 read_controllers (exact 266-cycle JOY1/JOY2 strobe & shift)
+ *   $FDC3 scan_entity_flags (entity free-slot search X=2..14)
+ *   $FDA3 sub_fda3 (free-slot or type-4 entity search)
+ *   $FF6E sub_ff6e (Bank 3 animation-script reader b3:$D73F via direct ROM read)
+ *   $84C0 far_call_bank3_sfx (stores A->$3F, Y=3, dispatches far_call(m, 3, X))
+ *   $D282 step_entity_anim_script (+ $D290 loop entry)
+ * Never commit or ship (lives in gitignored private/m6/shell/). */
+
+
+void b0_read_controllers(M6 *m)
+{
+    uint8_t p1 = m->ram[0x1B], p2 = m->ram[0x1C];
+    uint8_t c_out = p2 & 1u; /* bit 0 of initial tmp_1c shifts out into C on 8th ROL */
+    bus_write(m, 0x4016u, 0x01u);
+    bus_write(m, 0x4016u, 0x00u);
+    for (int i = 0; i < 8; i++) {
+        uint8_t b1 = bus_read(m, 0x4016u);
+        p1 = (uint8_t)((p1 << 1) | (b1 & 1u));
+        uint8_t b2 = bus_read(m, 0x4017u);
+        p2 = (uint8_t)((p2 << 1) | (b2 & 1u));
+    }
+    m->ram[0x1B] = p1;
+    m->ram[0x1C] = p2;
+
+    uint8_t prev1 = m->ram[0x30];
+    m->ram[0x30] = p1;
+    m->ram[0x32] = (uint8_t)((p1 ^ prev1) & p1);
+
+    uint8_t prev2 = m->ram[0x31];
+    m->ram[0x31] = p2;
+    uint8_t edge2 = (uint8_t)((p2 ^ prev2) & p2);
+    m->ram[0x33] = edge2;
+
+    m->a = edge2;
+    m->x = p2;
+    m->c = c_out;
+    m->z = (edge2 == 0);
+    m->n = (edge2 >> 7) & 1u;
+    m15_delay_cycles(m, 266);
+}
+
+void b0_scan_entity_flags(M6 *m)
+{
+    uint8_t x = 0x02;
+    uint8_t a = 0;
+    int iters = 0;
+    for (;;) {
+        iters++;
+        a = m->ram[0x03C2u + x];
+        if (a == 0) {
+            m->a = 0;
+            m->x = x;
+            m->z = 1;
+            m->n = 0;
+            m15_delay_cycles(m, 2 + (iters - 1) * 11 + 13);
+            return;
+        }
+        x++;
+        if (x == 0x0F) {
+            x--; /* 0x0E */
+            m->a = a;
+            m->x = x;
+            m->c = 1;
+            m->z = 0;
+            m->n = 0;
+            m15_delay_cycles(m, 2 + iters * 11 + 7);
+            return;
+        }
+    }
+}
+
+void b0_sub_fda3(M6 *m)
+{
+    b0_scan_entity_flags_and_set_x_threshold_result(m);
+    if (m->z) {
+        m15_delay_cycles(m, 15);
+        return;
+    }
+    uint8_t x = 0x03;
+    int iters = 0;
+    for (;;) {
+        iters++;
+        uint8_t a = (uint8_t)(m->ram[0x03C2u + x] ^ 0x04u);
+        if (a == 0) {
+            m->a = 0;
+            m->x = x;
+            m->z = 1;
+            m->n = 0;
+            m15_delay_cycles(m, 18 + iters * 13);
+            return;
+        }
+        x++;
+        if (x == 0x0E) {
+            /* Falls through to $FDB6: beq $FDBB -> cpx #$0E; lda #$00; bcc @LFDC2; txa; rts */
+            m->a = x;
+            m->x = x;
+            m->c = 1;
+            m->z = 0;
+            m->n = 0;
+            m15_delay_cycles(m, 28 + iters * 13);
+            return;
+        }
+    }
+}
+
+void b0_sub_ff6e(M6 *m)
+{
+    uint8_t y = m->y;
+    int was_ff = (y == 0xFFu);
+    uint8_t c;
+    if (was_ff) {
+        uint8_t idx = m->ram[0x1B];
+        uint16_t ptr;
+        if (idx & 1u) {
+            uint8_t off = (uint8_t)(idx & 0xFEu);
+            ptr = (uint16_t)m15_rom_read(m, 3, (uint16_t)(0xD873u + off)) |
+                  ((uint16_t)m15_rom_read(m, 3, (uint16_t)(0xD874u + off)) << 8);
+            c = 1;
+        } else {
+            ptr = (uint16_t)m15_rom_read(m, 3, (uint16_t)(0xD773u + idx)) |
+                  ((uint16_t)m15_rom_read(m, 3, (uint16_t)(0xD774u + idx)) << 8);
+            c = 0;
+        }
+        m->ram[0x1F] = (uint8_t)(ptr & 0xFFu);
+        m->ram[0x20] = (uint8_t)(ptr >> 8);
+        y = m->ram[0x050Cu + m->x];
+    } else {
+        c = 0;
+    }
+    uint16_t base = (uint16_t)m->ram[0x1F] | ((uint16_t)m->ram[0x20] << 8);
+    m->ram[0x7E] = m15_rom_read(m, 3, (uint16_t)(base + y));
+    m->ram[0x7F] = m15_rom_read(m, 3, (uint16_t)(base + (uint8_t)(y + 1u)));
+    m->ram[0x80] = m15_rom_read(m, 3, (uint16_t)(base + (uint8_t)(y + 2u)));
+    m->a = 0x00;
+    m->y = y;
+    m->c = c;
+    m->z = 1;
+    m->n = 0;
+    m15_delay_cycles(m, was_ff ? 90 : 52);
+}
+
+void b0_far_call_bank3_sfx(M6 *m)
+{
+    m->ram[0x3F] = m->a;
+    m->y = 0x03;
+    far_call(m, 0x03, m->x);
+}
+
+void b0_e_d290(M6 *m)
+{
+    m->a = 0x03;
+    b0_sub_ff6e(m);
+    uint8_t a = m->ram[0x7E];
+    m->a = a;
+    m->z = (a == 0);
+    m->n = (a >> 7) & 1u;
+    if (a == 0) {
+        b0_sub_d266(m);
+        return;
+    }
+    if (a >= 0xE0u) {
+        uint8_t op = (uint8_t)(a & 0x1Fu);
+        uint8_t saved_x = m->x;
+        m->ram[0x1B] = saved_x;
+        uint8_t idx = (uint8_t)(op << 1);
+        uint8_t lo = m15_rom_read(m, 0, (uint16_t)(0xD2C6u + idx));
+        uint8_t hi = m15_rom_read(m, 0, (uint16_t)(0xD2C7u + idx));
+        m->ram[0x21] = lo;
+        m->ram[0x22] = hi;
+        m->x = saved_x;
+        m->y = (uint8_t)(m->y + 1u);
+        m->ram[0x29] = m->y;
+        m->a = hi;
+        m->c = 1;
+        m->z = (m->y == 0);
+        m->n = (m->y >> 7) & 1u;
+        m6_call(m, (uint16_t)((uint16_t)lo | ((uint16_t)hi << 8)));
+        return;
+    }
+    if (m->x < 0x02u)
+        m->ram[0x03B6u + m->x] = a;
+    else
+        m->ram[0x03D1u + m->x] = a;
+    m->a = m->y;
+    m->ram[0x050Cu + m->x] = m->a;
+    m->c = (m->x >= 0x02u);
+    m->z = (m->a == 0);
+    m->n = (m->a >> 7) & 1u;
+}
+
+void b0_step_entity_anim_script(M6 *m)
+{
+    uint8_t a = (uint8_t)(m->a & m->ram[0x0C]);
+    if (a == 0)
+        m->ram[0x050Cu + m->x]++;
+    uint8_t y = m->ram[0x04FDu + m->x];
+    m->ram[0x1B] = y;
+    m->y = 0xFFu;
+    b0_e_d290(m);
 }

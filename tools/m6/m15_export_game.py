@@ -66,12 +66,14 @@ def compute_routine_cycles(rom_prg, bank, start, end):
     CYC_OVERRIDES = {
         (0, 0x8609): 163,   # stir_random_seed (exact 4-iter fixed loop)
         (0, 0x8B5F): 450,   # update_attack_id_and_timer_bits (instrumented)
+        (0, 0x8DD2): 266,   # read_controllers (exact 266-cycle JOY1/JOY2 strobe & shift)
         (0, 0xEE43): 778,   # clear_entity_collision_buffer (instrumented)
         (2, 0xFD6C): 534,   # update_stage1_ship_entity_sprite_buffer (exact 16-iter fixed loop)
         (3, 0x8006): 1200,  # sub_8006 -> sound_driver_tick (instrumented)
         (3, 0x8CC8): 1200,  # sound_driver_tick (instrumented 4-ch Dave Wise engine)
         (3, 0xCFA7): 800,   # update_hud_score_and_lives_tiles (instrumented HUD tile updater)
         (4, 0xAF7C): 3852,  # build_stage4_chr_tile_buffer (instrumented CHR-RAM buffer builder)
+        (5, 0x8012): 650,   # sub_8012 -> check_entity_floor_and_pit ($B886)
         (5, 0x9F08): 1701,  # prep_nametable_scroll_strip (instrumented nametable strip prep)
         (5, 0xA305): 256,   # sub_a305 (instrumented metatile row offset)
         (5, 0xB501): 781,   # update_stage1_floor_collision (instrumented floor/slope collision)
@@ -215,15 +217,16 @@ def export_all(out_dir=OUT_DIR):
                 continue
             sp = os.path.join(shell_dir, fn)
             stxt = open(sp, encoding='utf-8', errors='replace').read()
-            m_sh = re.match(r'/\*\s*M15_SHELL:\s*bank\s+(\d+)\s+([$\s0-9A-Fa-f]+)\*/', stxt)
+            m_sh = re.match(r'/\*\s*M15_SHELL:\s*bank\s+(\d+)\s+(?:(LIVE|GAMEPLAY)\s+)?([$\s0-9A-Fa-f]+)\*/', stxt)
             if not m_sh:
                 continue
             sbank = int(m_sh.group(1))
-            saddrs = [int(x, 16) for x in re.findall(r'\$([0-9A-Fa-f]{4})', m_sh.group(2))]
+            sflag = m_sh.group(2) or ''
+            saddrs = [int(x, 16) for x in re.findall(r'\$([0-9A-Fa-f]{4})', m_sh.group(3))]
             sdefs = set(re.findall(r'^\s*void\s+(b\d+_[A-Za-z_]\w*)\s*\(\s*M6\s*\*', stxt, re.M))
             shell_files.append((sp, sbank, set(saddrs), sdefs, stxt))
             for sa in saddrs:
-                shell_by_key[(sbank, sa)] = (sp, sdefs)
+                shell_by_key[(sbank, sa)] = (sp, sdefs, sflag)
 
     # 1. Write src/game/m15.h
     m15_h = """/* M15 standalone native C game engine public API (Pond to Pavement).
@@ -344,6 +347,21 @@ extern const int m15_rout_count;
         bank_name_to_addr[bank] = nm2a
         bank_addr_to_c[bank] = a2c
 
+    # Collect extra helper symbols defined inside shell modules or M6 files (e.g. b6_e_811b, b0_e_8b94)
+    bank_extra_defs = {b: {} for b in range(8)}  # bank -> {addr: sym}
+    for _, sbank, _, sdefs, _ in shell_files:
+        for sd in sdefs:
+            m_ex = re.match(r'^b%d_(?:e|sub|loc|code)_([0-9a-fA-F]{4})$' % sbank, sd)
+            if m_ex:
+                bank_extra_defs[sbank][int(m_ex.group(1), 16)] = sd
+    for bank in range(8):
+        for _, p in bank_addr_to_c[bank].values():
+            ptxt = open(p, encoding='utf-8', errors='replace').read()
+            for sd in re.findall(r'^\s*void\s+(b%d_[A-Za-z_]\w*)\s*\(\s*M6\s*\*' % bank, ptxt, re.M):
+                m_ex = re.match(r'^b%d_(?:e|sub|loc|code)_([0-9a-fA-F]{4})$' % bank, sd)
+                if m_ex:
+                    bank_extra_defs[bank][int(m_ex.group(1), 16)] = sd
+
     live_safe = {}     # (bank, addr) -> bool (safe on any scanline, incl. title & pre-Sprite-0)
     gameplay_safe = {} # (bank, addr) -> bool (pure RAM/ROM incl. loops; safe post-Sprite-0 in gameplay)
     live_deps = {}     # (bank, addr) -> list of (bank, addr)
@@ -351,19 +369,21 @@ extern const int m15_rout_count;
         brouts = [r for r in all_routs if r['bank'] == bank]
         a2c = bank_addr_to_c[bank]
         nm2a = bank_name_to_addr[bank]
+        ex_defs = bank_extra_defs[bank]
         for r in brouts:
             key = (bank, r['start'])
             if key in shell_by_key:
+                _, _, sflag = shell_by_key[key]
                 # Bank 3 SFX channel queue ($800C/$800F/$8012/$8015) is pure straight-line RAM+ROM (LIVE_SAFE).
                 # Bank 5 nametable prep (b5_sub_9f08) is cycle-instrumented pure RAM+ROM (GAMEPLAY_SAFE).
                 # Bank 5 VRAM blitter ($80EA) and Bank 3 PCM drums are VBlank/APU-timed (not hooked in live play).
-                is_sfx_q = (bank == 3 and r['start'] in (0x800C, 0x800F, 0x8012, 0x8015))
+                is_sfx_q = (sflag == 'LIVE') or (bank == 3 and r['start'] in (0x800C, 0x800F, 0x8012, 0x8015))
                 is_b3_music = (bank == 3 and r['start'] in (0x8006, 0x8CC8, 0x8CFB, 0x8D58, 0x8DBB, 0x8DDF, 0x8DE4, 0x8EC8, 0x8F55))
                 is_nt_prep = (bank == 5 and r['start'] == 0x9F08)
                 is_b5_floor = (bank == 5 and r['start'] in (0xB501, 0xB5EC, 0xB66E))
                 is_b6_oam = (bank == 6 and r['start'] in (0x80D9, 0x809D, 0x85D8, 0x8897, 0x889A, 0x894D))
                 live_safe[key] = is_sfx_q
-                gameplay_safe[key] = is_sfx_q or is_b3_music or is_nt_prep or is_b5_floor or is_b6_oam
+                gameplay_safe[key] = is_sfx_q or (sflag == 'GAMEPLAY') or is_b3_music or is_nt_prep or is_b5_floor or is_b6_oam
                 live_deps[key] = []
             elif r['start'] in a2c:
                 rname, p = a2c[r['start']]
@@ -375,13 +395,19 @@ extern const int m15_rout_count;
                 has_exact_delay = 'm15_delay_cycles(' in txt
                 is_pure_delay = has_var_loop and ('RAM(' not in txt and 'bus_write(' not in txt and 'm->ram[' not in txt)
                 is_delay_loop = is_pure_delay or (bank == 0 and r['start'] == 0xFFEB) or (bank == 6 and r['start'] == 0x9A54)
-                # Check if any jump_to/m6_call targets something OTHER than a 1-byte RTS (0x60)
+                # Check if any jump_to/m6_call targets something OTHER than a 1-byte RTS (0x60) or a compiled C routine/helper
                 has_non_rts_jt = False
+                deps = []
                 for fn_jt, arg_jt in re.findall(r'\b(jump_to|m6_call)\s*\(\s*m\s*,\s*([^)]+)\)', txt):
                     arg_jt = arg_jt.strip()
-                    if fn_jt == 'jump_to' and re.match(r'^0x[0-9a-fA-F]+$', arg_jt) and rom_prg is not None:
+                    if fn_jt == 'jump_to' and re.match(r'^0x[0-9a-fA-F]+$', arg_jt):
                         ta_jt = int(arg_jt, 16)
-                        if ta_jt >= 0x8000 and rom_prg[bank * 0x8000 + (ta_jt - 0x8000)] == 0x60:
+                        if rom_prg is not None and ta_jt >= 0x8000 and rom_prg[bank * 0x8000 + (ta_jt - 0x8000)] == 0x60:
+                            continue
+                        if ta_jt in a2c or (bank, ta_jt) in shell_by_key:
+                            deps.append((bank, ta_jt))
+                            continue
+                        if ta_jt in ex_defs:
                             continue
                     has_non_rts_jt = True
                     break
@@ -391,8 +417,7 @@ extern const int m15_rout_count;
                 bad = base_bad or has_var_loop
                 # Only allow variable-cycle loops in GAMEPLAY_SAFE when explicitly instrumented with m15_delay_cycles()
                 gp_bad = base_bad or (has_var_loop and not has_exact_delay)
-                deps = []
-                # Resolve constant far_call(m, y, x) targets (e.g. `x = 0x12; y = 0x05; far_call(m, y, x)`)
+                # Resolve constant far_call(m, y, x) targets (e.g. `x = 0x12; y = 0x05; far_call(m, y, x)` or `m->y = ...`)
                 if not gp_bad and 'far_call' in txt:
                     fc_calls = list(re.finditer(r'\bfar_call\s*\(\s*m\s*,\s*([^,)]+)\s*,\s*([^)]+)\)', txt))
                     for mf in fc_calls:
@@ -402,14 +427,14 @@ extern const int m15_rout_count;
                         s_val = None
                         if re.match(r'^(?:0x[0-9a-fA-F]+|\d+)$', b_arg):
                             b_val = int(b_arg, 0)
-                        elif re.match(r'^[A-Za-z_]\w*$', b_arg):
-                            m_as = list(re.finditer(r'\b%s\s*=\s*(0x[0-9a-fA-F]+|\d+)\s*;' % re.escape(b_arg), txt[:mf.start()]))
+                        elif re.match(r'^(?:m->)?[A-Za-z_]\w*$', b_arg):
+                            m_as = list(re.finditer(r'(?<![A-Za-z0-9_])%s\s*=\s*(0x[0-9a-fA-F]+|\d+)\s*;' % re.escape(b_arg), txt[:mf.start()]))
                             if m_as:
                                 b_val = int(m_as[-1].group(1), 0)
                         if re.match(r'^(?:0x[0-9a-fA-F]+|\d+)$', s_arg):
                             s_val = int(s_arg, 0)
-                        elif re.match(r'^[A-Za-z_]\w*$', s_arg):
-                            m_as = list(re.finditer(r'\b%s\s*=\s*(0x[0-9a-fA-F]+|\d+)\s*;' % re.escape(s_arg), txt[:mf.start()]))
+                        elif re.match(r'^(?:m->)?[A-Za-z_]\w*$', s_arg):
+                            m_as = list(re.finditer(r'(?<![A-Za-z0-9_])%s\s*=\s*(0x[0-9a-fA-F]+|\d+)\s*;' % re.escape(s_arg), txt[:mf.start()]))
                             if m_as:
                                 s_val = int(m_as[-1].group(1), 0)
                         if b_val is None or s_val is None or b_val >= 0x18 or s_val >= 0x80:
@@ -435,6 +460,8 @@ extern const int m15_rout_count;
                     is_rts = (ta is not None and rom_prg is not None and ta >= 0x8000 and
                               rom_prg[bank * 0x8000 + (ta - 0x8000)] == 0x60)
                     if is_rts:
+                        continue
+                    if ta is not None and ta in ex_defs:
                         continue
                     if ta is None or (ta not in a2c and (bank, ta) not in shell_by_key):
                         bad = True
@@ -531,7 +558,7 @@ extern const int m15_rout_count;
             sym = 'b%d_%s' % (bank, r['name'])
             est_cyc = compute_routine_cycles(rom_prg, bank, r['start'], r['end'])
             if (bank, r['start']) in shell_by_key:
-                _, sdefs = shell_by_key[(bank, r['start'])]
+                _, sdefs, _ = shell_by_key[(bank, r['start'])]
                 flags = 0x01 | 0x08
                 if live_safe.get((bank, r['start']), False):
                     flags |= 0x10
@@ -572,14 +599,26 @@ extern const int m15_rout_count;
                 clean = re.sub(r'\bvoid\s+routine\s*\(', 'void %s(' % sym, clean, count=1)
                 # Normalize any legacy 1-arg bus_read(addr) -> bus_read(m, addr)
                 clean = re.sub(r'\bbus_read\s*\(\s*(?!m\s*,)', 'bus_read(m, ', clean)
-                # Replace constant jump_to(m, 0xXXXX) targeting a 1-byte RTS (0x60) with no-op
-                if rom_prg is not None:
-                    def _repl_rts_jt(m_jt):
-                        ta_jt = int(m_jt.group(1), 16)
-                        if ta_jt >= 0x8000 and rom_prg[bank * 0x8000 + (ta_jt - 0x8000)] == 0x60:
-                            return '(void)m'
-                        return m_jt.group(0)
-                    clean = re.sub(r'\bjump_to\s*\(\s*m\s*,\s*(0x[0-9a-fA-F]+)\s*\)', _repl_rts_jt, clean)
+                # Replace constant jump_to(m, 0xXXXX) targeting a 1-byte RTS (0x60) or a compiled C routine/helper in this bank
+                def _repl_const_jt(m_jt):
+                    ta_jt = int(m_jt.group(1), 16)
+                    if rom_prg is not None and ta_jt >= 0x8000 and rom_prg[bank * 0x8000 + (ta_jt - 0x8000)] == 0x60:
+                        return '(void)m'
+                    if ta_jt in addr_to_c:
+                        tnm = addr_to_c[ta_jt][0]
+                        called_syms.setdefault(tnm, ta_jt)
+                        return 'b%d_%s(m)' % (bank, tnm)
+                    if (bank, ta_jt) in shell_by_key:
+                        for rr in brouts:
+                            if rr['start'] == ta_jt:
+                                called_syms.setdefault(rr['name'], ta_jt)
+                                return 'b%d_%s(m)' % (bank, rr['name'])
+                    if ta_jt in bank_extra_defs[bank]:
+                        tsym = bank_extra_defs[bank][ta_jt]
+                        called_syms.setdefault(tsym[3:], ta_jt)
+                        return '%s(m)' % tsym
+                    return m_jt.group(0)
+                clean = re.sub(r'\bjump_to\s*\(\s*m\s*,\s*(0x[0-9a-fA-F]+)\s*\)', _repl_const_jt, clean)
                 # Rewrite intra-bank callee calls `callee(m)` -> `b<N>_callee(m)`
                 for cn in sorted(callees_used, key=len, reverse=True):
                     if cn in called_syms:
@@ -630,6 +669,8 @@ extern const int m15_rout_count;
             '#pragma GCC diagnostic ignored "-Wsign-compare"',
             '#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"',
             '#pragma GCC diagnostic ignored "-Wuninitialized"',
+            '#pragma GCC diagnostic ignored "-Wparentheses"',
+            '#pragma GCC diagnostic ignored "-Wtype-limits"',
             '#elif defined(_MSC_VER)',
             '#pragma warning(disable: 4100 4101 4102 4189 4244 4245 4310 4700 4701 4702)',
             '#endif',
@@ -646,7 +687,7 @@ extern const int m15_rout_count;
         addr_to_shell_sym = {}
         for r in brouts:
             if (bank, r['start']) in shell_by_key:
-                _, sdefs = shell_by_key[(bank, r['start'])]
+                _, sdefs, _ = shell_by_key[(bank, r['start'])]
                 ssym = 'b%d_%s' % (bank, r['name'])
                 if ssym in sdefs:
                     addr_to_shell_sym[r['start']] = ssym
