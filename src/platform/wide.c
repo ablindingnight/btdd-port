@@ -385,9 +385,10 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
             memset(out[y] + win_x + PPU_W, 0x0F, (size_t)(WIDE_W - win_x - PPU_W));
     }
 
-    /* status bar band: rows 0..31 above the playfield that are not the map (excludes LEVEL banners below y=31) */
+    /* status bar band: rows 0..35 above the playfield that are not the map (covers Stage 5's 34px HUD while
+     * staying strictly above LEVEL banners at y >= 40) */
     hud_end = 0;
-    for (y = 0; y < 32; y++)
+    for (y = 0; y < 36; y++)
         if (line_match(n, &L, camx, camy + y + best_dy, y, 2) < 850)
             hud_end = y + 1;
     ws->hud_lines = hud_end;
@@ -615,7 +616,7 @@ static uint16_t draw_entity_group(const Nes *n, int slot, uint8_t id, int flags,
 }
 
 static void draw_entity_raw(const Nes *n, int slot, uint8_t id, uint8_t flags_in, uint8_t char_id, int ox, int sy,
-                            int win_x, int clip_mode, int hide_left8, uint8_t out[PPU_H][WIDE_W],
+                            int win_x, int clip_mode, int clamp_edges, int hide_left8, uint8_t out[PPU_H][WIDE_W],
                             const uint8_t *widened, const uint8_t *bg_opaque)
 {
     int flags = flags_in & 0x63, flip = flags & 0x40;
@@ -629,6 +630,14 @@ static void draw_entity_raw(const Nes *n, int slot, uint8_t id, uint8_t flags_in
     if (rec < 0x8000 || rec > 0xFFFB)
         return;
     ax = flip ? ox + B6(n, rec) - 7 : ox - B6(n, rec);
+    /* Bank 6 @L8D6D..@L8D7E early-culls any entity whose 8-bit anchor wraps outside [0, 256) (e.g. a
+     * left-facing enemy at sx=248..255 whose flipped anchor exceeds 255). When that happens the NES PPU
+     * drew nothing at all, so allow margin rendering to complete its tiles across the x=256 boundary. */
+    if (clamp_edges && clip_mode == 0) {
+        int nes_ax = ax - win_x;
+        if (nes_ax < 0 || nes_ax >= PPU_W)
+            clip_mode = 2;
+    }
     ay = sy + (int8_t)B6(n, rec + 1);
     base = B6(n, rec + 2);
     next_rec = draw_entity_group(n, slot, id, flags, flip, char_id, ax, ay, base, (uint16_t)(rec + 3), win_x,
@@ -737,7 +746,7 @@ static int draw_margin_sprites(WideState *ws, const Nes *n, uint8_t out[PPU_H][W
             continue;
         }
         draw_entity_shadow_raw(n, ox, g->wy, g->height, g->flags, win_x, 1, hide_left8, out, widened, bg_opaque);
-        draw_entity_raw(n, g->slot, g->frame_id, g->flags, g->char_id, ox, g->wy - (int)g->height, win_x, 1,
+        draw_entity_raw(n, g->slot, g->frame_id, g->flags, g->char_id, ox, g->wy - (int)g->height, win_x, 1, 0,
                         hide_left8, out, widened, bg_opaque);
         drawn++;
     }
@@ -765,7 +774,7 @@ static int draw_margin_sprites(WideState *ws, const Nes *n, uint8_t out[PPU_H][W
             draw_entity_shadow_raw(n, ox, sy_ground, n->ram[0x0476 + slot], eflags, win_x, clip_mode, hide_left8,
                                    out, widened, bg_opaque);
             draw_entity_raw(n, slot, n->ram[0x03D1 + slot], eflags, n->ram[0x05F0 + slot], ox, sy_anchor,
-                            win_x, clip_mode, hide_left8, out, widened, bg_opaque);
+                            win_x, clip_mode, ws->clamp_edges, hide_left8, out, widened, bg_opaque);
         }
         if (sx < 0 || sx >= PPU_W)
             drawn++;
