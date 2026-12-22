@@ -220,6 +220,66 @@ void wide_adjust_spawns(WideState *ws, Nes *nes)
     }
 }
 
+int wide_clamp_player_hook(const WideState *ws, Nes *n, Cpu *cpu)
+{
+    uint8_t lvl, slot;
+    int camx, wx, sx, map_px, right_max, clamp_to;
+    uint8_t lo, hi;
+
+    if (!ws || !n || !cpu)
+        return 0;
+    if ((n->prg_bank & 7) != 0 || cpu->pc != 0x9C89u)
+        return 0;
+    lvl = n->ram[0x10];
+    if (!is_wide_stage(lvl) || n->ram[0x14] != 0x80 || n->ram[0x0D] == 0xFE || ws->lines_widened < 120)
+        return 0;
+    slot = cpu->x;
+    if (slot >= 2)
+        return 0; /* enemies keep their original bounds */
+
+    camx = n->ram[0x8D] | (n->ram[0x8E] << 8);
+    wx = n->ram[0x03FE + slot] | (n->ram[0x03EF + slot] << 8);
+    sx = (int16_t)(wx - camx);
+    map_px = ws->map_cols * 32;
+    right_max = ws->view_x + WIDE_W - 20;
+    if (map_px > 40 && right_max > map_px - 20)
+        right_max = map_px - 20;
+
+    clamp_to = -1;
+    if (sx < 0x1A) {
+        if (lvl == 0x05) {
+            if (n->ram[0xCA] | n->ram[0xCB])
+                clamp_to = camx + 0x1A;
+        } else {
+            n->ram[0xA9] = n->rom->prg[0][(uint16_t)(0x9C7Fu + lvl) - 0x8000u]; /* scroll_gate */
+        }
+    }
+    if (clamp_to < 0) {
+        if (sx < 0x16)
+            clamp_to = camx + 0x16;
+        else if (wx > right_max)
+            clamp_to = right_max;
+    }
+    if (clamp_to >= 0) {
+        n->ram[0x03FE + slot] = (uint8_t)(clamp_to & 0xFF);
+        n->ram[0x03EF + slot] = (uint8_t)((clamp_to >> 8) & 0xFF);
+        /* bank 0 $9D6F: clear bit 4 of ent_flags_4a3, cap ent_speed at $80 */
+        n->ram[0x04A3 + slot] &= 0xEFu;
+        if (n->ram[0x0566 + slot] > 0x80u)
+            n->ram[0x0566 + slot] = 0x80u;
+        /* bank 0 @L9CC5..@L9CD5 */
+        if (lvl != 0x02 && !(n->ram[0x0557 + slot] & 0x78u))
+            n->ram[0x0566 + slot] = 0x01u;
+    }
+
+    lo = n->ram[0x100u | (uint8_t)(cpu->s + 1)];
+    hi = n->ram[0x100u | (uint8_t)(cpu->s + 2)];
+    cpu->s = (uint8_t)(cpu->s + 2);
+    cpu->pc = (uint16_t)((((uint16_t)hi << 8) | lo) + 1u);
+    cpu_add_cycles(cpu, 24);
+    return 1;
+}
+
 static int draw_margin_sprites(WideState *ws, const Nes *n, uint8_t out[PPU_H][WIDE_W], const uint8_t *widened,
                                const uint8_t *bg_opaque);
 
@@ -325,9 +385,9 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
             memset(out[y] + win_x + PPU_W, 0x0F, (size_t)(WIDE_W - win_x - PPU_W));
     }
 
-    /* status bar band: from the top down to the last line (above 40) that is not the map */
+    /* status bar band: rows 0..31 above the playfield that are not the map (excludes LEVEL banners below y=31) */
     hud_end = 0;
-    for (y = 0; y < 40; y++)
+    for (y = 0; y < 32; y++)
         if (line_match(n, &L, camx, camy + y + best_dy, y, 2) < 850)
             hud_end = y + 1;
     ws->hud_lines = hud_end;
@@ -398,9 +458,10 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
 #define REC_LO_ENEMY 0xC093
 #define REC_HI_ENEMY 0xC244
 #define CHAR_PALETTE 0x8EBF
+#define CHAR_FACE_PALETTE 0x8138
 
-static void draw_tile_in_margin(const Ppu *p, int tile, int x, int y, uint8_t attr, int pal_sel, int win_x,
-                                int clip_left_only, int hide_left8, uint8_t out[PPU_H][WIDE_W],
+static void draw_tile_in_margin(const Ppu *p, const uint8_t *chr16, int tile, int x, int y, uint8_t attr, int pal_sel,
+                                int win_x, int clip_mode, int hide_left8, uint8_t out[PPU_H][WIDE_W],
                                 const uint8_t *widened, const uint8_t *bg_opaque)
 {
     int row, col;
@@ -409,21 +470,29 @@ static void draw_tile_in_margin(const Ppu *p, int tile, int x, int y, uint8_t at
 
     for (row = 0; row < 8; row++) {
         int yy = y + row, prow = (attr & 0x80) ? 7 - row : row;
-        unsigned a = (((unsigned)p->ctrl & 0x08u) << 9) + (unsigned)(tile & 0xFF) * 16 + (unsigned)prow;
+        uint8_t lo, hi;
         if (yy < 0 || yy >= PPU_H || !widened[yy])
             continue;
+        if (chr16) {
+            lo = chr16[prow];
+            hi = chr16[prow + 8];
+        } else {
+            unsigned a = (((unsigned)p->ctrl & 0x08u) << 9) + (unsigned)(tile & 0xFF) * 16 + (unsigned)prow;
+            lo = p->chr[a & 0x1FFF];
+            hi = p->chr[(a + 8) & 0x1FFF];
+        }
         for (col = 0; col < 8; col++) {
             int ox = x + col, bit = (attr & 0x40) ? col : 7 - col, pix;
             if (ox < 0 || ox >= WIDE_W)
                 continue;
-            if (clip_left_only) {
+            if (clip_mode == 1) {
                 if (ox >= inner_lo)
                     continue;
-            } else {
+            } else if (clip_mode == 0) {
                 if (ox >= inner_lo && ox < inner_hi)
                     continue;
             }
-            pix = ((p->chr[a & 0x1FFF] >> bit) & 1) | (((p->chr[(a + 8) & 0x1FFF] >> bit) & 1) << 1);
+            pix = ((lo >> bit) & 1) | (((hi >> bit) & 1) << 1);
             if (!pix)
                 continue;
             if ((attr & 0x20) && bg_opaque[yy * WIDE_W + ox])
@@ -434,7 +503,7 @@ static void draw_tile_in_margin(const Ppu *p, int tile, int x, int y, uint8_t at
 }
 
 static void draw_entity_shadow_raw(const Nes *n, int ox, int sy_ground, uint8_t height, uint8_t flags, int win_x,
-                                   int clip_left_only, int hide_left8, uint8_t out[PPU_H][WIDE_W],
+                                   int clip_mode, int hide_left8, uint8_t out[PPU_H][WIDE_W],
                                    const uint8_t *widened, const uint8_t *bg_opaque)
 {
     int spread, y;
@@ -448,19 +517,110 @@ static void draw_entity_shadow_raw(const Nes *n, int ox, int sy_ground, uint8_t 
     attr_r = (uint8_t)((flags << 2) & 0x20);
     attr_l = (uint8_t)(attr_r | 0x40);
     /* Left half & right half of shadow (tile 0 in sprite pattern table, palette 0) */
-    draw_tile_in_margin(&n->ppu, 0, ox - spread, y, attr_l, 0, win_x, clip_left_only, hide_left8, out, widened,
+    draw_tile_in_margin(&n->ppu, NULL, 0, ox - spread, y, attr_l, 0, win_x, clip_mode, hide_left8, out, widened,
                         bg_opaque);
-    draw_tile_in_margin(&n->ppu, 0, ox + spread - 8, y, attr_r, 0, win_x, clip_left_only, hide_left8, out, widened,
+    draw_tile_in_margin(&n->ppu, NULL, 0, ox + spread - 8, y, attr_r, 0, win_x, clip_mode, hide_left8, out, widened,
                         bg_opaque);
 }
 
+static const uint8_t *player_chr_bank2(const Nes *n, uint8_t id, int slot, int tile)
+{
+    uint16_t tbl = (id & 0x80u) ? 0xFF07u : 0xFE07u;
+    uint8_t idx2 = (uint8_t)((id << 1) & 0xFFu);
+    uint16_t b2ptr = (uint16_t)(n->rom->prg[2][tbl - 0x8000u + idx2] |
+                                (n->rom->prg[2][tbl + 1u - 0x8000u + idx2] << 8));
+    int base_tile = (slot == 1) ? 0x11 : 0x01;
+    int t_off = tile - base_tile;
+    if (t_off < 0 || t_off >= 16 || b2ptr < 0x8000u || (uint32_t)(b2ptr - 0x8000u) + (uint32_t)(t_off + 1) * 16u > 0x8000u)
+        return NULL;
+    return &n->rom->prg[2][(b2ptr - 0x8000u) + t_off * 16];
+}
+
+typedef struct WideSprItem {
+    int tile, x, y, pal_sel;
+    uint8_t attr;
+    const uint8_t *chr16;
+} WideSprItem;
+
+static uint16_t draw_entity_group(const Nes *n, int slot, uint8_t id, int flags, int flip, uint8_t char_id, int ax,
+                                  int ay, uint8_t base, uint16_t rec, int win_x, int clip_mode, int hide_left8,
+                                  uint8_t out[PPU_H][WIDE_W], const uint8_t *widened, const uint8_t *bg_opaque)
+{
+    WideSprItem items[64];
+    int k, count, n_items = 0, is_player_seq = 0, face_cnt = 0;
+    uint8_t hdr, seq_tile = 0, face_pal = 0;
+    uint8_t base_attr = (uint8_t)(base ^ flags);
+
+    if (rec < 0x8000 || rec > 0xFFFE)
+        return 0;
+    hdr = B6(n, rec++);
+    if (!hdr)
+        return rec;
+    if (hdr & 0x80) {
+        count = hdr & 0x7F;
+        if (rec < 0x8000)
+            return 0;
+        seq_tile = B6(n, rec++);
+        if (seq_tile < 3) { /* player marker (bank 6 @L8DC6..@L8DFC + $813D): per-character palette & P2 +$10 tile bank */
+            is_player_seq = 1;
+            face_cnt = base_attr & 0x0Fu;
+            face_pal = B6(n, CHAR_FACE_PALETTE + (char_id & 7)) & 3;
+            if (n->ram[0x10] != 0x04) {
+                uint8_t cp = B6(n, CHAR_PALETTE + (char_id & 7)) & 3;
+                base_attr = (uint8_t)((base_attr & 0xFCu) | cp);
+            } else {
+                face_cnt = 0;
+            }
+            if (id == 0x42 || (id == 0x54 && !(n->ram[0x0B] & 1)))
+                base_attr = (uint8_t)((base_attr & 0xFCu) ^ 0x02u);
+            if (slot == 1)
+                seq_tile |= 0x10u;
+        }
+    } else {
+        count = hdr;
+        seq_tile = 0;
+    }
+
+    for (k = 0; k < count && n_items < 64; k++) {
+        int t, x, y, pal_sel;
+        uint8_t attr;
+        if (rec < 0x8000 || rec > 0xFFFC)
+            break;
+        if (seq_tile) {
+            t = seq_tile; /* bank 6 @L8E1B: lda $98; inc $98; sta $0201 (post-increment!) */
+            seq_tile = (uint8_t)(seq_tile + 1);
+        } else {
+            t = B6(n, rec++);
+        }
+        x = B6(n, rec++);
+        y = B6(n, rec++);
+        attr = (base_attr & 0x80) ? (uint8_t)(B6(n, rec++) ^ flags) : base_attr;
+        x = flip ? ax - x : ax + x;
+        y = ay - y + 1; /* OAM Y is one line above the picture */
+        pal_sel = (is_player_seq && k < face_cnt) ? (int)face_pal : (attr & 3);
+        items[n_items].tile = t;
+        items[n_items].x = x;
+        items[n_items].y = y;
+        items[n_items].pal_sel = pal_sel;
+        items[n_items].attr = attr;
+        /* Read player tiles straight from bank 2 so sprinting across x=256 has zero 1-frame CHR lag */
+        items[n_items].chr16 = (is_player_seq && slot < 2) ? player_chr_bank2(n, id, slot, t) : NULL;
+        n_items++;
+    }
+    /* Draw in reverse OAM order so lower indices (e.g. player face overlay tiles) stay on top */
+    for (k = n_items - 1; k >= 0; k--)
+        draw_tile_in_margin(&n->ppu, items[k].chr16, items[k].tile, items[k].x, items[k].y, items[k].attr,
+                            items[k].pal_sel, win_x, clip_mode, hide_left8, out, widened, bg_opaque);
+    return rec;
+}
+
 static void draw_entity_raw(const Nes *n, int slot, uint8_t id, uint8_t flags_in, uint8_t char_id, int ox, int sy,
-                            int win_x, int clip_left_only, int hide_left8, uint8_t out[PPU_H][WIDE_W],
+                            int win_x, int clip_mode, int hide_left8, uint8_t out[PPU_H][WIDE_W],
                             const uint8_t *widened, const uint8_t *bg_opaque)
 {
-    int flags = flags_in & 0x63, flip = flags & 0x40, k, count, seq;
-    uint16_t rec;
-    uint8_t base, hdr, tile = 0;
+    int flags = flags_in & 0x63, flip = flags & 0x40;
+    uint16_t rec, next_rec;
+    uint8_t base;
     int ax, ay;
     if (!id)
         return;
@@ -471,39 +631,12 @@ static void draw_entity_raw(const Nes *n, int slot, uint8_t id, uint8_t flags_in
     ax = flip ? ox + B6(n, rec) - 7 : ox - B6(n, rec);
     ay = sy + (int8_t)B6(n, rec + 1);
     base = B6(n, rec + 2);
-    hdr = B6(n, rec + 3);
-    rec += 4;
-    seq = hdr & 0x80;
-    count = hdr & 0x7F;
-    if (seq) {
-        if (rec < 0x8000)
-            return;
-        tile = B6(n, rec++);
-    }
-    for (k = 0; k < count; k++) {
-        int t, x, y, pal_sel;
-        uint8_t attr;
-        if (rec < 0x8000 || rec > 0xFFFC)
-            break;
-        if (seq)
-            t = tile + k;
-        else
-            t = B6(n, rec++);
-        x = (int8_t)B6(n, rec++);
-        y = (int8_t)B6(n, rec++);
-        attr = (uint8_t)(base & 0x80 ? B6(n, rec++) : base);
-        attr ^= (uint8_t)flags;
-        x = flip ? ax - x : ax + x;
-        y = ay - y + 1; /* OAM Y is one line above the picture */
-        pal_sel = attr & 3;
-        if (seq && tile <= 2) { /* player marker: per-character palette, player 2's own tile block */
-            pal_sel = B6(n, CHAR_PALETTE + (char_id & 7)) & 3;
-            if (slot == 1)
-                t += 0x10;
-        }
-        draw_tile_in_margin(&n->ppu, t, x, y, attr, pal_sel, win_x, clip_left_only, hide_left8, out, widened,
-                            bg_opaque);
-    }
+    next_rec = draw_entity_group(n, slot, id, flags, flip, char_id, ax, ay, base, (uint16_t)(rec + 3), win_x,
+                                 clip_mode, hide_left8, out, widened, bg_opaque);
+    /* bank 6 @L8D03..@L8D1A: player Smash Hit frames ($1A / $1E) append a second sprite group right after the first */
+    if (slot < 2 && (id == 0x1A || id == 0x1E) && next_rec >= 0x8000)
+        draw_entity_group(n, slot, id, flags, flip, char_id, ax, ay, base, next_rec, win_x, clip_mode, hide_left8,
+                          out, widened, bg_opaque);
 }
 
 static int entity_screen_y(const Nes *n, int slot, int camy)
@@ -622,12 +755,18 @@ static int draw_margin_sprites(WideState *ws, const Nes *n, uint8_t out[PPU_H][W
         /* Skip entities safely in the middle of the NES window that cannot possibly touch either margin */
         if (sx >= 48 && sx < PPU_W - 48)
             continue;
-        sy_ground = entity_screen_y(n, slot, camy) + ddy;
-        sy_anchor = sy_ground - (int)n->ram[0x0476 + slot];
-        draw_entity_shadow_raw(n, ox, sy_ground, n->ram[0x0476 + slot], n->ram[0x04A3 + slot], win_x, 0, hide_left8,
-                               out, widened, bg_opaque);
-        draw_entity_raw(n, slot, n->ram[0x03D1 + slot], n->ram[0x04A3 + slot], n->ram[0x05F0 + slot], ox, sy_anchor,
-                        win_x, 0, hide_left8, out, widened, bg_opaque);
+        /* If the NES PPU culled this entity (ent_flags_4a3 bit 7), allow drawing its straddling tiles inside
+         * the 256px window too so crossing x=256 is 100% seamless with zero disappearing limbs. */
+        {
+            uint8_t eflags = n->ram[0x04A3 + slot];
+            int clip_mode = (ws->clamp_edges && (eflags & 0x80u)) ? 2 : 0;
+            sy_ground = entity_screen_y(n, slot, camy) + ddy;
+            sy_anchor = sy_ground - (int)n->ram[0x0476 + slot];
+            draw_entity_shadow_raw(n, ox, sy_ground, n->ram[0x0476 + slot], eflags, win_x, clip_mode, hide_left8,
+                                   out, widened, bg_opaque);
+            draw_entity_raw(n, slot, n->ram[0x03D1 + slot], eflags, n->ram[0x05F0 + slot], ox, sy_anchor,
+                            win_x, clip_mode, hide_left8, out, widened, bg_opaque);
+        }
         if (sx < 0 || sx >= PPU_W)
             drawn++;
     }

@@ -283,7 +283,9 @@ static void draw_tile(Ppu *p, int yp, int xt, int renderslot)
         }
         if (p->mask & 0x01)
             color &= 0x30;
-        out[xp] = color;
+        /* Tag top two unused bits for display-only nolimit composition (masked to 0x3F by Screen):
+         * bit 6 = background pixel was transparent, bit 7 = a first-8 sprite occupied this pixel. */
+        out[xp] = (uint8_t)(color | (!(pixel & 3) ? 0x40 : 0) | (have ? 0x80 : 0));
     }
 }
 

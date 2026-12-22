@@ -61,6 +61,10 @@ void wide_reset(WideState *ws);
 /* Native spawn-edge adjustment for local play (call right after nes_run_frame): pushes walk-in enemies
  * that spawn inside the visible right/left margin out past the 424px screen edge so nothing pops in. */
 void wide_adjust_spawns(WideState *ws, Nes *nes);
+/* Native 16:9 walkable player-X bounds hook (bank 0 $9C89, local play only): widens player right-edge
+ * clamp from camx+237 to view_x+WIDE_W-20 (clamped to map end) so there is no invisible right barrier.
+ * Returns 1 if it handled the routine and simulated RTS, 0 otherwise. */
+int wide_clamp_player_hook(const WideState *ws, Nes *nes, Cpu *cpu);
 /* Builds the wide picture (palette indices, emphasis per line in s->emph) from the frame just finished. */
 void wide_render(WideState *ws, const Nes *nes, const Screen *s, uint8_t out[PPU_H][WIDE_W]);
 /* 0xFFRRGGBB conversion like screen_to_rgb, for a WIDE_W-wide index picture */

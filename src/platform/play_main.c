@@ -69,54 +69,103 @@ static uint32_t *hd_pixels = NULL;
 static size_t hd_pixels_cap = 0;
 static const uint32_t *display_pixels = pixels;
 static float samples[AUDIO_RATE / 10];
-#ifdef BTDD_HAVE_M15
-static int use_m15 = 1;
+static WideState wide_state;
+static int movie_active;
+static int net_on;
+static int wide_walk_active;
 static int (*chained_mods_hook)(void *, Cpu *);
 static const uint8_t *chained_mods_map;
+#ifdef BTDD_HAVE_M15
+static int use_m15 = 1;
 static int (*chained_m15_hook)(void *, Cpu *);
 static const uint8_t *chained_m15_map;
+#endif
 static uint8_t chained_pc_map[65536];
 
 static int on_chained_pc(void *ctx, Cpu *cpu)
 {
+    if (wide_walk_active && wide_clamp_player_hook(&wide_state, &nes, cpu))
+        return 1;
     if (chained_mods_hook && chained_mods_map && chained_mods_map[cpu->pc]) {
         if (chained_mods_hook(ctx, cpu))
             return 1;
         return 0;
     }
+#ifdef BTDD_HAVE_M15
     if (chained_m15_hook && chained_m15_map && chained_m15_map[cpu->pc])
         return chained_m15_hook(ctx, cpu);
+#endif
     return 0;
 }
 
 static void attach_engine_hooks(void)
 {
+    int want_wide = !net_on && !movie_active && ((mods_display_flags() & MODS_DISPLAY_WIDESCREEN) != 0);
+    wide_walk_active = want_wide;
     mods_attach(&nes);
     chained_mods_hook = nes.cpu.pc_hook;
     chained_mods_map = nes.cpu.pc_hook_map;
-    if (!use_m15)
-        return;
-    m15_attach(&nes);
-    if (!chained_mods_hook)
-        return;
-    chained_m15_hook = nes.cpu.pc_hook;
-    chained_m15_map = nes.cpu.pc_hook_map;
-    if (chained_m15_hook && chained_m15_map) {
+#ifdef BTDD_HAVE_M15
+    chained_m15_hook = NULL;
+    chained_m15_map = NULL;
+    if (use_m15) {
+        m15_attach(&nes);
+        chained_m15_hook = nes.cpu.pc_hook;
+        chained_m15_map = nes.cpu.pc_hook_map;
+    }
+    if (chained_mods_hook && (chained_m15_hook || want_wide)) {
         /* Logic mods may dynamically mark return PCs in chained_mods_map (MOD_AFTER), so cover all PCs while active */
         memset(chained_pc_map, 1, sizeof chained_pc_map);
         nes.cpu.pc_hook_map = chained_pc_map;
         nes.cpu.pc_hook = on_chained_pc;
+    } else if (want_wide) {
+        if (chained_m15_hook && chained_m15_map)
+            memcpy(chained_pc_map, chained_m15_map, sizeof chained_pc_map);
+        else
+            memset(chained_pc_map, 0, sizeof chained_pc_map);
+        chained_pc_map[0x9C89] = 1;
+        nes.cpu.pc_hook_map = chained_pc_map;
+        nes.cpu.pc_hook = on_chained_pc;
+    } else if (chained_m15_hook && chained_m15_map) {
+        nes.cpu.pc_hook_map = chained_m15_map;
+        nes.cpu.pc_hook = chained_m15_hook;
     } else {
         nes.cpu.pc_hook_map = chained_mods_map;
         nes.cpu.pc_hook = chained_mods_hook;
     }
-}
 #else
-static void attach_engine_hooks(void)
-{
-    mods_attach(&nes);
-}
+    if (want_wide) {
+        if (chained_mods_hook) {
+            memset(chained_pc_map, 1, sizeof chained_pc_map);
+        } else {
+            memset(chained_pc_map, 0, sizeof chained_pc_map);
+            chained_pc_map[0x9C89] = 1;
+        }
+        nes.cpu.pc_hook_map = chained_pc_map;
+        nes.cpu.pc_hook = on_chained_pc;
+    }
 #endif
+}
+
+static void wide_reclamp_players(void)
+{
+    int camx = nes.ram[0x8D] | (nes.ram[0x8E] << 8);
+    int s;
+    if (nes.ram[0x14] != 0x80)
+        return;
+    for (s = 0; s < 2; s++) {
+        int wx;
+        if (!nes.ram[0x03C2 + s])
+            continue;
+        wx = nes.ram[0x03FE + s] | (nes.ram[0x03EF + s] << 8);
+        if (wx > camx + 0xED) {
+            int nx = camx + 0xED;
+            nes.ram[0x03FE + s] = (uint8_t)(nx & 0xFF);
+            nes.ram[0x03EF + s] = (uint8_t)((nx >> 8) & 0xFF);
+            nes.ram[0x04A3 + s] &= 0x7Fu;
+        }
+    }
+}
 
 static uint32_t *sdl_load_hdpack_png(const char *path, int *w, int *h, void *user)
 {
@@ -183,8 +232,6 @@ static void attach_apu(void)
     apu_set_tone(&nes.apu, current_audio_tone);
     apu_set_buffer(&nes.apu, samples, sizeof samples / sizeof samples[0]);
 }
-
-static WideState wide_state;
 
 /* ---- automatic session log (btdd.log next to btdd.cfg) ---- */
 static FILE *session_log;
@@ -351,13 +398,17 @@ static void toggle_mod(const char *id, Config *cfg, int have_cfg)
     if (i < 0)
         return;
     mods_enable(i, !mods_enabled(i));
-    if (!strcmp(id, "widescreen") && mods_enabled(i)) {
-        int ispr = mods_find("widesprites"), ihud = mods_find("widehud");
-        if (ispr >= 0)
-            mods_enable(ispr, 1);
-        if (ihud >= 0)
-            mods_enable(ihud, 1);
-        wide_reset(&wide_state);
+    if (!strcmp(id, "widescreen")) {
+        if (mods_enabled(i)) {
+            int ispr = mods_find("widesprites"), ihud = mods_find("widehud");
+            if (ispr >= 0)
+                mods_enable(ispr, 1);
+            if (ihud >= 0)
+                mods_enable(ihud, 1);
+            wide_reset(&wide_state);
+        } else {
+            wide_reclamp_players();
+        }
     }
     attach_engine_hooks();
     screen_set_no_sprite_limit(mods_display_flags() & MODS_DISPLAY_NO_SPRITE_LIMIT);
@@ -828,7 +879,6 @@ static int states_script(int phase, long *frame, const char *sha1, uint8_t *ram_
 
 static NetSession net;
 static Udp *net_udp;
-static int net_on;
 #define NET_NO_REWIND "Rewind is off during online play"
 static char net_code_path[1200]; /* <settings>/netplay/joincode.txt while hosting (see net_code_file) */
 static SDL_AudioStream *net_audio;
@@ -950,8 +1000,17 @@ static void net_summary(const Config *cfg, const char *sha1_hex, char *out, size
             snprintf(mods, sizeof mods, "none");
     }
 #endif
-    snprintf(out, len, "p%d core %08lx ppu %s cpu interp mods %s rom %.12s", NET_PROTOCOL,
-             (unsigned long)nes_state_fingerprint(), cfg->ppu_new ? "new" : "old", mods, sha1_hex);
+    {
+        char cpu_tag[24];
+#ifdef BTDD_HAVE_M15
+        if (use_m15)
+            snprintf(cpu_tag, sizeof cpu_tag, "m15-%d", m15_routine_count());
+        else
+#endif
+            snprintf(cpu_tag, sizeof cpu_tag, "interp");
+        snprintf(out, len, "p%d core %08lx ppu %s cpu %s mods %s rom %.12s", NET_PROTOCOL,
+                 (unsigned long)nes_state_fingerprint(), cfg->ppu_new ? "new" : "old", cpu_tag, mods, sha1_hex);
+    }
 }
 
 static void net_stop(void)
@@ -971,6 +1030,7 @@ static void net_stop(void)
     udp_close(net_udp);
     net_udp = NULL;
     net_on = 0;
+    attach_engine_hooks();
     upnp_unmap(); /* close the router port we opened, if any */
 }
 
@@ -1119,7 +1179,7 @@ static void net_check(const Config *cfg)
     u = cfg->net_stun[0] ? udp_open(0, 0, err, sizeof err) : NULL;
     if (u && udp_stun_start(u, cfg->net_stun, err, sizeof err) == 0) {
         NetTransport tr = udp_transport(u);
-        for (t = 0; t < 60 && !udp_stun_result(u, &pip, &pport); t++) {
+        for (t = 0; t < 70 && !udp_stun_result(u, &pip, &pport); t++) {
             uint8_t buf[64];
             udp_stun_poll(u);
             tr.recv(tr.ctx, buf, sizeof buf);
@@ -1151,15 +1211,16 @@ static void summary_field(const char *sum, const char *key, char *out, size_t le
 /* Why the two games could not play together, in plain words (from the two session summaries). */
 static const char *net_mismatch(char *buf, size_t len)
 {
-    static const char *const keys[4] = {" rom ", " core ", " ppu ", " mods "};
-    static const char *const why[4] = {
+    static const char *const keys[5] = {" rom ", " core ", " cpu ", " ppu ", " mods "};
+    static const char *const why[5] = {
         "different game ROM files: both need the same Battletoads-Double Dragon (USA) .nes",
         "different game versions: both need the same Pond to Pavement build",
+        "different game builds or CPU engine: both need the same Pond to Pavement version",
         "different PPU setting (Display page): set both the same",
         "different gameplay mods or cheats: turn on the same ones on both PCs",
     };
     int k;
-    for (k = 0; k < 4; k++) {
+    for (k = 0; k < 5; k++) {
         char a[64], b[64];
         summary_field(net.summary, keys[k], a, sizeof a);
         summary_field(net.peer_summary, keys[k], b, sizeof b);
@@ -1236,6 +1297,7 @@ static int net_start(int mode, const char *addr, const Config *cfg, const char *
     snprintf(net_sha1, sizeof net_sha1, "%.40s", sha1_hex);
     net_attach_slots();
     net_on = 1;
+    attach_engine_hooks(); /* disable local-only widescreen walk-bounds hook during netplay */
     net_mode = mode;
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1"); /* the game window may not have the focus */
     pads_online = 1;
@@ -1701,13 +1763,17 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         }
         if (d->value_min == d->value_max) {
             mods_enable(i, !mods_enabled(i));
-            if (!strcmp(d->id, "widescreen") && mods_enabled(i)) {
-                int ispr = mods_find("widesprites"), ihud = mods_find("widehud");
-                if (ispr >= 0)
-                    mods_enable(ispr, 1);
-                if (ihud >= 0)
-                    mods_enable(ihud, 1);
-                wide_reset(&wide_state);
+            if (!strcmp(d->id, "widescreen")) {
+                if (mods_enabled(i)) {
+                    int ispr = mods_find("widesprites"), ihud = mods_find("widehud");
+                    if (ispr >= 0)
+                        mods_enable(ispr, 1);
+                    if (ihud >= 0)
+                        mods_enable(ihud, 1);
+                    wide_reset(&wide_state);
+                } else {
+                    wide_reclamp_players();
+                }
             }
         } else { /* cycle: off, min..max */
             int v = mods_enabled(i) ? mods_value(i) : d->value_min - 1;
@@ -2346,6 +2412,7 @@ int main(int argc, char **argv)
     }
     rewind_setup(&cfg);
     current_audio_tone = cfg.audio_tone;
+    movie_active = movie.frames != NULL;
     power_on(cfg.ppu_new ? PPU_MODEL_NEW : PPU_MODEL_OLD);
 #ifdef BTDD_HAVE_M15
     if (use_m15)

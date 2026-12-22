@@ -19,10 +19,12 @@ void screen_set_lag_sprite_fix(int on)
     lag_fix = on != 0;
 }
 
-void screen_note_nmi(Screen *s, int torn, const uint8_t *oam_ram)
+void screen_note_nmi(Screen *s, int torn, const uint8_t *oam_ram, const uint8_t *chr_ram)
 {
     if (!torn) {
         memcpy(s->lag_oam, oam_ram, sizeof s->lag_oam);
+        if (chr_ram)
+            memcpy(s->lag_chr, chr_ram, sizeof s->lag_chr);
         s->lag_valid = 1;
         s->lag_use = 0;
     } else {
@@ -35,7 +37,7 @@ void screen_note_nmi(Screen *s, int torn, const uint8_t *oam_ram)
 
 /* Every sprite on display line y in OAM order, evaluated the way the old-model PPU picks its 8 (at the end of
  * line y-1, from the same OAM), without the limit. */
-static int eval_all_sprites(const Ppu *p, const uint8_t *oam, int y, PpuSprite *out)
+static int eval_all_sprites(const Ppu *p, const uint8_t *oam, const uint8_t *chr, int y, PpuSprite *out)
 {
     unsigned height = (p->ctrl & 0x20) ? 16 : 8;
     unsigned table8 = ((p->ctrl & 0x28) == 0x08) ? 0x1000 : 0;
@@ -54,8 +56,8 @@ static int eval_all_sprites(const Ppu *p, const uint8_t *oam, int y, PpuSprite *
             addr = addr + 7 - (unsigned)row + ((p->ctrl & 0x20) >> 1) - ((unsigned)row & 8);
         else
             addr = addr + (unsigned)row + ((unsigned)row & 8);
-        out[count].lo = p->chr[addr & 0x1FFF];
-        out[count].hi = p->chr[(addr + 8) & 0x1FFF];
+        out[count].lo = chr[addr & 0x1FFF];
+        out[count].hi = chr[(addr + 8) & 0x1FFF];
         out[count].attr = s[2];
         out[count].x = s[3];
         count++;
@@ -101,13 +103,13 @@ static void compose_old(Screen *scr, const Ppu *p, int y, uint8_t *out)
     int x, n, count = p->line_sprite_count;
 
     if (lag_fix && scr->lag_use && (p->mask & 0x10)) {
-        /* torn frame: the sprites of the last complete table, chosen like the PPU does (first 8 in OAM order) */
-        count = eval_all_sprites(p, scr->lag_oam, y, all);
+        /* torn frame: the sprites of the last complete table + its matching CHR-RAM snapshot */
+        count = eval_all_sprites(p, scr->lag_oam, scr->lag_chr, y, all);
         if (count > 8 && !no_limit)
             count = 8;
         list = all;
     } else if (no_limit && (p->mask & 0x10)) {
-        int k = eval_all_sprites(p, p->oam, y, all), same = k >= count;
+        int k = eval_all_sprites(p, p->oam, p->chr, y, all), same = k >= count;
         for (n = 0; same && n < count; n++)
             same = !memcmp(&all[n], &p->line_sprites[n], sizeof all[n]);
         if (!same) {
@@ -142,26 +144,29 @@ finish:
             out[x] &= 0x30;
 }
 
-/* New model with "nolimit": the PPU's picture already holds the first 8 sprites; the others are added where it
- * shows the backdrop color (the dot model keeps no background-transparency bit, so a background pixel that
- * happens to use the backdrop color counts as transparent here). */
+/* New model with "nolimit": the PPU's picture already holds the first 8 sprites (bit 7 of p->fb = a first-8
+ * sprite won that pixel, bit 6 = background is transparent). Extra sprites (index 8+) draw everywhere no
+ * first-8 sprite already occupies the pixel, respecting behind-background priority. */
 static void add_extra_sprites_new(Screen *scr, const Ppu *p, int y, uint8_t *out)
 {
     static PpuSprite all[64];
-    uint8_t spr[PPU_W + 8], backdrop = p->pal[0] & 0x3F, grey = (p->mask & 0x01) ? 0x30 : 0x3F;
+    const uint8_t *fb = p->fb + y * PPU_W;
+    uint8_t spr[PPU_W + 8], grey = (p->mask & 0x01) ? 0x30 : 0x3F;
     int count, x;
     if (!(p->mask & 0x10))
         return;
-    count = eval_all_sprites(p, p->oam, y, all);
+    count = eval_all_sprites(p, p->oam, p->chr, y, all);
     if (count <= 8)
         return;
     scr->extra_sprite_lines++;
     scr->line_extra[y] = 1;
     memset(spr, 0x80, sizeof spr);
     draw_sprites(p, all, 8, count, spr);
-    for (x = (p->mask & 0x04) ? 0 : 8; x < PPU_W; x++)
-        if (!(spr[x] & 0x80) && out[x] == (backdrop & grey))
-            out[x] = (uint8_t)(spr[x] & grey);
+    for (x = (p->mask & 0x04) ? 0 : 8; x < PPU_W; x++) {
+        uint8_t t = spr[x];
+        if (!(t & 0x80) && !(fb[x] & 0x80) && (!(t & 0x40) || (fb[x] & 0x40)))
+            out[x] = (uint8_t)(t & grey);
+    }
 }
 
 static void on_line(Ppu *p, int y, void *user)

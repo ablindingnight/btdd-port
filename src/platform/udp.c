@@ -40,8 +40,8 @@ struct Udp {
     struct sockaddr_in cand[MAX_CAND];
     int ncand;
     struct sockaddr_in stun;
-    int stun_on, stun_done;
-    uint32_t stun_last, stun_ip;
+    int stun_on, stun_done, stun_fallback;
+    uint32_t stun_start, stun_last, stun_ip, punch_last;
     uint16_t stun_port;
     uint8_t stun_tid[12];
 };
@@ -340,9 +340,14 @@ int udp_add_candidate(Udp *u, uint32_t ip, uint16_t port)
 void udp_punch(Udp *u)
 {
     static const uint8_t punch[4] = {'B', 'N', NET_PROTOCOL, 9}; /* type 9: ignored by the session */
+    uint32_t t;
     int i;
-    if (u->peer_known)
+    if (u->peer_known || !u->ncand)
         return;
+    t = now_ms();
+    if (u->punch_last && (uint32_t)(t - u->punch_last) < 150u) /* ~6-7/sec: NAT-friendly, avoids router flood */
+        return;
+    u->punch_last = t;
     for (i = 0; i < u->ncand; i++)
         send_to(u, &u->cand[i], punch, sizeof punch);
 }
@@ -362,13 +367,19 @@ static void stun_send(Udp *u)
     u->stun_last = now_ms();
 }
 
+static const char STUN_FALLBACK[] = "stun.cloudflare.com:3478";
+
 int udp_stun_start(Udp *u, const char *server, char *err, size_t errlen)
 {
     int i;
     uint32_t seed = now_ms() ^ (uint32_t)(uintptr_t)u;
+    u->stun_fallback = 0;
     if (resolve(server, 3478, &u->stun) != 0) {
-        snprintf(err, errlen, "cannot resolve the STUN server %s", server);
-        return -1;
+        if (!strcmp(server, STUN_FALLBACK) || resolve(STUN_FALLBACK, 3478, &u->stun) != 0) {
+            snprintf(err, errlen, "cannot resolve the STUN server %s", server);
+            return -1;
+        }
+        u->stun_fallback = 1;
     }
     for (i = 0; i < 12; i++) { /* transaction id: only has to match our own request */
         seed = seed * 1103515245u + 12345u;
@@ -376,13 +387,26 @@ int udp_stun_start(Udp *u, const char *server, char *err, size_t errlen)
     }
     u->stun_on = 1;
     u->stun_done = 0;
+    u->stun_start = now_ms();
     stun_send(u);
     return 0;
 }
 
 void udp_stun_poll(Udp *u)
 {
-    if (u->stun_on && !u->stun_done && now_ms() - u->stun_last > 500)
+    uint32_t t;
+    if (!u->stun_on || u->stun_done)
+        return;
+    t = now_ms();
+    /* If primary STUN (e.g. port 19302) is silent after 1.5 s, fall back to standard port 3478 STUN */
+    if (!u->stun_fallback && (uint32_t)(t - u->stun_start) >= 1500u) {
+        u->stun_fallback = 1;
+        if (resolve(STUN_FALLBACK, 3478, &u->stun) == 0) {
+            stun_send(u);
+            return;
+        }
+    }
+    if ((uint32_t)(t - u->stun_last) > 500u)
         stun_send(u);
 }
 
