@@ -68,15 +68,20 @@ def compute_routine_cycles(rom_prg, bank, start, end):
         (0, 0x8B5F): 450,   # update_attack_id_and_timer_bits (instrumented)
         (0, 0xEE43): 778,   # clear_entity_collision_buffer (instrumented)
         (2, 0xFD6C): 534,   # update_stage1_ship_entity_sprite_buffer (exact 16-iter fixed loop)
-        (3, 0xCFA7): 800,   # sub_cfa7 (instrumented HUD tile updater)
-        (4, 0xAF7C): 3852,  # sub_af7c (instrumented CHR-RAM buffer builder)
-        (5, 0x9F08): 1701,  # b5_nt_prep (instrumented nametable strip prep)
-        (5, 0xB501): 781,   # b5_stage1_floor (instrumented floor/slope collision)
+        (3, 0x8006): 1200,  # sub_8006 -> sound_driver_tick (instrumented)
+        (3, 0x8CC8): 1200,  # sound_driver_tick (instrumented 4-ch Dave Wise engine)
+        (3, 0xCFA7): 800,   # update_hud_score_and_lives_tiles (instrumented HUD tile updater)
+        (4, 0xAF7C): 3852,  # build_stage4_chr_tile_buffer (instrumented CHR-RAM buffer builder)
+        (5, 0x9F08): 1701,  # prep_nametable_scroll_strip (instrumented nametable strip prep)
+        (5, 0xA305): 256,   # sub_a305 (instrumented metatile row offset)
+        (5, 0xB501): 781,   # update_stage1_floor_collision (instrumented floor/slope collision)
+        (6, 0x80D9): 8500,  # render_all_entities_oam (guarded: runs when scanline <= 140)
         (6, 0x813D): 385,   # update_entity_sprite_buffer_and_decrement_timer (instrumented)
         (6, 0x8168): 1800,  # draw_entity_shadows (instrumented)
         (6, 0x81EB): 1031,  # hide_remaining_oam_sprites (instrumented)
         (6, 0x81F8): 1200,  # update_stage5_entity_metasprite_attributes (instrumented)
-        (6, 0x82D1): 3000,  # sub_82d1 (instrumented Stage 5 particle loop)
+        (6, 0x82D1): 3000,  # draw_stage5_particle_sprites (instrumented Stage 5 particle loop)
+        (6, 0xFD45): 1100,  # update_sprite_buffer_and_process_level_load_step (instrumented)
         (6, 0xFE19): 2569,  # reset_oam_buffer (exact 64-iter instrumented)
     }
     if (bank, start) in CYC_OVERRIDES:
@@ -353,10 +358,12 @@ extern const int m15_rout_count;
                 # Bank 5 nametable prep (b5_sub_9f08) is cycle-instrumented pure RAM+ROM (GAMEPLAY_SAFE).
                 # Bank 5 VRAM blitter ($80EA) and Bank 3 PCM drums are VBlank/APU-timed (not hooked in live play).
                 is_sfx_q = (bank == 3 and r['start'] in (0x800C, 0x800F, 0x8012, 0x8015))
+                is_b3_music = (bank == 3 and r['start'] in (0x8006, 0x8CC8, 0x8CFB, 0x8D58, 0x8DBB, 0x8DDF, 0x8DE4, 0x8EC8, 0x8F55))
                 is_nt_prep = (bank == 5 and r['start'] == 0x9F08)
                 is_b5_floor = (bank == 5 and r['start'] in (0xB501, 0xB5EC, 0xB66E))
+                is_b6_oam = (bank == 6 and r['start'] in (0x80D9, 0x809D, 0x85D8, 0x8897, 0x889A, 0x894D))
                 live_safe[key] = is_sfx_q
-                gameplay_safe[key] = is_sfx_q or is_nt_prep or is_b5_floor
+                gameplay_safe[key] = is_sfx_q or is_b3_music or is_nt_prep or is_b5_floor or is_b6_oam
                 live_deps[key] = []
             elif r['start'] in a2c:
                 rname, p = a2c[r['start']]
@@ -643,6 +650,16 @@ extern const int m15_rout_count;
                 ssym = 'b%d_%s' % (bank, r['name'])
                 if ssym in sdefs:
                     addr_to_shell_sym[r['start']] = ssym
+        # Also treat any helper functions defined in Bank <N>'s shell modules or M6 files (e.g. b6_e_811b, b6_e_8d1c)
+        # as already defined so no duplicate m6_call fallback stubs are emitted.
+        for _, sbank, _, sdefs, _ in shell_files:
+            if sbank == bank:
+                for sd in sdefs:
+                    if sd.startswith('b%d_' % bank):
+                        defined_syms.add(sd[3:])
+        for _, _, _, clean_body, _ in rout_bodies:
+            for extra_def in re.findall(r'^\s*void\s+b%d_([A-Za-z_]\w*)\s*\(\s*M6\s*\*' % bank, clean_body, re.M):
+                defined_syms.add(extra_def)
         stub_count = 0
         for nm, ta in sorted(called_syms.items()):
             if nm not in defined_syms:

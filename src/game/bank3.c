@@ -25,14 +25,11 @@
 /* Forward declarations for all routines in bank 3 */
 void b3_clear_apu_status_and_write_silence(M6 *m);
 void b3_clear_entity_active_flag_and_call_handler(M6 *m);
-void b3_code_8ddf(M6 *m);
 void b3_dmc_sample_player_tick(M6 *m);
 void b3_e_8d5a(M6 *m);
 void b3_e_8d5b(M6 *m);
-void b3_e_8e0d(M6 *m);
 void b3_e_8f79(M6 *m);
 void b3_e_8f85(M6 *m);
-void b3_e_8fdf(M6 *m);
 void b3_e_92c2(M6 *m);
 void b3_e_92e4(M6 *m);
 void b3_e_930e(M6 *m);
@@ -55,12 +52,27 @@ void b3_load_stage1_ship_entity_sprite_data(M6 *m);
 void b3_load_stage_entity_z_and_x_from_table(M6 *m);
 void b3_load_stage_pointer_and_process_level_load_step(M6 *m);
 void b3_load_stage_table_entry(M6 *m);
-void b3_loc_8dbb(M6 *m);
-void b3_loc_8ddf(M6 *m);
 void b3_loc_90f9(M6 *m);
 void b3_loc_929f(M6 *m);
 void b3_loc_93b0(M6 *m);
 void b3_loc_93b8(M6 *m);
+void b3_music_clear_slide_and_update(M6 *m);
+void b3_music_op_clear_note_len(M6 *m);
+void b3_music_op_env_off(M6 *m);
+void b3_music_op_env_preset(M6 *m);
+void b3_music_op_jump(M6 *m);
+void b3_music_op_loop_end(M6 *m);
+void b3_music_op_set_note_len(M6 *m);
+void b3_music_op_set_regs(M6 *m);
+void b3_music_op_slide_down(M6 *m);
+void b3_music_op_slide_up(M6 *m);
+void b3_music_op_stop_channel(M6 *m);
+void b3_music_op_vibrato_off(M6 *m);
+void b3_music_op_vibrato_on(M6 *m);
+void b3_music_read_vibrato_params(M6 *m);
+void b3_music_set_channel_volume(M6 *m);
+void b3_music_tick_pitch_slide(M6 *m);
+void b3_music_update_pitch_and_env(M6 *m);
 void b3_music_write_channel_regs(M6 *m);
 void b3_pcm_sample_out_indirect(M6 *m);
 void b3_process_entity_data(M6 *m);
@@ -69,10 +81,11 @@ void b3_queue_sfx_ch1(M6 *m);
 void b3_queue_sfx_ch2(M6 *m);
 void b3_queue_sfx_ch3(M6 *m);
 void b3_queue_sfx_channel(M6 *m);
+void b3_sfx_op_clear_id_bit0(M6 *m);
 void b3_sfx_write_channel_regs(M6 *m);
 void b3_sound_driver_tick(M6 *m);
+void b3_sound_driver_tick_entry(M6 *m);
 void b3_sub_8003(M6 *m);
-void b3_sub_8006(M6 *m);
 void b3_sub_8009(M6 *m);
 void b3_sub_8018(M6 *m);
 void b3_sub_801b(M6 *m);
@@ -92,31 +105,16 @@ void b3_sub_896b(M6 *m);
 void b3_sub_8977(M6 *m);
 void b3_sub_899a(M6 *m);
 void b3_sub_8cc8(M6 *m);
-void b3_sub_8cfb(M6 *m);
 void b3_sub_8d58(M6 *m);
-void b3_sub_8de4(M6 *m);
-void b3_sub_8f55(M6 *m);
-void b3_sub_909a(M6 *m);
-void b3_sub_90a2(M6 *m);
-void b3_sub_90ae(M6 *m);
-void b3_sub_90b6(M6 *m);
-void b3_sub_90bf(M6 *m);
 void b3_sub_910f(M6 *m);
-void b3_sub_912f(M6 *m);
 void b3_sub_9180(M6 *m);
-void b3_sub_9190(M6 *m);
 void b3_sub_91d7(M6 *m);
 void b3_sub_9205(M6 *m);
-void b3_sub_9211(M6 *m);
 void b3_sub_9217(M6 *m);
-void b3_sub_9239(M6 *m);
-void b3_sub_9241(M6 *m);
-void b3_sub_9247(M6 *m);
 void b3_sub_9277(M6 *m);
 void b3_sub_92b8(M6 *m);
 void b3_sub_92ca(M6 *m);
 void b3_sub_92e1(M6 *m);
-void b3_sub_9368(M6 *m);
 void b3_sub_9370(M6 *m);
 void b3_sub_937b(M6 *m);
 void b3_sub_938c(M6 *m);
@@ -146,13 +144,10 @@ void b3_update_rng_state_with_player1_vel_y(M6 *m);
 void b3_update_stage2_ship_entity_fields_from_table(M6 *m);
 void b3_update_vram_tile_data(M6 *m);
 
-void b3_code_8ddf(M6 *m) { b3_loc_8ddf(m); }
 void b3_e_8d5a(M6 *m) { m6_call(m, 0x8D5Au); }
 void b3_e_8d5b(M6 *m) { m6_call(m, 0x8D5Bu); }
-void b3_e_8e0d(M6 *m) { m6_call(m, 0x8E0Du); }
 void b3_e_8f79(M6 *m) { m6_call(m, 0x8F79u); }
 void b3_e_8f85(M6 *m) { m6_call(m, 0x8F85u); }
-void b3_e_8fdf(M6 *m) { m6_call(m, 0x8FDFu); }
 void b3_e_92c2(M6 *m) { m6_call(m, 0x92C2u); }
 void b3_e_92e4(M6 *m) { m6_call(m, 0x92E4u); }
 void b3_e_930e(M6 *m) { m6_call(m, 0x930Eu); }
@@ -164,11 +159,12 @@ void b3_e_cfe1(M6 *m) { m6_call(m, 0xCFE1u); }
 void b3_e_d0ed(M6 *m) { m6_call(m, 0xD0EDu); }
 void b3_e_d164(M6 *m) { m6_call(m, 0xD164u); }
 void b3_sub_8cc8(M6 *m) { b3_sound_driver_tick(m); }
-void b3_sub_8cfb(M6 *m) { b3_update_music_stream(m); }
 void b3_sub_8d58(M6 *m) { b3_load_entity_pointer_and_process_level_load(m); }
-void b3_sub_8f55(M6 *m) { b3_sfx_write_channel_regs(m); }
+void b3_sub_910f(M6 *m) { b3_music_set_channel_volume(m); }
 void b3_sub_9180(M6 *m) { b3_load_stage_table_entry(m); }
+void b3_sub_9217(M6 *m) { b3_music_read_vibrato_params(m); }
 void b3_sub_92b8(M6 *m) { b3_clear_entity_active_flag_and_call_handler(m); }
+void b3_sub_92e1(M6 *m) { b3_music_op_env_preset(m); }
 void b3_sub_b320(M6 *m) { b3_load_entity_animation_data(m); }
 void b3_sub_b3bb(M6 *m) { b3_update_entity_sprite_buffer_and_decrement_y(m); }
 void b3_sub_b41f(M6 *m) { b3_load_stage1_ship_entity_sprite_data(m); }
@@ -180,12 +176,6 @@ void b3_sub_d073(M6 *m) { b3_load_stage_pointer_and_process_level_load_step(m); 
 void b3_sub_8003(M6 *m)
 {
     b3_load_entity_data_from_table_and_clear_fields(m);
-}
-
-/* sub_8006 (bank 3 $8006-$8008) */
-void b3_sub_8006(M6 *m)
-{
-    b3_sound_driver_tick(m);
 }
 
 /* sub_801e (bank 3 $801E-$8020) */
@@ -455,429 +445,6 @@ void b3_load_entity_data_from_table_and_clear_fields(M6 *m)
     m->a = a; m->x = x; m->y = y;
 }
 
-/* sound_driver_tick (bank 3 $8CC8-$8CFA) */
-void b3_sound_driver_tick(M6 *m) {
-    // Add unknown_0039 and unknown_003a, store result in unknown_0039
-    uint8_t val39 = RAM(unknown_0039);
-    uint8_t val3A = RAM(unknown_003a);
-    uint16_t sum = val39 + val3A;
-    uint8_t carry = sum > 0xFF;
-    uint8_t result = sum;
-    RAM(unknown_0039) = result;
-
-    // Rotate result right through carry into $003B
-    uint8_t ror_val = (result >> 1) | (carry << 7);
-    RAM(0x3B) = ror_val;
-
-    // Process 4-byte blocks at unknown_0301 and unknown_0311
-    m->x = 0;
-    while (m->x < 0x10) {
-        m->a = RAM(unknown_0301 + m->x);
-        if (m->a != 0) b3_sub_8cfb(m);
-        
-        m->a = RAM(unknown_0311 + m->x);
-        if (m->a != 0) b3_sub_8f55(m);
-        
-        m->x += 4;
-    }
-
-    // Handle unknown_003c
-    uint8_t c_val = RAM(unknown_003c);
-    if (c_val == 0) return;
-
-    m->x = 1;
-    if (RAM(0x3B) & 0x80) {
-        m->x = 0x81;
-    }
-    RAM(unknown_003c) = m->x;
-}
-
-/* update_music_stream (bank 3 $8CFB-$8D57) */
-void b3_update_music_stream(M6 *m)
-{
-    uint8_t a, x = m->x, z = 0, n = 0, tmp;
-    a = RAM(unknown_003c);
-    z = (a == 0);
-    n = (a >> 7) & 1;
-    if (!z) {
-        if (!n) {
-            a = RAM(0x3B);
-            if ((a & 0x80) == 0) {
-                m->a = a;
-                b3_loc_8dbb(m);
-                return;
-            }
-            a = x;
-            a &= 0x04;
-            if (a == 0)
-                goto L_8D1C;
-            m->a = a;
-            b3_loc_8dbb(m);
-            return;
-        }
-        a = x;
-        a &= 0x04;
-        if (a != 0)
-            goto L_8D1C;
-        m->a = a;
-        b3_loc_8dbb(m);
-        return;
-    }
-    a = RAM(0x3B);
-    if ((a & 0x80) == 0) {
-        m->a = a;
-        b3_loc_8dbb(m);
-        return;
-    }
-L_8D1C:
-    tmp = (uint8_t)(RAM(0x0302 + x) - 1);
-    RAM(0x0302 + x) = tmp;
-    z = (tmp == 0);
-    n = (tmp >> 7) & 1;
-    if (!z) {
-        m->a = a; m->z = z; m->n = n;
-        (void)m;
-        return;
-    }
-    RAM(unknown_03a1 + x) = 0x00;
-    a = RAM(unknown_03a3 + x);
-    if ((a & 0x80) == 0) {
-        a ^= RAM(unknown_03a4 + x);
-        RAM(unknown_03a4 + x) = a;
-        m->a = a;
-        b3_sub_910f(m);
-        RAM(ent_player_active + x) = 0x00;
-    }
-    a = RAM(unknown_0371 + x);
-    if (a != 0) {
-        a &= 0x7F;
-        RAM(unknown_0352 + x) = a;
-        RAM(ent_player_active + x) = 0x01;
-        RAM(unknown_0353 + x) = RAM(unknown_0392 + x);
-    }
-    RAM(ptr_3d) = RAM(0x0303 + x);
-    a = RAM(0x0304 + x);
-    RAM(unknown_003e) = a;
-    m->a = a;
-    b3_load_entity_pointer_and_process_level_load(m);
-}
-
-/* load_entity_pointer_and_process_level_load (bank 3 $8D58-$8DBA) */
-void b3_load_entity_pointer_and_process_level_load(M6 *m)
-{
-    uint8_t a, x = m->x, y, c = m->c, z = 0, n = 0, v = m->v, tmp;
-    uint16_t ea;
-    unsigned sum;
-    y = 0xFF;
-    y++;
-    ea = (uint16_t)((RAM(ptr_3d) | ((uint16_t)RAM(unknown_003e) << 8)) + y);
-    a = bus_read(m, ea);
-    z = (a == 0);
-    n = (a >> 7) & 1;
-    if (!n) {
-        m->a = a; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-        b3_e_8fdf(m);
-        return;
-    }
-    if (a != 0x80)
-        a = (uint8_t)(a + RAM(unknown_0354 + x));
-    a = (uint8_t)(a << 1);
-    RAM(tmp_3f) = y;
-    y = a;
-    a = RAM(unknown_0361 + x);
-    c = a & 1;
-    a >>= 1;
-    tmp = 0x00;
-    sum = (unsigned)a + tmp + c;
-    a = (uint8_t)sum;
-    RAM(unknown_0362 + x) = a;
-    a = bus_read(m, (uint16_t)(0x93D3 + y));
-    tmp = 0x0C;
-    c = (x >= tmp);
-    z = (x == tmp);
-    if (z) {
-        a = y;
-        z = (a == 0);
-        if (z)
-            goto L_8D84;
-        tmp = 0x82;
-        sum = (unsigned)a - tmp - (unsigned)(1 - c);
-        a = (uint8_t)sum;
-        a >>= 1;
-    }
-L_8D84:
-    RAM(unknown_0323 + x) = a;
-    a = RAM(unknown_0324 + x);
-    a &= 0xF8;
-    if (x != 0x0C)
-        a |= bus_read(m, (uint16_t)(0x93D4 + y));
-    RAM(unknown_0324 + x) = a;
-    if (RAM(unknown_0311 + x) == 0)
-        b3_music_write_channel_regs(m);
-    y = RAM(tmp_3f);
-    a = RAM(unknown_0351 + x);
-    if (a == 0) {
-        y++;
-        ea = (uint16_t)((RAM(ptr_3d) | ((uint16_t)RAM(unknown_003e) << 8)) + y);
-        a = bus_read(m, ea);
-    }
-    RAM(0x0302 + x) = a;
-    y++;
-    a = y;
-    tmp = RAM(ptr_3d);
-    sum = (unsigned)a + tmp;
-    c = (sum > 0xFF);
-    a = (uint8_t)sum;
-    RAM(0x0303 + x) = a;
-    a = RAM(unknown_003e);
-    tmp = 0x00;
-    sum = (unsigned)a + tmp + c;
-    a = (uint8_t)sum;
-    RAM(0x0304 + x) = a;
-    m->a = a; m->y = y;
-}
-
-/* loc_8dbb (bank 3 $8DBB-$8DDE) */
-void b3_loc_8dbb(M6 *m) {
-    uint8_t val;
-
-    // $8DBB
-    m->a = RAM(unknown_0324 + m->x);
-    m->z = (m->a == 0);
-    m->n = (m->a & 0x80);
-    // $8DBE
-    RAM(0x40) = m->a;
-    
-    // $8DC0
-    m->a = RAM(unknown_03a1 + m->x);
-    m->z = (m->a == 0);
-    m->n = (m->a & 0x80);
-    // $8DC3
-    if (m->z) { b3_e_8e0d(m); return; }
-    
-    // $8DC5
-    m->a = RAM(unknown_0382 + m->x);
-    m->z = (m->a == 0);
-    m->n = (m->a & 0x80);
-    // $8DC8
-    if (m->z) {
-        // fall through to $8DCF
-    } else {
-        // $8DCA
-        val = RAM(unknown_0382 + m->x);
-        val--;
-        RAM(unknown_0382 + m->x) = val;
-        m->z = (val == 0);
-        m->n = (val & 0x80);
-        // $8DCD
-        if (!m->z) { b3_e_8e0d(m); return; }
-    }
-    
-    // $8DCF
-    val = RAM(unknown_0374 + m->x);
-    val--;
-    RAM(unknown_0374 + m->x) = val;
-    m->z = (val == 0);
-    m->n = (val & 0x80);
-    // $8DD2
-    if (!m->z) { b3_e_8e0d(m); return; }
-    
-    // $8DD4
-    m->a = RAM(unknown_03a1 + m->x);
-    m->z = (m->a == 0);
-    m->n = (m->a & 0x80);
-    // $8DD7
-    RAM(unknown_0374 + m->x) = m->a;
-    
-    // $8DDA
-    val = RAM(0x0381 + m->x);
-    val--;
-    RAM(0x0381 + m->x) = val;
-    m->z = (val == 0);
-    m->n = (val & 0x80);
-    // $8DDD
-    if (!m->z) { b3_sub_8de4(m); return; }
-    
-    // $8DDF
-    b3_code_8ddf(m); return;
-}
-
-/* loc_8ddf (bank 3 $8DDF-$8DE3) */
-void b3_loc_8ddf(M6 *m)
-{
-    uint8_t a, x = m->x;
-    a = 0x00;
-    RAM(unknown_03a1 + x) = a;
-    m->a = a;
-    b3_sub_8de4(m);
-}
-
-/* sub_8de4 (bank 3 $8DE4-$8EC4) */
-void b3_sub_8de4(M6 *m)
-{
-    uint8_t a, x = m->x, y, c = 0, z = 0, n = 0, v = 0, tmp;
-    unsigned sum;
-    y = 0xFF;
-    if (RAM(unknown_0384 + x) != 0) {
-        RAM(unknown_0384 + x)--;
-        a = RAM(unknown_0383 + x);
-        a = (uint8_t)(a - 0x01);
-        a ^= 0xFF;
-        n = (a >> 7) & 1;
-    } else {
-        a = RAM(unknown_0383 + x);
-        n = (a >> 7) & 1;
-    }
-    if (!n)
-        y++;
-    tmp = RAM(unknown_0323 + x);
-    sum = (unsigned)a + tmp;
-    c = (sum > 0xFF);
-    a = (uint8_t)sum;
-    RAM(unknown_0323 + x) = a;
-    a = y;
-    tmp = RAM(unknown_0324 + x);
-    sum = (unsigned)a + tmp + c;
-    v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-    c = (sum > 0xFF);
-    a = (uint8_t)sum;
-    RAM(unknown_0324 + x) = a;
-    if (RAM(unknown_0361 + x) != 0) {
-        tmp = (uint8_t)(RAM(unknown_0364 + x) - 1);
-        RAM(unknown_0364 + x) = tmp;
-        z = (tmp == 0);
-        if (!z)
-            goto L_8E53;
-        RAM(unknown_0364 + x) = RAM(unknown_0363 + x);
-        a = RAM(unknown_0324 + x);
-        a &= 0x07;
-        if ((uint8_t)(a | RAM(unknown_0323 + x)) == 0)
-            goto L_8E53;
-        y = 0x00;
-        a = RAM(unknown_0344 + x);
-        if ((a & 0x80) != 0)
-            y--;
-        tmp = RAM(unknown_0323 + x);
-        sum = (unsigned)a + tmp;
-        c = (sum > 0xFF);
-        a = (uint8_t)sum;
-        RAM(unknown_0323 + x) = a;
-        a = y;
-        tmp = RAM(unknown_0324 + x);
-        sum = (unsigned)a + tmp + c;
-        v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-        c = (sum > 0xFF);
-        a = (uint8_t)sum;
-        RAM(unknown_0324 + x) = a;
-        tmp = (uint8_t)(RAM(unknown_0362 + x) - 1);
-        RAM(unknown_0362 + x) = tmp;
-        z = (tmp == 0);
-        if (!z)
-            goto L_8E53;
-        RAM(unknown_0362 + x) = RAM(unknown_0361 + x);
-        RAM(unknown_0344 + x)--;
-        a = RAM(unknown_0344 + x);
-        a ^= 0xFF;
-        RAM(unknown_0344 + x) = a;
-    }
-L_8E53:
-    a = RAM(ent_player_active + x);
-    if (a != 0) {
-        tmp = 0x02;
-        c = (a >= tmp);
-        z = (a == tmp);
-        if (!z) {
-            a = RAM(unknown_0353 + x);
-            tmp = 0x01;
-            c = (a >= tmp);
-            z = (a == tmp);
-            if (z)
-                goto L_8E68;
-            tmp = (uint8_t)(RAM(unknown_0353 + x) - 1);
-            RAM(unknown_0353 + x) = tmp;
-            z = (tmp == 0);
-            if (!z)
-                goto L_8EC2;
-        }
-L_8E68:
-        tmp = (uint8_t)(RAM(unknown_0371 + 2 + x) - 1);
-        RAM(unknown_0371 + 2 + x) = tmp;
-        z = (tmp == 0);
-        if (!z)
-            goto L_8EC2;
-        RAM(unknown_0371 + 2 + x) = RAM(unknown_0394 + x);
-        a = RAM(ent_player_active + x);
-        if (a != 0x01) {
-            a = RAM(unknown_0352 + x);
-            tmp = RAM(unknown_0391 + x);
-            sum = (unsigned)a + tmp;
-            v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-            c = (sum > 0xFF);
-            a = (uint8_t)sum;
-            RAM(unknown_0041) = a;
-            if ((uint8_t)(a & 0x10) != 0)
-                RAM(unknown_0352 + x) = RAM(unknown_0041);
-            tmp = (uint8_t)(RAM(unknown_0392 + x) - 1);
-            RAM(unknown_0392 + x) = tmp;
-            z = (tmp == 0);
-            if (!z)
-                goto L_8EC2;
-            RAM(unknown_0392 + x) = RAM(unknown_0353 + x);
-            RAM(unknown_0391 + x)--;
-            a = RAM(unknown_0391 + x);
-            a ^= 0xFF;
-            RAM(unknown_0391 + x) = a;
-            goto L_8EC2;
-        }
-        a = RAM(unknown_0352 + x);
-        tmp = RAM(unknown_0391 + x);
-        c = (a >= tmp);
-        if (!c) {
-            RAM(unknown_0352 + x)++;
-            if (!c)
-                goto L_8EB5;
-        }
-        RAM(unknown_0352 + x)--;
-L_8EB5:
-        a = RAM(unknown_0352 + x);
-        a ^= RAM(unknown_0391 + x);
-        a &= 0x0F;
-        if (a != 0)
-            goto L_8EC2;
-        RAM(ent_player_active + x) = a;
-    }
-L_8EC2:
-    a = RAM(unknown_0311 + x);
-    z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-    jump_to(m, 0x8EC5);
-}
-
-/* music_write_channel_regs (bank 3 $8EC8-$8EED) */
-void b3_music_write_channel_regs(M6 *m)
-{
-    uint8_t a, x = m->x;
-    RAM(0x40) = 0xFF;
-    (void)bus_read(m, (uint16_t)(0x4000 | ((0x01 + x) & 0xFF)));
-    bus_write(m, (uint16_t)(0x4001 + x), RAM(ent_state_0322 + x));
-    a = RAM(0x0321 + x);
-    a &= 0xE0;
-    a |= RAM(unknown_0352 + x);
-    (void)bus_read(m, (uint16_t)(0x4000 | ((0x00 + x) & 0xFF)));
-    bus_write(m, (uint16_t)(0x4000 + x), a);
-    (void)bus_read(m, (uint16_t)(0x4000 | ((0x02 + x) & 0xFF)));
-    bus_write(m, (uint16_t)(0x4002 + x), RAM(unknown_0323 + x));
-    a = RAM(unknown_0324 + x);
-    if (a == RAM(0x40)) {
-        m->a = a;
-        return;
-    }
-    (void)bus_read(m, (uint16_t)(0x4000 | ((0x03 + x) & 0xFF)));
-    bus_write(m, (uint16_t)(0x4003 + x), a);
-    m->a = a;
-}
-
 /* loc_8eee (bank 3 $8EEE-$8F54) */
 void b3_queue_sfx_channel(M6 *m)
 {
@@ -965,119 +532,8 @@ L_8EFC:
     m->a = a; m->x = x; m->y = y;
 }
 
-/* sfx_write_channel_regs (bank 3 $8F55-$8FF1) */
-void b3_sfx_write_channel_regs(M6 *m)
-{
-    uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = 0, tmp;
-    uint16_t ea;
-    unsigned sum;
-    a = RAM(unknown_0312 + x);
-    tmp = 0x10;
-    sum = (unsigned)a - tmp;
-    v = (((a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-    c = (sum < 0x100);
-    a = (uint8_t)sum;
-    if (c) {
-        RAM(unknown_0312 + x) = a;
-        m->a = a; m->x = x; m->y = y;
-        return;
-    }
-    a = (uint8_t)(a << 1);
-    a = (uint8_t)(a << 1);
-    a = (uint8_t)(a << 1);
-    a = (uint8_t)(a << 1);
-    RAM(tmp_3f) = a;
-    a |= RAM(unknown_0312 + x);
-    RAM(unknown_0312 + x) = a;
-    RAM(ptr_3d) = RAM(unknown_0312 + 1 + x);
-    RAM(unknown_003e) = RAM(unknown_0312 + 2 + x);
-    y = 0x00;
-    ea = (uint16_t)((RAM(ptr_3d) | ((uint16_t)RAM(unknown_003e) << 8)) + y);
-    a = bus_read(m, ea);
-    if (a == 0) {
-        RAM(unknown_0311 + x) = a;
-        a = RAM(unknown_0301 + x);
-        if (a != 0) {
-            m->a = a; m->x = x; m->y = y;
-            b3_music_write_channel_regs(m);
-            return;
-        }
-        a = 0x10;
-        (void)bus_read(m, (uint16_t)(0x4000 | ((0x00 + x) & 0xFF)));
-        bus_write(m, (uint16_t)(0x4000 + x), a);
-        m->a = a; m->x = x; m->y = y;
-        return;
-        m->a = a; m->x = x; m->y = y;
-        b3_music_write_channel_regs(m);
-        return;
-    }
-    if (a >= 0x10) {
-        a >>= 1;
-        a >>= 1;
-        a >>= 1;
-        a >>= 1;
-        RAM(tmp_3f) = a;
-        a = RAM(unknown_0323 + 14 + x);
-        a &= 0xF0;
-        a |= RAM(tmp_3f);
-        RAM(unknown_0323 + 14 + x) = a;
-        (void)bus_read(m, (uint16_t)(0x4000 | ((0x00 + x) & 0xFF)));
-        bus_write(m, (uint16_t)(0x4000 + x), a);
-        (void)bus_read(m, (uint16_t)(0x4000 | ((0x01 + x) & 0xFF)));
-        bus_write(m, (uint16_t)(0x4001 + x), RAM(0x0332 + x));
-        ea = (uint16_t)((RAM(ptr_3d) | ((uint16_t)RAM(unknown_003e) << 8)) + y);
-        a = bus_read(m, ea);
-        a &= 0x07;
-        RAM(tmp_3f) = a;
-        a = RAM(0x0334 + x);
-        a &= 0x07;
-        if (a != RAM(tmp_3f)) {
-            a = RAM(0x0334 + x);
-            a &= 0xF8;
-            a |= RAM(tmp_3f);
-            RAM(0x0334 + x) = a;
-            (void)bus_read(m, (uint16_t)(0x4000 | ((0x03 + x) & 0xFF)));
-            bus_write(m, (uint16_t)(0x4003 + x), a);
-        }
-        y++;
-        ea = (uint16_t)((RAM(ptr_3d) | ((uint16_t)RAM(unknown_003e) << 8)) + y);
-        a = bus_read(m, ea);
-        RAM(0x0333 + x) = a;
-        (void)bus_read(m, (uint16_t)(0x4000 | ((0x02 + x) & 0xFF)));
-        bus_write(m, (uint16_t)(0x4002 + x), a);
-        a = y;
-        c = 1;
-        tmp = RAM(ptr_3d);
-        sum = (unsigned)a + tmp + c;
-        c = (sum > 0xFF);
-        a = (uint8_t)sum;
-        RAM(unknown_0312 + 1 + x) = a;
-        a = RAM(unknown_003e);
-        tmp = 0x00;
-        sum = (unsigned)a + tmp + c;
-        a = (uint8_t)sum;
-        RAM(unknown_0312 + 2 + x) = a;
-        m->a = a; m->x = x; m->y = y;
-        return;
-    }
-    RAM(tmp_3f) = x;
-    c = (a >> 7) & 1;
-    a = (uint8_t)(a << 1);
-    x = a;
-    a = bus_read(m, (uint16_t)(0x8FF2 + x));
-    RAM(0x40) = a;
-    a = bus_read(m, (uint16_t)(0x8FF3 + x));
-    RAM(unknown_0041) = a;
-    x = RAM(tmp_3f);
-    z = (x == 0);
-    n = (x >> 7) & 1;
-    ea = (uint16_t)(RAM(0x40) | ((uint16_t)RAM(unknown_0041) << 8));
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-    jump_to(m, ea);
-}
-
 /* sub_909a (bank 3 $909A-$90A1) */
-void b3_sub_909a(M6 *m) {
+void b3_music_op_stop_channel(M6 *m) {
     // Clear the accumulator
     m->a = 0;
     // Store it at $0301 + X
@@ -1087,7 +543,7 @@ void b3_sub_909a(M6 *m) {
 }
 
 /* sub_90a2 (bank 3 $90A2-$90AD) */
-void b3_sub_90a2(M6 *m) {
+void b3_sfx_op_clear_id_bit0(M6 *m) {
     // Fetch byte from $0311 + X, clear its least significant bit, and write it back
     uint8_t val = RAM(unknown_0311 + m->x);
     m->a = val & 0xFE;
@@ -1101,14 +557,14 @@ void b3_sub_90a2(M6 *m) {
 }
 
 /* sub_90ae (bank 3 $90AE-$90B5) */
-void b3_sub_90ae(M6 *m) {
+void b3_music_op_clear_note_len(M6 *m) {
     m->a = 0;
     RAM(0x0351 + m->x) = m->a;
     b3_e_8d5a(m);
 }
 
 /* sub_90b6 (bank 3 $90B6-$90BE) */
-void b3_sub_90b6(M6 *m) {
+void b3_music_op_set_note_len(M6 *m) {
     m->y++;
 
     // Load the 16-bit pointer from zero page and read the byte at offset Y
@@ -1123,7 +579,7 @@ void b3_sub_90b6(M6 *m) {
 }
 
 /* sub_90bf (bank 3 $90BF-$90D8) */
-void b3_sub_90bf(M6 *m)
+void b3_music_op_set_regs(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, z = 0, n = 0;
     uint16_t ea;
@@ -1211,7 +667,7 @@ void b3_loc_90f9(M6 *m)
 }
 
 /* sub_910f (bank 3 $910F-$911F) */
-void b3_sub_910f(M6 *m)
+void b3_music_set_channel_volume(M6 *m)
 {
     uint8_t a = m->a, x = m->x;
     RAM(unknown_0352 + x) = a;
@@ -1227,7 +683,7 @@ void b3_sub_910f(M6 *m)
 }
 
 /* sub_912f (bank 3 $912F-$913F) */
-void b3_sub_912f(M6 *m) {
+void b3_music_op_jump(M6 *m) {
     // Load the 16-bit pointer from zero page ($003D/$003E)
     uint16_t ptr = RAM(ptr_3d) | ((uint16_t)RAM(unknown_003e) << 8);
 
@@ -1325,7 +781,7 @@ void b3_load_stage_table_entry(M6 *m) {
 }
 
 /* sub_9190 (bank 3 $9190-$91D6) */
-void b3_sub_9190(M6 *m)
+void b3_music_op_loop_end(M6 *m)
 {
     uint8_t a, x = m->x, y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -1452,13 +908,13 @@ void b3_sub_9205(M6 *m)
 }
 
 /* sub_9211 (bank 3 $9211-$9216) */
-void b3_sub_9211(M6 *m) {
+void b3_music_op_vibrato_on(M6 *m) {
     b3_sub_9217(m);
     b3_e_8d5a(m); return;
 }
 
 /* sub_9217 (bank 3 $9217-$9238) */
-void b3_sub_9217(M6 *m) {
+void b3_music_read_vibrato_params(M6 *m) {
     uint16_t ptr = RAM(ptr_3d) | ((uint16_t)RAM(ptr_3d + 1) << 8);
     uint8_t x = m->x;
     uint8_t y = m->y;
@@ -1486,14 +942,14 @@ void b3_sub_9217(M6 *m) {
 }
 
 /* sub_9239 (bank 3 $9239-$9240) */
-void b3_sub_9239(M6 *m) {
+void b3_music_op_vibrato_off(M6 *m) {
     m->a = 0;
     RAM(0x0361 + m->x) = m->a;
     b3_e_8d5a(m);
 }
 
 /* sub_9241 (bank 3 $9241-$9246) */
-void b3_sub_9241(M6 *m)
+void b3_music_op_slide_up(M6 *m)
 {
     uint8_t a = m->a, y = m->y, c = m->c, z = m->z, n = m->n, v = m->v;
     m->a = a; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
@@ -1504,7 +960,7 @@ void b3_sub_9241(M6 *m)
 }
 
 /* sub_9247 (bank 3 $9247-$925A) */
-void b3_sub_9247(M6 *m)
+void b3_music_op_slide_down(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = 0, tmp;
     uint16_t ea;
@@ -1681,7 +1137,7 @@ void b3_update_entity_flag_and_subtract_attack_id(M6 *m) {
 }
 
 /* sub_92e1 (bank 3 $92E1-$9313) */
-void b3_sub_92e1(M6 *m)
+void b3_music_op_env_preset(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = 0, tmp;
     uint16_t ea;
@@ -1752,7 +1208,7 @@ void b3_update_stage2_ship_entity_fields_from_table(M6 *m) {
 }
 
 /* sub_9368 (bank 3 $9368-$936F) */
-void b3_sub_9368(M6 *m) {
+void b3_music_op_env_off(M6 *m) {
     m->a = 0;
     m->z = 1;
     m->n = 0;
@@ -2697,6 +2153,712 @@ void b3_sub_ff8e(M6 *m) {
 
     // Write the accumulator to the hardware register at $FFB3 + Y
     bus_write(m, (uint16_t)(0xFFB3 + m->y), m->a);
+}
+
+/* ---- Native C hardware shell (b3_music_driver.c) ---- */
+/* M15_SHELL: bank 3 $8006 $8CC8 $8CFB $8D58 $8DBB $8DDF $8DE4 $8EC8 $8F55 */
+/* Private M15 native C implementation of Dave Wise's Bank 3 NES music & SFX engine
+ * ($8CC8 sound_driver_tick, $8CFB update_music_stream, $8D58 music_read_stream,
+ *  $8DBB/$8DDF/$8DE4 pitch/vibrato/envelope update, $8EC2 music_write_channel_regs,
+ *  $8F55 sfx_write_channel_regs, and all 84 stream opcodes $8FF2..$93D0).
+ * Pure RAM + ROM + APU $4000-$400F (zero $4011 PCM drums, zero PPU I/O).
+ * Never commit or ship (lives in gitignored private/m6/shell/). */
+
+
+static inline uint8_t rd3d(M6 *m, uint8_t y)
+{
+    uint16_t ptr = (uint16_t)m->ram[0x3D] | ((uint16_t)m->ram[0x3E] << 8);
+    return bus_read(m, (uint16_t)(ptr + y));
+}
+
+static inline void music_set_vol_910f(M6 *m, uint8_t x, uint8_t a)
+{
+    m->ram[0x0352u + x] = a;
+    if (m->ram[0x0371u + x] & 0x80u)
+        m->ram[0x0371u + x] = (uint8_t)(m->ram[0x0352u + x] | 0x80u);
+}
+
+static void music_write_regs_impl(M6 *m, uint8_t x, int force_hi)
+{
+    if (force_hi)
+        m->ram[0x40] = 0xFF;
+    bus_write(m, (uint16_t)(0x4001u + x), m->ram[0x0322u + x]);
+    uint8_t reg0 = (uint8_t)((m->ram[0x0321u + x] & 0xE0u) | m->ram[0x0352u + x]);
+    bus_write(m, (uint16_t)(0x4000u + x), reg0);
+    bus_write(m, (uint16_t)(0x4002u + x), m->ram[0x0323u + x]);
+    uint8_t reg3 = m->ram[0x0324u + x];
+    if (reg3 != m->ram[0x40])
+        bus_write(m, (uint16_t)(0x4003u + x), reg3);
+}
+
+static void music_mod_update_impl(M6 *m, uint8_t x, int entry_8e0d)
+{
+    uint8_t a, y = 0xFF;
+    unsigned sum;
+
+    if (!entry_8e0d) {
+        if (m->ram[0x0384u + x] != 0) {
+            m->ram[0x0384u + x]--;
+            a = (uint8_t)((uint8_t)(m->ram[0x0383u + x] - 1u) ^ 0xFFu);
+        } else {
+            a = m->ram[0x0383u + x];
+        }
+        if (!(a & 0x80u))
+            y++;
+        sum = (unsigned)a + m->ram[0x0323u + x];
+        uint8_t c = (sum > 0xFFu);
+        m->ram[0x0323u + x] = (uint8_t)sum;
+        m->ram[0x0324u + x] = (uint8_t)(y + m->ram[0x0324u + x] + c);
+    }
+
+    if (m->ram[0x0361u + x] != 0) {
+        if (--m->ram[0x0364u + x] == 0) {
+            m->ram[0x0364u + x] = m->ram[0x0363u + x];
+            if (((m->ram[0x0324u + x] & 0x07u) | m->ram[0x0323u + x]) != 0) {
+                y = 0x00;
+                a = m->ram[0x0344u + x];
+                if (a & 0x80u)
+                    y--;
+                sum = (unsigned)a + m->ram[0x0323u + x];
+                uint8_t c = (sum > 0xFFu);
+                m->ram[0x0323u + x] = (uint8_t)sum;
+                m->ram[0x0324u + x] = (uint8_t)(y + m->ram[0x0324u + x] + c);
+                if (--m->ram[0x0362u + x] == 0) {
+                    m->ram[0x0362u + x] = m->ram[0x0361u + x];
+                    m->ram[0x0344u + x] = (uint8_t)((uint8_t)(m->ram[0x0344u + x] - 1u) ^ 0xFFu);
+                }
+            }
+        }
+    }
+
+    a = m->ram[0x0393u + x];
+    if (a != 0) {
+        int do_step = 1;
+        if (a != 0x02) {
+            if (m->ram[0x0353u + x] != 0x01) {
+                if (--m->ram[0x0353u + x] != 0)
+                    do_step = 0;
+            }
+        }
+        if (do_step) {
+            if (--m->ram[0x0373u + x] == 0) {
+                m->ram[0x0373u + x] = m->ram[0x0394u + x];
+                if (m->ram[0x0393u + x] != 0x01) {
+                    a = (uint8_t)(m->ram[0x0352u + x] + m->ram[0x0391u + x]);
+                    m->ram[0x41] = a;
+                    if (a & 0x10u)
+                        m->ram[0x0352u + x] = a;
+                    if (--m->ram[0x0392u + x] == 0) {
+                        m->ram[0x0392u + x] = m->ram[0x0353u + x];
+                        m->ram[0x0391u + x] = (uint8_t)((uint8_t)(m->ram[0x0391u + x] - 1u) ^ 0xFFu);
+                    }
+                } else {
+                    if (m->ram[0x0352u + x] < m->ram[0x0391u + x])
+                        m->ram[0x0352u + x]++;
+                    else
+                        m->ram[0x0352u + x]--;
+                    if (((m->ram[0x0352u + x] ^ m->ram[0x0391u + x]) & 0x0Fu) == 0)
+                        m->ram[0x0393u + x] = 0x00;
+                }
+            }
+        }
+    }
+
+    if (m->ram[0x0311u + x] == 0)
+        music_write_regs_impl(m, x, 0);
+}
+
+static void music_pitch_tick_8dbb(M6 *m, uint8_t x)
+{
+    m->ram[0x40] = m->ram[0x0324u + x];
+    if (m->ram[0x03A1u + x] == 0) {
+        music_mod_update_impl(m, x, 1);
+        return;
+    }
+    if (m->ram[0x0382u + x] != 0) {
+        if (--m->ram[0x0382u + x] != 0) {
+            music_mod_update_impl(m, x, 1);
+            return;
+        }
+    }
+    if (--m->ram[0x0374u + x] != 0) {
+        music_mod_update_impl(m, x, 1);
+        return;
+    }
+    m->ram[0x0374u + x] = m->ram[0x03A1u + x];
+    if (--m->ram[0x0381u + x] == 0)
+        m->ram[0x03A1u + x] = 0x00;
+    music_mod_update_impl(m, x, 0);
+}
+
+static inline void read_vib_9217(M6 *m, uint8_t x, uint8_t *py)
+{
+    uint8_t y = *py;
+    y++;
+    uint8_t a = rd3d(m, y);
+    m->ram[0x0361u + x] = a;
+    m->ram[0x0362u + x] = (uint8_t)(a >> 1);
+    y++;
+    a = (uint8_t)(rd3d(m, y) + 1u);
+    m->ram[0x0363u + x] = a;
+    m->ram[0x0364u + x] = a;
+    y++;
+    a = (uint8_t)((uint8_t)(rd3d(m, y) - 1u) ^ 0xFFu);
+    m->ram[0x0344u + x] = a;
+    *py = y;
+}
+
+static inline uint8_t read_slide_925b(M6 *m, uint8_t x, uint8_t *py)
+{
+    uint8_t y = *py;
+    y++;
+    m->ram[0x0382u + x] = rd3d(m, y);
+    y++;
+    uint8_t a = (uint8_t)(rd3d(m, y) + 1u);
+    m->ram[0x03A1u + x] = a;
+    m->ram[0x0374u + x] = a;
+    y++;
+    m->ram[0x0381u + x] = rd3d(m, y);
+    y++;
+    a = rd3d(m, y);
+    *py = y;
+    return a;
+}
+
+/* Execute music or SFX stream command opcode (< $80 for music, < $10 for SFX).
+ * Returns: 0 = stream done (RTS), 1 = advance y++ and continue music loop ($8D5A),
+ *          2 = continue music loop at current y ($8D5B), 3 = continue SFX loop at current y ($8F79). */
+static int exec_stream_opcode(M6 *m, uint8_t x, uint8_t op, uint8_t *py, int *ops_done)
+{
+    uint8_t y = *py;
+    uint16_t tgt = (uint16_t)m15_rom_read(m, 3, (uint16_t)(0x8FF2u + (op << 1))) |
+                   ((uint16_t)m15_rom_read(m, 3, (uint16_t)(0x8FF3u + (op << 1))) << 8);
+    (*ops_done)++;
+
+    switch (tgt) {
+    case 0x8FD0u: /* op 4: advance SFX ptr by y+1 and return */
+    {
+        unsigned s = (unsigned)y + m->ram[0x3D] + 1u;
+        m->ram[0x0313u + x] = (uint8_t)s;
+        m->ram[0x0314u + x] = (uint8_t)(m->ram[0x3E] + (s > 0xFFu));
+        return 0;
+    }
+    case 0x909Au: /* op 0: stop music channel and silence APU channel */
+        m->ram[0x0301u + x] = 0x00;
+        bus_write(m, (uint16_t)(0x4000u + x), 0x10);
+        return 0;
+    case 0x90A2u: /* op 2: clear bit 0 of SFX id, y++, continue SFX loop ($8F79) */
+        m->ram[0x0311u + x] &= 0xFEu;
+        *py = (uint8_t)(y + 1u);
+        return 3;
+    case 0x90AEu: /* op 7: clear fixed note length */
+        m->ram[0x0351u + x] = 0x00;
+        return 1;
+    case 0x90B6u: /* op 6: set fixed note length */
+        y++;
+        m->ram[0x0351u + x] = rd3d(m, y);
+        *py = y;
+        return 1;
+    case 0x90BFu: /* op 3: set duty/vol, sweep, hi reg */
+    {
+        y++;
+        uint8_t a = rd3d(m, y);
+        m->ram[0x0321u + x] = a;
+        music_set_vol_910f(m, x, (uint8_t)(a & 0x1Fu));
+        y++;
+        m->ram[0x0322u + x] = rd3d(m, y);
+        y++;
+        m->ram[0x0324u + x] = rd3d(m, y);
+        *py = y;
+        return 1;
+    }
+    case 0x90D9u: /* ops 68..76: quick noise/preset regs */
+    {
+        m->ram[0x0321u + x] = 0x1F;
+        music_set_vol_910f(m, x, 0x1F);
+        m->ram[0x0322u + x] = 0x43;
+        uint8_t a = rd3d(m, y);
+        m->ram[0x3F] = y;
+        m->ram[0x0324u + x] = m15_rom_read(m, 3, (uint16_t)(0x9120u + (uint8_t)(a - 0x44u)));
+        return 1;
+    }
+    case 0x90F9u: /* ops 77..83: preset regs with explicit $0321 byte */
+    {
+        uint8_t saved = rd3d(m, y);
+        y++;
+        uint8_t a = rd3d(m, y);
+        m->ram[0x0321u + x] = a;
+        music_set_vol_910f(m, x, (uint8_t)(a & 0x1Fu));
+        m->ram[0x0322u + x] = 0x43;
+        m->ram[0x3F] = y;
+        m->ram[0x0324u + x] = m15_rom_read(m, 3, (uint16_t)(0x9120u + (uint8_t)(saved - 0x44u)));
+        *py = y;
+        return 1;
+    }
+    case 0x912Fu: /* op 1: jump stream to 16-bit target */
+    {
+        y++;
+        uint8_t lo = rd3d(m, y);
+        y++;
+        uint8_t hi = rd3d(m, y);
+        m->ram[0x3D] = lo;
+        m->ram[0x3E] = hi;
+        *py = 0x00;
+        return 2;
+    }
+    case 0x9140u: /* op 30: push repeat loop + jump to target */
+    {
+        uint8_t sp = m->ram[0x03A2u + x];
+        if (!(sp & 0x80u)) {
+            m->ram[0x03B1] = y;
+            uint8_t ty = (uint8_t)(sp + m15_rom_read(m, 3, (uint16_t)(0x9D7Cu + x)));
+            m->ram[0x0600u + ty] = m->ram[0x0343u + x];
+            m->ram[0x0601u + ty] = m->ram[0x0341u + x];
+            m->ram[0x0602u + ty] = m->ram[0x0342u + x];
+        }
+        m->ram[0x03A2u + x] = (uint8_t)(sp + 3u);
+        y++;
+        m->ram[0x0343u + x] = rd3d(m, y);
+        y++;
+        unsigned s = (unsigned)y + m->ram[0x3D];
+        m->ram[0x0341u + x] = (uint8_t)s;
+        m->ram[0x0342u + x] = (uint8_t)(m->ram[0x3E] + (s > 0xFFu));
+        uint8_t lo = rd3d(m, y);
+        y++;
+        uint8_t hi = rd3d(m, y);
+        m->ram[0x3D] = lo;
+        m->ram[0x3E] = hi;
+        *py = 0x00;
+        return 2;
+    }
+    case 0x9190u: /* op 5: end repeat loop */
+    {
+        if (--m->ram[0x0343u + x] != 0) {
+            m->ram[0x3D] = m->ram[0x0341u + x];
+            m->ram[0x3E] = m->ram[0x0342u + x];
+            uint8_t lo = rd3d(m, 0);
+            uint8_t hi = rd3d(m, 1);
+            m->ram[0x3D] = lo;
+            m->ram[0x3E] = hi;
+            *py = 0x00;
+            return 2;
+        }
+        m->ram[0x3D] = m->ram[0x0341u + x];
+        m->ram[0x3E] = m->ram[0x0342u + x];
+        uint8_t sp = m->ram[0x03A2u + x];
+        if (sp != 0) {
+            uint8_t ty = (uint8_t)(sp + m15_rom_read(m, 3, (uint16_t)(0x9D7Cu + x)));
+            m->ram[0x0343u + x] = m->ram[0x05FDu + ty];
+            m->ram[0x0341u + x] = m->ram[0x05FEu + ty];
+            m->ram[0x0342u + x] = m->ram[0x05FFu + ty];
+        }
+        m->ram[0x03A2u + x] = (uint8_t)(sp - 3u);
+        *py = 0x02;
+        return 2;
+    }
+    case 0x91D7u: /* op 31: call music subroutine */
+    {
+        y++;
+        unsigned s = (unsigned)y + m->ram[0x3D];
+        m->ram[0x03A4u + x] = (uint8_t)s;
+        m->ram[0x03A3u + x] = (uint8_t)(m->ram[0x3E] + (s > 0xFFu));
+        uint8_t lo = rd3d(m, y);
+        y++;
+        uint8_t hi = rd3d(m, y);
+        m->ram[0x3D] = lo;
+        m->ram[0x3E] = hi;
+        *py = 0x00;
+        return 2;
+    }
+    case 0x91F6u: /* op 32: return from music subroutine */
+        m->ram[0x3E] = m->ram[0x03A3u + x];
+        m->ram[0x3D] = m->ram[0x03A4u + x];
+        *py = 0x02;
+        return 2;
+    case 0x9205u: /* op 23: vibrato with initial delay */
+        read_vib_9217(m, x, &y);
+        y++;
+        m->ram[0x0364u + x] = rd3d(m, y);
+        *py = y;
+        return 1;
+    case 0x9211u: /* op 8: vibrato */
+        read_vib_9217(m, x, &y);
+        *py = y;
+        return 1;
+    case 0x9239u: /* op 9: vibrato off */
+        m->ram[0x0361u + x] = 0x00;
+        return 1;
+    case 0x9241u: /* op 11: pitch slide up */
+    {
+        uint8_t a = read_slide_925b(m, x, &y);
+        m->ram[0x0383u + x] = a;
+        y++;
+        m->ram[0x0384u + x] = rd3d(m, y);
+        *py = y;
+        return 1;
+    }
+    case 0x9247u: /* op 10: pitch slide down */
+    {
+        uint8_t a = read_slide_925b(m, x, &y);
+        a = (uint8_t)((uint8_t)(a - 1u) ^ 0xFFu);
+        m->ram[0x0383u + x] = a;
+        y++;
+        m->ram[0x0384u + x] = rd3d(m, y);
+        *py = y;
+        return 1;
+    }
+    case 0x9277u: /* op 36: toggle alternating volume */
+    {
+        uint8_t a = (uint8_t)(m->ram[0x03A3u + x] ^ 0x80u);
+        if (a & 0x80u) {
+            m->ram[0x03A3u + x] = 0x80;
+            return 1;
+        }
+        m->ram[0x03A3u + x] = a;
+        a ^= m->ram[0x03A4u + x];
+        m->ram[0x03A4u + x] = a;
+        music_set_vol_910f(m, x, a);
+        m->ram[0x0393u + x] = 0x00;
+        return 1;
+    }
+    case 0x9292u: /* op 35: clear fixed length + disable alt vol */
+        m->ram[0x0351u + x] = 0x00;
+        m->ram[0x03A3u + x] = 0x80;
+        return 1;
+    case 0x9297u: /* op 34: disable alt vol */
+        m->ram[0x03A3u + x] = 0x80;
+        return 1;
+    case 0x929Fu: /* op 33: set alternating volume pair */
+    {
+        y++;
+        uint8_t a = rd3d(m, y);
+        y++;
+        uint8_t b = rd3d(m, y);
+        m->ram[0x03A3u + x] = (uint8_t)(a ^ b);
+        m->ram[0x03A4u + x] = (uint8_t)(b | 0x10u);
+        m->ram[0x0393u + x] = 0x00;
+        *py = y;
+        if (!(b & 0x80u)) {
+            music_set_vol_910f(m, x, (uint8_t)(b | 0x10u));
+            return 1;
+        }
+        music_set_vol_910f(m, x, (uint8_t)((uint8_t)(b - 0x34u) | 0x10u));
+        return 1;
+    }
+    case 0x92B8u: /* ops 12, 52..67: set channel volume */
+        m->ram[0x0393u + x] = 0x00;
+        music_set_vol_910f(m, x, (uint8_t)((uint8_t)(rd3d(m, y) - 0x34u) | 0x10u));
+        return 1;
+    case 0x92CAu: /* op 21: disable note-retrigger envelope */
+        m->ram[0x0371u + x] = 0x00;
+        return 1;
+    case 0x92D2u: /* ops 22, 37..51: set volume envelope preset (retriggered) */
+    {
+        m->ram[0x0371u + x] = (uint8_t)(m->ram[0x0352u + x] | 0x80u);
+        uint8_t a = (uint8_t)(rd3d(m, y) - 0x25u);
+        if (a & 0x80u) {
+            y++;
+            a = rd3d(m, y);
+            *py = y;
+        }
+        m->ram[0x3F] = y;
+        m->ram[0x0393u + x] = 0x01;
+        uint8_t d1 = (uint8_t)(m15_rom_read(m, 3, (uint16_t)(0x9314u + a)) + 1u);
+        m->ram[0x0353u + x] = d1;
+        m->ram[0x0392u + x] = d1;
+        uint8_t d2 = (uint8_t)(m15_rom_read(m, 3, (uint16_t)(0x9324u + a)) + 1u);
+        m->ram[0x0394u + x] = d2;
+        m->ram[0x0373u + x] = d2;
+        m->ram[0x0391u + x] = (uint8_t)(m15_rom_read(m, 3, (uint16_t)(0x9334u + a)) | 0x10u);
+        music_set_vol_910f(m, x, (uint8_t)(m->ram[0x0352u + x] | 0x10u));
+        return 1;
+    }
+    case 0x92E1u: /* op 13: set volume envelope preset */
+    {
+        y++;
+        uint8_t a = rd3d(m, y);
+        *py = y;
+        m->ram[0x3F] = y;
+        m->ram[0x0393u + x] = 0x01;
+        uint8_t d1 = (uint8_t)(m15_rom_read(m, 3, (uint16_t)(0x9314u + a)) + 1u);
+        m->ram[0x0353u + x] = d1;
+        m->ram[0x0392u + x] = d1;
+        uint8_t d2 = (uint8_t)(m15_rom_read(m, 3, (uint16_t)(0x9324u + a)) + 1u);
+        m->ram[0x0394u + x] = d2;
+        m->ram[0x0373u + x] = d2;
+        m->ram[0x0391u + x] = (uint8_t)(m15_rom_read(m, 3, (uint16_t)(0x9334u + a)) | 0x10u);
+        music_set_vol_910f(m, x, (uint8_t)(m->ram[0x0352u + x] | 0x10u));
+        return 1;
+    }
+    case 0x9344u: /* op 14: set triangle volume LFO */
+    {
+        m->ram[0x0393u + x] = 0x02;
+        y++;
+        uint8_t a = rd3d(m, y);
+        m->ram[0x0353u + x] = a;
+        m->ram[0x0392u + x] = (uint8_t)(a >> 1);
+        y++;
+        a = (uint8_t)(rd3d(m, y) + 1u);
+        m->ram[0x0394u + x] = a;
+        m->ram[0x0373u + x] = a;
+        y++;
+        m->ram[0x0391u + x] = rd3d(m, y);
+        *py = y;
+        music_set_vol_910f(m, x, (uint8_t)(m->ram[0x0352u + x] | 0x10u));
+        return 1;
+    }
+    case 0x9368u: /* op 15: disable volume envelope */
+        m->ram[0x0393u + x] = 0x00;
+        return 1;
+    case 0x9370u: /* op 16: set tempo */
+        y++;
+        m->ram[0x3A] = rd3d(m, y);
+        *py = y;
+        return 1;
+    case 0x937Bu: /* op 17: relative tempo */
+        y++;
+        m->ram[0x3A] = (uint8_t)(m->ram[0x3A] + rd3d(m, y));
+        *py = y;
+        return 1;
+    case 0x9380u: /* op 18: set channel transpose */
+        y++;
+        m->ram[0x0354u + x] = rd3d(m, y);
+        *py = y;
+        return 1;
+    case 0x938Cu: /* op 19: relative channel transpose */
+        y++;
+        m->ram[0x0354u + x] = (uint8_t)(m->ram[0x0354u + x] + rd3d(m, y));
+        *py = y;
+        return 1;
+    case 0x9392u: /* op 20: set global transpose */
+    {
+        y++;
+        uint8_t a = rd3d(m, y);
+        m->ram[0x0354] = a;
+        m->ram[0x0358] = a;
+        m->ram[0x035C] = a;
+        m->ram[0x0360] = a;
+        *py = y;
+        return 1;
+    }
+    case 0x93A4u: /* op 24: queue PCM drum $81 */
+    case 0x93B0u: /* op 25: queue PCM drum $82 */
+    case 0x93B4u: /* op 26: queue PCM drum $83 */
+    case 0x93B8u: /* op 27: queue PCM drum $84 */
+    case 0x93BCu: /* op 29: queue PCM drum $85 */
+    {
+        uint8_t id = (tgt == 0x93A4u) ? 0x81u :
+                     (tgt == 0x93B0u) ? 0x82u :
+                     (tgt == 0x93B4u) ? 0x83u :
+                     (tgt == 0x93B8u) ? 0x84u : 0x85u;
+        m->ram[0x46] = id;
+        y++;
+        m->ram[0x45] = rd3d(m, y);
+        *py = y;
+        return 1;
+    }
+    case 0x93C0u: /* op 28: set PCM synth params ($48, $55, $4B/$4C) */
+    {
+        y++;
+        m->ram[0x48] = rd3d(m, y);
+        y++;
+        m->ram[0x55] = rd3d(m, y);
+        y++;
+        unsigned s = (unsigned)rd3d(m, y) + 0xA9u;
+        m->ram[0x4B] = (uint8_t)s;
+        m->ram[0x4C] = (uint8_t)(0x89u + (s > 0xFFu));
+        *py = y;
+        return 1;
+    }
+    default:
+        return 0;
+    }
+}
+
+static void music_read_stream_8d58(M6 *m, uint8_t x, int *ops_done)
+{
+    uint8_t y = 0x00;
+    for (;;) {
+        uint8_t a = rd3d(m, y);
+        if (!(a & 0x80u)) {
+            int r = exec_stream_opcode(m, x, a, &y, ops_done);
+            if (r == 0)
+                return;
+            if (r == 1)
+                y++;
+            continue;
+        }
+        if (a != 0x80u)
+            a = (uint8_t)(a + m->ram[0x0354u + x]);
+        a = (uint8_t)(a << 1);
+        m->ram[0x3F] = y;
+        uint8_t ty = a;
+        uint8_t v61 = m->ram[0x0361u + x];
+        m->ram[0x0362u + x] = (uint8_t)((v61 >> 1) + (v61 & 1u));
+        a = m15_rom_read(m, 3, (uint16_t)(0x93D3u + ty));
+        if (x == 0x0Cu) {
+            a = ty;
+            if (a != 0)
+                a = (uint8_t)((uint8_t)(a - 0x82u) >> 1);
+        }
+        m->ram[0x0323u + x] = a;
+        a = (uint8_t)(m->ram[0x0324u + x] & 0xF8u);
+        if (x != 0x0Cu)
+            a |= m15_rom_read(m, 3, (uint16_t)(0x93D4u + ty));
+        m->ram[0x0324u + x] = a;
+        if (m->ram[0x0311u + x] == 0)
+            music_write_regs_impl(m, x, 1);
+        y = m->ram[0x3F];
+        a = m->ram[0x0351u + x];
+        if (a == 0) {
+            y++;
+            a = rd3d(m, y);
+        }
+        m->ram[0x0302u + x] = a;
+        y++;
+        unsigned s = (unsigned)y + m->ram[0x3D];
+        m->ram[0x0303u + x] = (uint8_t)s;
+        m->ram[0x0304u + x] = (uint8_t)(m->ram[0x3E] + (s > 0xFFu));
+        return;
+    }
+}
+
+static void music_channel_tick_8cfb(M6 *m, uint8_t x, int *ops_done)
+{
+    uint8_t c3c = m->ram[0x3C];
+    if (c3c != 0) {
+        if (!(c3c & 0x80u)) {
+            if (!(m->ram[0x3B] & 0x80u) || (x & 0x04u)) {
+                music_pitch_tick_8dbb(m, x);
+                return;
+            }
+        } else {
+            if (!(x & 0x04u)) {
+                music_pitch_tick_8dbb(m, x);
+                return;
+            }
+        }
+    } else if (!(m->ram[0x3B] & 0x80u)) {
+        music_pitch_tick_8dbb(m, x);
+        return;
+    }
+
+    if (--m->ram[0x0302u + x] != 0)
+        return;
+
+    m->ram[0x03A1u + x] = 0x00;
+    uint8_t a = m->ram[0x03A3u + x];
+    if (!(a & 0x80u)) {
+        a ^= m->ram[0x03A4u + x];
+        m->ram[0x03A4u + x] = a;
+        music_set_vol_910f(m, x, a);
+        m->ram[0x0393u + x] = 0x00;
+    }
+    a = m->ram[0x0371u + x];
+    if (a != 0) {
+        m->ram[0x0352u + x] = (uint8_t)(a & 0x7Fu);
+        m->ram[0x0393u + x] = 0x01;
+        m->ram[0x0353u + x] = m->ram[0x0392u + x];
+    }
+    m->ram[0x3D] = m->ram[0x0303u + x];
+    m->ram[0x3E] = m->ram[0x0304u + x];
+    music_read_stream_8d58(m, x, ops_done);
+}
+
+static void sfx_channel_tick_8f55(M6 *m, uint8_t x, int *ops_done)
+{
+    uint8_t a = m->ram[0x0312u + x];
+    if (a >= 0x10u) {
+        m->ram[0x0312u + x] = (uint8_t)(a - 0x10u);
+        return;
+    }
+    a = (uint8_t)((a - 0x10u) << 4);
+    m->ram[0x3F] = a;
+    m->ram[0x0312u + x] = (uint8_t)(a | m->ram[0x0312u + x]);
+    m->ram[0x3D] = m->ram[0x0313u + x];
+    m->ram[0x3E] = m->ram[0x0314u + x];
+    uint8_t y = 0x00;
+
+    for (;;) {
+        a = rd3d(m, y);
+        if (a == 0) {
+            m->ram[0x0311u + x] = 0x00;
+            if (m->ram[0x0301u + x] != 0) {
+                music_write_regs_impl(m, x, 1);
+                return;
+            }
+            bus_write(m, (uint16_t)(0x4000u + x), 0x10);
+            return;
+        }
+        if (a >= 0x10u) {
+            m->ram[0x3F] = (uint8_t)(a >> 4);
+            uint8_t r0 = (uint8_t)((m->ram[0x0331u + x] & 0xF0u) | m->ram[0x3F]);
+            m->ram[0x0331u + x] = r0;
+            bus_write(m, (uint16_t)(0x4000u + x), r0);
+            bus_write(m, (uint16_t)(0x4001u + x), m->ram[0x0332u + x]);
+            uint8_t hi = (uint8_t)(rd3d(m, y) & 0x07u);
+            m->ram[0x3F] = hi;
+            if ((m->ram[0x0334u + x] & 0x07u) != hi) {
+                uint8_t r3 = (uint8_t)((m->ram[0x0334u + x] & 0xF8u) | hi);
+                m->ram[0x0334u + x] = r3;
+                bus_write(m, (uint16_t)(0x4003u + x), r3);
+            }
+            y++;
+            uint8_t lo = rd3d(m, y);
+            m->ram[0x0333u + x] = lo;
+            bus_write(m, (uint16_t)(0x4002u + x), lo);
+            unsigned s = (unsigned)y + m->ram[0x3D] + 1u;
+            m->ram[0x0313u + x] = (uint8_t)s;
+            m->ram[0x0314u + x] = (uint8_t)(m->ram[0x3E] + (s > 0xFFu));
+            return;
+        }
+        int r = exec_stream_opcode(m, x, a, &y, ops_done);
+        if (r == 3)
+            continue;
+        return;
+    }
+}
+
+void b3_music_write_channel_regs(M6 *m) { music_write_regs_impl(m, m->x, 1); }
+void b3_music_update_pitch_and_env(M6 *m) { music_mod_update_impl(m, m->x, 0); }
+void b3_music_clear_slide_and_update(M6 *m) { m->ram[0x03A1u + m->x] = 0x00; music_mod_update_impl(m, m->x, 0); }
+void b3_music_tick_pitch_slide(M6 *m) { music_pitch_tick_8dbb(m, m->x); }
+void b3_load_entity_pointer_and_process_level_load(M6 *m) { int n = 0; music_read_stream_8d58(m, m->x, &n); m15_delay_cycles(m, 140 + n * 55); }
+void b3_update_music_stream(M6 *m) { int n = 0; music_channel_tick_8cfb(m, m->x, &n); m15_delay_cycles(m, 120 + n * 55); }
+void b3_sfx_write_channel_regs(M6 *m) { int n = 0; sfx_channel_tick_8f55(m, m->x, &n); m15_delay_cycles(m, 95 + n * 45); }
+
+void b3_sound_driver_tick(M6 *m)
+{
+    unsigned sum = (unsigned)m->ram[0x39] + m->ram[0x3A];
+    uint8_t carry = (sum > 0xFFu);
+    uint8_t res = (uint8_t)sum;
+    m->ram[0x39] = res;
+    m->ram[0x3B] = (uint8_t)((res >> 1) | (carry << 7));
+
+    int active_ch = 0, ops_done = 0;
+    for (uint8_t x = 0; x < 0x10u; x = (uint8_t)(x + 4u)) {
+        if (m->ram[0x0301u + x] != 0) {
+            active_ch++;
+            music_channel_tick_8cfb(m, x, &ops_done);
+        }
+        if (m->ram[0x0311u + x] != 0) {
+            active_ch++;
+            sfx_channel_tick_8f55(m, x, &ops_done);
+        }
+    }
+
+    uint8_t x = 0x10;
+    if (m->ram[0x3C] != 0) {
+        x = (m->ram[0x3B] & 0x80u) ? 0x81u : 0x01u;
+        m->ram[0x3C] = x;
+    }
+    m->x = x;
+    m15_delay_cycles(m, 110 + active_ch * 135 + ops_done * 55);
+}
+
+void b3_sound_driver_tick_entry(M6 *m)
+{
+    b3_sound_driver_tick(m);
 }
 
 /* ---- Native C hardware shell (b3_pcm_drums.c) ---- */

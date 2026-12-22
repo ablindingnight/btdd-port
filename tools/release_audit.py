@@ -87,15 +87,19 @@ def hex_runs(text):
 def git_files(staged):
     names = subprocess.run(['git', 'ls-files', '-z'], cwd=REPO, capture_output=True, check=True).stdout
     files = [n.decode() for n in names.split(b'\0') if n]
-    if staged:
-        diff = subprocess.run(['git', 'diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z'],
-                              cwd=REPO, capture_output=True, check=True).stdout
-        files = sorted(set(files) | {n.decode() for n in diff.split(b'\0') if n})
-    return files
+    if not staged:
+        return files, set()
+    diff = subprocess.run(['git', 'diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z'],
+                          cwd=REPO, capture_output=True, check=True).stdout
+    cached = {n.decode() for n in diff.split(b'\0') if n}
+    wt = subprocess.run(['git', 'diff', '--name-only', '-z'],
+                        cwd=REPO, capture_output=True, check=True).stdout
+    dirty = cached | {n.decode() for n in wt.split(b'\0') if n}
+    return sorted(set(files) | cached), dirty
 
 
-def read_git_or_disk(rel, staged):
-    if staged:
+def read_git_or_disk(rel, use_index):
+    if use_index:
         r = subprocess.run(['git', 'show', ':' + rel], cwd=REPO, capture_output=True)
         if r.returncode == 0:
             return r.stdout
@@ -130,12 +134,14 @@ def main():
 
     if a.paths:
         items = [(f, (lambda f=f: open(f, 'rb').read())) for f in walk(a.paths)]
+        tracked = []
     else:
-        items = [(f, (lambda f=f: read_git_or_disk(f, a.staged))) for f in git_files(a.staged)]
+        tracked, dirty = git_files(a.staged)
+        items = [(f, (lambda f=f, d=(f in dirty): read_git_or_disk(f, d))) for f in tracked]
 
     hits = []
     if not a.paths:
-        for name in git_files(a.staged):
+        for name in tracked:
             top = name.replace('\\', '/').split('/')[0]
             if top in FORBIDDEN_DIRS and not name.endswith('README.md'):
                 hits.append('%s: files under %s/ must never be committed' % (name, top))

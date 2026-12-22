@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/ablindingnight/btdd-port/actions/workflows/ci.yml/badge.svg)](https://github.com/ablindingnight/btdd-port/actions/workflows/ci.yml)
 
-A native PC port (**Pond to Pavement**) of *Battletoads & Double Dragon: The Ultimate Team* (USA, NES) powered by our **M15 standalone C11 game engine** (`src/game/`: **1,092 / 1,203** routines across all 8 PRG banks compiled cleanly into native C; **91.6%** compiled / **46.9%** live native C execution) that runs from **your own backed-up ROM**. This repository contains no Nintendo/Rare/Tradewest ROM data: graphics, music, text, and level tables are read from your own ROM at run time (see `docs/ARCHITECTURE.md`, `docs/ROM_POLICY.md`).
+A native PC port (**Pond to Pavement**) of *Battletoads & Double Dragon: The Ultimate Team* (USA, NES) powered by our **M15 standalone C11 game engine** (`src/game/`: **1,093 / 1,217** routines across all 8 PRG banks compiled cleanly into native C, including Dave Wise's Bank 3 music/SFX engine and the complete Bank 6 OAM entity/boss renderer; **51.7%** live native C execution / **~72%** of non-HW-timing game logic) that runs from **your own backed-up ROM**. This repository contains no Nintendo/Rare/Tradewest ROM data: graphics, music, text, and level tables are read from your own ROM at run time (see `docs/ARCHITECTURE.md`, `docs/ROM_POLICY.md`).
 
 ![Pond to Pavement launcher](docs/images/launcher-home.png)
 

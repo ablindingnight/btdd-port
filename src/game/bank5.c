@@ -24,6 +24,7 @@
 
 /* Forward declarations for all routines in bank 5 */
 void b5_apply_stage1_floor_height(M6 *m);
+void b5_calc_metatile_map_ptr(M6 *m);
 void b5_calc_stage2_ship_entity_z_diff(M6 *m);
 void b5_check_entity_floor_and_pit(M6 *m);
 void b5_check_entity_z_threshold_and_call_handler(M6 *m);
@@ -128,7 +129,6 @@ void b5_sub_9e19(M6 *m);
 void b5_sub_9f08(M6 *m);
 void b5_sub_a159(M6 *m);
 void b5_sub_a274(M6 *m);
-void b5_sub_a305(M6 *m);
 void b5_sub_a452(M6 *m);
 void b5_sub_acfb(M6 *m);
 void b5_sub_ada4(M6 *m);
@@ -1417,7 +1417,7 @@ LA2E9:
 }
 
 /* sub_a305 (bank 5 $A305-$A35D) */
-void b5_sub_a305(M6 *m)
+void b5_calc_metatile_map_ptr(M6 *m)
 {
     uint8_t a, x, c = m->c, z = 0, n = 0, tmp;
     unsigned sum;
@@ -1502,6 +1502,9 @@ L_A311:
     c = (a >= tmp);
     if (c) {
         m->a = a; m->x = x;
+#ifdef BTDD_M15_API_H
+        m15_delay_cycles(m, 96);
+#endif
         return;
     }
     RAM(ptr_23_hi) = RAM(unknown_00be);
@@ -1539,6 +1542,9 @@ L_A311:
     a = (uint8_t)sum;
     RAM(ptr_21_hi) = a;
     m->a = a; m->x = x;
+#ifdef BTDD_M15_API_H
+    m15_delay_cycles(m, 252);
+#endif
 }
 
 /* unknown_a35e (bank 5 $A35E-$A38C) */
@@ -3608,7 +3614,7 @@ void b5_sub_ff7b(M6 *m) {
 
 extern void b5_update_stage3_shaft_entity_collision_buffer(M6 *m); /* $9EE0 */
 extern void b5_unknown_a35e(M6 *m);                                /* $A35E */
-extern void b5_sub_a305(M6 *m);                                    /* $A305 */
+extern void b5_calc_metatile_map_ptr(M6 *m);                         /* $A305 */
 extern void b5_update_attack_id_and_process_entity_state(M6 *m);   /* $A18E */
 extern void b5_loc_a215(M6 *m);                                    /* $A215 */
 
@@ -3798,7 +3804,7 @@ L_A06C:
         m->ram[0x20] = 0x00;
     }
     m->a = a; m->x = x; m->y = y;
-    b5_sub_a305(m);
+    b5_calc_metatile_map_ptr(m);
     sp = m->ram[0x01A4];
     x = 0x01;
     y = m->ram[0x08];
