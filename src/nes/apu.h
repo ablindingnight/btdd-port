@@ -77,7 +77,10 @@ typedef struct Apu {
     ApuHost host;
 } Apu;
 
+enum { APU_TONE_AUTHENTIC = 0, APU_TONE_WARM = 1, APU_TONE_CRISP = 2, APU_TONE_COUNT = 3 };
+
 void apu_power(Apu *apu, int sample_rate, const ApuHost *host);
+void apu_set_tone(Apu *apu, int tone);
 /* Call at the start of every CPU instruction with the cycle count after its base cycles. */
 void apu_tick(Apu *apu, uint64_t cpu_cycle);
 void apu_write(Apu *apu, uint64_t cpu_cycle, uint16_t addr, uint8_t value); /* $4000-$4013, $4015, $4017 */

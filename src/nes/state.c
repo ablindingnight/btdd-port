@@ -97,10 +97,10 @@ void nes_state_adopt_host(Nes *n, const Nes *host)
         if (n->apu.sample_rate != host->apu.sample_rate) { /* output stage of the host's rate */
             n->apu.sample_rate = host->apu.sample_rate;
             n->apu.out_step = host->apu.out_step;
-            n->apu.hp1_k = host->apu.hp1_k;
-            n->apu.hp2_k = host->apu.hp2_k;
-            n->apu.lp_k = host->apu.lp_k;
         }
+        n->apu.hp1_k = host->apu.hp1_k;
+        n->apu.hp2_k = host->apu.hp2_k;
+        n->apu.lp_k = host->apu.lp_k;
     }
     n->apu_on = host->apu_on;
 }

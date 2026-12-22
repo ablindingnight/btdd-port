@@ -1,4 +1,5 @@
 #include "config.h"
+#include "nes/apu.h"
 #include "video.h"
 #include "mods/mods.h"
 #include "gpu.h"
@@ -110,7 +111,14 @@ static void apply(Config *c, const char *key, const char *val)
             c->shader = preset;
     } else if (!strcmp(key, "volume"))
         c->volume = (float)SDL_clamp(atof(val), 0.0, 1.0);
-    else if (!strcmp(key, "rewind_seconds"))
+    else if (!strcmp(key, "audio_tone")) {
+        if (!SDL_strcasecmp(val, "warm"))
+            c->audio_tone = APU_TONE_WARM;
+        else if (!SDL_strcasecmp(val, "crisp"))
+            c->audio_tone = APU_TONE_CRISP;
+        else
+            c->audio_tone = APU_TONE_AUTHENTIC;
+    } else if (!strcmp(key, "rewind_seconds"))
         c->rewind_seconds = SDL_clamp(atoi(val), 0, 600);
     else if (!strcmp(key, "net_port"))
         c->net_port = SDL_clamp(atoi(val), 1, 65535);
@@ -169,6 +177,9 @@ static int write_file(const Config *c, const char *path)
     fprintf(f, "scale = %d\naspect = %s\noverscan_crop = %d\neven_lines = %d\nfullscreen = %d\nppu = %s\nvolume = %.2f\n",
             c->scale, aspect_name(c->aspect), c->crop, c->even_lines, c->fullscreen, c->ppu_new ? "new" : "old",
             c->volume);
+    fprintf(f, "# audio_tone = authentic (NES front-loader) | warm (CRT TV) | crisp (full bass, wide treble)\n");
+    fprintf(f, "audio_tone = %s\n",
+            c->audio_tone == APU_TONE_WARM ? "warm" : c->audio_tone == APU_TONE_CRISP ? "crisp" : "authentic");
     fprintf(f, "# filter = nearest | sharp | bilinear; scanlines = 0 | 1\n");
     fprintf(f, "filter = %s\nscanlines = %d\n", video_filter_names[c->filter], c->scanlines);
     fprintf(f, "# palette = path to a .pal file (64 or 512 RGB colors); empty = built-in palette\n");

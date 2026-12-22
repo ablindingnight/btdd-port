@@ -98,9 +98,14 @@ static void emit(Apu *a, float x)
     float y2, y3;
     a->hp1_prev_in = x;
     a->hp1_prev_out = y1;
-    y2 = a->hp2_k * (a->hp2_prev_out + y1 - a->hp2_prev_in);
-    a->hp2_prev_in = y1;
-    a->hp2_prev_out = y2;
+    if (a->hp2_k > 0.0f) {
+        y2 = a->hp2_k * (a->hp2_prev_out + y1 - a->hp2_prev_in);
+        a->hp2_prev_in = y1;
+        a->hp2_prev_out = y2;
+    } else {
+        y2 = y1;
+        a->hp2_prev_in = a->hp2_prev_out = y1;
+    }
     y3 = a->lp_prev + a->lp_k * (y2 - a->lp_prev);
     a->lp_prev = y3;
     y3 *= 1.75f; /* full-scale game music peaks around 0.6 before this gain */
@@ -316,9 +321,24 @@ static void dmc_clock(Apu *a, int32_t cycles)
 
 /* ---- public ---- */
 
+void apu_set_tone(Apu *a, int tone)
+{
+    double dt = 1.0 / (a->sample_rate > 0 ? a->sample_rate : 48000);
+    a->hp1_k = (float)((1.0 / (TWO_PI * 90)) / (1.0 / (TWO_PI * 90) + dt));
+    if (tone == APU_TONE_WARM) {
+        a->hp2_k = 0.0f; /* full bass, warm 7.5 kHz CRT-TV roll-off */
+        a->lp_k = (float)(dt / (1.0 / (TWO_PI * 7500) + dt));
+    } else if (tone == APU_TONE_CRISP) {
+        a->hp2_k = 0.0f; /* full bass, bright 16 kHz studio output */
+        a->lp_k = (float)(dt / (1.0 / (TWO_PI * 16000) + dt));
+    } else {
+        a->hp2_k = (float)((1.0 / (TWO_PI * 440)) / (1.0 / (TWO_PI * 440) + dt));
+        a->lp_k = (float)(dt / (1.0 / (TWO_PI * 14000) + dt));
+    }
+}
+
 void apu_power(Apu *a, int sample_rate, const ApuHost *host)
 {
-    double dt;
     init_mix();
     memset(a, 0, sizeof *a);
     if (host)
@@ -331,10 +351,7 @@ void apu_power(Apu *a, int sample_rate, const ApuHost *host)
     a->tri_timer = a->noise_timer = 1;
     a->sample_rate = sample_rate > 0 ? sample_rate : 48000;
     a->out_step = APU_CPU_HZ / a->sample_rate;
-    dt = 1.0 / a->sample_rate;
-    a->hp1_k = (float)((1.0 / (TWO_PI * 90)) / (1.0 / (TWO_PI * 90) + dt));
-    a->hp2_k = (float)((1.0 / (TWO_PI * 440)) / (1.0 / (TWO_PI * 440) + dt));
-    a->lp_k = (float)(dt / (1.0 / (TWO_PI * 14000) + dt));
+    apu_set_tone(a, APU_TONE_AUTHENTIC);
 }
 
 void apu_set_buffer(Apu *a, float *buf, size_t cap)

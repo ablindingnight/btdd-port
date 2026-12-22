@@ -16,6 +16,7 @@ typedef struct Config {
     int fullscreen;
     int ppu_new;          /* 0 = FCEUX old-PPU timing (default), 1 = new-PPU timing */
     float volume;         /* 0..1 */
+    int audio_tone;       /* APU_TONE_* (apu.h): 0 authentic, 1 warm, 2 crisp */
     int filter;           /* FILTER_* in video.h: nearest, sharp, bilinear */
     int scanlines;
     char palette[1024];   /* optional .pal file (64 or 512 RGB triplets); empty = generated palette */

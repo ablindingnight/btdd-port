@@ -175,9 +175,12 @@ static void load_hdpack(const char *pack_name)
 
 /* ---- APU: owned by Nes (nes_enable_apu); the frame loop collects its samples ---- */
 
+static int current_audio_tone = APU_TONE_AUTHENTIC;
+
 static void attach_apu(void)
 {
     nes_enable_apu(&nes, AUDIO_RATE);
+    apu_set_tone(&nes.apu, current_audio_tone);
     apu_set_buffer(&nes.apu, samples, sizeof samples / sizeof samples[0]);
 }
 
@@ -1273,7 +1276,7 @@ enum {
 };
 enum {
     ID_RESUME = 1, ID_RESET, ID_POWER, ID_QUIT, ID_SLOT, ID_SAVE, ID_LOAD, ID_SCALE, ID_FULLSCREEN, ID_ASPECT,
-    ID_FILTER, ID_SCANLINES, ID_VIDEO, ID_SHADER, ID_HDPACK, ID_VOLUME, ID_REBIND_ALL, ID_RESET_KEYS, ID_REWIND, ID_FF, ID_BACK,
+    ID_FILTER, ID_SCANLINES, ID_VIDEO, ID_SHADER, ID_HDPACK, ID_VOLUME, ID_AUDIO_TONE, ID_REBIND_ALL, ID_RESET_KEYS, ID_REWIND, ID_FF, ID_BACK,
     ID_EVEN, ID_CROP, ID_CRT_CURVE, ID_CRT_CORNERS, ID_CRT_SCAN, ID_CRT_MASK, ID_CRT_BRIGHT,
     ID_NET_HOST, ID_NET_ADDR, ID_NET_JOIN, ID_NET_DELAY, ID_NET_LEAVE, ID_NET_RESYNC, ID_NET_JOINCODE,
     ID_NET_COPY, ID_NET_PEERCODE, ID_NET_CHECK, ID_NET_SHOWCODE,
@@ -1468,16 +1471,25 @@ static void build_page(Menu *m, PlayCtx *c)
         }
         add_back(m);
         break;
-    case PG_AUDIO:
+    case PG_AUDIO: {
+        static const char *const tone_names[APU_TONE_COUNT] = {"authentic", "warm", "crisp"};
+        static const char *const tone_help[APU_TONE_COUNT] = {
+            "NES front-loader output filter (90+440 Hz HP, 14 kHz LP)",
+            "full bass & softer 7.5 kHz CRT-TV warmth (smoother drums)",
+            "full bass & bright 16 kHz studio output",
+        };
+        int tn = SDL_clamp(c->cfg->audio_tone, 0, APU_TONE_COUNT - 1);
         menu_begin(m, "AUDIO");
         snprintf(v, sizeof v, "%d%%", (int)(c->cfg->volume * 100.0f + 0.5f));
         menu_add(m, ITEM_CHOICE, ID_VOLUME, "Volume", v, c->audio ? "left/right in 5% steps" : "no audio device");
+        menu_add(m, ITEM_CHOICE, ID_AUDIO_TONE, "Audio tone", tone_names[tn], tone_help[tn]);
         menu_add(m, ITEM_CHOICE, ID_JB_LOBBY, "Lobby music",
                  c->cfg->lobby_music ? jukebox_song_name(c->cfg->lobby_music) : "off",
                  "music played while waiting online");
         menu_add(m, ITEM_PAGE, PG_EXTRAS, "Sound test", "", "play the game's songs and sound effects");
         add_back(m);
         break;
+    }
     case PG_CONTROLS:
         menu_begin(m, "CONTROLS");
         menu_add(m, ITEM_PAGE, PG_KEYS1, "Player 1 keys", "", "");
@@ -1869,8 +1881,11 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         break;
     case ID_JB_PLAY:
     case ID_JB_SFX_PLAY:
-        if (!jb_ready)
+        if (!jb_ready) {
             jb_ready = jukebox_init(&jbox, &rom, AUDIO_RATE) == 0;
+            if (jb_ready)
+                apu_set_tone(&jbox.nes.apu, current_audio_tone);
+        }
         if (!jb_ready || !c->audio) {
             say(c->audio ? "sound test unavailable" : "no audio device");
             break;
@@ -1903,6 +1918,14 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         c->dirty = 1;
         break;
     }
+    case ID_AUDIO_TONE:
+        cfg->audio_tone = wrap(cfg->audio_tone + (dir ? dir : 1), 0, APU_TONE_COUNT - 1);
+        current_audio_tone = cfg->audio_tone;
+        apu_set_tone(&nes.apu, current_audio_tone);
+        if (jb_ready)
+            apu_set_tone(&jbox.nes.apu, current_audio_tone);
+        c->dirty = 1;
+        break;
     case ID_REBIND_ALL:
         menu_leave(c);
         c->rb->active = 1;
@@ -2322,6 +2345,7 @@ int main(int argc, char **argv)
             cfg.rewind_seconds = 10;
     }
     rewind_setup(&cfg);
+    current_audio_tone = cfg.audio_tone;
     power_on(cfg.ppu_new ? PPU_MODEL_NEW : PPU_MODEL_OLD);
 #ifdef BTDD_HAVE_M15
     if (use_m15)
@@ -2364,7 +2388,7 @@ int main(int argc, char **argv)
     ctx.hash = hash;
     ctx.have_cfg = have_cfg;
     {
-        int audio_paused = 1;
+        int audio_paused = 1, minimized = 0;
         uint64_t audio_underruns = 0;
 
     while (!quit) {
@@ -2382,12 +2406,19 @@ int main(int argc, char **argv)
                 open_gamepads(gp);
             SDL_Log("gamepads ready after %llu ms", (unsigned long long)((SDL_GetTicksNS() - t) / 1000000));
         }
-        int run_frame, hold = paused || rb.active || menu.open;
+        int run_frame, hold = paused || rb.active || menu.open || (minimized && !net_on && !movie.frames && !states_test && !vjoy);
         const char *lines[4];
         while (SDL_PollEvent(&ev)) {
             switch (ev.type) {
             case SDL_EVENT_QUIT:
                 quit = 1;
+                break;
+            case SDL_EVENT_WINDOW_MINIMIZED:
+                minimized = 1;
+                break;
+            case SDL_EVENT_WINDOW_RESTORED:
+                minimized = 0;
+                next_tick = SDL_GetTicksNS();
                 break;
             case SDL_EVENT_GAMEPAD_ADDED:
             case SDL_EVENT_GAMEPAD_REMOVED:
@@ -2589,7 +2620,7 @@ int main(int argc, char **argv)
                 audio_paused = 0;
             }
             if (now < next_tick) {
-                SDL_Delay(1);
+                SDL_DelayPrecise(1000000);
                 continue;
             }
             next_tick = (now - next_tick > 100000000u) ? now : next_tick + (Uint64)(1e9 / FRAME_HZ);
@@ -2695,7 +2726,7 @@ int main(int argc, char **argv)
             if (audio)
                 SDL_ClearAudioStream(audio);
             if (now < next_tick) {
-                SDL_Delay(1);
+                SDL_DelayPrecise(1000000);
                 continue;
             }
             next_tick = (now - next_tick > 100000000u) ? now : next_tick + (Uint64)(1e9 / FRAME_HZ);
@@ -2734,7 +2765,7 @@ int main(int argc, char **argv)
             }
         }
         if (!run_frame) {
-            SDL_Delay(1);
+            SDL_DelayPrecise(1000000);
             continue;
         }
         if (ff)

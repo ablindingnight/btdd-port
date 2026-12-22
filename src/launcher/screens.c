@@ -1,6 +1,7 @@
 #include "screens.h"
 #include "theme.h"
 #include "mods/mods.h"
+#include "nes/apu.h"
 #include "platform/gpu.h"
 #include "platform/hdpack.h"
 #include "platform/video.h"
@@ -899,7 +900,19 @@ static void draw_audio(void)
         app_save_settings(a);
     }
     row_end("x");
-    row_choice("Per-channel mute", "pulse, triangle, noise and samples one by one: coming", "All on", 1);
+    {
+        static const char *const tones[APU_TONE_COUNT] = {"Authentic NES", "Warm TV", "Crisp"};
+        static const char *const hints[APU_TONE_COUNT] = {
+            "NES front-loader filter (90+440 Hz HP, 14 kHz LP)",
+            "full bass & softer 7.5 kHz CRT-TV warmth (smoother drums)",
+            "full bass & bright 16 kHz studio output",
+        };
+        int tn = SDL_clamp(a->cfg.audio_tone, 0, APU_TONE_COUNT - 1), d;
+        if ((d = row_choice("Audio tone", hints[tn], tones[tn], 0))) {
+            a->cfg.audio_tone = (tn + d + APU_TONE_COUNT) % APU_TONE_COUNT;
+            app_save_settings(a);
+        }
+    }
     if (row_toggle("Music while waiting online", "the title song until player 2 joins; only you hear it",
                    a->cfg.lobby_music != 0, 0)) {
         a->cfg.lobby_music = a->cfg.lobby_music ? 0 : 0x0E;
