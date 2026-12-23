@@ -19,16 +19,21 @@ def analyze():
 
     shell_dir = os.path.join(m6_test.PRIVATE, 'shell')
     shell_by_key = {}
+    bank_extra_defs = {b: set() for b in range(8)}
     if os.path.isdir(shell_dir):
         for fn in sorted(os.listdir(shell_dir)):
             if not fn.endswith('.c'):
                 continue
             stxt = open(os.path.join(shell_dir, fn), encoding='utf-8', errors='replace').read()
-            m_sh = re.match(r'/\*\s*M15_SHELL:\s*bank\s+(\d+)\s+(?:(?:LIVE|GAMEPLAY)\s+)?([$\s0-9A-Fa-f]+)\*/', stxt)
+            m_sh = re.match(r'/\*\s*M15_SHELL:\s*bank\s+(\d+)\s+(?:(?:LIVE|GAMEPLAY)\s+)?([$\s0-9A-Fa-f]*)\*/', stxt)
             if m_sh:
                 sb = int(m_sh.group(1))
                 for sa in re.findall(r'\$([0-9A-Fa-f]{4})', m_sh.group(2)):
                     shell_by_key[(sb, int(sa, 16))] = fn
+                for sd in re.findall(r'^\s*void\s+(b%d_[A-Za-z_]\w*)\s*\(\s*M6\s*\*' % sb, stxt, re.M):
+                    m_ex = re.match(r'^b%d_(?:e|sub|loc|code)_([0-9a-fA-F]{4})$' % sb, sd)
+                    if m_ex:
+                        bank_extra_defs[sb].add(int(m_ex.group(1), 16))
 
     bank_a2c = {}
     bank_nm2a = {}
@@ -62,7 +67,7 @@ def analyze():
                 reasons[key] = []
                 deps[key] = []
                 continue
-            txt = open(p, encoding='utf-8', errors='replace').read()
+            txt = re.sub(r'//[^\n]*|/\*.*?\*/', ' ', open(p, encoding='utf-8', errors='replace').read(), flags=re.S)
             rs = []
             ds = []
             if exp.polls_ppustatus(txt):
@@ -80,6 +85,8 @@ def analyze():
                     if ta in a2c or (bank, ta) in shell_by_key:
                         rs.append(f'const_jt_to_C(0x{ta:04X})')
                         ds.append((bank, ta))
+                    elif ta in bank_extra_defs[bank]:
+                        continue
                     else:
                         rs.append(f'const_jt_mid_or_noC(0x{ta:04X})')
                 else:
@@ -122,6 +129,8 @@ def analyze():
                     if ms:
                         ta = int(ms.group(1), 16)
                 if ta is not None and ta >= 0x8000 and rom_prg[bank * 0x8000 + (ta - 0x8000)] == 0x60:
+                    continue
+                if ta is not None and ta in bank_extra_defs[bank]:
                     continue
                 if ta is None or (ta not in a2c and (bank, ta) not in shell_by_key):
                     rs.append(f'missing_callee({nm}/0x{ta:04X})' if ta else f'missing_callee({nm})')

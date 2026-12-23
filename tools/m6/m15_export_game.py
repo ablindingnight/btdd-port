@@ -388,17 +388,18 @@ extern const int m15_rout_count;
             elif r['start'] in a2c:
                 rname, p = a2c[r['start']]
                 txt = open(p, encoding='utf-8', errors='replace').read()
+                txt_code = re.sub(r'//[^\n]*|/\*.*?\*/', ' ', txt, flags=re.S)
                 # Never mark PPU-register/VBlank-timing, APU-PCM, dynamic jump_to/m6_call, or cycle-delay loops
                 # (b0:$FFEB delay_xy, b6:$9A54 title palette fade) as live-safe or gameplay-safe.
                 is_fixed_loop = (bank == 0 and r['start'] == 0x8609)
-                has_var_loop = (not is_fixed_loop) and bool(re.search(r'\b(while|for|do)\b', txt))
-                has_exact_delay = 'm15_delay_cycles(' in txt
-                is_pure_delay = has_var_loop and ('RAM(' not in txt and 'bus_write(' not in txt and 'm->ram[' not in txt)
+                has_var_loop = (not is_fixed_loop) and bool(re.search(r'\b(while|for|do)\b', txt_code))
+                has_exact_delay = 'm15_delay_cycles(' in txt_code
+                is_pure_delay = has_var_loop and ('RAM(' not in txt_code and 'bus_write(' not in txt_code and 'm->ram[' not in txt_code)
                 is_delay_loop = is_pure_delay or (bank == 0 and r['start'] == 0xFFEB) or (bank == 6 and r['start'] == 0x9A54)
                 # Check if any jump_to/m6_call targets something OTHER than a 1-byte RTS (0x60) or a compiled C routine/helper
                 has_non_rts_jt = False
                 deps = []
-                for fn_jt, arg_jt in re.findall(r'\b(jump_to|m6_call)\s*\(\s*m\s*,\s*([^)]+)\)', txt):
+                for fn_jt, arg_jt in re.findall(r'\b(jump_to|m6_call)\s*\(\s*m\s*,\s*([^)]+)\)', txt_code):
                     arg_jt = arg_jt.strip()
                     if fn_jt == 'jump_to' and re.match(r'^0x[0-9a-fA-F]+$', arg_jt):
                         ta_jt = int(arg_jt, 16)
@@ -411,15 +412,15 @@ extern const int m15_rout_count;
                             continue
                     has_non_rts_jt = True
                     break
-                base_bad = (polls_ppustatus(txt) or is_delay_loop or has_non_rts_jt or
-                            any(hw in txt for hw in ('0x2000', '0x2001', '0x2002', '0x2003', '0x2004', '0x2005', '0x2006', '0x2007',
-                                                     '0x4014', '0x4011', '0x4016', '0x4017', '0xFFB', '0xFFC')))
+                base_bad = (polls_ppustatus(txt_code) or is_delay_loop or has_non_rts_jt or
+                            any(hw in txt_code for hw in ('0x2000', '0x2001', '0x2002', '0x2003', '0x2004', '0x2005', '0x2006', '0x2007',
+                                                          '0x4014', '0x4011', '0x4016', '0x4017', '0xFFB', '0xFFC')))
                 bad = base_bad or has_var_loop
                 # Only allow variable-cycle loops in GAMEPLAY_SAFE when explicitly instrumented with m15_delay_cycles()
                 gp_bad = base_bad or (has_var_loop and not has_exact_delay)
                 # Resolve constant far_call(m, y, x) targets (e.g. `x = 0x12; y = 0x05; far_call(m, y, x)` or `m->y = ...`)
-                if not gp_bad and 'far_call' in txt:
-                    fc_calls = list(re.finditer(r'\bfar_call\s*\(\s*m\s*,\s*([^,)]+)\s*,\s*([^)]+)\)', txt))
+                if not gp_bad and 'far_call' in txt_code:
+                    fc_calls = list(re.finditer(r'\bfar_call\s*\(\s*m\s*,\s*([^,)]+)\s*,\s*([^)]+)\)', txt_code))
                     for mf in fc_calls:
                         b_arg = mf.group(1).strip()
                         s_arg = mf.group(2).strip()
@@ -428,13 +429,13 @@ extern const int m15_rout_count;
                         if re.match(r'^(?:0x[0-9a-fA-F]+|\d+)$', b_arg):
                             b_val = int(b_arg, 0)
                         elif re.match(r'^(?:m->)?[A-Za-z_]\w*$', b_arg):
-                            m_as = list(re.finditer(r'(?<![A-Za-z0-9_])%s\s*=\s*(0x[0-9a-fA-F]+|\d+)\s*;' % re.escape(b_arg), txt[:mf.start()]))
+                            m_as = list(re.finditer(r'(?<![A-Za-z0-9_])%s\s*=\s*(0x[0-9a-fA-F]+|\d+)\s*;' % re.escape(b_arg), txt_code[:mf.start()]))
                             if m_as:
                                 b_val = int(m_as[-1].group(1), 0)
                         if re.match(r'^(?:0x[0-9a-fA-F]+|\d+)$', s_arg):
                             s_val = int(s_arg, 0)
                         elif re.match(r'^(?:m->)?[A-Za-z_]\w*$', s_arg):
-                            m_as = list(re.finditer(r'(?<![A-Za-z0-9_])%s\s*=\s*(0x[0-9a-fA-F]+|\d+)\s*;' % re.escape(s_arg), txt[:mf.start()]))
+                            m_as = list(re.finditer(r'(?<![A-Za-z0-9_])%s\s*=\s*(0x[0-9a-fA-F]+|\d+)\s*;' % re.escape(s_arg), txt_code[:mf.start()]))
                             if m_as:
                                 s_val = int(m_as[-1].group(1), 0)
                         if b_val is None or s_val is None or b_val >= 0x18 or s_val >= 0x80:
@@ -448,8 +449,8 @@ extern const int m15_rout_count;
                             gp_bad = True
                             break
                         deps.append((tb, ta))
-                decls = find_local_decls(txt)
-                for nm in re.findall(r'\b([A-Za-z_]\w*)\s*\(\s*m\s*\)', txt):
+                decls = find_local_decls(txt_code)
+                for nm in re.findall(r'\b([A-Za-z_]\w*)\s*\(\s*m\s*\)', txt_code):
                     if nm in RESERVED or nm in ram_syms or nm in decls:
                         continue
                     ta = nm2a.get(nm)
