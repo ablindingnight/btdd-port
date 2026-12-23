@@ -27,6 +27,7 @@
 /* Forward declarations for all routines in bank 3 */
 void b3_clear_apu_status_and_write_silence(M6 *m);
 void b3_clear_entity_active_flag_and_call_handler(M6 *m);
+void b3_dispatch_b3_slot1e_enemy_spawn(M6 *m);
 void b3_dmc_sample_player_tick(M6 *m);
 void b3_e_8d5a(M6 *m);
 void b3_e_8d5b(M6 *m);
@@ -91,7 +92,6 @@ void b3_sub_8003(M6 *m);
 void b3_sub_8009(M6 *m);
 void b3_sub_8018(M6 *m);
 void b3_sub_801b(M6 *m);
-void b3_sub_801e(M6 *m);
 void b3_sub_8021(M6 *m);
 void b3_sub_802a(M6 *m);
 void b3_sub_802d(M6 *m);
@@ -181,7 +181,7 @@ void b3_sub_8003(M6 *m)
 }
 
 /* sub_801e (bank 3 $801E-$8020) */
-void b3_sub_801e(M6 *m) {
+void b3_dispatch_b3_slot1e_enemy_spawn(M6 *m) {
     b3_e_d0ed(m);
 }
 

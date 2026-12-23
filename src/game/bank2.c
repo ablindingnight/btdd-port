@@ -26,8 +26,8 @@
 
 /* Forward declarations for all routines in bank 2 */
 void b2_code_fc94(M6 *m);
+void b2_dispatch_b2_slot1b_spawn_init(M6 *m);
 void b2_e_f67e(M6 *m);
-void b2_e_fd79(M6 *m);
 void b2_e_ffcd(M6 *m);
 void b2_init_stage2_ship_entity_fields(M6 *m);
 void b2_load_entity_state_from_stage_table(M6 *m);
@@ -44,7 +44,6 @@ void b2_sub_800f(M6 *m);
 void b2_sub_8012(M6 *m);
 void b2_sub_8015(M6 *m);
 void b2_sub_8018(M6 *m);
-void b2_sub_801b(M6 *m);
 void b2_sub_801e(M6 *m);
 void b2_sub_8021(M6 *m);
 void b2_sub_8024(M6 *m);
@@ -72,16 +71,10 @@ void b2_update_stage5_entity_z_from_flags_and_x(M6 *m);
 
 void b2_code_fc94(M6 *m) { m6_call(m, 0xFC94u); }
 void b2_e_f67e(M6 *m) { m6_call(m, 0xF67Eu); }
-void b2_e_fd79(M6 *m) { m6_call(m, 0xFD79u); }
 void b2_e_ffcd(M6 *m) { m6_call(m, 0xFFCDu); }
 void b2_sub_efb4(M6 *m) { b2_load_stage5_entity_data_from_table(m); }
 void b2_sub_f3e0(M6 *m) { b2_init_stage2_ship_entity_fields(m); }
 void b2_sub_f60f(M6 *m) { b2_load_entity_state_from_stage_table(m); }
-
-/* sub_8003 (bank 2 $8003-$8005) */
-void b2_sub_8003(M6 *m) {
-    b2_e_fd79(m);
-}
 
 /* sub_8006 (bank 2 $8006-$8008) */
 void b2_sub_8006(M6 *m) {
@@ -125,7 +118,7 @@ void b2_sub_8018(M6 *m) {
 }
 
 /* sub_801b (bank 2 $801B-$801D) */
-void b2_sub_801b(M6 *m) {
+void b2_dispatch_b2_slot1b_spawn_init(M6 *m) {
     b2_sub_f60f(m);
     return;
 }
@@ -1214,75 +1207,124 @@ void b2_loc_fc8f(M6 *m) {
     return;
 }
 
-/* sub_fd44 (bank 2 $FD44-$FD4F) */
-void b2_sub_fd44(M6 *m) {
-    uint8_t saved = RAM(0x34);
-    // pha
-    // ldy #$04
-    far_call(m, 0x04, m->x);
-    // pla
-    m->a = saved;
-    m->z = (m->a == 0);
-    m->n = (m->a & 0x80) != 0;
-    // sta $34
-    RAM(0x34) = m->a;
-}
-
-#undef ptr_lo
-/* load_stage3_shaft_entity_sprite_data (bank 2 $FD50-$FD6B) */
-void b2_load_stage3_shaft_entity_sprite_data(M6 *m) {
-    // Use the lower 3 bits of the game timer as an index into the ROM pointer table.
-    uint8_t timer_idx = RAM(game_timer) & 0x07;
-    
-    // Fetch the low and high bytes of the target pointer from ROM.
-    uint8_t ptr_lo = bus_read(m, 0xFD3C + timer_idx);
-    uint8_t ptr_hi = bus_read(m, 0xFD34 + timer_idx);
-    
-    // Store the pointer in the global pointer variables.
-    RAM(ptr_1f) = ptr_lo;
-    RAM(ptr_1f_hi) = ptr_hi;
-    
-    // Copy 20 bytes from the ROM pointer into the entity buffer.
-    uint16_t src_addr = ptr_lo | ((uint16_t)ptr_hi << 8);
-    uint8_t y;
-    for (y = 0; y < 0x14; y++) {
-        RAM(unknown_0700 + y) = bus_read(m, src_addr + y);
-    }
-    
-    // Set the required output registers.
-    m->y = y;
-    m->c = 1;
-}
-#define ptr_lo 0x00AEu
-
-/* update_stage1_ship_entity_sprite_buffer (bank 2 $FD6C-$FE06) */
-void b2_update_stage1_ship_entity_sprite_buffer(M6 *m)
-{
-    uint8_t a = m->a, x = m->x, y = 0x5C;
-    RAM(unknown_00a2) = x;
-    RAM(ptr_a3) = a;
-    a = bus_read(m, (uint16_t)(0xFF08 + y));
-    RAM(zp_temp_1b) = a;
-    a = bus_read(m, (uint16_t)(0xFF07 + y));
-    y = a;
-    x = 0x00;
-    do {
-        a = y;
-        RAM(0x0796 + x) = a;
-        y++;
-        RAM(0x0797 + x) = RAM(zp_temp_1b);
-        a = x;
-        a = (uint8_t)(a + 0x06);
-        x = a;
-    } while (a < 0x60);
-    m->a = a; m->x = x; m->y = y;
-    m->c = 1; m->z = 1; m->n = 0;
-#ifdef BTDD_M15_API_H
-    m15_delay_cycles(m, 534);
-#endif
-}
-
 /* sub_ff80 (bank 2 $FF80-$FF83) */
 void b2_sub_ff80(M6 *m) {
     bus_write(m, 0xFFB3, m->a);
+}
+
+/* ---- Native C hardware shell (b2_wave9_sprites.c) ---- */
+/* M15_SHELL: bank 2 GAMEPLAY $8003 $FD44 $FD50 $FD6C */
+/* Private M15 Wave 9 native C Bank 2 per-frame sprite CHR staging ($8003 -> $FD79, $FD44, $FD50, $FD6C).
+ * Eliminates #6 hot interpreted routine (151K+ Stage 1 instructions = 3.4%!).
+ * Never commit or ship (lives in gitignored private/m6/shell/). */
+
+
+void b2_sub_fd44(M6 *m)
+{
+    uint8_t saved_34 = RAM(0x0034u);
+    far_call(m, 0x04u, m->x);
+    RAM(0x0034u) = saved_34;
+    m->a = saved_34;
+    m->z = (saved_34 == 0);
+    m->n = (saved_34 >> 7) & 1u;
+}
+
+void b2_load_stage3_shaft_entity_sprite_data(M6 *m)
+{
+    uint8_t y = (uint8_t)(RAM(game_timer) & 0x07u);
+    uint8_t lo = m15_rom_read(m, 2, (uint16_t)(0xFD3Cu + y));
+    uint8_t hi = m15_rom_read(m, 2, (uint16_t)(0xFD34u + y));
+    RAM(ptr_1f) = lo;
+    RAM(ptr_1f_hi) = hi;
+    uint16_t base = (uint16_t)lo | ((uint16_t)hi << 8);
+    for (uint8_t i = 0; i < 0x14u; i++) {
+        RAM(0x0700u + i) = bus_read(m, (uint16_t)(base + i));
+    }
+    m->y = 0x14u;
+    m->c = 1u; m->z = 1; m->n = 0;
+    m15_delay_cycles(m, 340);
+}
+
+static void stage_sprite_chr_rows(M6 *m, uint8_t x, uint8_t a, uint8_t y, uint8_t c)
+{
+    RAM(0x00A2u) = x;
+    RAM(ptr_a3) = a;
+    if (c) {
+        RAM(zp_temp_1b) = m15_rom_read(m, 2, (uint16_t)(0xFF08u + y));
+        y = m15_rom_read(m, 2, (uint16_t)(0xFF07u + y));
+    } else {
+        RAM(zp_temp_1b) = m15_rom_read(m, 2, (uint16_t)(0xFE08u + y));
+        y = m15_rom_read(m, 2, (uint16_t)(0xFE07u + y));
+    }
+    uint8_t ix = 0x00u;
+    do {
+        RAM(0x0796u + ix) = y;
+        y++;
+        RAM(0x0797u + ix) = RAM(zp_temp_1b);
+        ix = (uint8_t)(ix + 0x06u);
+    } while (ix < 0x60u);
+    m->a = ix; m->x = ix; m->y = y;
+    m->c = 1u; m->z = 1; m->n = 0;
+    m15_delay_cycles(m, 534);
+}
+
+void b2_update_stage1_ship_entity_sprite_buffer(M6 *m)
+{
+    stage_sprite_chr_rows(m, m->x, m->a, 0x5Cu, 1u);
+}
+
+void b2_e_fd79(M6 *m)
+{
+    uint8_t a, x, y, c;
+    if (RAM(0x00E3u) != 0) {
+        RAM(0x00C2u) = 0x90u;
+        m->a = 0x90u; m->z = 0; m->n = 1;
+        m15_delay_cycles(m, 20);
+        return;
+    }
+    a = RAM(level_load_step);
+    if (a == 0x03u) {
+        if ((a & RAM(game_timer)) == 0) {
+            m->x = 0x15u;
+            b2_sub_fd44(m);
+            stage_sprite_chr_rows(m, 0x10u, 0x10u, 0x5Cu, 1u);
+            return;
+        }
+    } else if (a == 0x08u) {
+        m->x = 0x27u;
+        b2_sub_fd44(m);
+    } else if (a == 0x02u) {
+        RAM(0x00C2u) = 0x81u;
+        b2_load_stage3_shaft_entity_sprite_data(m);
+        if ((RAM(game_timer) & 0x01u) != 0) {
+            RAM(0x00C2u)--;
+            m->a = RAM(game_timer) >> 1;
+            m->c = 1u;
+            m->z = (RAM(0x00C2u) == 0);
+            m->n = (RAM(0x00C2u) >> 7) & 1u;
+            m15_delay_cycles(m, 65);
+            return;
+        }
+    }
+    /* @LFDAF */
+    RAM(0x00C3u)++;
+    x = 0x00u;
+    if (RAM(0x03B7u) != RAM(0x03D2u)) {
+        x = 0x01u;
+        if (RAM(0x03B6u) != RAM(ent_sprite_frame)) {
+            x = (uint8_t)(RAM(0x00C3u) & 0x01u);
+        }
+    }
+    a = RAM(0x03B6u + x);
+    RAM(ent_sprite_frame + x) = a;
+    c = (a >> 7) & 1u;
+    y = (uint8_t)(a << 1);
+    RAM(zp_temp_1b) = (uint8_t)((a << 1) | c);
+    /* Exact 6502: asl a (c = old bit7(a)); tay; lda #$10; rol zp_temp_1b (new c = old bit7(a)!) */
+    stage_sprite_chr_rows(m, x, 0x10u, y, c);
+}
+
+void b2_sub_8003(M6 *m)
+{
+    b2_e_fd79(m);
 }

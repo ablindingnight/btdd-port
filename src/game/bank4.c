@@ -25,6 +25,7 @@
 #endif
 
 /* Forward declarations for all routines in bank 4 */
+void b4_add_camera_y_signed_delta(M6 *m);
 void b4_build_stage4_chr_tile_buffer(M6 *m);
 void b4_clamp_stage1_ship_camera_x(M6 *m);
 void b4_clamp_stage2_ship_camera_x(M6 *m);
@@ -33,22 +34,16 @@ void b4_clear_stage5_entity_fields(M6 *m);
 void b4_code_80c9(M6 *m);
 void b4_draw_metasprite(M6 *m);
 void b4_e_ab4d(M6 *m);
-void b4_e_abb7(M6 *m);
-void b4_e_ac33(M6 *m);
 void b4_e_ada2(M6 *m);
-void b4_e_b427(M6 *m);
-void b4_e_b4bb(M6 *m);
 void b4_e_b622(M6 *m);
 void b4_e_b6ff(M6 *m);
 void b4_e_b749(M6 *m);
 void b4_e_b74d(M6 *m);
-void b4_e_b7e4(M6 *m);
 void b4_e_b8d5(M6 *m);
 void b4_e_c5a5(M6 *m);
 void b4_e_c5d4(M6 *m);
 void b4_e_c62f(M6 *m);
 void b4_e_c88f(M6 *m);
-void b4_e_c896(M6 *m);
 void b4_entity_interaction_handler(M6 *m);
 void b4_invoke_player_1_input_handler(M6 *m);
 void b4_load_entity_sprite_data_and_set_state(M6 *m);
@@ -81,13 +76,10 @@ void b4_sub_abb5(M6 *m);
 void b4_sub_abc3(M6 *m);
 void b4_sub_af7c(M6 *m);
 void b4_sub_b3a0(M6 *m);
-void b4_sub_b465(M6 *m);
 void b4_sub_b4a8(M6 *m);
 void b4_sub_b618(M6 *m);
 void b4_sub_b75d(M6 *m);
 void b4_sub_b76e(M6 *m);
-void b4_sub_b78a(M6 *m);
-void b4_sub_b8d1(M6 *m);
 void b4_sub_b947(M6 *m);
 void b4_sub_c597(M6 *m);
 void b4_sub_c59c(M6 *m);
@@ -105,31 +97,25 @@ void b4_update_stage2_ship_camera_x_and_call_handlers(M6 *m);
 void b4_update_stage2_ship_scroll_gate_and_call_handler(M6 *m);
 void b4_update_stage4_space_entity_y_from_camera(M6 *m);
 void b4_update_stage5_entity_z_and_x_flags(M6 *m);
+void b4_update_stage_camera_and_scroll(M6 *m);
+
+void b4_sub_ab2e(M6 *m);
 
 void b4_code_80c9(M6 *m) { m6_call(m, 0x80C9u); }
 void b4_e_ab4d(M6 *m) { m6_call(m, 0xAB4Du); }
-void b4_e_abb7(M6 *m) { m6_call(m, 0xABB7u); }
-void b4_e_ac33(M6 *m) { m6_call(m, 0xAC33u); }
 void b4_e_ada2(M6 *m) { m6_call(m, 0xADA2u); }
-void b4_e_b427(M6 *m) { (void)m; }
-void b4_e_b4bb(M6 *m) { m6_call(m, 0xB4BBu); }
-void b4_e_b622(M6 *m) { m6_call(m, 0xB622u); }
-void b4_e_b6ff(M6 *m) { m6_call(m, 0xB6FFu); }
 void b4_e_b749(M6 *m) { m6_call(m, 0xB749u); }
 void b4_e_b74d(M6 *m) { m6_call(m, 0xB74Du); }
-void b4_e_b7e4(M6 *m) { m6_call(m, 0xB7E4u); }
-void b4_e_b8d5(M6 *m) { m6_call(m, 0xB8D5u); }
 void b4_e_c5a5(M6 *m) { m6_call(m, 0xC5A5u); }
 void b4_e_c5d4(M6 *m) { m6_call(m, 0xC5D4u); }
 void b4_e_c62f(M6 *m) { m6_call(m, 0xC62Fu); }
 void b4_e_c88f(M6 *m) { m6_call(m, 0xC88Fu); }
-void b4_e_c896(M6 *m) { m6_call(m, 0xC896u); }
+void b4_sub_ab2e(M6 *m) { b4_update_stage5_entity_z_and_x_flags(m); }
 void b4_sub_ab62(M6 *m) { b4_clear_stage5_entity_fields(m); }
 void b4_sub_ab77(M6 *m) { b4_update_entity_position_and_state(m); }
 void b4_sub_abb5(M6 *m) { b4_invoke_player_1_input_handler(m); }
 void b4_sub_abc3(M6 *m) { b4_entity_interaction_handler(m); }
 void b4_sub_af7c(M6 *m) { b4_build_stage4_chr_tile_buffer(m); }
-void b4_sub_b465(M6 *m) { b4_update_stage2_ship_camera_x_and_call_handlers(m); }
 void b4_sub_b947(M6 *m) { b4_load_stage5_entity_metasprite_data(m); }
 void b4_sub_c691(M6 *m) { b4_update_entity_metasprite_data_and_render(m); }
 void b4_sub_c706(M6 *m) { b4_update_entity_sprite_buffer_and_render(m); }
@@ -145,11 +131,6 @@ void b4_sub_8003(M6 *m)
 void b4_sub_8006(M6 *m)
 {
     b4_process_entity_render_data(m);
-}
-
-/* sub_800f (bank 4 $800F-$8011) */
-void b4_sub_800f(M6 *m) {
-    b4_e_b7e4(m);
 }
 
 /* sub_8012 (bank 4 $8012-$8014) */
@@ -466,22 +447,6 @@ void b4_update_entity_position_and_state(M6 *m) {
 
     // Tail jump to sub_abb5
     b4_sub_abb5(m); return;
-}
-
-/* invoke_player_1_input_handler (bank 4 $ABB5-$ABC2) */
-void b4_invoke_player_1_input_handler(M6 *m) {
-    // Store the current accumulator value in a temporary RAM location
-    RAM(tmp_3f) = m->a;
-
-    // Call the far routine in bank 3, using the current X register as the slot index
-    far_call(m, 3, m->x);
-
-    // Load player 1's input byte into the X register
-    m->x = RAM(player_1_input);
-
-    // Clear the accumulator and store it in another temporary RAM location
-    m->a = 0;
-    RAM(tmp_34) = m->a;
 }
 
 /* entity_interaction_handler (bank 4 $ABC3-$ACEB) */
@@ -1061,60 +1026,6 @@ L_B425:
     m->a = a; m->y = y;
 }
 
-/* update_stage2_ship_scroll_gate_and_call_handler (bank 4 $B428-$B461) */
-void b4_update_stage2_ship_scroll_gate_and_call_handler(M6 *m) {
-    // Check stage 2 timer for the current entity
-    m->a = RAM(ent_title_screen_stage + m->x);
-    if (m->a != 0) {
-        b4_e_b427(m);
-        return;
-    }
-
-    // Check tmp_c7; early return if non-zero and less than 0x10
-    m->a = RAM(tmp_c7);
-    if (m->a != 0 && m->a < 0x10) {
-        b4_e_b4bb(m);
-        return;
-    }
-
-    // Iterate over entities y=1 down to 0
-    for (m->y = 1; m->y != 0xFF; m->y--) {
-        uint8_t field = RAM(ent_field_3c2 + m->y);
-        if (field != 0) {
-            uint8_t flags = RAM(unknown_0539 + m->y);
-            if ((flags & 0x40) == 0) {
-                b4_sub_b465(m);
-                return;
-            }
-        }
-    }
-
-    // Combine stage timer and unknown_00cb
-    m->a = RAM(ent_stage_2_timer) | RAM(unknown_00cb);
-    if (m->a != 0) {
-        b4_e_b4bb(m);
-        return;
-    }
-
-    // Update scroll gate and unknown_0039
-    RAM(scroll_gate) = m->a;
-    m->a = 0x16;
-    RAM(unknown_0039) = m->a;
-
-    // Prepare and execute far call to bank 3, slot 3
-    m->x = 3;
-    m->y = 3;
-    far_call(m, 0x03, 0x03);
-
-    // Clear accumulator and write to tmp_34
-    m->a = 0;
-    RAM(tmp_34) = m->a;
-
-    // Final jump to e_b4bb
-    b4_e_b4bb(m);
-    return;
-}
-
 /* update_stage2_ship_camera_x_and_call_handlers (bank 4 $B465-$B4A7) */
 void b4_update_stage2_ship_camera_x_and_call_handlers(M6 *m)
 {
@@ -1258,229 +1169,6 @@ void b4_loc_b50f(M6 *m) {
     return;
 }
 
-/* loc_b510 (bank 4 $B510-$B617) */
-void b4_loc_b510(M6 *m)
-{
-    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = m->z, n = m->n, v = m->v, tmp;
-    unsigned sum;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-    b4_e_b622(m);
-    x = m->x; v = m->v;
-    if (RAM(unknown_00e5) == 0)
-        goto L_B517;
-L_B517:
-    a = 0x00;
-    RAM(unknown_00e4) = a;
-    RAM(unknown_00e6) = a;
-    y = RAM(unknown_00e5);
-    if (y == 0) {
-        m->a = a; m->x = x; m->y = y;
-        b4_loc_b50f(m);
-        return;
-    }
-    a = RAM(unknown_00e9);
-    if (a != 0) {
-        m->a = a; m->x = x; m->y = y;
-        b4_loc_b50f(m);
-        return;
-    }
-    a = RAM(ent_speed + y);
-    a |= RAM(ent_move_dir + y);
-    if (a == 0) {
-        m->a = a; m->x = x; m->y = y;
-        b4_loc_b50f(m);
-        return;
-    }
-    a = RAM(ent_flags_4a3 + y);
-    y = 0x01;
-    if ((uint8_t)(a & 0x03) == 0)
-        RAM(unknown_00e6) = y;
-    do {
-        if (RAM(ent_field_3c2 + y) != 0) {
-            a = RAM(ent_is_boss + y);
-            if (a == 0) {
-                m->a = a; m->x = x; m->y = y;
-                b4_loc_b50f(m);
-                return;
-            }
-        }
-        y--;
-    } while ((y & 0x80) == 0);
-    y = RAM(unknown_00e5 + 3);
-    a = RAM(ent_field_50c + y);
-    if ((a & 0x80) == 0) {
-        x = RAM(camera_x_hi);
-        if (x >= 0x24) {
-            x = RAM(camera_y_hi);
-            if (x != 0x15)
-                goto L_B588;
-            tmp = 0x02;
-            c = (a >= tmp);
-            z = (a == tmp);
-            if (z) {
-                a = 0xA4;
-                x = 0x15;
-                m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
-                b4_invoke_player_1_input_handler(m);
-                a = m->a; x = m->x; y = m->y; v = m->v;
-            }
-            if (a >= 0x20) {
-                tmp = 0x7F;
-                c = (a >= tmp);
-                z = (a == tmp);
-                if (z) {
-                    a = 0x0F;
-                    RAM(unknown_0039) = a;
-                    x = 0x03;
-                    z = (x == 0);
-                    n = (x >> 7) & 1;
-                    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-                    b4_e_abb7(m);
-                    x = m->x;
-                    a = 0x01;
-                }
-                if ((uint8_t)(a & 0x03) != 0)
-                    goto L_B580;
-                a = RAM(camera_x_lo);
-                a ^= 0x04;
-                RAM(camera_x_lo) = a;
-            }
-L_B580:
-            y = RAM(unknown_00e5 + 3);
-            a = RAM(ent_field_50c + y);
-            a = (uint8_t)(a - 0x01);
-        }
-L_B588:
-        a = (uint8_t)(a + 0x02);
-        RAM(ent_field_50c + y) = a;
-        tmp = 0x30;
-        c = (a >= tmp);
-        if (c) {
-            a = RAM(ent_z + y);
-            tmp = (uint8_t)((a >> 1) | (c << 7));
-            c = a & 1;
-            a = tmp;
-            if (!c)
-                goto L_B5A0;
-            a = RAM(ent_x + y);
-            tmp = 0x02;
-            sum = (unsigned)a - tmp - (unsigned)(1 - c);
-            a = (uint8_t)sum;
-            RAM(ent_x + y) = a;
-        }
-L_B5A0:
-        a = RAM(ent_flags_4a3 + y);
-        a &= 0x03;
-        if (a != 0) {
-            m->a = a; m->x = x; m->y = y;
-            return;
-        }
-        a = RAM(camera_x_lo);
-        z = (a == 0);
-        n = (a >> 7) & 1;
-        if (z) {
-            m->a = a; m->x = x; m->y = y;
-            return;
-        }
-        if (!n) {
-            RAM(camera_x_lo)--;
-            m->a = a; m->x = x; m->y = y;
-            return;
-        }
-        tmp = (uint8_t)(RAM(camera_x_lo) + 1);
-        RAM(camera_x_lo) = tmp;
-        z = (tmp == 0);
-        if (!z) {
-            m->a = a; m->x = x; m->y = y;
-            return;
-        }
-        tmp = (uint8_t)(RAM(camera_x_hi) + 1);
-        RAM(camera_x_hi) = tmp;
-        z = (tmp == 0);
-        if (!z) {
-            m->a = a; m->x = x; m->y = y;
-            return;
-        }
-    }
-    a = RAM(ent_move_dir + y);
-    tmp = 0x01;
-    sum = (unsigned)a - tmp;
-    c = (sum < 0x100);
-    a = (uint8_t)sum;
-    RAM(ent_move_dir + y) = a;
-    a = RAM(ent_speed + y);
-    tmp = 0x00;
-    sum = (unsigned)a - tmp - (unsigned)(1 - c);
-    v = (((a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-    c = (sum < 0x100);
-    a = (uint8_t)sum;
-    RAM(ent_speed + y) = a;
-    a = RAM(ent_flags_4a3 + y);
-    if ((uint8_t)(a & 0x03) != 0) {
-        a = 0x9F;
-        z = (a == 0);
-        n = (a >> 7) & 1;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-        b4_e_ac33(m);
-        y = m->y;
-        x = RAM(unknown_00e5 + 3);
-        a = 0x01;
-        RAM(ent_field_5a2 + x) = a;
-        tmp = (uint8_t)(RAM(camera_x_lo) + 1);
-        RAM(camera_x_lo) = tmp;
-        z = (tmp == 0);
-        if (z)
-            RAM(camera_x_hi)++;
-        tmp = (uint8_t)(RAM(ent_x + x) + 1);
-        RAM(ent_x + x) = tmp;
-        z = (tmp == 0);
-        if (!z) {
-            m->a = a; m->x = x; m->y = y;
-            return;
-        }
-        RAM(ent_x_hi + x)++;
-        m->a = a; m->x = x; m->y = y;
-        return;
-    }
-    y = 0x01;
-    RAM(zp_temp_1b) = y;
-    a = RAM(camera_x_hi);
-    tmp = 0x27;
-    c = (a >= tmp);
-    z = (a == tmp);
-    if (z)
-        RAM(zp_temp_1b)++;
-    do {
-        a = RAM(ent_field_3c2 + y);
-        if (a != 0) {
-            a = RAM(ent_z + y);
-            tmp = RAM(zp_temp_1b);
-            sum = (unsigned)a - tmp;
-            c = (sum < 0x100);
-            a = (uint8_t)sum;
-            RAM(ent_z + y) = a;
-            a = RAM(ent_z_hi + y);
-            tmp = 0x00;
-            sum = (unsigned)a - tmp - (unsigned)(1 - c);
-            v = (((a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-            c = (sum < 0x100);
-            a = (uint8_t)sum;
-            RAM(ent_z_hi + y) = a;
-        }
-        y--;
-    } while ((y & 0x80) == 0);
-    RAM(unknown_00e6) = y;
-    y++;
-    x = RAM(zp_temp_1b);
-    z = (x == 0);
-    n = (x >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-    b4_e_b8d5(m);
-    a = m->a; x = m->x; y = m->y;
-    m->a = a; m->x = x; m->y = y;
-    b4_sub_b618(m);
-}
-
 /* sub_b618 (bank 4 $B618-$B713) */
 void b4_sub_b618(M6 *m)
 {
@@ -1621,7 +1309,7 @@ void b4_sub_b76e(M6 *m)
 }
 
 /* sub_b78a (bank 4 $B78A-$B856) */
-void b4_sub_b78a(M6 *m) {
+void b4_update_stage_camera_and_scroll(M6 *m) {
     b4_loc_b510(m);
 }
 
@@ -1662,7 +1350,7 @@ void b4_clamp_stage1_ship_camera_x(M6 *m) {
 }
 
 /* sub_b8d1 (bank 4 $B8D1-$B8F8) */
-void b4_sub_b8d1(M6 *m) {
+void b4_add_camera_y_signed_delta(M6 *m) {
     m->x = 0xFF;
     m->y = 0xFF;
 
@@ -2493,260 +2181,757 @@ L_C787:
     b4_draw_metasprite(m);
 }
 
-/* draw_metasprite (bank 4 $C7B0-$C8C8) */
+/* ---- Native C hardware shell (b4_wave9_camera.c) ---- */
+/* M15_SHELL: bank 4 GAMEPLAY $800F $ABB5 $B428 $B510 $C7B0 */
+/* Private M15 Wave 9 native C Bank 4 camera/scroll & metasprite routines:
+ *   - $ABB5 invoke_player_1_input_handler + b4_e_abb7 + b4_e_ac33 (Bank 3 SFX far_call preserving $88)
+ *   - $B510 loc_b510 + b4_e_b622 + b4_e_b8d5 -> unlocks #17 b4:$B78A update_stage_camera_and_scroll!
+ *   - $C7B0 draw_metasprite + b4_e_c896 -> cycle-instrumented metasprite renderer (unlocks 16 routines!)
+ * Never commit or ship (lives in gitignored private/m6/shell/). */
+
+
+/* =========================================================================
+ * Bank 3 SFX Dispatch Helpers ($ABB5, $ABB7, $AC33)
+ * ========================================================================= */
+
+void b4_e_abb7(M6 *m)
+{
+    far_call(m, 0x03u, m->x);
+    m->x = RAM(0x0088u);
+    m->a = 0x00u;
+    RAM(0x0034u) = 0x00u;
+    m->z = 1;
+    m->n = 0;
+}
+
+void b4_invoke_player_1_input_handler(M6 *m)
+{
+    RAM(0x003Fu) = m->a;
+    b4_e_abb7(m);
+}
+
+void b4_e_ac33(M6 *m)
+{
+    m->x = 0x0Cu;
+    b4_invoke_player_1_input_handler(m);
+}
+
+/* =========================================================================
+ * Camera & Scroll Helpers ($B8D5, $B622, $B510)
+ * ========================================================================= */
+
+void b4_e_b8d5(M6 *m)
+{
+    uint8_t x = m->x, y = m->y;
+    unsigned sum = (unsigned)x + RAM(camera_y_lo);
+    uint8_t c = (sum > 0xFFu) ? 1u : 0u;
+    RAM(camera_y_lo) = (uint8_t)sum;
+    sum = (unsigned)y + RAM(camera_y_hi) + c;
+    RAM(camera_y_hi) = (uint8_t)sum;
+
+    uint8_t a;
+    if ((x & 0x80u) != 0) {
+        sum = (unsigned)x + RAM(0x0089u);
+        a = (uint8_t)sum;
+        if (a >= 0xF0u)
+            a = (uint8_t)(a - 0x10u);
+    } else {
+        sum = (unsigned)x + RAM(0x0089u);
+        a = (uint8_t)sum;
+        if (a >= 0xF0u)
+            a = (uint8_t)(a + 0x10u);
+    }
+    RAM(0x0089u) = a;
+    m->a = a; m->z = (a == 0); m->n = (a >> 7) & 1u;
+}
+
+void b4_e_b622(M6 *m)
+{
+    uint8_t a, x, y, c;
+    unsigned sum;
+
+    a = RAM(0x00A9u);
+    if (a != 0) {
+        RAM(0x00A9u) = (uint8_t)(a - 1u);
+        if (a == 0x1Eu) {
+            m->a = a; m->c = 1u; m->z = 1; m->n = 0;
+            return;
+        }
+    }
+    x = RAM(0x00E4u);
+    if (x != 0) {
+        y = (x & 0x80u) ? 0xFFu : 0x00u;
+        goto L_B6FE;
+    }
+
+    if (RAM(ent_type) != 0) {
+        a = RAM(ent_pos_x);
+        RAM(zp_temp_1b) = a;
+        if (RAM(0x03C3u) != 0) {
+            sum = (unsigned)a + RAM(0x0486u);
+            c = (sum > 0xFFu) ? 1u : 0u;
+            a = (uint8_t)(((uint8_t)sum >> 1) | (c << 7));
+            RAM(zp_temp_1b) = a;
+            a = RAM(ent_pos_x);
+            if (a < RAM(0x0486u))
+                a = RAM(0x0486u);
+        }
+    } else {
+        if (RAM(0x03C3u) == 0) {
+            m->a = 0; m->z = 1; m->n = 0;
+            return;
+        }
+        a = RAM(0x0486u);
+        RAM(zp_temp_1b) = a;
+    }
+
+    RAM(tmp_1c) = a;
+    x = RAM(0x0010u);
+    if (x == 0x09u)
+        goto L_B6D7;
+    if (x == 0x08u) {
+        y = a;
+        RAM(zp_temp_1b) = (uint8_t)(RAM(zp_temp_1b) - RAM(0x04FFu));
+        a = (uint8_t)(y - RAM(0x04FFu));
+        goto L_B6D7;
+    }
+    if (x == 0x06u || x == 0x05u) {
+        if (x == 0x05u) {
+            if (RAM(0x00BFu) != 0)
+                goto L_B6BF;
+            if ((RAM(0x008Eu) & 0x80u) != 0)
+                goto L_B70D;
+        }
+        a = RAM(zp_temp_1b);
+        if (a < 0x90u && a >= 0x70u) {
+            m->a = a; m->c = 1u; m->z = (a == 0x70u); m->n = 0;
+            return;
+        }
+        if (x < 0x03u || x >= 0x06u)
+            goto L_B6E1;
+        x = RAM(0x00A9u);
+        if (x == 0)
+            goto L_B6BF;
+        y = 0xFFu;
+        if (x >= 0x0Au) {
+            x = 0xFFu;
+            goto L_B6D2;
+        }
+        goto L_B6CB;
+    }
+    if (x == 0x02u) {
+        if (RAM(0x00E5u) == 0)
+            goto L_B6D7;
+        if ((RAM(0x00E6u) & 0x80u) == 0)
+            goto L_B6D7;
+        a = RAM(zp_temp_1b);
+        if (RAM(0x00A9u) != 0)
+            goto L_B6D7;
+    }
+
+L_B6BF:
+    if (a >= 0x90u)
+        goto L_B6D7;
+    y = 0xFFu;
+    x = 0xFDu;
+    if (a < 0x30u)
+        goto L_B6FE;
+L_B6CB:
+    x = 0xFEu;
+    if (a < 0x60u)
+        goto L_B6FE;
+    x++;
+L_B6D2:
+    if (a < 0x70u)
+        goto L_B6FE;
+    m->a = a; m->x = x; m->y = y; m->c = 1u; m->z = (a == 0x70u); m->n = 0;
+    return;
+
+L_B6D7:
+    if (RAM(0x00BFu) == 0 && RAM(0x0010u) == 0x05u) {
+        m->a = a; m->x = 0x05u; m->c = 1u; m->z = 1; m->n = 0;
+        return;
+    }
+L_B6E1:
+    x = 0x03u;
+    y = RAM(0x00A9u);
+    if (y != 0) {
+        if (y >= 0x0Au)
+            goto L_B6F6;
+        goto L_B6F1;
+    }
+    if (a >= 0xD0u)
+        goto L_B6FC;
+L_B6F1:
+    x--;
+    if (a >= 0xA0u)
+        goto L_B6FC;
+L_B6F6:
+    x = 0x01u;
+    if (a < 0x80u) {
+        m->a = a; m->x = x; m->y = y; m->c = 0u;
+        return;
+    }
+L_B6FC:
+    y = 0x00u;
+L_B6FE:
+    sum = (unsigned)x + RAM(0x008Du);
+    c = (sum > 0xFFu) ? 1u : 0u;
+    RAM(0x008Du) = (uint8_t)sum;
+    sum = (unsigned)y + RAM(0x008Eu) + c;
+    a = (uint8_t)sum;
+    RAM(0x008Eu) = a;
+    if (a != 0xFFu) {
+        m->a = a; m->x = x; m->y = y; m->z = 0; m->n = (a >> 7) & 1u;
+        return;
+    }
+L_B70D:
+    RAM(0x008Du) = 0x00u;
+    RAM(0x008Eu) = 0x00u;
+    m->a = 0x00u; m->x = x; m->y = y; m->z = 1; m->n = 0;
+}
+
+void b4_loc_b510(M6 *m)
+{
+    uint8_t a, x, y, c;
+    unsigned sum;
+
+    b4_e_b622(m);
+    RAM(0x00E4u) = 0x00u;
+    RAM(0x00E6u) = 0x00u;
+    y = RAM(0x00E5u);
+    if (y == 0 || RAM(0x00E9u) != 0) {
+        m->y = y;
+        m15_delay_cycles(m, 55);
+        return;
+    }
+    if ((RAM(ent_speed + y) | RAM(ent_move_dir + y)) == 0) {
+        m->y = y;
+        m15_delay_cycles(m, 65);
+        return;
+    }
+    a = RAM(ent_flags_4a3 + y);
+    y = 0x01u;
+    if ((a & 0x03u) == 0)
+        RAM(0x00E6u) = y;
+    do {
+        if (RAM(ent_type + y) != 0 && RAM(ent_is_boss + y) == 0) {
+            m->a = 0; m->y = y; m->z = 1; m->n = 0;
+            m15_delay_cycles(m, 85);
+            return;
+        }
+        y--;
+    } while ((y & 0x80u) == 0);
+
+    y = RAM(0x00E8u);
+    a = RAM(0x050Cu + y);
+    if ((a & 0x80u) == 0) {
+        if (RAM(0x008Eu) >= 0x24u && RAM(0x0090u) == 0x15u) {
+            if (a == 0x02u) {
+                m->a = 0xA4u; m->x = 0x15u; m->y = y;
+                b4_invoke_player_1_input_handler(m);
+            }
+            if (a >= 0x20u) {
+                if (a == 0x7Fu) {
+                    RAM(0x0039u) = 0x0Fu;
+                    m->x = 0x03u;
+                    b4_e_abb7(m);
+                    a = 0x01u;
+                }
+                if ((a & 0x03u) == 0)
+                    RAM(0x008Du) ^= 0x04u;
+            }
+            y = RAM(0x00E8u);
+            a = (uint8_t)(RAM(0x050Cu + y) - 1u);
+        }
+        a = (uint8_t)(a + 0x02u);
+        RAM(0x050Cu + y) = a;
+        if (a >= 0x30u) {
+            c = RAM(ent_z + y) & 1u;
+            if (c) {
+                RAM(ent_x + y) = (uint8_t)(RAM(ent_x + y) - 0x02u);
+            }
+        }
+        if ((RAM(ent_flags_4a3 + y) & 0x03u) == 0) {
+            a = RAM(0x008Du);
+            if (a != 0) {
+                if ((a & 0x80u) == 0) {
+                    RAM(0x008Du) = (uint8_t)(a - 1u);
+                } else {
+                    RAM(0x008Du) = (uint8_t)(a + 1u);
+                    if (RAM(0x008Du) == 0)
+                        RAM(0x008Eu)++;
+                }
+            }
+        }
+        m->y = y;
+        m15_delay_cycles(m, 140);
+        return;
+    }
+
+    /* @LB5B8 */
+    sum = (unsigned)RAM(ent_move_dir + y) - 1u;
+    c = (sum < 0x100u) ? 1u : 0u;
+    RAM(ent_move_dir + y) = (uint8_t)sum;
+    RAM(ent_speed + y) = (uint8_t)(RAM(ent_speed + y) - (1u - c));
+    if ((RAM(ent_flags_4a3 + y) & 0x03u) != 0) {
+        m->a = 0x9Fu; m->y = y;
+        b4_e_ac33(m);
+        x = RAM(0x00E8u);
+        RAM(ent_field_5a2 + x) = 0x01u;
+        RAM(0x008Du)++;
+        if (RAM(0x008Du) == 0) RAM(0x008Eu)++;
+        RAM(ent_x + x)++;
+        if (RAM(ent_x + x) == 0) RAM(0x03EFu + x)++;
+        m->x = x;
+        m15_delay_cycles(m, 150);
+        return;
+    }
+
+    y = 0x01u;
+    RAM(zp_temp_1b) = y;
+    if (RAM(0x008Eu) == 0x27u)
+        RAM(zp_temp_1b)++;
+    do {
+        if (RAM(ent_type + y) != 0) {
+            sum = (unsigned)RAM(ent_z + y) - RAM(zp_temp_1b);
+            c = (sum < 0x100u) ? 1u : 0u;
+            RAM(ent_z + y) = (uint8_t)sum;
+            RAM(0x042Bu + y) = (uint8_t)(RAM(0x042Bu + y) - (1u - c));
+        }
+        y--;
+    } while ((y & 0x80u) == 0);
+    RAM(0x00E6u) = y;
+    y++;
+    m->x = RAM(zp_temp_1b);
+    m->y = y;
+    b4_e_b8d5(m);
+    m15_delay_cycles(m, 165);
+}
+
+/* =========================================================================
+ * Metasprite Renderer ($C7B0, $C896)
+ * ========================================================================= */
+
+static uint8_t ptr1f_read(M6 *m, uint8_t y)
+{
+    uint16_t base = (uint16_t)RAM(ptr_1f) | ((uint16_t)RAM(ptr_1f_hi) << 8);
+    return bus_read(m, (uint16_t)(base + y));
+}
+
 void b4_draw_metasprite(M6 *m)
 {
-    uint8_t a = m->a, x = m->x, y, c = 0, z = 0, n = 0, v = m->v, tmp;
-    uint16_t ea;
+    uint8_t a = m->a, x = m->x, y = 0x00u, c = 0u;
     unsigned sum;
+    int sprites = 0;
+
     RAM(ptr_1f_hi) = a;
-    y = 0x00;
-    ea = (uint16_t)((RAM(ptr_1f) | ((uint16_t)RAM(ptr_1f_hi) << 8)) + y);
-    a = bus_read(m, ea);
-    if ((a & 0x80) == 0) {
-        a = RAM(tmp_1d);
-        RAM(zp_temp_91) = a;
-        ea = (uint16_t)((RAM(ptr_1f) | ((uint16_t)RAM(ptr_1f_hi) << 8)) + y);
-        tmp = bus_read(m, ea);
-        sum = (unsigned)a - tmp;
-        c = (sum < 0x100);
+    a = ptr1f_read(m, y);
+    if ((a & 0x80u) == 0) {
+        uint8_t s91 = RAM(tmp_1d);
+        RAM(zp_temp_91) = s91;
+        sum = (unsigned)s91 - a;
+        c = (sum < 0x100u) ? 1u : 0u;
         a = (uint8_t)sum;
         y++;
         RAM(tmp_1d) = a;
-        if (((uint8_t)(a ^ RAM(zp_temp_91)) & 0x80) != 0) {
-            a = RAM(zp_temp_91);
-            tmp = 0x40;
-            sum = (unsigned)a - tmp - (unsigned)(1 - c);
-            a = (uint8_t)sum;
-            n = (a >> 7) & 1;
-            if (n) {
-                m->a = a; m->x = x; m->y = y;
+        if (((a ^ s91) & 0x80u) != 0) {
+            uint8_t t = (uint8_t)(s91 - 0x40u - (1u - c));
+            if (t & 0x80u) {
+                m->a = t; m->x = x; m->y = y; m->n = 1; m->z = 0;
+                m15_delay_cycles(m, 45);
                 return;
             }
         }
-        a = RAM(tmp_92);
-        ea = (uint16_t)((RAM(ptr_1f) | ((uint16_t)RAM(ptr_1f_hi) << 8)) + y);
-        tmp = bus_read(m, ea);
-        sum = (unsigned)a + tmp;
-        v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-        c = (sum > 0xFF);
+        uint8_t b = ptr1f_read(m, y);
+        sum = (unsigned)RAM(tmp_92) + b;
+        c = (sum > 0xFFu) ? 1u : 0u;
         a = (uint8_t)sum;
         RAM(tmp_92) = a;
-        tmp = (uint8_t)((a >> 1) | (c << 7));
-        a = tmp;
-        ea = (uint16_t)((RAM(ptr_1f) | ((uint16_t)RAM(ptr_1f_hi) << 8)) + y);
-        a ^= bus_read(m, ea);
-        if ((a & 0x80) != 0) {
-            m->a = a; m->x = x; m->y = y;
-            return;
+        {
+            uint8_t r = (uint8_t)((a >> 1) | (c << 7));
+            if (((r ^ b) & 0x80u) != 0) {
+                m->a = (uint8_t)(r ^ b); m->x = x; m->y = y; m->n = 1; m->z = 0;
+                m15_delay_cycles(m, 60);
+                return;
+            }
         }
         y++;
-        ea = (uint16_t)((RAM(ptr_1f) | ((uint16_t)RAM(ptr_1f_hi) << 8)) + y);
-        a = bus_read(m, ea);
+        a = ptr1f_read(m, y);
     }
-    a &= 0x7F;
-    if (a != 0) {
-        tmp = 0x40;
-        c = (a >= tmp);
-        if (c)
-            goto L_C833;
-        RAM(tmp_97) = a;
-L_C7E5:
-        y++;
-        ea = (uint16_t)((RAM(ptr_1f) | ((uint16_t)RAM(ptr_1f_hi) << 8)) + y);
-        a = bus_read(m, ea);
-        RAM(ent_field_0098) = a;
-        RAM(tmp_97)++;
-        do {
-            do {
-                do {
-                    tmp = (uint8_t)(RAM(tmp_97) - 1);
-                    RAM(tmp_97) = tmp;
-                    z = (tmp == 0);
-                    if (z)
-                        goto L_C82F;
-                    a = RAM(ent_field_0098);
-                    RAM(ent_field_0098)++;
-                    RAM(0x0201 + x) = a;
-                    y++;
-                    ea = (uint16_t)((RAM(ptr_1f) | ((uint16_t)RAM(ptr_1f_hi) << 8)) + y);
-                    a = bus_read(m, ea);
-                    if ((a & 0x80) != 0) {
-                        if (a == 0xFF)
-                            goto L_C7E5;
-                    }
-                    a &= 0xE0;
-                    a >>= 1;
-                    c = a & 1;
-                    a >>= 1;
-                    tmp = RAM(tmp_1d);
-                    sum = (unsigned)a + tmp + c;
-                    c = (sum > 0xFF);
-                    a = (uint8_t)sum;
-                    RAM(0x0203 + x) = a;
-                    tmp = (uint8_t)((a >> 1) | (c << 7));
-                    a = tmp;
-                    a ^= RAM(ptr_26);
-                } while ((a & 0x80) != 0);
-                ea = (uint16_t)((RAM(ptr_1f) | ((uint16_t)RAM(ptr_1f_hi) << 8)) + y);
-                a = bus_read(m, ea);
-                a &= 0x1C;
-                a = (uint8_t)(a << 1);
-                a ^= 0xFF;
-                c = 1;
-                tmp = RAM(tmp_92);
-                sum = (unsigned)a + tmp + c;
-                c = (sum > 0xFF);
-                a = (uint8_t)sum;
-                RAM(oam_buffer + x) = a;
-                tmp = (uint8_t)((a >> 1) | (c << 7));
-                a = tmp;
-                a ^= RAM(ptr_26_hi);
-            } while ((a & 0x80) == 0);
-            ea = (uint16_t)((RAM(ptr_1f) | ((uint16_t)RAM(ptr_1f_hi) << 8)) + y);
-            a = bus_read(m, ea);
-            a &= 0x03;
-            a |= RAM(ptr_21);
-            RAM(0x0202 + x) = a;
-            x++;
-            x++;
-            x++;
-            x++;
-        } while (x != 0);
-    }
-L_C82F:
-    RAM(oam_write_index) = x;
-    m->a = a; m->x = x; m->y = y;
-    return;
-L_C833:
-    a &= 0x3F;
-    z = (a == 0);
-    RAM(tmp_97) = a;
-L_C837:
-    if (z)
-        goto L_C885;
-    y++;
-    ea = (uint16_t)((RAM(ptr_1f) | ((uint16_t)RAM(ptr_1f_hi) << 8)) + y);
-    a = bus_read(m, ea);
-    RAM(ent_field_0098) = a;
-    RAM(tmp_97)++;
-    y++;
-L_C841:
-    tmp = (uint8_t)(RAM(tmp_97) - 1);
-    RAM(tmp_97) = tmp;
-    z = (tmp == 0);
-    if (z)
-        goto L_C87D;
-    a = RAM(ent_field_0098);
+
+    a &= 0x7Fu;
     if (a == 0) {
-        ea = (uint16_t)((RAM(ptr_1f) | ((uint16_t)RAM(ptr_1f_hi) << 8)) + y);
-        a = bus_read(m, ea);
-        y++;
-        if (y != 0)
-            goto L_C850;
-    }
-    RAM(ent_field_0098)++;
-L_C850:
-    RAM(0x0201 + x) = a;
-L_C853:
-    ea = (uint16_t)((RAM(ptr_1f) | ((uint16_t)RAM(ptr_1f_hi) << 8)) + y);
-    a = bus_read(m, ea);
-    tmp = 0xFE;
-    c = (a >= tmp);
-    z = (a == tmp);
-    if (c)
-        goto L_C837;
-    tmp = RAM(tmp_1d);
-    sum = (unsigned)a + tmp + c;
-    v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-    c = (sum > 0xFF);
-    a = (uint8_t)sum;
-    RAM(0x0203 + x) = a;
-    tmp = (uint8_t)((a >> 1) | (c << 7));
-    c = a & 1;
-    a = tmp;
-    a ^= RAM(ptr_26);
-    if ((a & 0x80) != 0)
-        goto L_C881;
-    y++;
-    a = RAM(tmp_92);
-    ea = (uint16_t)((RAM(ptr_1f) | ((uint16_t)RAM(ptr_1f_hi) << 8)) + y);
-    tmp = bus_read(m, ea);
-    sum = (unsigned)a - tmp;
-    v = (((a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-    c = (sum < 0x100);
-    a = (uint8_t)sum;
-    RAM(oam_buffer + x) = a;
-    tmp = (uint8_t)((a >> 1) | (c << 7));
-    c = a & 1;
-    a = tmp;
-    a ^= RAM(ptr_26_hi);
-    if ((a & 0x80) == 0)
-        goto L_C882;
-    y++;
-    a = RAM(tmp_93);
-    RAM(0x0202 + x) = a;
-    x++;
-    x++;
-    x++;
-    x++;
-    if (x != 0)
-        goto L_C841;
-L_C87D:
-    RAM(oam_write_index) = x;
-    m->a = a; m->x = x; m->y = y;
-    return;
-L_C881:
-    y++;
-L_C882:
-    y++;
-    if (y != 0)
-        goto L_C841;
-L_C885:
-    y++;
-    ea = (uint16_t)((RAM(ptr_1f) | ((uint16_t)RAM(ptr_1f_hi) << 8)) + y);
-    a = bus_read(m, ea);
-    a ^= RAM(ptr_21);
-    RAM(tmp_93) = a;
-    y++;
-    if (y != 0)
-        goto L_C853;
-    y = 0x01;
-    z = (y == 0);
-    n = (y >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-    b4_e_c896(m);
-    x = m->x;
-    y = 0x00;
-    a = RAM(player_lives + y);
-    if ((a & 0x80) != 0) {
-        m->a = a; m->x = x; m->y = y;
+        RAM(0x06B1u) = x;
+        m->a = 0; m->x = x; m->y = y; m->z = 1; m->n = 0;
+        m15_delay_cycles(m, 55);
         return;
     }
-    x = RAM(unknown_05f0 + y);
-    a = bus_read(m, (uint16_t)(0xC8C9 + x));
-    RAM(tmp_1d) = a;
-    a = bus_read(m, (uint16_t)(0xC8CF + x));
-    RAM(tmp_92) = a;
-    a = 0x00;
-    RAM(ptr_21) = a;
-    RAM(unknown_0096) = a;
-    RAM(tmp_1c) = a;
-    RAM(ptr_26) = a;
-    RAM(ptr_26_hi) = a;
-    a = y;
-    tmp = 0x23;
-    sum = (unsigned)a + tmp;
-    v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
+
+    if (a < 0x40u) {
+        /* Format A: packed 1-byte per sprite */
+        RAM(0x0097u) = a;
+    L_C7E5:
+        y++;
+        RAM(0x0098u) = ptr1f_read(m, y);
+        RAM(0x0097u)++;
+    L_C7EC:
+        RAM(0x0097u)--;
+        if (RAM(0x0097u) == 0) {
+            RAM(0x06B1u) = x;
+            m->x = x; m->y = y; m->z = 1; m->n = 0;
+            m15_delay_cycles(m, 60 + sprites * 52);
+            return;
+        }
+        sprites++;
+        RAM(0x0201u + x) = RAM(0x0098u);
+        RAM(0x0098u)++;
+        y++;
+        a = ptr1f_read(m, y);
+        if ((a & 0x80u) != 0 && a == 0xFFu)
+            goto L_C7E5;
+        /* c is 0 if a < 0xFF (from cmp #$FF when bit7=1) or unchanged from earlier?
+         * Actually: if a >= 0x80, cmp #$FF clears c (since a != 0xFF); then `lsr a; lsr a` shifts bit 0..1 out (bit 0 of a&0xE0 is 0 -> c=0!). */
+        a = (uint8_t)((a & 0xE0u) >> 2);
+        sum = (unsigned)a + RAM(tmp_1d);
+        c = (sum > 0xFFu) ? 1u : 0u;
+        a = (uint8_t)sum;
+        RAM(0x0203u + x) = a;
+        if ((((uint8_t)((a >> 1) | (c << 7)) ^ RAM(ptr_26)) & 0x80u) != 0)
+            goto L_C7EC;
+        {
+            uint8_t d = ptr1f_read(m, y);
+            uint8_t dy = (uint8_t)((((d & 0x1Cu) << 1) ^ 0xFFu));
+            sum = (unsigned)dy + RAM(tmp_92) + 1u;
+            c = (sum > 0xFFu) ? 1u : 0u;
+            a = (uint8_t)sum;
+            RAM(0x0200u + x) = a;
+            if ((((uint8_t)((a >> 1) | (c << 7)) ^ RAM(ptr_26_hi)) & 0x80u) == 0)
+                goto L_C7EC;
+            RAM(0x0202u + x) = (uint8_t)((d & 0x03u) | RAM(ptr_21));
+            x = (uint8_t)(x + 4u);
+            if (x != 0)
+                goto L_C7EC;
+        }
+        RAM(0x06B1u) = x;
+        m->x = x; m->y = y; m->z = 1; m->n = 0;
+        m15_delay_cycles(m, 60 + sprites * 52);
+        return;
+    }
+
+    /* Format B: ($C833) explicit X/Y bytes + attribute opcodes */
+    a &= 0x3Fu;
+    RAM(0x0097u) = a;
+L_C837:
+    if (a == 0) {
+        y++;
+        RAM(0x0093u) = (uint8_t)(ptr1f_read(m, y) ^ RAM(ptr_21));
+        y++;
+        goto L_C853;
+    }
+    y++;
+    RAM(0x0098u) = ptr1f_read(m, y);
+    RAM(0x0097u)++;
+    y++;
+L_C841:
+    RAM(0x0097u)--;
+    if (RAM(0x0097u) == 0) {
+        RAM(0x06B1u) = x;
+        m->x = x; m->y = y; m->z = 1; m->n = 0;
+        m15_delay_cycles(m, 65 + sprites * 58);
+        return;
+    }
+    sprites++;
+    if (RAM(0x0098u) == 0) {
+        a = ptr1f_read(m, y);
+        y++;
+    } else {
+        a = RAM(0x0098u);
+        RAM(0x0098u)++;
+    }
+    RAM(0x0201u + x) = a;
+L_C853:
+    a = ptr1f_read(m, y);
+    if (a >= 0xFEu) {
+        /* Note: $C837 tests Z from cmp #$FE: FE -> Z=1 (beq @LC885), FF -> Z=0! */
+        a = (uint8_t)(a - 0xFEu);
+        goto L_C837;
+    }
+    /* cmp #$FE set c=0 because a < 0xFE */
+    sum = (unsigned)a + RAM(tmp_1d);
+    c = (sum > 0xFFu) ? 1u : 0u;
     a = (uint8_t)sum;
-    a = (uint8_t)(a << 1);
-    y = a;
-    a = bus_read(m, (uint16_t)(0xBCA8 + y));
-    RAM(ptr_1f) = a;
-    a = bus_read(m, (uint16_t)(0xBCA9 + y));
-    x = RAM(oam_write_index);
-    m->a = a; m->x = x; m->y = y; m->v = v;
+    RAM(0x0203u + x) = a;
+    if ((((uint8_t)((a >> 1) | (c << 7)) ^ RAM(ptr_26)) & 0x80u) != 0) {
+        y = (uint8_t)(y + 2u);
+        goto L_C841;
+    }
+    y++;
+    sum = (unsigned)RAM(tmp_92) - ptr1f_read(m, y);
+    c = (sum < 0x100u) ? 1u : 0u;
+    a = (uint8_t)sum;
+    RAM(0x0200u + x) = a;
+    if ((((uint8_t)((a >> 1) | (c << 7)) ^ RAM(ptr_26_hi)) & 0x80u) == 0) {
+        y++;
+        goto L_C841;
+    }
+    y++;
+    RAM(0x0202u + x) = RAM(0x0093u);
+    x = (uint8_t)(x + 4u);
+    if (x != 0)
+        goto L_C841;
+
+    RAM(0x06B1u) = x;
+    m->x = x; m->y = y; m->z = 1; m->n = 0;
+    m15_delay_cycles(m, 65 + sprites * 58);
+}
+
+void b4_e_c896(M6 *m)
+{
+    uint8_t y = m->y;
+    uint8_t lives = RAM(player_lives + y);
+    if ((lives & 0x80u) != 0) {
+        m->a = lives; m->n = 1; m->z = 0;
+        return;
+    }
+    uint8_t x = RAM(0x05F0u + y);
+    RAM(tmp_1d) = m15_rom_read(m, 4, (uint16_t)(0xC8C9u + x));
+    RAM(tmp_92) = m15_rom_read(m, 4, (uint16_t)(0xC8CFu + x));
+    RAM(ptr_21) = 0x00u;
+    RAM(0x0096u) = 0x00u;
+    RAM(tmp_1c) = 0x00u;
+    RAM(ptr_26) = 0x00u;
+    RAM(ptr_26_hi) = 0x00u;
+    uint8_t idx = (uint8_t)((uint8_t)(y + 0x23u) << 1);
+    RAM(ptr_1f) = m15_rom_read(m, 4, (uint16_t)(0xBCA8u + idx));
+    m->a = m15_rom_read(m, 4, (uint16_t)(0xBCA9u + idx));
+    m->x = RAM(0x06B1u);
+    m->y = idx;
     b4_draw_metasprite(m);
-    a = m->a; x = m->x; y = m->y;
-    m->a = a; m->x = x; m->y = y;
+}
+
+/* =========================================================================
+ * Stage 3 Hoverbike Acceleration & Scroll Gate ($B428, $B4BB, $B6FF)
+ * ========================================================================= */
+
+void b4_e_b6ff(M6 *m)
+{
+    unsigned sum = (unsigned)m->x + RAM(0x008Du) + (m->c ? 1u : 0u);
+    uint8_t c = (sum > 0xFFu) ? 1u : 0u;
+    RAM(0x008Du) = (uint8_t)sum;
+    sum = (unsigned)m->y + RAM(0x008Eu) + c;
+    uint8_t a = (uint8_t)sum;
+    RAM(0x008Eu) = a;
+    if (a == 0xFFu) {
+        RAM(0x008Du) = 0x00u;
+        RAM(0x008Eu) = 0x00u;
+        a = 0x00u;
+    }
+    m->a = a; m->z = (a == 0); m->n = (a >> 7) & 1u;
+}
+
+void b4_e_b4bb(M6 *m)
+{
+    uint8_t a, x, y, c;
+    unsigned sum;
+
+    if ((RAM(0x000Cu) | RAM(game_timer)) == 0)
+        RAM(0x003Au)++;
+    RAM(zp_temp_1b) = 0x03u;
+    if (RAM(0x00C7u) != 0) {
+        /* @LB4A8 decelerate */
+        sum = (unsigned)RAM(0x00CAu) - 0x05u;
+        c = (sum < 0x100u) ? 1u : 0u;
+        RAM(0x00CAu) = (uint8_t)sum;
+        sum = (unsigned)RAM(0x00CBu) - (1u - c);
+        if (sum >= 0x100u) {
+            RAM(0x00CAu) = 0x00u;
+            a = 0x00u;
+        } else {
+            a = (uint8_t)sum;
+        }
+    } else {
+        if (RAM(0x008Eu) >= 0x1Cu) {
+            RAM(zp_temp_1b) = (uint8_t)(RAM(zp_temp_1b) + 2u);
+            c = 1u;
+        } else {
+            c = 0u;
+        }
+        sum = 0x14u + (unsigned)RAM(0x00CAu) + c;
+        c = (sum > 0xFFu) ? 1u : 0u;
+        RAM(0x00CAu) = (uint8_t)sum;
+        sum = (unsigned)RAM(0x00CBu) + c;
+        a = (uint8_t)sum;
+    }
+    /* @LB4DF */
+    RAM(0x00CBu) = a;
+    x = a;
+    if ((a ^ RAM(zp_temp_1b)) == 0)
+        RAM(0x00CAu) = 0x00u;
+    for (y = 2; y != 0; y--) {
+        sum = (unsigned)RAM(0x0448u + y) + RAM(0x00CAu);
+        c = (sum > 0xFFu) ? 1u : 0u;
+        RAM(0x0448u + y) = (uint8_t)sum;
+        sum = (unsigned)x + RAM(0x03FDu + y) + c;
+        c = (sum > 0xFFu) ? 1u : 0u;
+        RAM(0x03FDu + y) = (uint8_t)sum;
+        RAM(0x03EEu + y) = (uint8_t)(RAM(0x03EEu + y) + c);
+    }
+    sum = (unsigned)RAM(0x00CAu) + RAM(0x00CCu);
+    RAM(0x00CCu) = (uint8_t)sum;
+    m->a = (uint8_t)sum;
+    m->x = x;
+    m->y = 0x00u;
+    m->c = (sum > 0xFFu) ? 1u : 0u;
+    b4_e_b6ff(m);
+    m15_delay_cycles(m, 140);
+}
+
+void b4_update_stage2_ship_scroll_gate_and_call_handler(M6 *m)
+{
+    if (RAM(0x00D7u) != 0)
+        return;
+    uint8_t c7 = RAM(0x00C7u);
+    if (c7 != 0 && c7 < 0x10u) {
+        b4_e_b4bb(m);
+        return;
+    }
+    for (uint8_t y = 1;; y--) {
+        if (RAM(ent_type + y) != 0 && (RAM(0x0539u + y) & 0x40u) == 0) {
+            m->y = y;
+            b4_update_stage2_ship_camera_x_and_call_handlers(m);
+            return;
+        }
+        if (y == 0) break;
+    }
+    uint8_t spd = (uint8_t)(RAM(0x00CAu) | RAM(0x00CBu));
+    if (spd != 0) {
+        b4_e_b4bb(m);
+        return;
+    }
+    RAM(scroll_gate) = 0x00u;
+    RAM(0x0039u) = 0x16u;
+    far_call(m, 0x03u, 0x03u);
+    RAM(0x0034u) = 0x00u;
+    b4_e_b4bb(m);
+}
+
+/* =========================================================================
+ * Main Per-Frame Camera & Scroll Dispatcher ($8012 -> $B7E4)
+ * ========================================================================= */
+
+void b4_e_b7e4(M6 *m)
+{
+    uint8_t a, x, y;
+    unsigned sum;
+
+    if (RAM(0x00C8u) != 0) {
+        RAM(0x00C8u)--;
+        a = RAM(0x00C9u);
+        RAM(0x00C9u) = (uint8_t)(a + 1u);
+        if ((a & 0x80u) == 0)
+            RAM(0x00C9u) = (uint8_t)(RAM(0x00C9u) - 2u);
+    }
+    RAM(0x00E7u) = RAM(0x00E4u);
+
+    a = RAM(level_load_step);
+    if (a == 0x04u) {
+        m6_call(m, 0xB714u);
+        return;
+    }
+    if (a == 0x02u) {
+        b4_loc_b510(m);
+        return;
+    }
+    if (a == 0x05u) {
+        b4_update_stage2_ship_scroll_gate_and_call_handler(m);
+        return;
+    }
+    if (a == 0x08u) {
+        /* @LB790 */
+        if (RAM(0x00EAu) == 0 && RAM(0x008Eu) == 0 && RAM(0x008Du) < 0x40u) {
+            b4_sub_ab62(m);
+            RAM(0x008Du)++;
+            m15_delay_cycles(m, 95);
+            return;
+        }
+        b4_sub_ab2e(m);
+        x = RAM(0x05A4u);
+        y = (x & 0x80u) ? 0xFFu : 0x00u;
+        m->x = x; m->y = y;
+        b4_e_b8d5(m);
+        m6_call(m, 0xB76Fu);
+        if (RAM(scroll_gate) < 0x1Bu) {
+            x = RAM(0x04F0u);
+            y = (x & 0x80u) ? 0xFFu : 0x00u;
+            sum = (unsigned)x + RAM(0x008Du);
+            uint8_t c = (sum > 0xFFu) ? 1u : 0u;
+            RAM(0x008Du) = (uint8_t)sum;
+            sum = (unsigned)y + RAM(0x008Eu) + c;
+            RAM(0x008Eu) = (uint8_t)sum;
+            if (RAM(0x008Eu) == 0xFFu) {
+                RAM(0x008Du) = 0x00u;
+                RAM(0x008Eu) = 0x00u;
+            }
+        }
+        if (RAM(0x00EAu) != 0) {
+            m6_call(m, 0xB3D8u);
+            return;
+        }
+        if (RAM(0x008Eu) != 0x11u) {
+            b4_e_b622(m);
+        }
+        m15_delay_cycles(m, 170);
+        return;
+    }
+    if (a == 0x09u) {
+        b4_update_camera_x_hi_and_scroll(m);
+        return;
+    }
+    if (a == 0x06u) {
+        if (RAM(0x00C7u) != 0)
+            b4_sub_b3a0(m);
+        else
+            b4_update_camera_x_hi_and_scroll(m);
+        return;
+    }
+
+    /* Stage 1 & general auto-scroll ($B80E..$B856) */
+    a = RAM(scroll_gate);
+    if (a != 0) {
+        a = (a >= 0x03u) ? (uint8_t)(a - 0x03u) : 0x00u;
+        RAM(scroll_gate) = a;
+        m->a = a; m->z = (a == 0); m->n = (a >> 7) & 1u;
+        m15_delay_cycles(m, 65);
+        return;
+    }
+    if (RAM(0x008Eu) == 0x07u && RAM(0x008Du) >= 0xC0u) {
+        m15_delay_cycles(m, 70);
+        return;
+    }
+    if ((RAM(game_timer) & 0x01u) != 0) {
+        m15_delay_cycles(m, 75);
+        return;
+    }
+    RAM(0x008Du)++;
+    if (RAM(0x008Du) == 0)
+        RAM(0x008Eu)++;
+    b4_clamp_stage1_ship_camera_x(m);
+    sum = (unsigned)RAM(0x00A8u) + RAM(0x00E2u);
+    RAM(0x00E2u) = (uint8_t)sum;
+    if (sum > 0xFFu) {
+        if ((RAM(0x00A8u) & 0x01u) == 0) {
+            m->y = 0x00u;
+            m->x = 0x01u;
+            b4_e_b8d5(m);
+        } else {
+            b4_add_camera_y_signed_delta(m);
+        }
+    }
+    m15_delay_cycles(m, 145);
+}
+
+void b4_sub_800f(M6 *m)
+{
+    b4_e_b7e4(m);
 }

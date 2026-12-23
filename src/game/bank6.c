@@ -46,6 +46,9 @@ void b6_decrement_stage1_ship_entity_timer(M6 *m);
 void b6_decrement_stage6_entity_timer(M6 *m);
 void b6_decrement_timer_and_clear_entity_flags(M6 *m);
 void b6_decrement_timer_and_increment_level_load_step(M6 *m);
+void b6_dispatch_b6_load_entity_sprite(M6 *m);
+void b6_dispatch_b6_slot03_render_oam(M6 *m);
+void b6_dispatch_b6_stage1_entity_draw(M6 *m);
 void b6_display_player_status_text(M6 *m);
 void b6_draw_boss_swinging_arm(M6 *m);
 void b6_draw_chain_or_rope_segment(M6 *m);
@@ -120,8 +123,6 @@ void b6_loc_80ad(M6 *m);
 void b6_loc_80b0(M6 *m);
 void b6_loc_80b3(M6 *m);
 void b6_loc_80b6(M6 *m);
-void b6_loc_80b9(M6 *m);
-void b6_loc_80bc(M6 *m);
 void b6_loc_80bf(M6 *m);
 void b6_loc_80c2(M6 *m);
 void b6_loc_80c5(M6 *m);
@@ -157,11 +158,11 @@ void b6_reset_oam_buffer(M6 *m);
 void b6_rotate_attack_id_and_update_fields(M6 *m);
 void b6_rotate_entity_fields_and_update_sprite_buffer(M6 *m);
 void b6_set_bg_palette_black(M6 *m);
+void b6_set_cutscene_handler_ptr_from_table(M6 *m);
 void b6_set_scroll_and_ppu_frame(M6 *m);
 void b6_set_stage5_entity_facing_and_flag(M6 *m);
 void b6_set_start_lives(M6 *m);
 void b6_setup_ppu_and_process_level_load(M6 *m);
-void b6_sub_8003(M6 *m);
 void b6_sub_8015(M6 *m);
 void b6_sub_8018(M6 *m);
 void b6_sub_801b(M6 *m);
@@ -369,6 +370,7 @@ void b6_sub_8897(M6 *m) { b6_jmp_draw_normal_oam_slot(m); }
 void b6_sub_889a(M6 *m) { b6_jmp_draw_boss_swinging_arm(m); }
 void b6_sub_8c15(M6 *m) { b6_draw_entity_metasprite(m); }
 void b6_sub_9510(M6 *m) { b6_update_stage2_to_7_sprite_buffer(m); }
+void b6_sub_9965(M6 *m) { b6_set_cutscene_handler_ptr_from_table(m); }
 void b6_sub_99f7(M6 *m) { b6_check_stage_timer_and_process_entity_events(m); }
 void b6_sub_9a09(M6 *m) { b6_update_stage_timer_and_reset_flags(m); }
 void b6_sub_9c29(M6 *m) { b6_load_entity_pointer_pair_from_table(m); }
@@ -399,7 +401,7 @@ void b6_sub_ff84(M6 *m) { m6_call(m, 0xFF84u); }
 void b6_sub_ffcb(M6 *m) { m6_call(m, 0xFFCBu); }
 
 /* sub_8003 (bank 6 $8003-$8005) */
-void b6_sub_8003(M6 *m)
+void b6_dispatch_b6_slot03_render_oam(M6 *m)
 {
     b6_loc_80d9(m);
 }
@@ -464,14 +466,14 @@ void b6_loc_80b6(M6 *m) {
 }
 
 /* loc_80b9 (bank 6 $80B9-$80BB) */
-void b6_loc_80b9(M6 *m) {
+void b6_dispatch_b6_stage1_entity_draw(M6 *m) {
     // Tail jump to the main game update routine
     b6_loc_869d(m);
     return;
 }
 
 /* loc_80bc (bank 6 $80BC-$80BE) */
-void b6_loc_80bc(M6 *m) {
+void b6_dispatch_b6_load_entity_sprite(M6 *m) {
     b6_sub_87e3(m);
     return;
 }
@@ -4859,7 +4861,7 @@ void b6_clear_game_ram(M6 *m)
 }
 
 /* sub_9965 (bank 6 $9965-$9971) */
-void b6_sub_9965(M6 *m) {
+void b6_set_cutscene_handler_ptr_from_table(M6 *m) {
     uint8_t val = bus_read(m, 0x997E + m->y);
     RAM(0x06B2 + m->x) = val;
     m->a = val;

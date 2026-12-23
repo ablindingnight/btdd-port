@@ -517,7 +517,7 @@ extern const int m15_rout_count;
             if b == bank:
                 name_to_addr.setdefault(nm, a)
 
-        # Compute transitive purity and transitive $2002-polling per bank
+        # Compute transitive purity and transitive $2002-polling per bank (resolved by address so renames never drop pure!)
         local_pure = {}
         local_polls = {}
         local_callees = {}
@@ -526,11 +526,24 @@ extern const int m15_rout_count;
                 continue
             rname, p = addr_to_c[r['start']]
             txt = open(p, encoding='utf-8', errors='replace').read()
-            local_pure[rname] = not has_hw_io(txt)
-            local_polls[rname] = polls_ppustatus(txt)
-            decls = find_local_decls(txt)
-            c_used = [nm for nm in re.findall(r'\b([A-Za-z_]\w*)\s*\(\s*m\s*\)', txt)
-                      if nm not in RESERVED and nm not in ram_syms and nm not in decls]
+            txt_code = re.sub(r'//[^\n]*|/\*.*?\*/', ' ', txt, flags=re.S)
+            local_pure[rname] = not has_hw_io(txt_code)
+            local_polls[rname] = polls_ppustatus(txt_code)
+            decls = find_local_decls(txt_code)
+            c_used = []
+            for nm in re.findall(r'\b([A-Za-z_]\w*)\s*\(\s*m\s*\)', txt_code):
+                if nm in RESERVED or nm in ram_syms or nm in decls:
+                    continue
+                resolved = nm
+                if nm not in local_pure:
+                    ta = name_to_addr.get(nm)
+                    if ta is None:
+                        m_syn = re.match(r'^(?:code|sub|loc|unk|unknown|e)_([0-9a-fA-F]{4})$', nm)
+                        if m_syn:
+                            ta = int(m_syn.group(1), 16)
+                    if ta is not None and ta in addr_to_c:
+                        resolved = addr_to_c[ta][0]
+                c_used.append(resolved)
             local_callees[rname] = c_used
 
         changed = True
@@ -568,11 +581,22 @@ extern const int m15_rout_count;
                     flags |= 0x20
                     total_gp += 1
                 total_c += 1
+                # Rename-proof shell matching: prefer current btdd.meta name, fall back to legacy b<N>_(sub|loc)_<addr>
+                shell_sym = None
                 if sym in sdefs:
+                    shell_sym = sym
+                else:
+                    for pref in ('sub', 'loc', 'code', 'e'):
+                        cand = 'b%d_%s_%04x' % (bank, pref, r['start'])
+                        if cand in sdefs:
+                            shell_sym = cand
+                            break
+                if shell_sym is not None:
                     defined_syms.add(r['name'])
-                    dispatch_decls.append('void %s(M6 *m);' % sym)
+                    defined_syms.add(shell_sym[3:])
+                    dispatch_decls.append('void %s(M6 *m);' % shell_sym)
                     dispatch_rows.append('    { %d, 0x%04Xu, 0x%04Xu, 0x%02Xu, %u, "%s", %s },' % (
-                        bank, r['start'], r['end'], flags, est_cyc, r['name'], sym))
+                        bank, r['start'], r['end'], flags, est_cyc, r['name'], shell_sym))
                 else:
                     dispatch_rows.append('    { %d, 0x%04Xu, 0x%04Xu, 0x%02Xu, %u, "%s", NULL },' % (
                         bank, r['start'], r['end'], flags, est_cyc, r['name']))
@@ -692,16 +716,41 @@ extern const int m15_rout_count;
                 ssym = 'b%d_%s' % (bank, r['name'])
                 if ssym in sdefs:
                     addr_to_shell_sym[r['start']] = ssym
-        # Also treat any helper functions defined in Bank <N>'s shell modules or M6 files (e.g. b6_e_811b, b6_e_8d1c)
-        # as already defined so no duplicate m6_call fallback stubs are emitted.
-        for _, sbank, _, sdefs, _ in shell_files:
-            if sbank == bank:
-                for sd in sdefs:
-                    if sd.startswith('b%d_' % bank):
-                        defined_syms.add(sd[3:])
+                else:
+                    for pref in ('sub', 'loc', 'code', 'e'):
+                        cand = 'b%d_%s_%04x' % (bank, pref, r['start'])
+                        if cand in sdefs:
+                            addr_to_shell_sym[r['start']] = cand
+                            break
+        # Also scan shell modules in this bank for calls to b<N>_<name>(m) so legacy names (e.g. b0_sub_89ad)
+        # automatically get forwarding aliases when btdd-decomp renames them!
+        for _, sbank, _, sdefs, stxt in shell_files:
+            if sbank != bank:
+                continue
+            for sd in sdefs:
+                if sd.startswith('b%d_' % bank):
+                    defined_syms.add(sd[3:])
+            stxt_code = re.sub(r'//[^\n]*|/\*.*?\*/', ' ', stxt, flags=re.S)
+            for m_sc in re.finditer(r'\bb%d_([A-Za-z_]\w*)\s*\(\s*m\s*\)' % bank, stxt_code):
+                cnm = m_sc.group(1)
+                if cnm in defined_syms or cnm in called_syms:
+                    continue
+                ta = name_to_addr.get(cnm)
+                if ta is None:
+                    m_syn = re.match(r'^(?:code|sub|loc|unk|unknown|e)_([0-9a-fA-F]{4})$', cnm)
+                    if m_syn:
+                        ta = int(m_syn.group(1), 16)
+                if ta is not None:
+                    called_syms[cnm] = ta
         for _, _, _, clean_body, _ in rout_bodies:
             for extra_def in re.findall(r'^\s*void\s+b%d_([A-Za-z_]\w*)\s*\(\s*M6\s*\*' % bank, clean_body, re.M):
                 defined_syms.add(extra_def)
+        # Refresh forward declarations to include any shell-discovered legacy aliases
+        extra_decls = sorted({('b%d_%s' % (bank, nm)) for nm in called_syms} - set(all_bank_syms))
+        if extra_decls:
+            for s in extra_decls:
+                blines.append('void %s(M6 *m);' % s)
+            blines.append('')
         stub_count = 0
         for nm, ta in sorted(called_syms.items()):
             if nm not in defined_syms:

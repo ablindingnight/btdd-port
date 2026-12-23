@@ -216,21 +216,17 @@ static int on_m15_hook(void *ctx, Cpu *cpu)
         return 0;
 
     int est = ri->est_cycles ? (int)ri->est_cycles : 12;
-    if (ri->flags & M15_FLAG_LIVE_SAFE) {
-        /* Exact straight-line routine: never overrun current scanline/VBlank budget (protects title & HUD splits). */
-        if ((int32_t)(est * CPU_CYCLE_UNITS) > cpu->budget)
-            return 0;
-    } else {
-        /* Multi-scanline / looping pure-RAM/ROM gameplay routine (e.g. OAM metasprites, collision, physics):
-         * safe strictly in the post-Sprite-0 active gameplay window (scanlines 32..194, well before VBlank). */
-        int32_t max_units;
-        if (nes->ppu.model != PPU_MODEL_OLD || nes->ram[0x14] != 0x80 || !(nes->ppu.status & 0x40) ||
-            nes->ppu.scanline < 32 || nes->ppu.scanline >= 195)
-            return 0;
-        /* 1 NTSC scanline = 341 PPU dots = 341 * 16 = 5456 CPU_CYCLE_UNITS. */
-        max_units = (int32_t)(215 - nes->ppu.scanline) * (341 * 16);
+    int in_gp_window = (nes->ppu.model == PPU_MODEL_OLD && nes->ram[0x14] == 0x80 &&
+                        (nes->ppu.status & 0x40) && nes->ppu.scanline >= 32 && nes->ppu.scanline < 195);
+    if ((ri->flags & M15_FLAG_LIVE_SAFE) && (int32_t)(est * CPU_CYCLE_UNITS) <= cpu->budget) {
+        /* Straight-line routine fits inside the current scanline budget: safe anywhere (title, HUD, New PPU). */
+    } else if ((ri->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE)) && in_gp_window) {
+        /* Safe post-Sprite-0 active gameplay window (scanlines 32..194, well before VBlank). */
+        int32_t max_units = (int32_t)(215 - nes->ppu.scanline) * (341 * 16);
         if ((int32_t)(est * CPU_CYCLE_UNITS) > max_units)
             return 0;
+    } else {
+        return 0;
     }
 
     sync_from_cpu(&m, cpu);
