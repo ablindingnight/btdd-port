@@ -3,7 +3,7 @@
 [![CI](https://github.com/ablindingnight/btdd-port/actions/workflows/ci.yml/badge.svg)](https://github.com/ablindingnight/btdd-port/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A native PC port of ***Battletoads & Double Dragon: The Ultimate Team*** (USA, NES, 1993), powered by our standalone **M15 C11 game engine** (`src/game/`) built directly from our companion byte-identical disassembly ([`btdd-decomp`](https://github.com/ablindingnight/btdd-decomp)).
+A native PC port of ***Battletoads & Double Dragon: The Ultimate Team*** (USA, NES, 1993) — **playable start to finish across all 7 stages** (1-player and 2-player local or online co-op), powered by our standalone **M15 C11 game engine** (`src/game/`) built directly from our companion byte-identical disassembly ([`btdd-decomp`](https://github.com/ablindingnight/btdd-decomp)).
 
 > **ROM Policy:** This repository contains **zero** copyrighted Nintendo, Rare, or Tradewest ROM data. Graphics, music, text, and level tables are read at run time from your own legally backed-up USA `.nes` cartridge (see [`docs/ROM_POLICY.md`](docs/ROM_POLICY.md) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)).
 
@@ -33,7 +33,7 @@ Our downloads aren't code-signed yet, so Windows SmartScreen warns on first laun
 
 ## Highlights & Features
 
-- **M15 Native C11 Game Engine (`src/game/`)**: **1,095 / 1,307** routines across all 8 PRG banks compiled directly in native C (**344** live-safe, **512** gameplay-safe, **290** pure; active by default, pass `--no-m15` to compare against the reference CPU) — including Bank 0's main 15-slot entity loop (`update_all_entities`), player movement/airborne/grapple/combat hit-detection & score/popup engines, Bank 2 sprite CHR staging, Dave Wise's Bank 3 music/SFX driver & track initializer, Bank 4 camera/scroll & metasprite renderer, Bank 5 floor/slope collision, nametable prep & Stage 4 space helpers, and Bank 6 entity/boss OAM renderer.
+- **M15 Native C11 Game Engine (`src/game/`)**: **1,096 / 1,307** routines across all 8 PRG banks compiled directly in native C (**344** live-safe, **517** gameplay-safe, **290** pure; active by default, pass `--no-m15` to compare against the reference CPU) — including Bank 0's main 15-slot entity loop (`update_all_entities`), Player 1/2 main action handler, enemy AI, grapple/combat hit-detection & score/popup engines, Bank 2 sprite CHR staging, Dave Wise's Bank 3 music/SFX driver & track initializer, Bank 4 camera/scroll & metasprite renderer, Bank 5 floor/slope collision, nametable prep & Stage 4 space helpers, and Bank 6 entity/boss OAM renderer.
 - **Native 16:9 Widescreen (`F10`)**: Edge-clamped `424×240` viewport with seamless margin sprites, entity shadows, sprite-clean outer-edge HUD, and right-edge walk-in spawn adjustment.
 - **Mesen-HD-Compatible Custom Sprite Packs**: Drop any `1x–4x` CHR-RAM pack folder (`hires.txt` + PNG sheets) into `hdpacks/` and toggle it live in **Graphics → Sprite pack**, or generate starter sheets with `btdd_shot --dump-hdpack`.
 - **Modern Display & CRT Shaders (Direct3D 12 / SDL3)**: Sharp pixels, CRT, CRT + Composite NTSC, MMPX, and xBR presets with curvature, scanlines, aperture grille mask, aspect ratio (`8:7`, `4:3`, square, stretch), and overscan crop.
