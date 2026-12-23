@@ -29,9 +29,14 @@ void b4_add_camera_y_signed_delta(M6 *m);
 void b4_build_stage4_chr_tile_buffer(M6 *m);
 void b4_clamp_stage1_ship_camera_x(M6 *m);
 void b4_clamp_stage2_ship_camera_x(M6 *m);
+void b4_clamp_stage4_camera_y_min(M6 *m);
 void b4_clear_ppu_background_to_zero(M6 *m);
 void b4_clear_stage5_entity_fields(M6 *m);
 void b4_code_80c9(M6 *m);
+void b4_dispatch_b4_slot0f_update_camera(M6 *m);
+void b4_dispatch_b4_slot12_stage5_tiles(M6 *m);
+void b4_dispatch_b4_slot15_stage4_chr_buf(M6 *m);
+void b4_dispatch_b4_slot18_entity_interact(M6 *m);
 void b4_draw_metasprite(M6 *m);
 void b4_e_ab4d(M6 *m);
 void b4_e_ada2(M6 *m);
@@ -45,6 +50,7 @@ void b4_e_c5d4(M6 *m);
 void b4_e_c62f(M6 *m);
 void b4_e_c88f(M6 *m);
 void b4_entity_interaction_handler(M6 *m);
+void b4_follow_players_horizontal_camera(M6 *m);
 void b4_invoke_player_1_input_handler(M6 *m);
 void b4_load_entity_sprite_data_and_set_state(M6 *m);
 void b4_load_metasprite_b987(M6 *m);
@@ -54,15 +60,11 @@ void b4_load_stage5_entity_metasprite_data(M6 *m);
 void b4_load_stage5_entity_tile_data(M6 *m);
 void b4_loc_b50f(M6 *m);
 void b4_loc_b510(M6 *m);
-void b4_loc_b714(M6 *m);
 void b4_loc_b72f(M6 *m);
 void b4_process_entity_render_data(M6 *m);
 void b4_sub_8003(M6 *m);
 void b4_sub_8006(M6 *m);
 void b4_sub_800f(M6 *m);
-void b4_sub_8012(M6 *m);
-void b4_sub_8015(M6 *m);
-void b4_sub_8018(M6 *m);
 void b4_sub_801b(M6 *m);
 void b4_sub_801e(M6 *m);
 void b4_sub_8021(M6 *m);
@@ -76,8 +78,6 @@ void b4_sub_abb5(M6 *m);
 void b4_sub_abc3(M6 *m);
 void b4_sub_af7c(M6 *m);
 void b4_sub_b3a0(M6 *m);
-void b4_sub_b4a8(M6 *m);
-void b4_sub_b618(M6 *m);
 void b4_sub_b75d(M6 *m);
 void b4_sub_b76e(M6 *m);
 void b4_sub_b947(M6 *m);
@@ -93,8 +93,11 @@ void b4_update_entity_metasprite_data_and_render(M6 *m);
 void b4_update_entity_position_and_state(M6 *m);
 void b4_update_entity_sprite_buffer_and_render(M6 *m);
 void b4_update_oam_dma_data(M6 *m);
+void b4_update_stage2_ship_camera_and_scroll(M6 *m);
 void b4_update_stage2_ship_camera_x_and_call_handlers(M6 *m);
 void b4_update_stage2_ship_scroll_gate_and_call_handler(M6 *m);
+void b4_update_stage3_hoverbike_accel_scroll(M6 *m);
+void b4_update_stage4_space_camera_scroll(M6 *m);
 void b4_update_stage4_space_entity_y_from_camera(M6 *m);
 void b4_update_stage5_entity_z_and_x_flags(M6 *m);
 void b4_update_stage_camera_and_scroll(M6 *m);
@@ -110,6 +113,7 @@ void b4_e_c5a5(M6 *m) { m6_call(m, 0xC5A5u); }
 void b4_e_c5d4(M6 *m) { m6_call(m, 0xC5D4u); }
 void b4_e_c62f(M6 *m) { m6_call(m, 0xC62Fu); }
 void b4_e_c88f(M6 *m) { m6_call(m, 0xC88Fu); }
+void b4_loc_b72f(M6 *m) { b4_clamp_stage4_camera_y_min(m); }
 void b4_sub_ab2e(M6 *m) { b4_update_stage5_entity_z_and_x_flags(m); }
 void b4_sub_ab62(M6 *m) { b4_clear_stage5_entity_fields(m); }
 void b4_sub_ab77(M6 *m) { b4_update_entity_position_and_state(m); }
@@ -134,19 +138,19 @@ void b4_sub_8006(M6 *m)
 }
 
 /* sub_8012 (bank 4 $8012-$8014) */
-void b4_sub_8012(M6 *m)
+void b4_dispatch_b4_slot12_stage5_tiles(M6 *m)
 {
     b4_load_stage5_entity_tile_data(m);
 }
 
 /* sub_8015 (bank 4 $8015-$8017) */
-void b4_sub_8015(M6 *m)
+void b4_dispatch_b4_slot15_stage4_chr_buf(M6 *m)
 {
     b4_sub_af7c(m);
 }
 
 /* sub_8018 (bank 4 $8018-$801A) */
-void b4_sub_8018(M6 *m) {
+void b4_dispatch_b4_slot18_entity_interact(M6 *m) {
     b4_sub_abc3(m);
     return;
 }
@@ -1097,7 +1101,7 @@ L_B4A2:
 }
 
 /* sub_b4a8 (bank 4 $B4A8-$B50E) */
-void b4_sub_b4a8(M6 *m)
+void b4_update_stage3_hoverbike_accel_scroll(M6 *m)
 {
     uint8_t low  = RAM(ent_stage_2_timer);
     uint8_t high = RAM(unknown_00cb);
@@ -1170,12 +1174,12 @@ void b4_loc_b50f(M6 *m) {
 }
 
 /* sub_b618 (bank 4 $B618-$B713) */
-void b4_sub_b618(M6 *m)
+void b4_follow_players_horizontal_camera(M6 *m)
 {
 }
 
 /* loc_b714 (bank 4 $B714-$B72E) */
-void b4_loc_b714(M6 *m)
+void b4_update_stage4_space_camera_scroll(M6 *m)
 {
     uint8_t a, x, y, c = m->c, z = 0, n = 0, v = m->v;
     RAM(0xF8) = RAM(camera_x_lo);
@@ -1212,7 +1216,7 @@ void b4_loc_b714(M6 *m)
 }
 
 /* loc_b72f (bank 4 $B72F-$B736) */
-void b4_loc_b72f(M6 *m)
+void b4_clamp_stage4_camera_y_min(M6 *m)
 {
     uint8_t a, c = 0, z = 0, n = 0, tmp;
     a = RAM(camera_y_lo);

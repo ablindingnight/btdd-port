@@ -26,6 +26,7 @@
 
 /* Forward declarations for all routines in bank 5 */
 void b5_apply_stage1_floor_height(M6 *m);
+void b5_calc_entity_rel_speed_and_dir(M6 *m);
 void b5_calc_metatile_map_ptr(M6 *m);
 void b5_calc_stage2_ship_entity_z_diff(M6 *m);
 void b5_check_entity_floor_and_pit(M6 *m);
@@ -41,6 +42,8 @@ void b5_code_83ae(M6 *m);
 void b5_code_ad80(M6 *m);
 void b5_code_b209(M6 *m);
 void b5_code_b4fe(M6 *m);
+void b5_dispatch_b5_slot03_nt_scroll_strip(M6 *m);
+void b5_dispatch_b5_slot0f_calc_rel_speed(M6 *m);
 void b5_dispatch_b5_slot12_floor_check(M6 *m);
 void b5_e_8342(M6 *m);
 void b5_e_8384(M6 *m);
@@ -83,7 +86,6 @@ void b5_loc_83b0(M6 *m);
 void b5_loc_9d7c(M6 *m);
 void b5_loc_9da1(M6 *m);
 void b5_loc_9e06(M6 *m);
-void b5_loc_9e15(M6 *m);
 void b5_loc_a215(M6 *m);
 void b5_loc_a21e(M6 *m);
 void b5_loc_ad6b(M6 *m);
@@ -101,11 +103,11 @@ void b5_loc_b261(M6 *m);
 void b5_loc_b2dd(M6 *m);
 void b5_loc_b4eb(M6 *m);
 void b5_prep_nametable_scroll_strip(M6 *m);
+void b5_stage4_players_collide_by_speed(M6 *m);
 void b5_sub_8003(M6 *m);
 void b5_sub_8006(M6 *m);
 void b5_sub_8009(M6 *m);
 void b5_sub_800c(M6 *m);
-void b5_sub_800f(M6 *m);
 void b5_sub_8012(M6 *m);
 void b5_sub_8015(M6 *m);
 void b5_sub_8018(M6 *m);
@@ -151,6 +153,7 @@ void b5_sub_ba8e(M6 *m);
 void b5_sub_fe1d(M6 *m);
 void b5_sub_fe26(M6 *m);
 void b5_sub_ff7b(M6 *m);
+void b5_swap_stage4_collide_winner_slot(M6 *m);
 void b5_unknown_a35e(M6 *m);
 void b5_update_attack_id_and_process_entity_state(M6 *m);
 void b5_update_entity_attack_id_and_timer_bits(M6 *m);
@@ -162,7 +165,10 @@ void b5_update_stage3_shaft_entity_data(M6 *m);
 void b5_update_stage3_shaft_entity_x_and_call_handler(M6 *m);
 void b5_update_stage3_shaft_entity_z_threshold(M6 *m);
 void b5_update_stage4_background_data(M6 *m);
+void b5_update_stage4_players_input_and_collide(M6 *m);
 void b5_update_stage4_space_entity_sprite_depth(M6 *m);
+void b5_update_stage4_thruster_noise_loop(M6 *m);
+void b5_update_stage4_thruster_noise_sfx(M6 *m);
 void b5_update_stage6_entity_x_and_clamp_y(M6 *m);
 void b5_update_stage6_red_hall_entity_x_and_move_dir(M6 *m);
 void b5_vram_stack_blit_dispatch(M6 *m);
@@ -199,6 +205,7 @@ void b5_e_b9f5(M6 *m) { m6_call(m, 0xB9F5u); }
 void b5_e_ba14(M6 *m) { m6_call(m, 0xBA14u); }
 void b5_e_ba99(M6 *m) { m6_call(m, 0xBA99u); }
 void b5_sub_802d(M6 *m) { b5_update_stage4_background_data(m); }
+void b5_sub_8077(M6 *m) { b5_calc_entity_rel_speed_and_dir(m); }
 void b5_sub_80ea(M6 *m) { b5_vram_stack_blit_dispatch(m); }
 void b5_sub_8415(M6 *m) { b5_load_stage4_entity_state(m); }
 void b5_sub_9f08(M6 *m) { b5_prep_nametable_scroll_strip(m); }
@@ -227,7 +234,7 @@ void b5_sub_800c(M6 *m)
 }
 
 /* sub_800f (bank 5 $800F-$8011) */
-void b5_sub_800f(M6 *m)
+void b5_dispatch_b5_slot0f_calc_rel_speed(M6 *m)
 {
     b5_sub_8077(m);
 }
@@ -347,7 +354,7 @@ void b5_update_noise_volume_and_frequency(M6 *m) {
 }
 
 /* sub_8077 (bank 5 $8077-$8092) */
-void b5_sub_8077(M6 *m)
+void b5_calc_entity_rel_speed_and_dir(M6 *m)
 {
     uint8_t a, x, y, c = 0, tmp;
     unsigned sum;
@@ -723,7 +730,7 @@ void b5_sub_850e(M6 *m)
 }
 
 /* loc_9e15 (bank 5 $9E15-$9E18) */
-void b5_loc_9e15(M6 *m)
+void b5_swap_stage4_collide_winner_slot(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y;
     x--;
@@ -4700,10 +4707,13 @@ static void b5_helper_9e33(M6 *m)
 {
     uint8_t x = m->x;
     uint8_t y = (uint8_t)(RAM((uint8_t)(0x30u + x)) & 0x0Fu);
-    RAM((uint8_t)(tmp_1d + x)) = m15_rom_read(m, 5, (uint16_t)(0x9E45u + y));
+    uint8_t a = m15_rom_read(m, 5, (uint16_t)(0x9E45u + y));
+    RAM((uint8_t)(tmp_1d + x)) = a;
     y--;
     if ((y & 0x80u) == 0)
-        RAM((uint8_t)(zp_temp_1b + x)) = 0x40u;
+        a = 0x40u;
+    RAM((uint8_t)(zp_temp_1b + x)) = a;
+    m->a = a;
     m->y = y;
 }
 

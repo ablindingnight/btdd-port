@@ -582,6 +582,11 @@ CpuCallResult cpu_call(Cpu *cpu, uint16_t addr, uint64_t max_instructions)
     push(cpu, (uint8_t)ret);
     cpu->pc = addr;
     for (;;) {
+        if (cpu->pc_hook_map && cpu->pc_hook_map[cpu->pc] && cpu->pc_hook && cpu->pc_hook(cpu->ctx, cpu)) {
+            if (cpu->s == entry_s)
+                return cpu->pc == (uint16_t)(ret + 1) ? CPU_CALL_RETURNED : CPU_CALL_UNWOUND;
+            continue;
+        }
         cpu_step(cpu);
         if (cpu->jammed)
             return CPU_CALL_JAMMED;

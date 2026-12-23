@@ -392,61 +392,6 @@ void b3_update_rng_state_with_player1_vel_y(M6 *m) {
     m->c = c;
 }
 
-/* load_entity_data_from_table_and_clear_fields (bank 3 $8C5E-$8CC7) */
-void b3_load_entity_data_from_table_and_clear_fields(M6 *m)
-{
-    uint8_t a, x, y;
-    a = RAM(unknown_0039);
-    y = a;
-    a = (uint8_t)(a << 1);
-    a = (uint8_t)(a << 1);
-    a = (uint8_t)(a << 1);
-    RAM(tmp_3f) = a;
-    x = 0x00;
-    RAM(unknown_0039) = x;
-    RAM(unknown_0055) = x;
-    RAM(unknown_0048) = x;
-    a = bus_read(m, (uint16_t)(0x9D89 + y));
-    a &= 0xFE;
-    RAM(unknown_003a) = a;
-    a = bus_read(m, (uint16_t)(0x9D89 + y));
-    a &= 0x01;
-    RAM(unknown_003c) = a;
-    a = 0x03;
-    m->a = a;
-    b3_sub_899a(m);
-    do {
-        a = y;
-        RAM(unknown_0301 + x) = a;
-        y = RAM(tmp_3f);
-        a = bus_read(m, (uint16_t)(0x9DA1 + y));
-        RAM(0x0303 + x) = a;
-        a = bus_read(m, (uint16_t)(0x9DA2 + y));
-        RAM(0x0304 + x) = a;
-        RAM(0x0302 + x) = 0x01;
-        RAM(ent_state_counter + x) = 0xFD;
-        a = 0x00;
-        RAM(unknown_0351 + x) = a;
-        RAM(unknown_0361 + x) = a;
-        RAM(unknown_03a1 + x) = a;
-        RAM(unknown_0354 + x) = a;
-        RAM(unknown_0371 + x) = a;
-        RAM(ent_player_active + x) = a;
-        RAM(unknown_03a4 + x) = a;
-        a = 0x80;
-        RAM(unknown_03a3 + x) = a;
-        y = RAM(tmp_3f);
-        y++;
-        y++;
-        RAM(tmp_3f) = y;
-        x++;
-        x++;
-        x++;
-        x++;
-    } while (x < 0x10);
-    m->a = a; m->x = x; m->y = y;
-}
-
 /* loc_8eee (bank 3 $8EEE-$8F54) */
 void b3_queue_sfx_channel(M6 *m)
 {
@@ -3210,3 +3155,58 @@ void b3_queue_sfx_ch0(M6 *m) { sfx_queue_ch(m, 0x00); }
 void b3_queue_sfx_ch1(M6 *m) { sfx_queue_ch(m, 0x04); }
 void b3_queue_sfx_ch2(M6 *m) { sfx_queue_ch(m, 0x08); }
 void b3_queue_sfx_ch3(M6 *m) { sfx_queue_ch(m, 0x0C); }
+
+/* ---- Native C hardware shell (b3_wave10_music_init.c) ---- */
+/* M15_SHELL: bank 3 GAMEPLAY $8C5E */
+/* Private M15 Wave 10 native C Bank 3 Dave Wise song track initializer ($8C5E -> unblocks 14 Bank 3 routines!).
+ * Never commit or ship (lives in gitignored private/m6/shell/). */
+
+
+void b3_load_entity_data_from_table_and_clear_fields(M6 *m)
+{
+    uint8_t song = RAM(0x0039u);
+    uint8_t y = song;
+    RAM(0x003Fu) = (uint8_t)(song << 3);
+    RAM(0x0039u) = 0x00u;
+    RAM(0x0055u) = 0x00u;
+    RAM(0x0048u) = 0x00u;
+
+    uint8_t tempo = m15_rom_read(m, 3, (uint16_t)(0x9D89u + y));
+    RAM(0x003Au) = (uint8_t)(tempo & 0xFEu);
+    RAM(0x003Cu) = (uint8_t)(tempo & 0x01u);
+
+    m->a = 0x03u;
+    m->x = 0x00u;
+    m->y = y;
+    b3_sub_899a(m);
+
+    uint8_t x = 0x00u;
+    y = m->y;
+    do {
+        RAM(0x0301u + x) = y;
+        y = RAM(0x003Fu);
+        RAM(0x0303u + x) = m15_rom_read(m, 3, (uint16_t)(0x9DA1u + y));
+        RAM(0x0304u + x) = m15_rom_read(m, 3, (uint16_t)(0x9DA2u + y));
+        RAM(0x0302u + x) = 0x01u;
+        RAM(0x03A2u + x) = 0xFDu;
+        RAM(0x0351u + x) = 0x00u;
+        RAM(0x0361u + x) = 0x00u;
+        RAM(0x03A1u + x) = 0x00u;
+        RAM(0x0354u + x) = 0x00u;
+        RAM(0x0371u + x) = 0x00u;
+        RAM(0x0393u + x) = 0x00u;
+        RAM(0x03A4u + x) = 0x00u;
+        RAM(0x03A3u + x) = 0x80u;
+        y = (uint8_t)(y + 2u);
+        RAM(0x003Fu) = y;
+        x = (uint8_t)(x + 4u);
+    } while (x < 0x10u);
+
+    m->a = 0x80u;
+    m->x = x;
+    m->y = y;
+    m->c = 1u;
+    m->z = 1;
+    m->n = 0;
+    m15_delay_cycles(m, 410);
+}

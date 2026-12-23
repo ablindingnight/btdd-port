@@ -43,5 +43,7 @@ typedef struct M15RoutInfo {
 
 extern const M15RoutInfo m15_routs[];
 extern const int m15_rout_count;
+extern const M15RoutInfo m15_extra_hooks[];
+extern const int m15_extra_hook_count;
 
 #endif

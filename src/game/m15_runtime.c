@@ -22,6 +22,13 @@ static int g_pure_count = 0;
 static uint64_t g_stat_c_calls = 0;
 static uint64_t g_stat_far_calls = 0;
 
+static inline const M15RoutInfo *get_rout_info(int eid)
+{
+    if (eid < m15_rout_count)
+        return &m15_routs[eid];
+    return &m15_extra_hooks[eid - m15_rout_count];
+}
+
 static void init_tables(void)
 {
     int i, b, off;
@@ -53,6 +60,17 @@ static void init_tables(void)
                 if (ri->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE))
                     g_hook_map_all[ri->start] = 1;
             }
+        }
+    }
+    for (i = 0; i < m15_extra_hook_count; i++) {
+        const M15RoutInfo *ri = &m15_extra_hooks[i];
+        int b_i = ri->bank & 7;
+        if (ri->start >= 0x8000u && (ri->flags & M15_FLAG_HAS_C) && ri->fn &&
+            g_entry_id[b_i][ri->start - 0x8000u] < 0) {
+            g_entry_id[b_i][ri->start - 0x8000u] = (int16_t)(m15_rout_count + i);
+            g_dispatch[b_i][ri->start - 0x8000u] = ri->fn;
+            if (ri->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE))
+                g_hook_map_all[ri->start] = 1;
         }
     }
     g_tables_ready = 1;
@@ -119,22 +137,23 @@ void m6_call(M6 *m, uint16_t addr)
     if (addr >= 0x8000u) {
         int bank = nes->prg_bank & 7;
         int eid = g_entry_id[bank][addr - 0x8000u];
-        if (eid >= 0 && (m15_routs[eid].flags & M15_FLAG_HAS_C) && m15_routs[eid].fn &&
-            !(m15_routs[eid].flags & M15_FLAG_POLLS_2002) &&
-            !(c->exec_hook && c->exec_watch[addr])) {
-            g_stat_c_calls++;
-            m15_routs[eid].fn(m);
-            return;
+        if (eid >= 0) {
+            const M15RoutInfo *ri = get_rout_info(eid);
+            if ((ri->flags & M15_FLAG_HAS_C) && ri->fn &&
+                (ri->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE)) &&
+                !(ri->flags & M15_FLAG_POLLS_2002) &&
+                !(c->exec_hook && c->exec_watch[addr])) {
+                g_stat_c_calls++;
+                ri->fn(m);
+                return;
+            }
         }
     }
-    {
-        const uint8_t *saved_map = c->pc_hook_map;
-        c->pc_hook_map = NULL;
-        sync_to_cpu(m, c);
-        cpu_call(c, addr, 2000000);
-        sync_from_cpu(m, c);
-        c->pc_hook_map = saved_map;
-    }
+    /* Fallback to 6502 interpreter for C_NO / non-C targets while keeping pc_hook_map active
+     * so safe callees inside C_NO entity handlers still execute natively in C! */
+    sync_to_cpu(m, c);
+    cpu_call(c, addr, 2000000);
+    sync_from_cpu(m, c);
 }
 
 void jump_to(M6 *m, uint16_t target)
@@ -154,7 +173,8 @@ void far_call(M6 *m, uint8_t bank_index, uint8_t slot)
 
     /* Native C->C cross-bank trampoline ($FFCB + $8000) when target is in C and safe to run directly */
     if (fn && bank_index < 0x18u && rom_read(nes->rom, caller_bank, 0xFFCB) == 0xA9u &&
-        !(m15_routs[eid].flags & M15_FLAG_POLLS_2002) &&
+        (get_rout_info(eid)->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE)) &&
+        !(get_rout_info(eid)->flags & M15_FLAG_POLLS_2002) &&
         !(nes->cpu.exec_hook && nes->cpu.exec_watch[target_pc])) {
         uint8_t saved_13 = nes->ram[0x13];
         uint8_t saved_34 = (uint8_t)caller_bank;
@@ -207,13 +227,26 @@ static int on_m15_hook(void *ctx, Cpu *cpu)
     eid = g_entry_id[bank][pc - 0x8000u];
     if (eid < 0)
         return 0;
-    ri = &m15_routs[eid];
+    ri = get_rout_info(eid);
     if (!(ri->flags & M15_FLAG_HAS_C) || !ri->fn)
         return 0;
     if (g_m15_mode == 0 && !(ri->flags & M15_FLAG_PURE))
         return 0;
     if (g_m15_mode != 0 && !(ri->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE)))
         return 0;
+
+    /* Guard b0:$8688 update_all_entities: defer to 6502 whenever any active slot holds a stage-transition
+     * boss type ($33/$3C/$3D/$4A/$4F/$5A) or a player is dead/dying/0-lives (Game Over / stage clear needs PPU). */
+    if (bank == 0 && pc == 0x8688u) {
+        if ((nes->ram[0x03C2u] != 0 && (nes->ram[0x0011u] == 0 || (nes->ram[0x0011u] & 0x80u) || (nes->ram[0x0575u] & 0x80u))) ||
+            (nes->ram[0x03C3u] != 0 && (nes->ram[0x0012u] == 0 || (nes->ram[0x0012u] & 0x80u) || (nes->ram[0x0576u] & 0x80u))))
+            return 0;
+        for (int s = 2; s < 15; s++) {
+            uint8_t t = nes->ram[0x03C2u + s];
+            if (t == 0x33u || t == 0x3Cu || t == 0x3Du || t == 0x4Au || t == 0x4Fu || t == 0x5Au)
+                return 0;
+        }
+    }
 
     int est = ri->est_cycles ? (int)ri->est_cycles : 12;
     int in_gp_window = (nes->ppu.model == PPU_MODEL_OLD && nes->ram[0x14] == 0x80 &&

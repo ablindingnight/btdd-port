@@ -25,10 +25,11 @@
 #endif
 
 /* Forward declarations for all routines in bank 2 */
-void b2_code_fc94(M6 *m);
+void b2_dispatch_b2_slot03_stage_chr_sprites(M6 *m);
 void b2_dispatch_b2_slot1b_spawn_init(M6 *m);
 void b2_e_f67e(M6 *m);
 void b2_e_ffcd(M6 *m);
+void b2_far_call_bank4_preserve_return_bank(M6 *m);
 void b2_init_stage2_ship_entity_fields(M6 *m);
 void b2_load_entity_state_from_stage_table(M6 *m);
 void b2_load_stage3_shaft_entity_sprite_data(M6 *m);
@@ -69,9 +70,11 @@ void b2_update_stage4_space_entity_flags(M6 *m);
 void b2_update_stage5_entity_z_and_call_handler(M6 *m);
 void b2_update_stage5_entity_z_from_flags_and_x(M6 *m);
 
-void b2_code_fc94(M6 *m) { m6_call(m, 0xFC94u); }
+void b2_loc_fc5a(M6 *m);
+
 void b2_e_f67e(M6 *m) { m6_call(m, 0xF67Eu); }
 void b2_e_ffcd(M6 *m) { m6_call(m, 0xFFCDu); }
+void b2_loc_fc5a(M6 *m) { b2_update_stage5_entity_z_and_call_handler(m); }
 void b2_sub_efb4(M6 *m) { b2_load_stage5_entity_data_from_table(m); }
 void b2_sub_f3e0(M6 *m) { b2_init_stage2_ship_entity_fields(m); }
 void b2_sub_f60f(M6 *m) { b2_load_entity_state_from_stage_table(m); }
@@ -1077,61 +1080,6 @@ void b2_update_stage5_entity_z_from_flags_and_x(M6 *m)
     b2_loc_fc20(m);
 }
 
-/* loc_fc20 (bank 2 $FC20-$FC56) */
-void b2_loc_fc20(M6 *m)
-{
-    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = 0, tmp;
-    unsigned sum;
-    RAM(zp_temp_1b) = a;
-    RAM(tmp_1d) = a;
-    a = y;
-    tmp = RAM(ent_x_hi + x);
-    sum = (unsigned)a + tmp + c;
-    a = (uint8_t)sum;
-    RAM(tmp_1c) = a;
-    RAM(tmp_1e) = a;
-    y = 0x04;
-    do {
-        a = RAM(tmp_1c);
-        tmp = 0x0E;
-        c = (a >= tmp);
-        z = (a == tmp);
-        if (!c)
-            goto L_FC55;
-        if (z) {
-            a = RAM(zp_temp_1b);
-            if (a < 0x88)
-                goto L_FC55;
-            tmp = 0xB8;
-            c = (a >= tmp);
-            if (!c) {
-                m->a = a; m->y = y; m->c = c;
-                b2_update_stage5_entity_z_and_call_handler(m);
-                return;
-            }
-        }
-        a = RAM(zp_temp_1b);
-        tmp = 0x60;
-        sum = (unsigned)a - tmp - (unsigned)(1 - c);
-        c = (sum < 0x100);
-        a = (uint8_t)sum;
-        RAM(zp_temp_1b) = a;
-        a = RAM(tmp_1c);
-        tmp = 0x00;
-        sum = (unsigned)a - tmp - (unsigned)(1 - c);
-        a = (uint8_t)sum;
-        RAM(tmp_1c) = a;
-        a = RAM(ptr_21);
-        a ^= 0x20;
-        RAM(ptr_21) = a;
-        y--;
-    } while (y != 0);
-L_FC55:
-    a = 0x00;
-    m->a = a; m->y = y;
-    b2_sub_fc57(m);
-}
-
 /* sub_fc57 (bank 2 $FC57-$FC59) */
 void b2_sub_fc57(M6 *m) {
     // Store the accumulator value into the pointer variable at $0021
@@ -1183,33 +1131,79 @@ L_FC8C:
     b2_loc_fc8f(m);
 }
 
-/* loc_fc8f (bank 2 $FC8F-$FC93) */
-void b2_loc_fc8f(M6 *m) {
-    uint8_t a_val = m->a;
-    m->a <<= 1;
-    m->c = (a_val >> 7) & 1;
-    m->z = (m->a == 0);
-    m->n = (m->a >> 7) & 1;
-    m->v = 0;
-
-    uint8_t sum = m->a + 0xA4 + m->c;
-    m->v = (((m->a ^ sum) & (0xA4 ^ sum)) >> 7) & 1;
-    m->c = (sum >> 8) & 1;
-    m->a = sum;
-    m->z = (m->a == 0);
-    m->n = (m->a >> 7) & 1;
-
-    if (!m->z) {
-        b2_sub_fc57(m);
-        return;
-    }
-    b2_code_fc94(m);
-    return;
-}
-
 /* sub_ff80 (bank 2 $FF80-$FF83) */
 void b2_sub_ff80(M6 *m) {
     bus_write(m, 0xFFB3, m->a);
+}
+
+/* ---- Native C hardware shell (b2_wave10_helpers.c) ---- */
+/* M15_SHELL: bank 2 GAMEPLAY $FC20 $FC8F */
+/* Private M15 Wave 10 native C Bank 2 leaf blockers ($FC20, $FC8F -> unblocks 34 Bank 2 routines!).
+ * Never commit or ship (lives in gitignored private/m6/shell/). */
+
+void b2_loc_fc20(M6 *m)
+{
+    uint8_t a = m->a, x = m->x, y = m->y, c = m->c;
+    unsigned sum;
+    int iters = 0;
+
+    RAM(zp_temp_1b) = a;
+    RAM(tmp_1d) = a;
+    sum = (unsigned)y + RAM(0x03EFu + x) + c;
+    c = (sum > 0xFFu) ? 1u : 0u;
+    a = (uint8_t)sum;
+    RAM(tmp_1c) = a;
+    RAM(tmp_1e) = a;
+    y = 0x04u;
+
+    do {
+        iters++;
+        a = RAM(tmp_1c);
+        c = (a >= 0x0Eu) ? 1u : 0u;
+        if (!c)
+            break;
+        if (a == 0x0Eu) {
+            a = RAM(zp_temp_1b);
+            if (a < 0x88u) {
+                c = 0u;
+                break;
+            }
+            if (a < 0xB8u) {
+                /* bcc $FC5A: sub_fc57 is $FC57-$FC59 (`sta ptr_21; rts`), $FC5A is next routine! */
+                m->a = a; m->x = x; m->y = y; m->c = 0u; m->z = 0; m->n = (a >> 7) & 1u;
+                m15_delay_cycles(m, 30 + iters * 28);
+                b2_loc_fc5a(m);
+                return;
+            }
+            c = 1u;
+        }
+        sum = (unsigned)RAM(zp_temp_1b) - 0x60u - (unsigned)(1u - c);
+        c = (sum < 0x100u) ? 1u : 0u;
+        RAM(zp_temp_1b) = (uint8_t)sum;
+        sum = (unsigned)RAM(tmp_1c) - (unsigned)(1u - c);
+        c = (sum < 0x100u) ? 1u : 0u;
+        RAM(tmp_1c) = (uint8_t)sum;
+        RAM(ptr_21) ^= 0x20u;
+        y--;
+    } while (y != 0);
+
+    m->a = 0x00u; m->x = x; m->y = y; m->c = c; m->z = 1; m->n = 0;
+    m15_delay_cycles(m, 30 + iters * 28);
+    b2_sub_fc57(m);
+}
+
+void b2_loc_fc8f(M6 *m)
+{
+    uint8_t a = m->a;
+    uint8_t c = (a >> 7) & 1u;
+    a = (uint8_t)(a << 1);
+    unsigned sum = (unsigned)a + 0xA4u + c;
+    m->v = ((~(a ^ 0xA4u) & (a ^ sum)) & 0x80u) ? 1u : 0u;
+    m->c = (sum > 0xFFu) ? 1u : 0u;
+    m->a = (uint8_t)sum;
+    m->z = (m->a == 0);
+    m->n = (m->a >> 7) & 1u;
+    b2_sub_fc57(m);
 }
 
 /* ---- Native C hardware shell (b2_wave9_sprites.c) ---- */

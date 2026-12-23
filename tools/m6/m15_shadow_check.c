@@ -226,6 +226,12 @@ int main(int argc, char **argv)
                 m15_routs[i].start >= 0x8000u)
                 prof_watch[m15_routs[i].start] = 0;
         }
+        for (int i = 0; i < m15_extra_hook_count; i++) {
+            if ((m15_extra_hooks[i].flags & M15_FLAG_HAS_C) &&
+                (m15_extra_hooks[i].flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE)) &&
+                m15_extra_hooks[i].start >= 0x8000u)
+                prof_watch[m15_extra_hooks[i].start] = 0;
+        }
         m15_set_mode(1);
         m15_reset_stats();
         nes_init(&nes, &rom);
