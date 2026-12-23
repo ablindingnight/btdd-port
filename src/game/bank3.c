@@ -27,6 +27,7 @@
 /* Forward declarations for all routines in bank 3 */
 void b3_clear_apu_status_and_write_silence(M6 *m);
 void b3_clear_entity_active_flag_and_call_handler(M6 *m);
+void b3_dispatch_b3_slot03_init_music_track(M6 *m);
 void b3_dispatch_b3_slot1e_enemy_spawn(M6 *m);
 void b3_dmc_sample_player_tick(M6 *m);
 void b3_e_8d5a(M6 *m);
@@ -44,10 +45,10 @@ void b3_e_cfe1(M6 *m);
 void b3_e_d0ed(M6 *m);
 void b3_e_d164(M6 *m);
 void b3_init_entity_state_and_load_attack_id(M6 *m);
+void b3_init_music_track(M6 *m);
 void b3_load_entity_animation_data(M6 *m);
 void b3_load_entity_collision_and_attack_data(M6 *m);
 void b3_load_entity_data_from_rom_table(M6 *m);
-void b3_load_entity_data_from_table_and_clear_fields(M6 *m);
 void b3_load_entity_pointer_and_process_level_load(M6 *m);
 void b3_load_entity_z_x_from_table(M6 *m);
 void b3_load_ptr_3d_table_entry(M6 *m);
@@ -84,11 +85,11 @@ void b3_queue_sfx_ch1(M6 *m);
 void b3_queue_sfx_ch2(M6 *m);
 void b3_queue_sfx_ch3(M6 *m);
 void b3_queue_sfx_channel(M6 *m);
+void b3_set_pcm_drum_handler_ptr_4b(M6 *m);
 void b3_sfx_op_clear_id_bit0(M6 *m);
 void b3_sfx_write_channel_regs(M6 *m);
 void b3_sound_driver_tick(M6 *m);
 void b3_sound_driver_tick_entry(M6 *m);
-void b3_sub_8003(M6 *m);
 void b3_sub_8009(M6 *m);
 void b3_sub_8018(M6 *m);
 void b3_sub_801b(M6 *m);
@@ -160,6 +161,7 @@ void b3_e_cfdd(M6 *m) { m6_call(m, 0xCFDDu); }
 void b3_e_cfe1(M6 *m) { m6_call(m, 0xCFE1u); }
 void b3_e_d0ed(M6 *m) { m6_call(m, 0xD0EDu); }
 void b3_e_d164(M6 *m) { m6_call(m, 0xD164u); }
+void b3_sub_899a(M6 *m) { b3_set_pcm_drum_handler_ptr_4b(m); }
 void b3_sub_8cc8(M6 *m) { b3_sound_driver_tick(m); }
 void b3_sub_8d58(M6 *m) { b3_load_entity_pointer_and_process_level_load(m); }
 void b3_sub_910f(M6 *m) { b3_music_set_channel_volume(m); }
@@ -175,9 +177,9 @@ void b3_sub_d063(M6 *m) { b3_clear_apu_status_and_write_silence(m); }
 void b3_sub_d073(M6 *m) { b3_load_stage_pointer_and_process_level_load_step(m); }
 
 /* sub_8003 (bank 3 $8003-$8005) */
-void b3_sub_8003(M6 *m)
+void b3_dispatch_b3_slot03_init_music_track(M6 *m)
 {
-    b3_load_entity_data_from_table_and_clear_fields(m);
+    b3_init_music_track(m);
 }
 
 /* sub_801e (bank 3 $801E-$8020) */
@@ -288,7 +290,7 @@ void b3_update_vram_tile_data(M6 *m) {
 #define ptr_lo 0x00AEu
 
 /* sub_899a (bank 3 $899A-$89A5) */
-void b3_sub_899a(M6 *m) {
+void b3_set_pcm_drum_handler_ptr_4b(M6 *m) {
     // Clear carry flag
     m->c = 0;
 
@@ -3162,7 +3164,7 @@ void b3_queue_sfx_ch3(M6 *m) { sfx_queue_ch(m, 0x0C); }
  * Never commit or ship (lives in gitignored private/m6/shell/). */
 
 
-void b3_load_entity_data_from_table_and_clear_fields(M6 *m)
+void b3_init_music_track(M6 *m)
 {
     uint8_t song = RAM(0x0039u);
     uint8_t y = song;

@@ -4,21 +4,22 @@
   python tools/package.py [--out DIR] [--skip-build] [--rom ROM] [--no-test]
 
 1. Builds Release with Visual Studio's CMake into build-pkg: static CRT (/MT, no VC++ redistributable), SDL static,
-   BTDD_LIBTCC=ON (the native compiler is libtcc, a separate LGPL DLL).
-2. Stages PondToPavement/ in OUT/stage-<date>: the four exes, libtcc.dll, TinyCC's include/ + lib/ (tcc/) and its
-   licence, meta/btdd.meta, our C headers the native build compiles against (src/, recomp/), fonts + OFL licences,
-   art, LICENSE, "How to play.txt", "Play online.txt". Never the ROM, Gamefiles, private/, generated/ or caches.
-3. Checks: tools/release_audit.py on the staged folder; the exes import only Windows DLLs (+ libtcc.dll).
+   with the M15 native C11 game engine compiled directly into PondToPavement.exe and btdd_play.exe (no runtime
+   compiler, no libtcc.dll, no third-party DLLs).
+2. Stages PondToPavement/ in OUT/stage-<date>: PondToPavement.exe, btdd_play.exe, meta/btdd.meta, fonts + OFL
+   licences, art, LICENSE, "How to play.txt", "Play online.txt". Never the ROM, Gamefiles, private/, generated/ or caches.
+3. Checks: tools/release_audit.py on the staged folder; the exes import only Windows system DLLs.
 4. Builds the per-user installer OUT/PondToPavement-setup-<date>.exe with Inno Setup (installer/PondToPavement.iss;
    ISCC from the ISCC environment variable, the per-user Programs folder or Program Files; skipped with a note
    if absent or with --no-installer) and test-installs it silently into a temporary folder (no shortcuts), checks the files, then uninstalls it.
-5. Zips to OUT/PondToPavement-portable-<date>.zip, audits the zip's files again (extracted to a fresh folder) and, with
-   --rom, runs "PondToPavement --selftest --rom ROM" from that folder with settings and cache kept inside it.
+5. Zips to OUT/PondToPavement-portable-<date>.zip, writes SHA256SUMS.txt, audits the zip's files again (extracted to a
+   fresh folder) and, with --rom, runs "PondToPavement --selftest --rom ROM" from that folder with settings kept inside it.
 OUT defaults to ..\\..\\release (C:\\Users\\...\\Battle\\release), outside the repo.
 """
 import argparse
 import datetime
 import glob
+import hashlib
 import os
 import re
 import shutil
@@ -45,7 +46,7 @@ VS = find_vs()
 VS_CMAKE = os.path.join(VS, r'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe')
 if not os.path.isfile(VS_CMAKE):
     VS_CMAKE = shutil.which('cmake') or VS_CMAKE
-EXES = ['PondToPavement.exe', 'btdd_play.exe', 'btdd_jit.exe', 'btdd_headless.exe']
+EXES = ['PondToPavement.exe', 'btdd_play.exe']
 SYSTEM_DLLS = {'kernel32.dll', 'user32.dll', 'gdi32.dll', 'advapi32.dll', 'shell32.dll', 'ole32.dll', 'oleaut32.dll',
                'imm32.dll', 'version.dll', 'winmm.dll', 'setupapi.dll', 'ws2_32.dll', 'iphlpapi.dll', 'cfgmgr32.dll',
                'hid.dll', 'dxgi.dll', 'd3d11.dll', 'd3d12.dll', 'dwmapi.dll', 'uxtheme.dll', 'shlwapi.dll',
@@ -62,11 +63,11 @@ def run(cmd, **kw):
 
 def build():
     b = os.path.join(REPO, 'build-pkg')
-    cfg = [VS_CMAKE, '-S', REPO, '-B', b, '-DBTDD_LIBTCC=ON', '-DBTDD_RELEASE_PATHS=ON',
-           '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded', '-DBTDD_TINYCC_DIR=' + os.path.join(TINYCC, 'tcc')]
+    cfg = [VS_CMAKE, '-S', REPO, '-B', b, '-DBTDD_LIBTCC=OFF', '-DBTDD_RELEASE_PATHS=ON',
+           '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded']
     if run(cfg, stdout=subprocess.DEVNULL).returncode:
         sys.exit('configure failed')
-    targets = ['btdd_launcher', 'btdd_play', 'btdd_jit', 'btdd_headless']
+    targets = ['btdd_launcher', 'btdd_play']
     r = run([VS_CMAKE, '--build', b, '--config', 'Release', '--target'] + targets + ['--', '-m:4', '-nodeReuse:false'],
             capture_output=True, text=True)
     if r.returncode:
@@ -92,24 +93,11 @@ def stage(bin_dir, dest):
     os.makedirs(dest)
     for e in EXES:
         shutil.copy2(os.path.join(bin_dir, e), dest)
-    tcc = os.path.join(TINYCC, 'tcc')
-    shutil.copy2(os.path.join(tcc, 'libtcc.dll'), dest)
-    copytree(os.path.join(tcc, 'include'), os.path.join(dest, 'tcc', 'include'))
-    # the native build only needs the C library headers; the Windows API headers are not used (and their text trips
-    # the ROM-string audit: they contain a word that is also one of the game's strings)
-    shutil.rmtree(os.path.join(dest, 'tcc', 'include', 'winapi'), ignore_errors=True)
-    excpt = os.path.join(dest, 'tcc', 'include', 'excpt.h')
-    if os.path.exists(excpt):
-        os.remove(excpt)
-    copytree(os.path.join(tcc, 'lib'), os.path.join(dest, 'tcc', 'lib'))
     lic = os.path.join(dest, 'licenses')
     os.makedirs(lic)
-    shutil.copy2(os.path.join(TINYCC, 'tcc-0.9.27', 'COPYING'), os.path.join(lic, 'TinyCC-COPYING-LGPL.txt'))
     shutil.copy2(os.path.join(REPO, 'LICENSE'), os.path.join(dest, 'LICENSE.txt'))
     os.makedirs(os.path.join(dest, 'meta'))
     shutil.copy2(os.path.join(REPO, 'meta', 'btdd.meta'), os.path.join(dest, 'meta', 'btdd.meta'))
-    copytree(os.path.join(REPO, 'src'), os.path.join(dest, 'src'), r'\.h$')  # the native build includes these
-    copytree(os.path.join(REPO, 'recomp'), os.path.join(dest, 'recomp'), r'^native_rt\.h$')
     copytree(os.path.join(REPO, 'res', 'fonts'), os.path.join(dest, 'fonts'))
     copytree(os.path.join(REPO, 'res', 'art'), os.path.join(dest, 'art'))
     for f in glob.glob(os.path.join(dest, 'fonts', 'OFL-*.txt')):
@@ -136,13 +124,12 @@ def deps_ok(folder):
         print('  dependencies: dumpbin not found, not checked')
         return True
     ok = True
-    for e in EXES + ['libtcc.dll']:
+    for e in EXES:
         out = subprocess.run([db, '/nologo', '/dependents', os.path.join(folder, e)], capture_output=True,
                              text=True).stdout
         dlls = sorted({l.strip().lower() for l in out.splitlines()
                        if l.strip().lower().endswith('.dll') and not l.strip().lower().startswith('dump of file')})
-        allowed = SYSTEM_DLLS | ({'libtcc.dll'} if e == 'btdd_jit.exe' else set())
-        bad = [d for d in dlls if d not in allowed and not d.startswith('api-ms-win-')]
+        bad = [d for d in dlls if d not in SYSTEM_DLLS and not d.startswith('api-ms-win-')]
         print('  %-20s imports %s%s' % (e, ', '.join(dlls), ('  NOT SYSTEM: ' + ', '.join(bad)) if bad else ''))
         ok &= not bad
     return ok
@@ -258,6 +245,20 @@ def main():
         shutil.rmtree(t, ignore_errors=True)
     if not a.no_installer:
         ok &= installer(dest, a.out, 'PondToPavement-setup-%s%s' % (date, a.suffix), app_version(), not a.no_test)
+    # Write SHA256SUMS.txt for the generated release artifacts
+    artifacts = [zpath]
+    setup_exe = os.path.join(a.out, 'PondToPavement-setup-%s%s.exe' % (date, a.suffix))
+    if not a.no_installer and os.path.isfile(setup_exe):
+        artifacts.append(setup_exe)
+    sums_path = os.path.join(a.out, 'SHA256SUMS-%s%s.txt' % (date, a.suffix))
+    with open(sums_path, 'w', encoding='utf-8') as sf:
+        for p in artifacts:
+            h = hashlib.sha256()
+            with open(p, 'rb') as fp:
+                for chunk in iter(lambda: fp.read(1 << 16), b''):
+                    h.update(chunk)
+            sf.write('%s  %s\n' % (h.hexdigest(), os.path.basename(p)))
+    print('checksums:', sums_path)
     print('PACKAGE OK' if ok else 'PACKAGE CHECKS FAILED')
     return 0 if ok else 1
 

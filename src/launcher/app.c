@@ -1,6 +1,10 @@
 #include "app.h"
 #include "rom/rom.h"
 #include "mods/mods.h"
+#ifdef BTDD_HAVE_M15
+#include "nes/nes.h"
+#include "game/m15.h"
+#endif
 #include "unzip.h"
 #include "romcheck.h"
 #include <stdio.h>
@@ -374,6 +378,7 @@ static SDL_Process *spawn_logged(const char *const *args, const char *log_path)
     return spawn(args, out);
 }
 
+#ifndef BTDD_HAVE_M15
 static int run_wait(const char *const *args, const char *log_path)
 {
     SDL_Process *p = spawn_logged(args, log_path);
@@ -385,6 +390,7 @@ static int run_wait(const char *const *args, const char *log_path)
     append_output(log_path);
     return code;
 }
+#endif
 
 static void log_line(const char *path, const char *fmt, const char *s)
 {
@@ -428,6 +434,7 @@ void app_step_get(App *a, int i, Step *out)
     SDL_UnlockMutex(a->lock);
 }
 
+#ifndef BTDD_HAVE_M15
 static int files_equal(const char *x, const char *y)
 {
     size_t nx = 0, ny = 0;
@@ -437,6 +444,7 @@ static int files_equal(const char *x, const char *y)
     SDL_free(by);
     return eq;
 }
+#endif
 
 typedef struct Job {
     App *a;
@@ -447,12 +455,18 @@ static int SDLCALL worker(void *ud)
 {
     Job *j = (Job *)ud;
     App *a = j->a;
-    int from = j->from, native_ok = 0, check_failed = 0;
-    char log[1100], ram_ref[1100], ram_nat[1100];
+    int from = j->from, check_failed = 0;
+    char log[1100];
+#ifndef BTDD_HAVE_M15
+    int native_ok = 0;
+    char ram_ref[1100], ram_nat[1100];
+#endif
     free(j);
     new_log(a, "firstrun", "First run", log, sizeof log);
+#ifndef BTDD_HAVE_M15
     snprintf(ram_ref, sizeof ram_ref, "%s" SEP "selfcheck_ref.bin", a->data_dir);
     snprintf(ram_nat, sizeof ram_nat, "%s" SEP "selfcheck_native.bin", a->data_dir);
+#endif
 
     if (from <= STEP_VERIFY) {
         set_step(a, STEP_VERIFY, STEP_RUN, -1, "Checking the SHA-1");
@@ -465,6 +479,12 @@ static int SDLCALL worker(void *ud)
         set_step(a, STEP_VERIFY, STEP_DONE, 1, "SHA-1 matches the USA cartridge");
     }
     if (from <= STEP_COMPILE) {
+#ifdef BTDD_HAVE_M15
+        char msg[128];
+        snprintf(msg, sizeof msg, "Built-in native C engine ready (%d routines)", m15_routine_count());
+        log_line(log, "# step: %s\n", "native engine built-in (M15)");
+        set_step(a, STEP_COMPILE, STEP_DONE, 1, msg);
+#else
         if (!exists(a->jit_exe))
             set_step(a, STEP_COMPILE, STEP_SKIP, 0, "No native compiler in this download yet: the game runs on the reference engine");
         else {
@@ -478,8 +498,64 @@ static int SDLCALL worker(void *ud)
                      native_ok ? "Native build ready (in your cache folder)"
                                : "Not built (see Logs); the game runs on the reference engine");
         }
+#endif
     }
     if (from <= STEP_CHECK) {
+#ifdef BTDD_HAVE_M15
+        Rom *rom = (Rom *)calloc(1, sizeof *rom);
+        Nes *ref = (Nes *)calloc(1, sizeof *ref);
+        Nes *nat = (Nes *)calloc(1, sizeof *nat);
+        char sha[41] = "";
+        set_step(a, STEP_CHECK, STEP_RUN, 0.2f, "Booting to the title and verifying native C engine");
+        log_line(log, "# step: %s\n", "self-check M15 native vs reference (600 frames)");
+        if (!rom || !ref || !nat || rom_load(a->cfg.rom, rom, sha) != ROM_OK) {
+            set_step(a, STEP_CHECK, STEP_FAIL, 0, "Could not load ROM for self-check");
+            check_failed = 1;
+        } else {
+            int f, match = 1;
+            uint64_t c_calls = 0, far_calls = 0;
+            m15_reset_stats();
+            nes_init(ref, rom);
+            nes_power(ref, PPU_MODEL_OLD);
+            nes_set_pads(ref, 0, 0);
+            nes_init(nat, rom);
+            nes_power(nat, PPU_MODEL_OLD);
+            nes_set_pads(nat, 0, 0);
+            m15_attach(nat);
+            for (f = 0; f < 600; f++) {
+                nes_run_frame(ref);
+                nes_run_frame(nat);
+                if ((f % 60) == 59)
+                    set_step(a, STEP_CHECK, STEP_RUN, 0.2f + 0.75f * ((float)(f + 1) / 600.0f),
+                             "Comparing native C and reference frames");
+            }
+            m15_get_stats(&c_calls, &far_calls);
+            if (nat->stats.unofficial_ops != 0 || nat->cpu.jammed || c_calls == 0 ||
+                memcmp(ref->ppu.fb, nat->ppu.fb, sizeof ref->ppu.fb) != 0 ||
+                memcmp(ref->ppu.pal, nat->ppu.pal, sizeof ref->ppu.pal) != 0)
+                match = 0;
+            if (match) {
+                char info[128];
+                snprintf(info, sizeof info, "600 frames: pixel-identical title frame (%llu native C calls)",
+                         (unsigned long long)c_calls);
+                log_line(log, "# self-check: %s\n", info);
+                set_step(a, STEP_CHECK, STEP_DONE, 1, "Native C and reference frames match");
+            } else {
+                char info[128];
+                snprintf(info, sizeof info, "mismatch at frame 600 (traps=%llu jammed=%d c_calls=%llu fb=%d pal=%d)",
+                         (unsigned long long)nat->stats.unofficial_ops, nat->cpu.jammed,
+                         (unsigned long long)c_calls,
+                         memcmp(ref->ppu.fb, nat->ppu.fb, sizeof ref->ppu.fb) == 0,
+                         memcmp(ref->ppu.pal, nat->ppu.pal, sizeof ref->ppu.pal) == 0);
+                log_line(log, "# self-check: %s\n", info);
+                set_step(a, STEP_CHECK, STEP_FAIL, 0, "Native C and reference differ (see Logs)");
+                check_failed = 1;
+            }
+        }
+        free(nat);
+        free(ref);
+        free(rom);
+#else
         if (from > STEP_COMPILE)
             native_ok = exists(a->jit_exe); /* Builds -> Self-check: still compare native build when present */
         if (!exists(a->headless_exe))
@@ -506,6 +582,7 @@ static int SDLCALL worker(void *ud)
             SDL_RemovePath(ram_ref);
             SDL_RemovePath(ram_nat);
         }
+#endif
     }
     if (check_failed) {
         set_step(a, STEP_READY, STEP_WAIT, 0, "Self-check failed; see Logs");

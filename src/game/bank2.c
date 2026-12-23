@@ -25,8 +25,10 @@
 #endif
 
 /* Forward declarations for all routines in bank 2 */
+void b2_calc_stage5_gate_ptr21_offset(M6 *m);
 void b2_dispatch_b2_slot03_stage_chr_sprites(M6 *m);
 void b2_dispatch_b2_slot1b_spawn_init(M6 *m);
+void b2_dispatch_b2_slot21_check_stage5_gate(M6 *m);
 void b2_e_f67e(M6 *m);
 void b2_e_ffcd(M6 *m);
 void b2_far_call_bank4_preserve_return_bank(M6 *m);
@@ -37,6 +39,8 @@ void b2_load_stage4_space_tile_data(M6 *m);
 void b2_load_stage5_entity_data_from_table(M6 *m);
 void b2_loc_fc20(M6 *m);
 void b2_loc_fc8f(M6 *m);
+void b2_scan_stage5_gate_x_intervals(M6 *m);
+void b2_store_ptr21_and_return(M6 *m);
 void b2_sub_8003(M6 *m);
 void b2_sub_8006(M6 *m);
 void b2_sub_8009(M6 *m);
@@ -46,7 +50,6 @@ void b2_sub_8012(M6 *m);
 void b2_sub_8015(M6 *m);
 void b2_sub_8018(M6 *m);
 void b2_sub_801e(M6 *m);
-void b2_sub_8021(M6 *m);
 void b2_sub_8024(M6 *m);
 void b2_sub_8027(M6 *m);
 void b2_sub_eed0(M6 *m);
@@ -62,7 +65,6 @@ void b2_sub_f66e(M6 *m);
 void b2_sub_f734(M6 *m);
 void b2_sub_fb50(M6 *m);
 void b2_sub_fbba(M6 *m);
-void b2_sub_fc57(M6 *m);
 void b2_sub_fd44(M6 *m);
 void b2_sub_ff80(M6 *m);
 void b2_update_stage1_ship_entity_sprite_buffer(M6 *m);
@@ -71,6 +73,7 @@ void b2_update_stage5_entity_z_and_call_handler(M6 *m);
 void b2_update_stage5_entity_z_from_flags_and_x(M6 *m);
 
 void b2_loc_fc5a(M6 *m);
+void b2_sub_fc57(M6 *m);
 
 void b2_e_f67e(M6 *m) { m6_call(m, 0xF67Eu); }
 void b2_e_ffcd(M6 *m) { m6_call(m, 0xFFCDu); }
@@ -78,6 +81,7 @@ void b2_loc_fc5a(M6 *m) { b2_update_stage5_entity_z_and_call_handler(m); }
 void b2_sub_efb4(M6 *m) { b2_load_stage5_entity_data_from_table(m); }
 void b2_sub_f3e0(M6 *m) { b2_init_stage2_ship_entity_fields(m); }
 void b2_sub_f60f(M6 *m) { b2_load_entity_state_from_stage_table(m); }
+void b2_sub_fc57(M6 *m) { b2_store_ptr21_and_return(m); }
 
 /* sub_8006 (bank 2 $8006-$8008) */
 void b2_sub_8006(M6 *m) {
@@ -133,7 +137,7 @@ void b2_sub_801e(M6 *m)
 }
 
 /* sub_8021 (bank 2 $8021-$8023) */
-void b2_sub_8021(M6 *m)
+void b2_dispatch_b2_slot21_check_stage5_gate(M6 *m)
 {
     b2_update_stage5_entity_z_from_flags_and_x(m);
 }
@@ -1081,7 +1085,7 @@ void b2_update_stage5_entity_z_from_flags_and_x(M6 *m)
 }
 
 /* sub_fc57 (bank 2 $FC57-$FC59) */
-void b2_sub_fc57(M6 *m) {
+void b2_store_ptr21_and_return(M6 *m) {
     // Store the accumulator value into the pointer variable at $0021
     RAM(ptr_21) = m->a;
 }

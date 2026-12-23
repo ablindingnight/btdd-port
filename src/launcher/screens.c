@@ -1,6 +1,9 @@
 #include "screens.h"
 #include "theme.h"
 #include "mods/mods.h"
+#ifdef BTDD_HAVE_M15
+#include "game/m15.h"
+#endif
 #include "nes/apu.h"
 #include "platform/gpu.h"
 #include "platform/hdpack.h"
@@ -230,13 +233,18 @@ static void draw_home(void)
     home_row(330, 0, "YOUR GAME", a->rom_ok ? "NES ROM, USA" : "No ROM yet", a->rom_ok ? "VERIFIED" : (rom[0] ? "CHECK" : NULL),
              a->rom_ok ? C_CYAN : C_RED, game_small, rom[0] ? "CHANGE" : "PICK", &act[0]);
     if (a->demo)
-        snprintf(build_small, sizeof build_small, "reference engine · native cache ready · 24 Nov 2026");
+        snprintf(build_small, sizeof build_small, "built-in native C engine · self-check passed");
     else {
+#ifdef BTDD_HAVE_M15
+        snprintf(build_small, sizeof build_small, "%s · native C engine (%d routines)",
+                 app_ready(a) ? "self-check passed" : "setup not finished", m15_routine_count());
+#else
         char c[64];
         app_cache_info(a, c, sizeof c);
         snprintf(build_small, sizeof build_small, "%s · native cache %s", app_ready(a) ? "self-check passed" : "setup not finished", c);
+#endif
     }
-    home_row(406, 0, "YOUR BUILD", "Pond to Pavement " LAUNCHER_VERSION, NULL, 0, build_small, app_ready(a) ? "REBUILD" : "SET UP", &act[1]);
+    home_row(406, 0, "YOUR BUILD", "Pond to Pavement " LAUNCHER_VERSION, NULL, 0, build_small, app_ready(a) ? "CHECK" : "SET UP", &act[1]);
     home_row(482, 0, "ONLINE", "2-player online", NULL, 0, "host a game, or paste a friend's join code", "HOST", &act[2]);
     if (act[0])
         open_rom_dialog();
@@ -297,8 +305,13 @@ static void draw_home(void)
 static void draw_first_run(void)
 {
     App *a = U.a;
+#ifdef BTDD_HAVE_M15
+    static const char *const titles[STEP_COUNT] = {"Pick your ROM", "Verify it", "Native C engine",
+                                                   "Self-check", "Enhance my game", "Ready to play"};
+#else
     static const char *const titles[STEP_COUNT] = {"Pick your ROM", "Verify it", "Compile the native build",
                                                    "Self-check", "Enhance my game", "Ready to play"};
+#endif
     Step st[STEP_COUNT];
     int i, cur = 0;
     float y;
@@ -335,7 +348,11 @@ static void draw_first_run(void)
         static const char *const def_notes[STEP_COUNT] = {
             "Your .nes (or a .zip that holds it). Drag it here or click the box on the right",
             "SHA-1 must match the USA cartridge",
+#ifdef BTDD_HAVE_M15
+            "Built-in native C engine — ready immediately",
+#else
             "Turns your ROM's code into a PC program, about a minute",
+#endif
             "Boot to the title; native and reference frames must match",
             "Upscaled tiles or a sprite pack. Optional",
             "",
@@ -1332,18 +1349,29 @@ address:
 static void draw_builds(void)
 {
     App *a = U.a;
-    char cache[96];
     int d;
     SDL_PathInfo pi;
-    int have_play = SDL_GetPathInfo(a->play_exe, &pi), have_jit = SDL_GetPathInfo(a->jit_exe, &pi);
-    app_cache_info(a, cache, sizeof cache);
+    int have_play = SDL_GetPathInfo(a->play_exe, &pi);
     row_info("Game engine", "next to the launcher", have_play || a->demo ? "btdd_play · found" : "MISSING", FONT_LABEL);
-    row_info("Native compiler", "compiles your ROM's code on first run (M5)", have_jit || a->demo ? "btdd_jit · found" : "not in this download", FONT_LABEL);
-    if (row_button("Native cache", cache, "REBUILD", C_YELLOW)) {
-        app_clear_cache(a);
-        go(SCR_FIRST_RUN);
-        app_start_first_run(a, STEP_COMPILE);
+#ifdef BTDD_HAVE_M15
+    {
+        char eng[64];
+        snprintf(eng, sizeof eng, "M15 built-in · %d routines", m15_routine_count());
+        row_info("Native C engine", "compiled directly into the executable (no runtime compiler)", eng, FONT_LABEL);
     }
+#else
+    {
+        char cache[96];
+        int have_jit = SDL_GetPathInfo(a->jit_exe, &pi);
+        app_cache_info(a, cache, sizeof cache);
+        row_info("Native compiler", "compiles your ROM's code on first run (M5)", have_jit || a->demo ? "btdd_jit · found" : "not in this download", FONT_LABEL);
+        if (row_button("Native cache", cache, "REBUILD", C_YELLOW)) {
+            app_clear_cache(a);
+            go(SCR_FIRST_RUN);
+            app_start_first_run(a, STEP_COMPILE);
+        }
+    }
+#endif
     if (row_button("Self-check", "boots to the title in the background and compares frames", "RUN", C_PAPER)) {
         go(SCR_FIRST_RUN);
         app_start_first_run(a, STEP_CHECK);
