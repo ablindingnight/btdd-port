@@ -9,6 +9,7 @@ addresses; a display mod only changes how the picture is built. Mods never conta
 | `nolimit` | F8 | `mod_nolimit = on` | no sprite flicker: every sprite on every line is drawn (the NES shows 8 per line). Picture only |
 | `lives` | F9 | `mod_lives = 5` (1-9; `off`) | start, and continue, with N lives instead of 3 |
 | `lagfix` | launcher: Graphics -> "Fix sprite flicker on lag frames" | `mod_lagfix = on` | on lag frames, draw the last complete sprite table instead of the half-rewritten one (pieces of sprites no longer jump for a frame). Picture only, off by default |
+| `softlockfix` | launcher: Gameplay -> "Off-screen softlock fix" / Esc -> Mods | `mod_softlockfix = on` | prevents 1993 NES softlocks where kicked enemies dash or walk away off-screen forever while scroll-locked; off by default |
 
 F8/F9 apply at once and are saved to btdd.cfg. Command lines: `btdd_play --mod nolimit --mod lives=7`, the same
 `--mod` for `btdd_headless` and `btdd_shot`. A changed `lives` value takes effect the next time a player starts.
