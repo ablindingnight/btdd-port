@@ -204,11 +204,23 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
         return;
     }
 
-    /* Fast calibration: check last frame's (dx, dy) first, then coarse-to-fine search (~75 checks vs 5193) */
+    /* Fast calibration: check last frame's (dx, dy) first, then tiny shake window (±16px) so power-punch screen
+     * shake (RAM[$DF]) never drops widescreen for even a single frame, then coarse-to-fine search. */
     if (ws->have_dy) {
         best = frame_match_fine(n, &L, camx + ws->dx, camy, ws->dy);
         best_dy = ws->dy;
         best_dx = ws->dx;
+        if (best < 950) {
+            int sh;
+            for (sh = 1; sh <= 16 && best < 950; sh++) {
+                int m1 = frame_match_fine(n, &L, camx + ws->dx, camy, ws->dy + sh);
+                if (m1 > best) { best = m1; best_dy = ws->dy + sh; best_dx = ws->dx; }
+                if (best < 950) {
+                    int m2 = frame_match_fine(n, &L, camx + ws->dx, camy, ws->dy - sh);
+                    if (m2 > best) { best = m2; best_dy = ws->dy - sh; best_dx = ws->dx; }
+                }
+            }
+        }
     }
     if (best < 950 && (!ws->retry_wait || --ws->retry_wait == 0)) {
         int dx;
@@ -235,7 +247,7 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
             }
         }
         if (best < 900)
-            ws->retry_wait = 15; /* not the map (text screen, fade...): retry in 15 frames */
+            ws->retry_wait = ws->have_dy ? 1 : 15; /* already calibrated on this level: recover on the very next frame */
     }
     ws->calib_match = best;
     if (best < 900) {
@@ -302,13 +314,13 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
                 bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)(m >= 0 && o);
             }
         }
-        /* Rightmost 8 pixels of the 256px NES window (x=248..255): on single-screen AxROM mirroring the game
-         * updates the next scrolling column's attributes here right before it enters view, creating vertical
-         * purple/color clash lines in the middle of the 16:9 screen. Replace pure BG pixels from the clean
-         * block map while preserving all foreground sprites untouched. */
+        /* Rightmost 16 pixels of the 256px NES window (x=240..255): on single-screen AxROM mirroring the game
+         * updates the incoming column's 16x16 nametable attribute cell right before it scrolls into view, creating
+         * 16x16 colored attribute-clash squares right along the right seam. Replace pure BG pixels from the clean
+         * block map while preserving every foreground sprite pixel untouched. */
         if (ws->clamp_edges && n->ppu.model == PPU_MODEL_OLD && win_x + PPU_W < WIDE_W) {
             const uint8_t *bg = n->ppu.fb + y * PPU_W;
-            for (x = PPU_W - 8; x < PPU_W; x++) {
+            for (x = PPU_W - 16; x < PPU_W; x++) {
                 int o = 0, m = map_pixel_o(n, &L, camx + x, wy, &o);
                 if (m >= 0 && (s->idx[y][x] & 0x3Fu) == (bg[x] & 0x3Fu))
                     out[y][win_x + x] = (uint8_t)m;
@@ -357,15 +369,23 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
 #define REC_HI_PLAYER 0xC192
 #define REC_LO_ENEMY 0xC093
 #define REC_HI_ENEMY 0xC244
+#define REC_LO_ALT 0xC2F6
+#define REC_HI_ALT 0xC319
+#define REC_MAX_STD 0xB2
+#define REC_MAX_ALT 0x23
 #define CHAR_PALETTE 0x8EBF
 #define CHAR_FACE_PALETTE 0x8138
 #define SPECIAL_ENT_TABLE 0x8041
 #define SCORE_POPUP_TABLE 0x83A6
 
+/* Bank 6 $8041,y + $AA jump table:
+ *   $00 = standard metasprite ($8C15), $24 = standard metasprite + diagonal clip ($80CE)
+ *   $0C = 3-tile horizontal score popup & 1UP ($80B6 -> $8359)
+ *   $09 = special hit-spark / thrown-object drawer ($80B3 -> $8B37; NOT a score popup or $C093 metasprite!) */
 static int is_standard_metasprite_type(const Nes *n, uint8_t ent_type)
 {
     uint8_t spec = B6(n, SPECIAL_ENT_TABLE + ent_type);
-    return spec == 0x00 || spec == 0x0C || spec == 0x24;
+    return spec == 0x00 || spec == 0x24;
 }
 
 static void draw_tile_in_margin(const Ppu *p, const uint8_t *chr16, int tile, int x, int y, uint8_t attr, int pal_sel,
@@ -538,9 +558,9 @@ static uint16_t draw_entity_group(const Nes *n, int slot, uint8_t id, int flags,
     return rec;
 }
 
-static void draw_entity_raw(const Nes *n, int slot, uint8_t id, uint8_t flags_in, uint8_t char_id, int ox, int sy,
-                            int win_x, int clip_mode, int clamp_edges, int hide_left8, uint8_t out[PPU_H][WIDE_W],
-                            const uint8_t *widened, const uint8_t *bg_opaque)
+static void draw_entity_raw(const Nes *n, int slot, uint8_t etype, uint8_t id, uint8_t flags_in, uint8_t char_id,
+                            int ox, int sy, int win_x, int clip_mode, int clamp_edges, int hide_left8,
+                            uint8_t out[PPU_H][WIDE_W], const uint8_t *widened, const uint8_t *bg_opaque)
 {
     int flags = flags_in & 0x63, flip = flags & 0x40;
     uint16_t rec, next_rec;
@@ -548,8 +568,16 @@ static void draw_entity_raw(const Nes *n, int slot, uint8_t id, uint8_t flags_in
     int ax, ay;
     if (!id)
         return;
-    rec = slot < 2 ? (uint16_t)(B6(n, REC_LO_PLAYER + id) | B6(n, REC_HI_PLAYER + id) << 8)
-                   : (uint16_t)(B6(n, REC_LO_ENEMY + id) | B6(n, REC_HI_ENEMY + id) << 8);
+    if (etype == 0x5B || etype == 0x26) {
+        if (id >= REC_MAX_ALT)
+            return;
+        rec = (uint16_t)(B6(n, REC_LO_ALT + id) | B6(n, REC_HI_ALT + id) << 8);
+    } else {
+        if (id >= REC_MAX_STD)
+            return;
+        rec = slot < 2 ? (uint16_t)(B6(n, REC_LO_PLAYER + id) | B6(n, REC_HI_PLAYER + id) << 8)
+                       : (uint16_t)(B6(n, REC_LO_ENEMY + id) | B6(n, REC_HI_ENEMY + id) << 8);
+    }
     if (rec < 0x8000 || rec > 0xFFFB)
         return;
     ax = flip ? ox + B6(n, rec) - 7 : ox - B6(n, rec);
@@ -669,7 +697,7 @@ static int draw_margin_sprites(WideState *ws, const Nes *n, uint8_t out[PPU_H][W
             continue;
         }
         draw_entity_shadow_raw(n, ox, g->wy, g->height, g->flags, win_x, 1, hide_left8, out, widened, bg_opaque);
-        draw_entity_raw(n, g->slot, g->frame_id, g->flags, g->char_id, ox, g->wy - (int)g->height, win_x, 1, 0,
+        draw_entity_raw(n, g->slot, 0, g->frame_id, g->flags, g->char_id, ox, g->wy - (int)g->height, win_x, 1, 0,
                         hide_left8, out, widened, bg_opaque);
         drawn++;
     }
@@ -693,19 +721,23 @@ static int draw_margin_sprites(WideState *ws, const Nes *n, uint8_t out[PPU_H][W
             uint8_t etype = n->ram[0x03C2 + slot];
             uint8_t spec = (slot < 2) ? 0x00 : B6(n, SPECIAL_ENT_TABLE + etype);
             uint8_t eflags = n->ram[0x04A3 + slot];
-            int clip_mode = (ws->clamp_edges && (eflags & 0x80u)) ? 2 : 0;
+            uint8_t st575 = n->ram[0x0575 + slot];
+            int clip_mode = (ws->clamp_edges && (eflags & 0x80u) && sx >= -48 && sx < PPU_W + 48) ? 2 : 0;
+            /* Honor bank 6 @L8101..@L810E invulnerability / death blink skip */
+            if (spec == 0x00 && ((st575 & 0x80u) ? ((st575 >> 3) & 1u) : (st575 >= 0x20u && (st575 & 1u))))
+                continue;
             sy_ground = entity_screen_y(n, slot, camy) + ddy;
             sy_anchor = sy_ground - (int)n->ram[0x0476 + slot];
-            if (spec == 0x09) {
-                /* Bank 6 @L8359: floating score popups (100..5000) & 1UP */
+            if (spec == 0x0C) {
+                /* Bank 6 $80B6 -> $8359: floating score popups (100..5000) & 1UP */
                 if (ws->clamp_edges && (sx < 12 || sx >= PPU_W - 12))
                     clip_mode = 2;
                 draw_score_popup_raw(n, n->ram[0x03D1 + slot], ox, sy_anchor, win_x, clip_mode, hide_left8, out,
                                      widened, bg_opaque);
-            } else if (spec == 0x00 || spec == 0x0C || spec == 0x24) {
+            } else if (spec == 0x00 || spec == 0x24) {
                 draw_entity_shadow_raw(n, ox, sy_ground, n->ram[0x0476 + slot], eflags, win_x, clip_mode, hide_left8,
                                        out, widened, bg_opaque);
-                draw_entity_raw(n, slot, n->ram[0x03D1 + slot], eflags, n->ram[0x05F0 + slot], ox, sy_anchor,
+                draw_entity_raw(n, slot, etype, n->ram[0x03D1 + slot], eflags, n->ram[0x05F0 + slot], ox, sy_anchor,
                                 win_x, clip_mode, ws->clamp_edges, hide_left8, out, widened, bg_opaque);
             } else {
                 continue; /* custom OAM drawer in bank 6 ($8041 != 0): $03D1 is not a $C093 metasprite ID */
