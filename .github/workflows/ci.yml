@@ -103,8 +103,16 @@ jobs:
           python3 tools/m6/test_m6_lift.py
 
   build-linux-sdl:
-    name: Build Linux SDL3 + Package (x86_64)
-    runs-on: ubuntu-22.04
+    name: Build Linux SDL3 + Package (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-22.04
+          - arch: aarch64
+            runner: ubuntu-22.04-arm
     steps:
       - uses: actions/checkout@v6
       - name: Install SDL3 Linux build dependencies
@@ -119,7 +127,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .deps
-          key: deps-linux-sdl-2204-${{ hashFiles('CMakeLists.txt') }}
+          key: deps-linux-sdl-2204-${{ matrix.arch }}-${{ hashFiles('CMakeLists.txt') }}
       - name: Configure (SDL3 static + M15 native C, warnings are errors)
         run: >
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -137,7 +145,7 @@ jobs:
           done
           echo "== PondToPavement --ui-test (dummy video driver)"
           SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/PondToPavement --ui-test
-      - name: Stage portable Linux archive (Steam Deck / Batocera / desktop)
+      - name: Stage portable Linux archive (Steam Deck / Batocera / ARM handhelds)
         run: |
           echo "== Shared libraries & max GLIBC symbol required:"
           for bin in build/btdd_play build/PondToPavement; do
@@ -146,11 +154,11 @@ jobs:
             max_glibc=$(objdump -T "$bin" | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -Vu | tail -1)
             echo "max GLIBC: ${max_glibc:-none}"
           done
-          python3 tools/package_linux.py --skip-build --build-dir build --out dist-linux --no-audit
+          python3 tools/package_linux.py --skip-build --build-dir build --out dist-linux --arch ${{ matrix.arch }} --no-audit
       - name: Upload portable Linux package artifact
         uses: actions/upload-artifact@v6
         with:
-          name: PondToPavement-linux-x86_64
+          name: PondToPavement-linux-${{ matrix.arch }}
           path: |
             dist-linux/PondToPavement-linux-*.tar.gz
             dist-linux/SHA256SUMS-linux-*.txt

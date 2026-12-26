@@ -44,7 +44,8 @@ exec /userdata/roms/ports/btdd/btdd_play \
 - **Consistent Release Assets**: Every GitHub Release ships only:
   - `PondToPavement-setup-<date>.exe` (Windows installer, no admin rights required)
   - `PondToPavement-portable-<date>.zip` (Windows portable ZIP)
-  - `PondToPavement-linux-x86_64-<date>.tar.gz` (portable Linux archive — built on Ubuntu 22.04, requires only `libc.so.6` + `libm.so.6` / `GLIBC_2.34` for Steam Deck, Batocera, Ubuntu 22.04+, Bazzite, Debian 12+, Fedora, and Arch)
+  - `PondToPavement-linux-x86_64-<date>.tar.gz` (portable Linux x86_64 archive — built on Ubuntu 22.04, requires only `libc.so.6` + `libm.so.6` / `GLIBC_2.34` for Steam Deck, Batocera x86_64, Ubuntu 22.04+, Bazzite, Debian 12+, Fedora, and Arch)
+  - `PondToPavement-linux-aarch64-<date>.tar.gz` (native Linux ARM64 handheld archive — built on `ubuntu-22.04-arm` for Batocera ARM64, PortMaster, ROCKNIX, ArkOS, Raspberry Pi 4/5, and ARM Linux handhelds)
   - `SHA256SUMS-<date>.txt` (verified checksums)
 - **Vulkan SPIR-V GPU Shaders on Linux**: All 9 shader presets (`sharp`, `crt`, `crt-composite`, `smooth`, `smooth-crt`, `mmpx`, `xbr`, curvature, scanlines, aperture grille) run natively on Vulkan via embedded SPIR-V shaders (with automatic SDL3 2D fallback if Vulkan is unavailable).
 - **Zero Runtime Compiler / Zero Third-Party DLLs**: Legacy TinyCC (`libtcc.dll`) is retired from release packages — the M15 C11 engine is compiled directly into `btdd_play` and `PondToPavement`.
