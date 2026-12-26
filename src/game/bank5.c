@@ -953,7 +953,7 @@ L_A194:
         return;
     }
 L_A1A0:
-    RAM(unknown_00ad) = 0x81;
+    RAM(vram_hud_dirty_flag) = 0x81;
     a = RAM(unknown_0089);
     tmp = 0x08;
     sum = (unsigned)a + tmp;
@@ -1167,7 +1167,7 @@ void b5_pack_scroll_strip_attr_buffer(M6 *m)
 L_A294:
     RAM(unknown_01a8) = a;
 L_A297:
-    RAM(unknown_00ad) = 0x81;
+    RAM(vram_hud_dirty_flag) = 0x81;
     a = RAM(unknown_009e);
     a ^= RAM(ptr_26);
     a &= 0x40;
@@ -1232,11 +1232,11 @@ void b5_update_stage3_shaft_entity_z_threshold(M6 *m) {
     RAM(ptr_26) = m->a;
     
 LA2E9:
-    m->a = RAM(0x9F);
+    m->a = RAM(nametable_strip_ready);
     m->a >>= 1;
     m->a >>= 1;
     m->a &= 0x38;
-    RAM(0x9F) = m->a;
+    RAM(nametable_strip_ready) = m->a;
     
     m->a = RAM(unknown_009e);
     m->a >>= 1;
@@ -1245,13 +1245,10 @@ LA2E9:
     uint8_t val = bus_read(m, 0xA270 + m->y);
     uint8_t old_a = m->a;
     m->a -= val;
-    m->c = (old_a >= val) ? 1 : 0;
-    m->v = ((old_a ^ val) & (val ^ m->a) & 0x80) ? 1 : 0;
     m->n = (m->a & 0x80) ? 1 : 0;
-    m->z = (m->a == 0) ? 1 : 0;
     
     m->a &= 0x07;
-    m->a |= RAM(0x9F);
+    m->a |= RAM(nametable_strip_ready);
     m->x = m->a;
     m->a &= 0x38;
     RAM(tmp_29) = m->a;
@@ -1414,7 +1411,7 @@ void b5_calc_wrapped_nametable_tile_addr(M6 *m) {
     // Store X to ptr_a0, AND with A, store result to $9F
     RAM(ptr_a0) = m->x;
     a &= RAM(ptr_a0);
-    RAM(0x9F) = a;
+    RAM(nametable_strip_ready) = a;
 
     // Set ptr_a0 to 0x08
     RAM(ptr_a0) = 0x08;
@@ -1445,8 +1442,6 @@ void b5_calc_wrapped_nametable_tile_addr(M6 *m) {
     m->a = a;
     m->x = 0x08;
     m->c = c;
-    m->z = (a == 0);
-    m->n = (a >> 7) & 1;
 }
 
 /* load_entity_xy_from_stage_table (bank 5 $A3F0-$A451) */
@@ -1587,8 +1582,6 @@ void b5_calc_stage2_ship_entity_z_diff(M6 *m) {
     m->a = bus_read(m, 0x9E71 + m->y);
 
     m->a &= 0x0F;
-    m->z = (m->a == 0);
-    m->n = (m->a & 0x80) ? 1 : 0;
 
     b5_e_ad55(m);
 
@@ -1598,13 +1591,10 @@ void b5_calc_stage2_ship_entity_z_diff(M6 *m) {
     uint8_t old_a = m->a;
     m->a = old_a - sub;
     m->c = (old_a >= sub) ? 1 : 0;
-    m->v = ((old_a ^ sub) & (old_a ^ m->a) & 0x80) ? 1 : 0;
 
     RAM(ptr_23) = m->a;
 
     m->a = 0;
-    m->z = 1;
-    m->n = 0;
 
     b5_e_afb9(m);
 }
@@ -1612,11 +1602,11 @@ void b5_calc_stage2_ship_entity_z_diff(M6 *m) {
 /* sub_acfb (bank 5 $ACFB-$AD51) */
 void b5_update_stage2_ship_entity_z_state(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a, x = m->x, y = m->y, c = m->c, tmp;
     unsigned sum;
     a = RAM(ent_flags_4b2 + x);
     if ((uint8_t)(a & 0x10) != 0) {
-        m->x = x; m->y = y; m->c = c; m->v = v;
+        m->x = x; m->y = y; m->c = c;
         b5_calc_stage2_ship_entity_z_diff(m);
         x = m->x; y = m->y;
         a = RAM(ent_z + x);
@@ -1641,7 +1631,7 @@ void b5_update_stage2_ship_entity_z_state(M6 *m)
         m->a = a; m->x = x; m->y = y;
         return;
     }
-    m->x = x; m->y = y; m->c = c; m->v = v;
+    m->x = x; m->y = y; m->c = c;
     b5_calc_stage2_ship_entity_z_diff(m);
     x = m->x; y = m->y;
     a = RAM(unknown_00cd);
@@ -1654,12 +1644,9 @@ void b5_update_stage2_ship_entity_z_state(M6 *m)
     a = (uint8_t)(a << 1);
     tmp = 0x6A;
     sum = (unsigned)a + tmp + c;
-    v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
     c = (sum > 0xFF);
     a = (uint8_t)sum;
-    z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c;
     b5_e_ad23(m);
     x = m->x; y = m->y;
     a = RAM(ent_flags_4b2 + x);
@@ -1747,7 +1734,7 @@ void b5_snap_stage2_entity_x_and_vel_y(M6 *m)
 /* loc_ad94 (bank 5 $AD94-$ADA3) */
 void b5_toggle_stage2_entity_climb_flag(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v;
+    uint8_t a, x = m->x, y = m->y, z = 0, n = 0, v = m->v;
     a = RAM(ent_flags_4b2 + x);
     a ^= 0x10;
     RAM(ent_flags_4b2 + x) = a;
@@ -2111,7 +2098,7 @@ L_AF42:
 /* loc_af49 (bank 5 $AF49-$AF5D) */
 void b5_clear_entity_climb_on_tether_land(M6 *m)
 {
-    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = m->z, n = m->n, v = m->v;
+    uint8_t a = m->a, x = m->x, y = m->y;
     b5_e_af97(m);
     x = m->x; y = m->y;
     a = RAM(unknown_0096);
@@ -2813,8 +2800,6 @@ void b5_nudge_stage1_entity_near_center(M6 *m) {
     if ((RAM(ent_field_539 + x) & 0x20) == 0) {
         m->x = x;
         m->a = 0;
-        m->z = 1;
-        m->n = 0;
         return;
     }
 
@@ -2829,10 +2814,6 @@ void b5_nudge_stage1_entity_near_center(M6 *m) {
     if (a >= 0x50) {
         m->x = x;
         m->a = a;
-        m->c = 1;
-        m->z = (a == 0x50) ? 1 : 0;
-        m->n = (((uint8_t)(a - 0x50)) & 0x80) ? 1 : 0;
-        m->v = v;
         return;
     }
 
@@ -2861,9 +2842,6 @@ void b5_nudge_stage1_entity_near_center(M6 *m) {
     m->y = y;
     m->a = high_res;
     m->c = high_carry;
-    m->z = (high_res == 0) ? 1 : 0;
-    m->n = (high_res & 0x80) ? 1 : 0;
-    m->v = ((~(y ^ high) & (y ^ high_res) & 0x80) != 0);
 }
 
 /* loc_b4eb (bank 5 $B4EB-$B4FD) */
@@ -2958,7 +2936,7 @@ void b5_dispatch_stage6_hall_collision(M6 *m) {
 /* sub_ba5a (bank 5 $BA5A-$BA8B) */
 void b5_eval_stage_slope_offset(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = 0, tmp;
+    uint8_t a, x = m->x, y = m->y, c = 0, z = 0, tmp;
     uint16_t ea;
     unsigned sum;
     a = 0x00;
@@ -3002,11 +2980,9 @@ void b5_eval_stage_slope_offset(M6 *m)
     a = RAM(zp_temp_91);
     tmp = RAM(zp_temp_1b);
     sum = (unsigned)a + tmp;
-    v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
     c = (sum > 0xFF);
     a = (uint8_t)sum;
     z = (a == 0);
-    n = (a >> 7) & 1;
     RAM(zp_temp_1b) = a;
     if (!c) {
         m->a = a;
@@ -3017,8 +2993,7 @@ void b5_eval_stage_slope_offset(M6 *m)
     tmp = (uint8_t)(RAM(tmp_1c) + 1);
     RAM(tmp_1c) = tmp;
     z = (tmp == 0);
-    n = (tmp >> 7) & 1;
-    m->a = a; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a;
 }
 
 /* sub_ba8e (bank 5 $BA8E-$BB48) */

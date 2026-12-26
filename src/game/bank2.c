@@ -453,7 +453,7 @@ L_F073:
         y = 0x08;
         x = RAM(unknown_00f2);
         do {
-            ea = (uint16_t)((RAM(unknown_00ad) | ((uint16_t)RAM(ptr_lo) << 8)) + y);
+            ea = (uint16_t)((RAM(vram_hud_dirty_flag) | ((uint16_t)RAM(ptr_lo) << 8)) + y);
             a = bus_read(m, ea);
             a &= RAM(unknown_00f3);
             tmp = RAM(unknown_00f3);

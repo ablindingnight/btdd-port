@@ -38,6 +38,8 @@
 #define start_lives                              0x0017u
 #define title_screen_counter                     0x0017u
 #define irq_frame_counter                        0x0018u
+#define playtime_mid                             0x0019u
+#define playtime_hi                              0x001Au
 #define zp_temp_1b                               0x001Bu
 #define tmp_1c                                   0x001Cu
 #define tmp_1d                                   0x001Du
@@ -53,16 +55,23 @@
 #define ptr_26_hi                                0x0027u
 #define zp_cur_atk_id                            0x0028u
 #define tmp_29                                   0x0029u
+#define nmi_frame_cb_lo                          0x002Au
 #define unknown_002a                             0x002Au
+#define nmi_frame_cb_hi                          0x002Bu
 #define unknown_002b                             0x002Bu
 #define ent_field_002c                           0x002Cu
 #define rng_state                                0x002Cu
+#define rng_seed_1                               0x002Du
 #define unknown_002d                             0x002Du
 #define player1_vel_y                            0x002Eu
+#define rng_seed_2                               0x002Eu
+#define rng_seed_3                               0x002Fu
 #define unknown_002f                             0x002Fu
 #define joy_held                                 0x0030u
 #define joy_pressed                              0x0032u
+#define p2_joy_pressed                           0x0033u
 #define player1_direction                        0x0033u
+#define far_call_saved_bank                      0x0034u
 #define prg_bank_shadow                          0x0034u
 #define tmp_34                                   0x0034u
 #define nmi_saved_bank                           0x0035u
@@ -80,6 +89,7 @@
 #define ptr_3d                                   0x003Du
 #define ptr_3d_hi                                0x003Eu
 #define unknown_003e                             0x003Eu
+#define sfx_far_call_param                       0x003Fu
 #define tmp_3f                                   0x003Fu
 #define unknown_0041                             0x0041u
 #define saved_bank_44                            0x0044u
@@ -152,6 +162,7 @@
 #define unknown_009c                             0x009Cu
 #define unknown_009d                             0x009Du
 #define unknown_009e                             0x009Eu
+#define nametable_strip_ready                    0x009Fu
 #define ptr_a0                                   0x00A0u
 #define ptr_a0_hi                                0x00A1u
 #define unknown_00a2                             0x00A2u
@@ -168,6 +179,7 @@
 #define ptr_ab_hi                                0x00ACu
 #define unknown_00ac                             0x00ACu
 #define unknown_00ad                             0x00ADu
+#define vram_hud_dirty_flag                      0x00ADu
 #define ptr_lo                                   0x00AEu
 #define unknown_00af                             0x00AFu
 #define player1_vel_x                            0x00B6u
@@ -181,7 +193,9 @@
 #define stage_blocks_ptr_hi                      0x00BDu
 #define stage_map_cols                           0x00BEu
 #define unknown_00be                             0x00BEu
+#define bg_palette_fade_level                    0x00BFu
 #define unknown_00bf                             0x00BFu
+#define bg_palette_fade_idx                      0x00C1u
 #define ent_field_00c1                           0x00C1u
 #define unknown_00c1                             0x00C1u
 #define unknown_00c2                             0x00C2u
@@ -429,7 +443,9 @@
 #define screen_state_id                          0x0680u
 #define unknown_0680                             0x0680u
 #define ent_field_0681                           0x0681u
+#define screen_next_state                        0x0681u
 #define player_1_y                               0x0682u
+#define screen_run_status                        0x0682u
 #define unknown_0682                             0x0682u
 #define unknown_0683                             0x0683u
 #define unknown_0684                             0x0684u

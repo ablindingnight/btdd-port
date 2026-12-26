@@ -212,7 +212,7 @@ void b4_rle_chr_upload_done_rts_b4(M6 *m)
 /* sub_802b (bank 4 $802B-$80C8) */
 void b4_decode_rle_chr_tile_set_b4(M6 *m)
 {
-    uint8_t a, x, y, c = 0, z = 0, n = 0, v = 0, tmp;
+    uint8_t a, x, y, c = 0, z = 0, tmp;
     uint16_t ea;
     unsigned sum;
     x = RAM(zp_temp_1b);
@@ -296,7 +296,6 @@ L_804A:
     a = 0x00;
     tmp = RAM(ptr_1f_hi);
     sum = (unsigned)a - tmp - (unsigned)(1 - c);
-    v = (((a ^ tmp) & (a ^ sum)) & 0x80) != 0;
     a = (uint8_t)sum;
     RAM(ptr_1f_hi) = a;
     do {
@@ -356,17 +355,16 @@ L_80AF:
             tmp = (uint8_t)(RAM(tmp_05) - 1);
             RAM(tmp_05) = tmp;
             z = (tmp == 0);
-            n = (tmp >> 7) & 1;
         } while (!z);
     } while (z);
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c;
     b4_code_80c9(m);
 }
 
 /* update_stage5_entity_z_and_x_flags (bank 4 $AB2E-$AB61) */
 void b4_update_stage5_entity_z_and_x_flags(M6 *m) {
     // Early exit if the flag byte is non-zero
-    uint8_t bf_val = RAM(unknown_00bf);
+    uint8_t bf_val = RAM(bg_palette_fade_level);
     if (bf_val != 0) {
         b4_sub_ab62(m);
         return;
@@ -422,8 +420,6 @@ void b4_update_stage5_entity_z_and_x_flags(M6 *m) {
 /* clear_stage5_entity_fields (bank 4 $AB62-$AB76) */
 void b4_clear_stage5_entity_fields(M6 *m) {
     m->a = 0;
-    m->z = 1;
-    m->n = 0;
     RAM(unknown_0400) = 0;
     RAM(player1_y) = 0;
     RAM(0x04FF) = 0;
@@ -1350,8 +1346,6 @@ void b4_clamp_stage1_ship_camera_x(M6 *m) {
     if (y == 0) {
         m->a = a;
         m->y = y;
-        m->z = 1;
-        m->n = 0;
         return;
     }
 
@@ -1370,9 +1364,6 @@ void b4_clamp_stage1_ship_camera_x(M6 *m) {
     if (!c_hi) {
         m->a = res_hi;
         m->y = y;
-        m->c = 0;
-        m->z = (res_hi == 0);
-        m->n = (res_hi >> 7) & 1u;
         return;
     }
 
@@ -1382,9 +1373,6 @@ void b4_clamp_stage1_ship_camera_x(M6 *m) {
     RAM(0xA7) = y;
     m->a = v;
     m->y = y;
-    m->c = 1;
-    m->z = (y == 0);
-    m->n = (y >> 7) & 1u;
 }
 
 /* sub_b8d1 (bank 4 $B8D1-$B8F8) */
@@ -1761,13 +1749,11 @@ void b4_far_call_slot03_helper_b4(M6 *m) {
 /* sub_c59c (bank 4 $C59C-$C5BD) */
 void b4_load_bg_and_sprite_palettes_from_ptr23(M6 *m)
 {
-    uint8_t a = m->a, x, y, c = m->c, z = 0, n = 0, v = m->v;
+    uint8_t a = m->a, x, y;
     uint16_t ea;
     x = 0x00;
     y = 0x00;
-    z = (y == 0);
-    n = (y >> 7) & 1;
-    m->x = x; m->y = y; m->z = z; m->n = n;
+    m->x = x; m->y = y;
     b4_e_c5a5(m);
     x = m->x;
     y = 0x02;

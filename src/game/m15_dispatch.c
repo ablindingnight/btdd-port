@@ -27,17 +27,21 @@ void b0_update_camera_scroll_and_check_flag(M6 *m);
 void b0_init_demo_or_player_defaults_82f5(M6 *m);
 void b0_store_stage_ids_and_enter_stage(M6 *m);
 void b0_copy_active_player_lives_8319(M6 *m);
+void b0_init_stage_ram_nametable_and_start_loop(M6 *m);
 void b0_load_stage_chr_and_palettes(M6 *m);
 void b0_play_music_track_and_select_bank2(M6 *m);
 void b0_load_area_music_track_id(M6 *m);
 void b0_play_music_track(M6 *m);
+void b0_main_gameplay_frame_vblank_and_pause(M6 *m);
 void b0_increment_24bit_playtime_counter(M6 *m);
+void b0_main_gameplay_frame_logic_and_render(M6 *m);
 void b0_step_bg_palette_fade_timer_b0(M6 *m);
 void b0_far_call_bank3_sfx(M6 *m);
 void b0_trigger_pcm_drum_and_step_game_timer(M6 *m);
 void b0_swap_camera_x_and_y(M6 *m);
 void b0_wait_sprite0_and_set_split_scroll(M6 *m);
 void b0_check_level_load_step_and_swap_ram(M6 *m);
+void b0_start_main_loop(M6 *m);
 void b0_stir_random_seed(M6 *m);
 void b0_advance_rng_state(M6 *m);
 void b0_far_call_b5_prep_nametable_scroll_strip(M6 *m);
@@ -102,6 +106,7 @@ void b0_init_stage2_ship_entity_attack_timer(M6 *m);
 void b0_play_sfx_ch3_preserve_x(M6 *m);
 void b0_load_player_action_data_and_decrement_timer(M6 *m);
 void b0_spawn_stage4_space_laser_or_spark(M6 *m);
+void b0_transition_stage_subarea_and_reload_bg(M6 *m);
 void b0_spawn_type50_entities_on_timer(M6 *m);
 void b0_update_stage3_shaft_z_threshold(M6 *m);
 void b0_arm_entity_5a2_and_flag_4b2_bit5(M6 *m);
@@ -383,6 +388,8 @@ void b0_trigger_pcm_during_screen_and_wait_nmi(M6 *m);
 void b0_init_ppu_scroll_and_mask(M6 *m);
 void b0_write_ppumask_and_tick_sound(M6 *m);
 void b0_select_stage_clear_or_gameover_screen(M6 *m);
+void b0_run_bank6_screen_state_machine_loop(M6 *m);
+void b0_wait_vblank_b0(M6 *m);
 void b0_clear_entity_flag_bit5_and_reset_fields(M6 *m);
 void b0_step_entity_anim_script(M6 *m);
 void b0_update_entity_speed_and_flags(M6 *m);
@@ -1232,21 +1239,21 @@ const M15RoutInfo m15_routs[] = {
     { 0, 0x82F5u, 0x8311u, 0x09u, 35, "init_demo_or_player_defaults_82f5", b0_init_demo_or_player_defaults_82f5 },
     { 0, 0x8312u, 0x8318u, 0x09u, 9, "store_stage_ids_and_enter_stage", b0_store_stage_ids_and_enter_stage },
     { 0, 0x8319u, 0x8324u, 0x09u, 16, "copy_active_player_lives_8319", b0_copy_active_player_lives_8319 },
-    { 0, 0x8325u, 0x835Cu, 0x00u, 85, "init_stage_ram_nametable_and_start_loop", NULL },
+    { 0, 0x8325u, 0x835Cu, 0x09u, 85, "init_stage_ram_nametable_and_start_loop", b0_init_stage_ram_nametable_and_start_loop },
     { 0, 0x835Du, 0x836Au, 0x01u, 17, "load_stage_chr_and_palettes", b0_load_stage_chr_and_palettes },
     { 0, 0x836Bu, 0x8372u, 0x01u, 17, "play_music_track_and_select_bank2", b0_play_music_track_and_select_bank2 },
     { 0, 0x8373u, 0x8377u, 0x01u, 7, "load_area_music_track_id", b0_load_area_music_track_id },
     { 0, 0x8378u, 0x8388u, 0x01u, 24, "play_music_track", b0_play_music_track },
-    { 0, 0x8397u, 0x83EAu, 0x00u, 109, "main_gameplay_frame_vblank_and_pause", NULL },
+    { 0, 0x8397u, 0x83EAu, 0x09u, 109, "main_gameplay_frame_vblank_and_pause", b0_main_gameplay_frame_vblank_and_pause },
     { 0, 0x83EBu, 0x83F9u, 0x33u, 32, "increment_24bit_playtime_counter", b0_increment_24bit_playtime_counter },
-    { 0, 0x83FAu, 0x84A5u, 0x00u, 244, "main_gameplay_frame_logic_and_render", NULL },
+    { 0, 0x83FAu, 0x84A5u, 0x09u, 244, "main_gameplay_frame_logic_and_render", b0_main_gameplay_frame_logic_and_render },
     { 0, 0x84A6u, 0x84BFu, 0x33u, 37, "step_bg_palette_fade_timer_b0", b0_step_bg_palette_fade_timer_b0 },
     { 0, 0x84C0u, 0x84C6u, 0x29u, 8, "far_call_bank3_sfx", b0_far_call_bank3_sfx },
     { 0, 0x84C7u, 0x84EFu, 0x09u, 58, "trigger_pcm_drum_and_step_game_timer", b0_trigger_pcm_drum_and_step_game_timer },
     { 0, 0x8550u, 0x855Eu, 0x33u, 25, "swap_camera_x_and_y", b0_swap_camera_x_and_y },
     { 0, 0x855Fu, 0x85B5u, 0x05u, 129, "wait_sprite0_and_set_split_scroll", b0_wait_sprite0_and_set_split_scroll },
     { 0, 0x85B6u, 0x85CEu, 0x05u, 42, "check_level_load_step_and_swap_ram", b0_check_level_load_step_and_swap_ram },
-    { 0, 0x85CFu, 0x8608u, 0x00u, 90, "start_main_loop", NULL },
+    { 0, 0x85CFu, 0x8608u, 0x09u, 90, "start_main_loop", b0_start_main_loop },
     { 0, 0x8609u, 0x8623u, 0x33u, 163, "stir_random_seed", b0_stir_random_seed },
     { 0, 0x8624u, 0x8637u, 0x33u, 35, "advance_rng_state", b0_advance_rng_state },
     { 0, 0x8638u, 0x8643u, 0x01u, 21, "far_call_b5_prep_nametable_scroll_strip", b0_far_call_b5_prep_nametable_scroll_strip },
@@ -1311,7 +1318,7 @@ const M15RoutInfo m15_routs[] = {
     { 0, 0x9468u, 0x946Fu, 0x21u, 17, "play_sfx_ch3_preserve_x", b0_play_sfx_ch3_preserve_x },
     { 0, 0x9470u, 0x9490u, 0x31u, 45, "load_player_action_data_and_decrement_timer", b0_load_player_action_data_and_decrement_timer },
     { 0, 0x9491u, 0x95D8u, 0x29u, 455, "spawn_stage4_space_laser_or_spark", b0_spawn_stage4_space_laser_or_spark },
-    { 0, 0x95E1u, 0x9634u, 0x00u, 128, "transition_stage_subarea_and_reload_bg", NULL },
+    { 0, 0x95E1u, 0x9634u, 0x09u, 128, "transition_stage_subarea_and_reload_bg", b0_transition_stage_subarea_and_reload_bg },
     { 0, 0x9638u, 0x96EFu, 0x01u, 281, "spawn_type50_entities_on_timer", b0_spawn_type50_entities_on_timer },
     { 0, 0x96F8u, 0x9717u, 0x01u, 39, "update_stage3_shaft_z_threshold", b0_update_stage3_shaft_z_threshold },
     { 0, 0x9718u, 0x9725u, 0x33u, 24, "arm_entity_5a2_and_flag_4b2_bit5", b0_arm_entity_5a2_and_flag_4b2_bit5 },
@@ -1594,8 +1601,8 @@ const M15RoutInfo m15_routs[] = {
     { 0, 0xD1FBu, 0xD20Eu, 0x09u, 25, "init_ppu_scroll_and_mask", b0_init_ppu_scroll_and_mask },
     { 0, 0xD20Fu, 0xD216u, 0x01u, 9, "write_ppumask_and_tick_sound", b0_write_ppumask_and_tick_sound },
     { 0, 0xD217u, 0xD21Cu, 0x09u, 6, "select_stage_clear_or_gameover_screen", b0_select_stage_clear_or_gameover_screen },
-    { 0, 0xD21Du, 0xD25Fu, 0x00u, 90, "run_bank6_screen_state_machine_loop", NULL },
-    { 0, 0xD260u, 0xD265u, 0x00u, 12, "wait_vblank_b0", NULL },
+    { 0, 0xD21Du, 0xD25Fu, 0x09u, 90, "run_bank6_screen_state_machine_loop", b0_run_bank6_screen_state_machine_loop },
+    { 0, 0xD260u, 0xD265u, 0x09u, 12, "wait_vblank_b0", b0_wait_vblank_b0 },
     { 0, 0xD266u, 0xD281u, 0x33u, 49, "clear_entity_flag_bit5_and_reset_fields", b0_clear_entity_flag_bit5_and_reset_fields },
     { 0, 0xD282u, 0xD2C5u, 0x29u, 103, "step_entity_anim_script", b0_step_entity_anim_script },
     { 0, 0xD304u, 0xD325u, 0x31u, 44, "update_entity_speed_and_flags", b0_update_entity_speed_and_flags },

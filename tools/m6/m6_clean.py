@@ -261,11 +261,276 @@ def is_unbraced_ctrl_header(code_stripped):
     return bool(re.match(r'^(?:if|else|while|for|do)\b', code_stripped))
 
 
-def eliminate_dead_m_stores(text):
-    """Sound intra-block backward dead-store elimination for m->c/z/n/v/a/x/y."""
+HEADER_KEY_RE = re.compile(r'/\*\s*([A-Za-z_]\w*)\s*:\s*bank\s+(\d+)\s+\$([0-9A-Fa-f]{4})')
+SINGLE_CALL_RE = re.compile(r'^([A-Za-z_]\w*)\s*\(\s*m\s*\)$')
+
+
+def _bank_has_v_reader(mem):
+    """True iff any decoded instruction in this 32KB bank is bvc (0x50), bvs (0x70), or php (0x08)."""
+    # Conservative raw byte scan: even stricter than decoded scan — if the opcode byte never occurs
+    # in code (or we check decoded routines), we know with 100% certainty V cannot be read.
+    import m6_pick, m6_prompt
+    for r in m6_pick.routines():
+        a = r['start']
+        while a <= r['end']:
+            d = m6_prompt.decode(mem, a)
+            if d is None:
+                break
+            if d[0] in ('bvc', 'bvs', 'php'):
+                return True
+            a += d[2]
+    return False
+
+
+def _callee_flag_reads_6502(banks, bank, start, bank_reads_v=None, budget=2500):
+    """Conservative 6502 live-in flag set (subset of {'c','z','n','v'}) at (bank, start).
+    Follows intra-bank branches/jumps/calls AND constant cross-bank far_call ($FFCB) trampolines
+    (ldx #slot; ldy #bank; jsr/jmp $FFCB). Any budget/indirect/unknown exit conservatively marks
+    still-pending flags as READ (excluding 'v' if no bank reachable reads 'v'); only a clean
+    return (rts) or overwrite removes a pending flag."""
+    import m6_prompt
+    FLAGS = frozenset('cznv')
+    live = set()
+    # work item: (bank, pc, pending, rets, imm_x, imm_y)
+    work = [(bank, start, FLAGS, (), None, None)]
+    seen = set()
+    steps = 0
+
+    def conservative_leak(cur_b, pend):
+        if bank_reads_v is not None and not bank_reads_v.get(cur_b, True):
+            return pend - frozenset('v')
+        return pend
+
+    while work:
+        cur_b, pc, pending, rets, imm_x, imm_y = work.pop()
+        while pending:
+            steps += 1
+            if steps > budget or (cur_b, pc, pending, rets) in seen:
+                if steps > budget:
+                    live |= conservative_leak(cur_b, pending)
+                break
+            seen.add((cur_b, pc, pending, rets))
+            mem = banks[cur_b]
+            e = m6_prompt.decode(mem, pc)
+            if e is None:
+                live |= conservative_leak(cur_b, pending)
+                break
+            mn, mode, n, v = e
+            rd, wr = m6_prompt._uses(mn, mode)
+            if mn == 'php':
+                live |= pending
+                break
+            live |= (rd & FLAGS) & pending
+            pending = pending - (rd & FLAGS) - (wr & FLAGS)
+            if mn == 'ldx':
+                imm_x = v if mode == 'imm' else None
+            elif mn in ('tax', 'inx', 'dex', 'tsx'):
+                imm_x = None
+            if mn == 'ldy':
+                imm_y = v if mode == 'imm' else None
+            elif mn in ('tay', 'iny', 'dey'):
+                imm_y = None
+            if mn in ('rti', 'brk') or (mn == 'jmp' and mode == 'ind'):
+                live |= conservative_leak(cur_b, pending)
+                break
+            if mn == 'rts':
+                if not rets:
+                    break  # clean return
+                (cur_b, pc), rets = rets[-1], rets[:-1]
+                imm_x = imm_y = None
+                continue
+            if mn == 'jsr':
+                if v == 0xFFCB and imm_x is not None and imm_y is not None and imm_x < 0x80 and imm_y < 8 and len(rets) <= 4:
+                    pending = pending - frozenset('zn')
+                    rets = rets + ((cur_b, (pc + 3) & 0xFFFF),)
+                    cur_b, pc = imm_y, 0x8000 + imm_x
+                    imm_x = imm_y = None
+                    continue
+                if v == 0xFFCB and imm_y is not None and imm_y < 8:
+                    # Unknown slot in known bank `imm_y`: $FFCB overwrites z,n; only leak c (and v if bank reads v)
+                    pending = pending - frozenset('zn')
+                    live |= conservative_leak(imm_y, pending)
+                    break
+                if v < 0x8000 or v >= 0xFF70 or len(rets) > 4:
+                    live |= conservative_leak(cur_b, pending)
+                    break
+                rets, pc = rets + ((cur_b, (pc + 3) & 0xFFFF),), v
+                imm_x = imm_y = None
+                continue
+            if mn == 'jmp':
+                if v == 0xFFCB and imm_x is not None and imm_y is not None and imm_x < 0x80 and imm_y < 8:
+                    pending = pending - frozenset('zn')
+                    cur_b, pc = imm_y, 0x8000 + imm_x
+                    imm_x = imm_y = None
+                    continue
+                if v == 0xFFCB and imm_y is not None and imm_y < 8:
+                    pending = pending - frozenset('zn')
+                    live |= conservative_leak(imm_y, pending)
+                    break
+                if v < 0x8000 or v >= 0xFF70:
+                    live |= conservative_leak(cur_b, pending)
+                    break
+                pc = v
+                continue
+            if mode == 'rel':
+                work.append((cur_b, v, pending, rets, imm_x, imm_y))
+            pc = (pc + n) & 0xFFFF
+    return live
+
+
+def build_callee_flag_reads_from_map(text_map):
+    """Compute conservative transitive set of m->c/z/n/v flags each M6 C routine (and mid-routine
+    entry point e_XXXX) may read. Uses exact 6502 live-in analysis when local ROM is present,
+    falling back to pure C-source fixed-point propagation otherwise."""
+    import m6_pick, m6_prompt  # local ROM-free metadata loader
+    out = {}
+
+    if os.path.isfile(m6_test.ROM):
+        raw = open(m6_test.ROM, 'rb').read()[16:]
+        banks = [raw[b * 0x8000:(b + 1) * 0x8000] for b in range(8)]
+        # Check per-bank whether any routine ever reads V without an immediately preceding BIT
+        bank_reads_v = {b: False for b in range(8)}
+        for r in m6_pick.routines():
+            b = r['bank']
+            mem = banks[b]
+            a = r['start']
+            prev_mn = ''
+            while a <= r['end']:
+                d = m6_prompt.decode(mem, a)
+                if d is None:
+                    break
+                if (d[0] in ('bvc', 'bvs') and prev_mn != 'bit') or d[0] == 'php':
+                    bank_reads_v[b] = True
+                    break
+                prev_mn = d[0]
+                a += d[2]
+        cache = {}
+
+        def get_6502(bank, addr):
+            k = (bank, addr)
+            if k not in cache:
+                cache[k] = _callee_flag_reads_6502(banks, bank, addr, bank_reads_v=bank_reads_v)
+            return cache[k]
+
+        # Seed from all routines in btdd.meta
+        for r in m6_pick.routines():
+            b, a, nm = r['bank'], r['start'], r['name']
+            fl = get_6502(b, a)
+            out[(b, nm)] = fl
+            for pref in ('sub', 'loc', 'code', 'e', 'unk', 'unknown'):
+                out[(b, '%s_%04x' % (pref, a))] = fl
+
+        # Also resolve every callee identifier mentioned in code (strip comments first!)
+        for path, txt in text_map.items():
+            mh = HEADER_KEY_RE.search(txt[:240])
+            if not mh:
+                continue
+            b = int(mh.group(2))
+            in_blk = False
+            clines = []
+            for raw_l in txt.splitlines():
+                c_l, in_blk = strip_comments_line(raw_l, in_blk)
+                clines.append(c_l)
+            code_only = '\n'.join(clines)
+            for mc in CALL_RE.finditer(code_only):
+                cnm = mc.group(1)
+                if (b, cnm) in out or cnm in PURE_BUS_CALLS or cnm in C_KEYWORDS or cnm == 'routine':
+                    continue
+                if cnm in ('far_call', 'jump_to', 'm6_call'):
+                    continue
+                m_syn = re.match(r'^(?:sub|loc|code|e|unk|unknown)_([0-9A-Fa-f]{4})$', cnm)
+                if m_syn:
+                    addr = int(m_syn.group(1), 16)
+                    if addr >= 0x8000:
+                        out[(b, cnm)] = get_6502(b, addr)
+        return out
+
+    entries = {}  # (bank, addr) -> {'name': str, 'direct': set, 'callees': set, 'opaque': bool}
+    by_name = {}  # (bank, name) -> (bank, addr)
+
+    for path, txt in text_map.items():
+        mh = HEADER_KEY_RE.search(txt[:240])
+        if not mh:
+            continue
+        rname, bank, addr = mh.group(1), int(mh.group(2)), int(mh.group(3), 16)
+        key = (bank, addr)
+        # Strip comments
+        lines = txt.splitlines()
+        in_blk = False
+        code_lines = []
+        for raw in lines:
+            c, in_blk = strip_comments_line(raw, in_blk)
+            code_lines.append(c)
+        code = '\n'.join(code_lines)
+
+        direct = set()
+        for f in 'cznv':
+            for mm in re.finditer(r'\bm->' + f + r'\b', code):
+                after = code[mm.end():].lstrip()
+                if not (after.startswith('=') and not after.startswith('==')):
+                    direct.add(f)
+                    break
+
+        callees = set()
+        opaque = False
+        if '&m->' in code or re.search(r'=\s*m\s*;', code):
+            opaque = True
+        for mc in CALL_RE.finditer(code):
+            nm = mc.group(1)
+            if nm in PURE_BUS_CALLS or nm == 'routine' or nm in C_KEYWORDS:
+                continue
+            if nm in ('far_call', 'jump_to', 'm6_call'):
+                opaque = True
+            else:
+                callees.add(nm)
+
+        entries[key] = {'name': rname, 'direct': direct, 'callees': callees, 'opaque': opaque}
+        by_name[(bank, rname)] = key
+        stem = os.path.splitext(os.path.basename(path))[0]
+        by_name[(bank, stem)] = key
+        for pref in ('sub', 'loc', 'code', 'e'):
+            by_name[(bank, '%s_%04x' % (pref, addr))] = key
+
+    for r in m6_pick.routines():
+        rk = (r['bank'], r['start'])
+        if rk in entries:
+            by_name[(r['bank'], r['name'])] = rk
+
+    may_read = {}
+    for key, info in entries.items():
+        may_read[key] = set('cznv') if info['opaque'] else set(info['direct'])
+
+    changed = True
+    while changed:
+        changed = False
+        for key, info in entries.items():
+            bank = key[0]
+            cur = may_read[key]
+            if len(cur) == 4:
+                continue
+            for cnm in info['callees']:
+                ckey = by_name.get((bank, cnm))
+                if ckey is None:
+                    cur.update('cznv')
+                    changed = True
+                    break
+                before = len(cur)
+                cur.update(may_read[ckey])
+                if len(cur) != before:
+                    changed = True
+
+    for (bank, nm), key in by_name.items():
+        out[(bank, nm)] = may_read[key]
+    return out
+
+
+def eliminate_dead_m_stores(text, bank=None, callee_reads=None, dead_exit_flags=None):
+    """Sound intra-block + whole-function dead-store elimination for m->c/z/n/v/a/x/y."""
     # Bail out conservatively if m is aliased or address-taken
     if '&m->' in text or re.search(r'=\s*m\s*;', text):
         return text, 0, 0
+
+    dead_exit = set(dead_exit_flags) if dead_exit_flags else set()
 
     lines = text.splitlines(keepends=True)
     n = len(lines)
@@ -293,6 +558,35 @@ def eliminate_dead_m_stores(text):
         if is_unbraced_ctrl_header(stripped):
             prev_was_unbraced = True
 
+    # Whole-function dead m->f flags: if f is dead on exit, never read anywhere in body, and
+    # no call in this function can read m->f, then EVERY pure `m->f = ...` in the function is dead!
+    fn_dead_flags = set()
+    if dead_exit and bank is not None and callee_reads is not None:
+        full_code = '\n'.join(codes)
+        # Check calls in full_code
+        any_call_reads = set()
+        for mc in CALL_RE.finditer(full_code):
+            nm = mc.group(1)
+            if nm in PURE_BUS_CALLS or nm == 'routine' or nm in C_KEYWORDS:
+                continue
+            cr = callee_reads.get((bank, nm))
+            if cr is None:
+                any_call_reads.update('cznv')
+                break
+            any_call_reads.update(cr)
+        for f in dead_exit:
+            if f in any_call_reads:
+                continue
+            # Also ensure body itself never reads m->f on an RHS
+            body_reads = False
+            for mm in re.finditer(r'\bm->' + f + r'\b', full_code):
+                after = full_code[mm.end():].lstrip()
+                if not (after.startswith('=') and not after.startswith('==')):
+                    body_reads = True
+                    break
+            if not body_reads:
+                fn_dead_flags.add(f)
+
     # Build per-line candidate statement lists (only simple single-line straight-line code)
     parsed = [None] * n  # None => barrier (untouched); list[str] => simple stmts on this line
     for i in range(n):
@@ -314,7 +608,7 @@ def eliminate_dead_m_stores(text):
             parsed[i] = stmts
 
     # Pass 2 (backward): track killed set of {'c','z','n','v','a','x','y'}
-    killed = set()
+    killed = set(fn_dead_flags)
     dead_flags = 0
     dead_regs = 0
     new_lines = list(lines)
@@ -327,14 +621,27 @@ def eliminate_dead_m_stores(text):
         stmts = parsed[i]
         if stmts is None:
             # Barrier (control flow, braces, labels, multi-line stmt, branch body, etc.)
-            killed.clear()
+            killed = set(fn_dead_flags)
+            if c == 'return;' and not is_branch_body[i]:
+                killed.update(dead_exit)
             continue
 
         kept = []
         changed_line = False
         for stmt in reversed(stmts):
             if has_barrier_call(stmt):
-                killed.clear()
+                # Check if this is a single known in-bank call `callee(m)`
+                mc = SINGLE_CALL_RE.match(stmt)
+                if mc and bank is not None and callee_reads is not None and (bank, mc.group(1)) in callee_reads:
+                    cr = callee_reads[(bank, mc.group(1))]
+                    # Conservative on registers; only revive flags that callee may actually read!
+                    for r in ('a', 'x', 'y'):
+                        killed.discard(r)
+                    for r in cr:
+                        killed.discard(r)
+                    killed.update(fn_dead_flags)
+                else:
+                    killed = set(fn_dead_flags)
                 kept.append(stmt)
                 continue
 
@@ -656,7 +963,7 @@ def prune_write_only_locals(text):
             if m_m and ',' in m_m.group(2):
                 parts = [p.strip() for p in m_m.group(2).split(',')]
                 for p in parts:
-                    m_p = re.match(r'^([A-Za-z_]\w*)(?:\s*=\s*(?:0|1|0u|1u))?$', p)
+                    m_p = re.match(r'^([A-Za-z_]\w*)(?:\s*=\s*(?:0|1|0u|1u|m->[cznvaxy]))?$', p)
                     if m_p and m_p.group(1) not in C_KEYWORDS:
                         decl_vars.setdefault(m_p.group(1), []).append((i, False))
 
@@ -746,22 +1053,221 @@ def prune_write_only_locals(text):
     return text, removed_assigns, removed_decls
 
 
-def clean_text(text, addr_to_name):
+def eliminate_dead_flag_passthroughs(text, bank=None, callee_reads=None, dead_exit_flags=None):
+    """Sound whole-function elimination of disconnected dead flag cycles (e.g. `v = m->v; ... m->v = v;`
+    where neither the function, any callee, nor any caller ever observes `f` or `m->f`)."""
+    if not dead_exit_flags or bank is None or callee_reads is None:
+        return text, 0
+    if '&m->' in text or re.search(r'=\s*m\s*;', text):
+        return text, 0
+
+    lines = text.splitlines(keepends=True)
+    n = len(lines)
+    codes = []
+    in_block = False
+    line_has_comment = []
+    is_branch_body = [False] * n
+    prev_was_unbraced = False
+    for i, raw in enumerate(lines):
+        code, next_block = strip_comments_line(raw.rstrip('\r\n'), in_block)
+        had_comment = (in_block or next_block or '//' in raw or '/*' in raw)
+        in_block = next_block
+        codes.append(code)
+        line_has_comment.append(had_comment)
+        s = code.strip()
+        if not s:
+            continue
+        if prev_was_unbraced:
+            is_branch_body[i] = True
+            prev_was_unbraced = False
+        if is_unbraced_ctrl_header(s):
+            prev_was_unbraced = True
+
+    full_code = '\n'.join(codes)
+
+    # Check what flags callees may read
+    any_call_reads = set()
+    for mc in CALL_RE.finditer(full_code):
+        nm = mc.group(1)
+        if nm in PURE_BUS_CALLS or nm == 'routine' or nm in C_KEYWORDS:
+            continue
+        cr = callee_reads.get((bank, nm))
+        if cr is None:
+            any_call_reads.update('cznv')
+            break
+        any_call_reads.update(cr)
+
+    # Candidate flags: dead on exit AND not read by any callee in this routine
+    cand_flags = [f for f in ('v', 'n', 'z', 'c') if f in dead_exit_flags and f not in any_call_reads]
+    if not cand_flags:
+        return text, 0
+
+    # Verify each candidate flag forms a 100% disconnected component (only pure writes to f / m->f,
+    # and the only reads of f are `m->f = f` and the only reads of m->f are `f = m->f` or decl init `f = m->f`).
+    dead_component = set()
+    for f in cand_flags:
+        if re.search(r'&\s*' + f + r'\b', full_code):
+            continue
+        f_re = re.compile(r'(?<![.\w>])' + f + r'\b')
+        mf_re = re.compile(r'\bm->' + f + r'\b')
+        ok = True
+        for i, c in enumerate(codes):
+            cs = c.strip()
+            if not cs:
+                continue
+            if not f_re.search(cs) and not mf_re.search(cs):
+                continue
+            # Allow declaration line if `f` only appears as `f`, `f = 0`, `f = 1`, or `f = m->f`
+            m_decl = MULTI_DECL_RE.match(cs) or SINGLE_DECL_RE.match(cs)
+            if m_decl and not cs.startswith('return'):
+                # Verify every part mentioning f or m->f is a pure decl of f
+                m_m = MULTI_DECL_RE.match(cs)
+                if m_m:
+                    parts = [p.strip() for p in m_m.group(2).split(',')]
+                    for p in parts:
+                        if f_re.search(p) or mf_re.search(p):
+                            if not re.match(r'^' + f + r'(?:\s*=\s*(?:0|1|0u|1u|m->' + f + r'))?$', p):
+                                ok = False
+                                break
+                    if not ok:
+                        break
+                    continue
+                if SINGLE_DECL_RE.match(cs):
+                    continue
+            # Otherwise must be a simple straight-line statement list (not branch body/ctrl)
+            if is_branch_body[i] or CONTROL_RE.search(cs) or '{' in cs or '}' in cs or LABEL_RE.match(cs):
+                ok = False
+                break
+            stmts = split_top_level_stmts(cs)
+            if stmts is None:
+                ok = False
+                break
+            for stmt in stmts:
+                if not f_re.search(stmt) and not mf_re.search(stmt):
+                    continue
+                # Allowed: `m->f = <pure_rhs>` (rhs may read f, not other non-pure calls)
+                mm_w = re.match(r'^m->' + f + r'\s*=\s*(.+)$', stmt)
+                if mm_w and is_side_effect_free_rhs(mm_w.group(1)):
+                    continue
+                # Allowed: `f = <pure_rhs>` (rhs may be `m->f` or pure expr not reading f)
+                ml_w = re.match(r'^' + f + r'\s*=\s*(.+)$', stmt)
+                if ml_w and is_side_effect_free_rhs(ml_w.group(1)):
+                    continue
+                ok = False
+                break
+            if not ok:
+                break
+        if ok:
+            dead_component.add(f)
+
+    if not dead_component:
+        return text, 0
+
+    removed = 0
+    new_lines = list(lines)
+    for i in range(n):
+        cs = codes[i].strip()
+        if not cs or is_branch_body[i] or CONTROL_RE.search(cs) or '{' in cs or '}' in cs or LABEL_RE.match(cs):
+            continue
+        if MULTI_DECL_RE.match(cs) or SINGLE_DECL_RE.match(cs):
+            continue
+        stmts = split_top_level_stmts(cs)
+        if stmts is None:
+            continue
+        kept = []
+        changed = False
+        for stmt in stmts:
+            drop = False
+            for f in dead_component:
+                if re.match(r'^(?:m->)?' + f + r'\s*=\s*(.+)$', stmt):
+                    drop = True
+                    removed += 1
+                    changed = True
+                    break
+            if not drop:
+                kept.append(stmt)
+        if changed:
+            raw = lines[i]
+            eol = '\r\n' if raw.endswith('\r\n') else ('\n' if raw.endswith('\n') else '')
+            indent = re.match(r'^(\s*)', raw).group(1)
+            if not kept:
+                new_lines[i] = ''
+            else:
+                tail_comment = ''
+                if line_has_comment[i]:
+                    last_semi = raw.rfind(';')
+                    if last_semi != -1:
+                        after = raw[last_semi + 1:].rstrip('\r\n')
+                        if after.strip().startswith(('//', '/*')):
+                            tail_comment = after
+                new_lines[i] = indent + '; '.join(kept) + ';' + tail_comment + eol
+
+    return ''.join(new_lines), removed
+
+
+def clean_text(text, addr_to_name, bank=None, callee_reads=None, dead_exit_flags=None):
     t1, ram_syms = symbolize_ram(text, addr_to_name)
     t2, copybacks = eliminate_redundant_copybacks(t1)
-    t3, dead_flags, dead_regs = eliminate_dead_m_stores(t2)
-    t3b, dead_lflags = eliminate_dead_local_flags(t3)
+    t3, dead_flags, dead_regs = eliminate_dead_m_stores(
+        t2, bank=bank, callee_reads=callee_reads, dead_exit_flags=dead_exit_flags
+    )
+    t3a, dead_pt = eliminate_dead_flag_passthroughs(
+        t3, bank=bank, callee_reads=callee_reads, dead_exit_flags=dead_exit_flags
+    )
+    t3b, dead_lflags = eliminate_dead_local_flags(t3a)
     t4, dead_loc_w, dead_loc_d = prune_write_only_locals(t3b)
     # Collapse 3+ consecutive blank lines down to 2
     t4 = re.sub(r'\n{3,}', '\n\n', t4)
     return t4, {
         'ram_syms': ram_syms,
         'copybacks': copybacks,
-        'dead_flags': dead_flags + dead_lflags,
+        'dead_flags': dead_flags + dead_lflags + dead_pt,
         'dead_regs': dead_regs,
         'dead_loc_w': dead_loc_w,
         'dead_loc_d': dead_loc_d,
     }
+
+
+def load_dead_exit_flags(files):
+    """If the local ROM is present, compute dead exit flags (flags in 'cznv' NOT read by any caller)
+    using m6_prompt.caller_outputs(). Also includes Bank 0 $9A71 entity handlers whose caller
+    ($8688 update_all_entities) immediately overwrites X/A/Z/N/C and never reads V."""
+    if not os.path.isfile(m6_test.ROM):
+        return {}
+    import m6_prompt  # local optional import (never embeds ROM data)
+    raw = open(m6_test.ROM, 'rb').read()[16:]
+    b0 = raw[0:0x8000]
+    # Collect Bank 0 $9A71 entity handler addresses + Bank 6 $80B6 special-entity OAM handlers
+    ent_handlers = set()
+    for t in range(1, 128):
+        off = (0x9A71 - 0x8000) + t * 2
+        if off + 1 < 0x8000:
+            tgt = b0[off] | (b0[off + 1] << 8)
+            if tgt >= 0x8000:
+                ent_handlers.add((0, tgt))
+    b6 = raw[6 * 0x8000:7 * 0x8000]
+    for s in range(0, 0x30, 3):
+        off = (0x80B6 - 0x8000) + s
+        if off + 2 < 0x8000 and b6[off] == 0x4C:
+            tgt = b6[off + 1] | (b6[off + 2] << 8)
+            if tgt >= 0x8000:
+                ent_handlers.add((6, tgt))
+    out = {}
+    for path in files:
+        if not os.path.isfile(path):
+            continue
+        txt = open(path, encoding='utf-8', errors='replace').read(240)
+        mh = HEADER_KEY_RE.search(txt)
+        if not mh:
+            continue
+        bank, addr = int(mh.group(2)), int(mh.group(3), 16)
+        mem = raw[bank * 0x8000:(bank + 1) * 0x8000]
+        outs, sites = m6_prompt.caller_outputs(bank, addr, mem)
+        if sites > 0:
+            out[(bank, addr)] = {f for f in 'cznv' if f not in outs}
+        elif (bank, addr) in ent_handlers:
+            out[(bank, addr)] = set('cznv')
+    return out
 
 
 def main():
@@ -770,37 +1276,71 @@ def main():
     ap.add_argument('--apply', action='store_true', help='Write cleaned files in place')
     ap.add_argument('--dry-run', action='store_true', help='Report stats without writing')
     ap.add_argument('--show', type=int, default=10, help='Show top N most-improved files')
+    ap.add_argument('--passes', type=int, default=3, help='Fixed-point passes for inter-procedural flag cleanup')
     args = ap.parse_args()
 
     if not args.apply and not args.dry_run:
         args.dry_run = True
 
-    files = args.files or sorted(
+    all_private = sorted(
         os.path.join(m6_test.PRIVATE, f)
         for f in os.listdir(m6_test.PRIVATE)
         if f.endswith('.c')
     )
+    files = args.files or all_private
     addr_to_name = load_ram_map()
+    dead_exits = load_dead_exit_flags(all_private)
 
-    totals = {'files': 0, 'changed': 0, 'lines_before': 0, 'lines_after': 0,
+    # Keep current text in memory so multi-pass --dry-run and --apply behave identically
+    cur_text = {}
+    orig_text = {}
+    for path in all_private:
+        if os.path.isfile(path):
+            t = open(path, encoding='utf-8', errors='replace').read()
+            cur_text[path] = t
+            orig_text[path] = t
+
+    totals = {'files': len(files), 'changed': 0, 'lines_before': 0, 'lines_after': 0,
               'ram_syms': 0, 'copybacks': 0, 'dead_flags': 0, 'dead_regs': 0,
               'dead_loc_w': 0, 'dead_loc_d': 0}
-    per_file = []
+    per_stats = {p: {'ram_syms': 0, 'copybacks': 0, 'dead_flags': 0, 'dead_regs': 0,
+                     'dead_loc_w': 0, 'dead_loc_d': 0} for p in files}
 
+    for _pass in range(max(1, args.passes)):
+        # Recompute callee flag-reads from current in-memory text
+        callee_reads = build_callee_flag_reads_from_map(cur_text)
+        pass_changes = 0
+        for path in files:
+            if path not in cur_text:
+                continue
+            txt = cur_text[path]
+            mh = HEADER_KEY_RE.search(txt[:240])
+            bank = int(mh.group(2)) if mh else None
+            addr = int(mh.group(3), 16) if mh else None
+            dexit = dead_exits.get((bank, addr)) if (bank is not None and addr is not None) else None
+            cleaned, st = clean_text(txt, addr_to_name, bank=bank, callee_reads=callee_reads, dead_exit_flags=dexit)
+            if cleaned != txt:
+                cur_text[path] = cleaned
+                pass_changes += 1
+                for k in ('ram_syms', 'copybacks', 'dead_flags', 'dead_regs', 'dead_loc_w', 'dead_loc_d'):
+                    per_stats[path][k] += st[k]
+                    totals[k] += st[k]
+        if pass_changes == 0:
+            break
+
+    per_file = []
     for path in files:
-        if not os.path.isfile(path):
+        if path not in cur_text:
             continue
-        orig = open(path, encoding='utf-8', errors='replace').read()
-        cleaned, st = clean_text(orig, addr_to_name)
-        totals['files'] += 1
+        orig = orig_text[path]
+        cleaned = cur_text[path]
         lb = orig.count('\n')
         la = cleaned.count('\n')
         totals['lines_before'] += lb
         totals['lines_after'] += la
-        for k in ('ram_syms', 'copybacks', 'dead_flags', 'dead_regs', 'dead_loc_w', 'dead_loc_d'):
-            totals[k] += st[k]
         if cleaned != orig:
             totals['changed'] += 1
+            st = per_stats[path]
             gain = st['dead_flags'] + st['dead_regs'] + st['copybacks'] + st['ram_syms'] + st['dead_loc_w']
             per_file.append((gain, lb - la, os.path.basename(path), st))
             if args.apply:

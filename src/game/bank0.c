@@ -587,6 +587,7 @@ void b0_init_stage5_entity_and_call_handlers(M6 *m);
 void b0_init_stage5_entity_mode_02(M6 *m);
 void b0_init_stage5_entity_state_and_move(M6 *m);
 void b0_init_stage6_red_hall_entity_state_and_flags(M6 *m);
+void b0_init_stage_ram_nametable_and_start_loop(M6 *m);
 void b0_jmp_attack_hitbox_body_check(M6 *m);
 void b0_jmp_attack_scan_next_slot_a(M6 *m);
 void b0_jmp_attack_scan_next_slot_b(M6 *m);
@@ -744,6 +745,8 @@ void b0_loc_faa7(M6 *m);
 void b0_loc_fd13(M6 *m);
 void b0_loc_fdb6(M6 *m);
 void b0_lock_scroll_32_and_move_entity(M6 *m);
+void b0_main_gameplay_frame_logic_and_render(M6 *m);
+void b0_main_gameplay_frame_vblank_and_pause(M6 *m);
 void b0_move_ent_x_by_a_dir_y(M6 *m);
 void b0_mul8_ya_hi_to_1b(M6 *m);
 void b0_offset_boss_frame_plus_21(M6 *m);
@@ -790,6 +793,7 @@ void b0_rotate_entity_attack_flag_and_increment_timer(M6 *m);
 void b0_rotate_entity_z_threshold_bits(M6 *m);
 void b0_rotate_game_timer_and_call_subroutine(M6 *m);
 void b0_rts_enemy_death_done(M6 *m);
+void b0_run_bank6_screen_state_machine_loop(M6 *m);
 void b0_scan_entity_flags(M6 *m);
 void b0_scan_entity_flags_and_set_x_threshold_result(M6 *m);
 void b0_scan_nearby_enemy_for_player_grapple(M6 *m);
@@ -860,6 +864,7 @@ void b0_stage4_burst_noop_rts(M6 *m);
 void b0_stage4_projectile_noop_rts(M6 *m);
 void b0_stage_clear_flag_noop_rts(M6 *m);
 void b0_start_dark_queen_teleport_charge(M6 *m);
+void b0_start_main_loop(M6 *m);
 void b0_start_player_grapple_knee_hit(M6 *m);
 void b0_start_player_grapple_move(M6 *m);
 void b0_start_player_grapple_type0f_enemy(M6 *m);
@@ -1131,6 +1136,7 @@ void b0_tick_dark_queen_reappear_timer_50c(M6 *m);
 void b0_tick_stage4_mine_countdown_timer(M6 *m);
 void b0_toggle_entity_move_dir_and_set_flags(M6 *m);
 void b0_toggle_hazard_flag_and_set_frame_39(M6 *m);
+void b0_transition_stage_subarea_and_reload_bg(M6 *m);
 void b0_trigger_boss_lunge_after_charge_50(M6 *m);
 void b0_trigger_pcm_drum_and_step_game_timer(M6 *m);
 void b0_trigger_pcm_during_screen_and_wait_nmi(M6 *m);
@@ -1299,6 +1305,7 @@ void b0_update_walker_air_velocity_f48c(M6 *m);
 void b0_update_walker_or_abobo_charge_f3e3(M6 *m);
 void b0_wait_and_set_ppuscroll_822b(M6 *m);
 void b0_wait_sprite0_and_set_split_scroll(M6 *m);
+void b0_wait_vblank_b0(M6 *m);
 void b0_write_ppumask_and_tick_sound(M6 *m);
 
 void b0_e_8d08(M6 *m);
@@ -2041,41 +2048,39 @@ void b0_play_music_track(M6 *m) {
 void b0_increment_24bit_playtime_counter(M6 *m) {
     RAM(irq_frame_counter)++;
     if (RAM(irq_frame_counter) != 0) return;
-    RAM(0x19)++;
-    if (RAM(0x19) != 0) return;
-    RAM(0x1A)++;
-    if (RAM(0x1A) != 0) return;
-    RAM(0x1A)--;
+    RAM(playtime_mid)++;
+    if (RAM(playtime_mid) != 0) return;
+    RAM(playtime_hi)++;
+    if (RAM(playtime_hi) != 0) return;
+    RAM(playtime_hi)--;
 }
 
 /* sub_84a6 (bank 0 $84A6-$84BF) */
 void b0_step_bg_palette_fade_timer_b0(M6 *m)
 {
-    uint8_t a, c = m->c, z = 0, tmp;
+    uint8_t a, z = 0, tmp;
     unsigned sum;
     a = 0x03;
     a &= RAM(game_timer);
     if (a != 0) {
-        m->a = a; m->c = c;
+        m->a = a;
         return;
     }
-    a = RAM(unknown_00bf);
+    a = RAM(bg_palette_fade_level);
     tmp = 0x00;
-    c = (a >= tmp);
     z = (a == tmp);
     if (z) {
-        m->a = a; m->c = c;
+        m->a = a;
         return;
     }
     tmp = 0x10;
     sum = (unsigned)a - tmp;
-    c = (sum < 0x100);
     a = (uint8_t)sum;
-    RAM(unknown_00bf) = a;
-    RAM(unknown_00c1) = 0x00;
+    RAM(bg_palette_fade_level) = a;
+    RAM(bg_palette_fade_idx) = 0x00;
     a = 0x84;
     RAM(ent_field_94 + 7) = a;
-    m->a = a; m->c = c;
+    m->a = a;
 }
 
 /* swap_camera_x_and_y (bank 0 $8550-$855E) */
@@ -2163,9 +2168,7 @@ void b0_wait_sprite0_and_set_split_scroll(M6 *m) {
     uint8_t status;
     do {
         status = bus_read(m, 0x2002);
-        m->n = (status & 0x80) ? 1 : 0;
         m->v = (status & 0x40) ? 1 : 0;
-        m->z = (status & a) == 0 ? 1 : 0;
     } while (!m->v);
 
     m->y = 0xF8;
@@ -2191,16 +2194,12 @@ void b0_wait_sprite0_and_set_split_scroll(M6 *m) {
         m->a = 0x1F;
         m->y = 0xF8;
         m->c = carry;
-        m->z = 0;
-        m->n = 0;
         m->v = 1;
 
         b0_sub_feda(m);
 
         /* ldy $D2 */
         m->y = RAM(0xD2);
-        m->z = (m->y == 0);
-        m->n = (m->y & 0x80) ? 1 : 0;
     }
 
     /*
@@ -2211,39 +2210,36 @@ void b0_wait_sprite0_and_set_split_scroll(M6 *m) {
     bus_write(m, 0x2005, m->y);
 
     m->a = status;
-    m->z = (status == 0);
-    m->n = (status & 0x80) ? 1 : 0;
     m->c = carry;
 }
 
 /* check_level_load_step_and_swap_ram (bank 0 $85B6-$85CE) */
 void b0_check_level_load_step_and_swap_ram(M6 *m)
 {
-    uint8_t a = m->a, x = m->x, y, c = 0, z = 0, v = m->v, tmp;
+    uint8_t a = m->a, x = m->x, y, z = 0, v = m->v, tmp;
     y = RAM(level_load_step);
     tmp = 0x05;
-    c = (y >= tmp);
     z = (y == tmp);
     if (!z) {
-        m->a = a; m->x = x; m->y = y; m->c = c;
+        m->a = a; m->x = x; m->y = y;
         return;
     }
-    m->y = y; m->c = c; m->v = v;
+    m->y = y; m->v = v;
     b0_wait_sprite0_and_set_split_scroll(m);
     y = m->y; v = m->v;
     m->x = x;
     b0_sub_8688(m);
-    x = m->x; y = m->y; c = m->c;
+    x = m->x; y = m->y;
     a = RAM(game_paused);
     if (a != 0) {
-        m->a = a; m->x = x; m->y = y; m->c = c;
+        m->a = a; m->x = x; m->y = y;
         return;
     }
     a = RAM(unknown_00f6);
     y = RAM(pending_sfx_id);
     RAM(pending_sfx_id) = a;
     RAM(unknown_00f6) = y;
-    m->a = a; m->x = x; m->y = y; m->c = c;
+    m->a = a; m->x = x; m->y = y;
 }
 
 /* stir_random_seed (bank 0 $8609-$8623) */
@@ -2288,24 +2284,24 @@ void b0_advance_rng_state(M6 *m)
     uint8_t a, c = m->c, tmp;
     unsigned sum;
     a = RAM(rng_state);
-    a ^= RAM(unknown_002f);
+    a ^= RAM(rng_seed_3);
     tmp = RAM(player1_vel_y);
     sum = (unsigned)a + tmp + c;
     c = (sum > 0xFF);
     a = (uint8_t)sum;
-    RAM(unknown_002d) = a;
+    RAM(rng_seed_1) = a;
     a = RAM(player1_vel_y);
     tmp = (uint8_t)((a << 1) | c);
     c = (a >> 7) & 1;
     a = tmp;
-    tmp = RAM(unknown_002f);
+    tmp = RAM(rng_seed_3);
     sum = (unsigned)a - tmp - (unsigned)(1 - c);
     c = (sum < 0x100);
     a = (uint8_t)sum;
     RAM(player1_vel_y) = a;
-    a ^= RAM(unknown_002d);
+    a ^= RAM(rng_seed_1);
     RAM(rng_state) = a;
-    m->a = a; m->c = c; m->z = (a == 0); m->n = (a >> 7) & 1;
+    m->a = a; m->c = c;
 }
 
 /* sub_8638 (bank 0 $8638-$8643) */
@@ -2314,7 +2310,7 @@ void b0_far_call_b5_prep_nametable_scroll_strip(M6 *m) {
     m->y = 5;
     b0_sub_ffcb(m);
     m->a = 0xFF;
-    RAM(0x9F) = 0xFF;
+    RAM(nametable_strip_ready) = 0xFF;
 }
 
 /* sub_8681 (bank 0 $8681-$8687) */
@@ -2374,7 +2370,6 @@ void b0_update_stage7_entity_movement_and_call_handler(M6 *m) {
 
     // ADC #$00
     uint16_t adc_sum = m->a + m->c;
-    m->c = (adc_sum > 0xFF) ? 1 : 0;
     m->a = adc_sum & 0xFF;
 
     // JMP $A702
@@ -2538,7 +2533,7 @@ L_88A7:
     }
     y = RAM(zp_cur_atk_id);
     x = RAM(player_1_input);
-    m->a = a; m->x = x; m->y = y; m->c = c;
+    m->a = a; m->x = x; m->y = y;
 }
 
 /* sub_89ad (bank 0 $89AD-$89B3) */
@@ -3218,7 +3213,7 @@ void b0_update_entity_vel_y_from_joystick_and_y_diff(M6 *m)
         a = RAM(ent_field_539 + x);
         a &= 0x20;
         if (a != 0) {
-            m->a = a; m->x = x; m->y = y; m->c = c;
+            m->a = a; m->x = x; m->y = y;
             b0_sub_8e1f(m);
             return;
         }
@@ -3303,9 +3298,7 @@ L_8E7C:
         a = bus_read(m, (uint16_t)(0x8E04 + y));
         RAM(ent_field_4d0 + x) = a;
         a = 0x00;
-        z = (a == 0);
-        n = (a >> 7) & 1;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_e_8ec7(m);
         a = m->a; x = m->x; y = m->y;
         RAM(ent_vel_y + x)++;
@@ -3313,7 +3306,7 @@ L_8E7C:
     }
     y = RAM(ent_field_4fd + x);
     if (y != 0) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_loc_8e20(m);
         return;
     }
@@ -3437,7 +3430,7 @@ L_8F0D:
     n = (a >> 7) & 1;
     RAM(ent_z_hi + x) = a;
     if (!n) {
-        m->a = a; m->x = x; m->y = y; m->c = c;
+        m->a = a; m->x = x; m->y = y;
         return;
     }
     if (a == 0xFF) {
@@ -3445,7 +3438,7 @@ L_8F0D:
         tmp = RAM(ent_z + x);
         c = (a >= tmp);
         if (!c) {
-            m->a = a; m->x = x; m->y = y; m->c = c;
+            m->a = a; m->x = x; m->y = y;
             return;
         }
     }
@@ -3464,7 +3457,7 @@ L_8F0D:
             goto L_8F62;
         RAM(player_hit_cnt)++;
         RAM(ent_field_0098) = x;
-        m->y = y; m->c = c; m->v = v;
+        m->y = y; m->c = c;
         b0_sub_9d6a(m);
         y = m->y; c = m->c;
         x = RAM(ent_field_0098);
@@ -3734,30 +3727,29 @@ void b0_check_entity_offscreen_or_adjust_z(M6 *m) {
 /* check_level_load_step_and_set_entity_flag (bank 0 $926C-$927F) */
 void b0_check_level_load_step_and_set_entity_flag(M6 *m)
 {
-    uint8_t a, x = m->x, c = 0, z = 0, tmp;
+    uint8_t a, x = m->x, z = 0, tmp;
     a = RAM(level_load_step);
     tmp = 0x03;
-    c = (a >= tmp);
     z = (a == tmp);
     if (!z) {
-        m->a = a; m->c = c;
+        m->a = a;
         return;
     }
     a = RAM(ent_y_hi + x);
     if (a != 0) {
-        m->a = a; m->c = c;
+        m->a = a;
         return;
     }
     a = RAM(ent_flags_4a3 + x);
     a |= 0x20;
     RAM(ent_flags_4a3 + x) = a;
-    m->a = a; m->c = c;
+    m->a = a;
 }
 
 /* update_stage1_ship_entity_z_and_vel_y (bank 0 $9280-$92D2) */
 void b0_update_stage1_ship_entity_z_and_vel_y(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a, x = m->x, y = m->y, c = m->c, tmp;
     unsigned sum;
     b0_check_level_load_step_and_set_entity_flag(m);
     c = m->c;
@@ -3766,7 +3758,6 @@ void b0_update_stage1_ship_entity_z_and_vel_y(M6 *m)
         a = RAM(ent_field_5a2 + x);
         tmp = 0x55;
         sum = (unsigned)a - tmp;
-        v = (((a ^ tmp) & (a ^ sum)) & 0x80) != 0;
         a = (uint8_t)sum;
         tmp = 0x60;
         c = (a >= tmp);
@@ -3774,24 +3765,22 @@ void b0_update_stage1_ship_entity_z_and_vel_y(M6 *m)
             goto L_929B;
         a = 0x00;
         RAM(ent_flags_4b2 + x) = a;
-        m->a = a; m->x = x; m->y = y; m->c = c;
+        m->a = a; m->x = x; m->y = y;
         return;
     }
 L_929B:
     a = 0xB0;
-    z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c;
     b0_e_8ec7(m);
     x = m->x; y = m->y; c = m->c;
     a = RAM(ent_state_575 + x);
     if ((a & 0x80) != 0) {
-        m->a = a; m->x = x; m->y = y; m->c = c;
+        m->a = a; m->x = x; m->y = y;
         return;
     }
     a = RAM(ent_z_hi + x);
     if (a != 0) {
-        m->a = a; m->x = x; m->y = y; m->c = c;
+        m->a = a; m->x = x; m->y = y;
         return;
     }
     a = RAM(ent_player_dir + x);
@@ -3799,14 +3788,14 @@ L_929B:
     tmp = RAM(ent_z + x);
     c = (a >= tmp);
     if (!c) {
-        m->a = a; m->x = x; m->y = y; m->c = c;
+        m->a = a; m->x = x; m->y = y;
         return;
     }
     RAM(ent_z + x) = a;
     RAM(ent_field_5a2 + x) = 0x30;
     a = RAM(ent_vel_y + x);
     if ((a & 0x80) == 0) {
-        m->a = a; m->x = x; m->y = y; m->c = c;
+        m->a = a; m->x = x; m->y = y;
         return;
     }
     tmp = 0x02;
@@ -3875,12 +3864,10 @@ void b0_update_player_riding_platform_or_vehicle(M6 *m)
     a = RAM(ent_z + y);
     tmp = 0x1E;
     sum = (unsigned)a - tmp - (unsigned)(1 - c);
-    v = (((a ^ tmp) & (a ^ sum)) & 0x80) != 0;
-    c = (sum < 0x100);
     a = (uint8_t)sum;
     z = (a == 0);
     n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->z = z; m->n = n;
     b0_e_efb6(m);
     x = m->x; y = m->y;
     a = RAM(ent_flags_4a3 + y);
@@ -3992,7 +3979,7 @@ void b0_update_entity_z_and_flags_from_action(M6 *m)
     c = (a >= tmp);
     z = (a == tmp);
     if (!z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_loc_93d9(m);
         return;
     }
@@ -4192,7 +4179,7 @@ void b0_init_stage2_ship_entity_attack_timer(M6 *m) {
 /* sub_9468 (bank 0 $9468-$946F) */
 void b0_play_sfx_ch3_preserve_x(M6 *m)
 {
-    uint8_t a = m->a, x, y = m->y, c = m->c, z = 0, v = m->v;
+    uint8_t a = m->a, x, y = m->y, c = m->c, z = 0;
     x = 0x15;
     m->x = x;
     b0_sub_84c0(m);
@@ -4220,7 +4207,7 @@ void b0_load_player_action_data_and_decrement_timer(M6 *m)
 /* spawn_type50_entities_on_timer (bank 0 $9638-$96EF) */
 void b0_spawn_type50_entities_on_timer(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a, x = m->x, y = m->y, c = 0, z = 0, tmp;
     unsigned sum;
     a = RAM(camera_x_hi);
     tmp = 0x59;
@@ -4236,9 +4223,8 @@ void b0_spawn_type50_entities_on_timer(M6 *m)
         if (z) {
             if (RAM(ent_sprite_frame + x) == 0) {
                 RAM(ent_sprite_frame + x) = 0x0B;
-                m->c = c; m->v = v;
+                m->c = c;
                 b0_sub_8624(m);
-                v = m->v;
                 RAM(ent_timer_584 + x) = 0x60;
             }
             a = RAM(game_timer);
@@ -4249,9 +4235,9 @@ void b0_spawn_type50_entities_on_timer(M6 *m)
             }
             a = 0x50;
             z = (a == 0);
-            m->a = a; m->x = x; m->y = y; m->z = z; m->v = v;
+            m->a = a; m->x = x; m->y = y; m->z = z;
             b0_check_entity_data_block_for_zero(m);
-            a = m->a; x = m->x; y = m->y; z = m->z; v = m->v;
+            a = m->a; x = m->x; y = m->y; z = m->z;
             if (z) {
                 m->a = a; m->x = x; m->y = y;
                 return;
@@ -4265,9 +4251,9 @@ void b0_spawn_type50_entities_on_timer(M6 *m)
         m->a = a; m->x = x; m->y = y;
         return;
     }
-    m->a = a; m->y = y; m->c = c; m->v = v;
+    m->a = a; m->y = y; m->c = c;
     b0_increment_stage_timer_and_wrap(m);
-    a = m->a; y = m->y; c = m->c; v = m->v;
+    a = m->a; y = m->y; c = m->c;
     x = RAM(player_1_input);
 L_9673:
     tmp = (uint8_t)(RAM(ent_hp + x) - 1);
@@ -4277,15 +4263,13 @@ L_9673:
         m->a = a; m->x = x; m->y = y;
         return;
     }
-    m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+    m->a = a; m->x = x; m->y = y;
     b0_increment_entity_collision_buffer(m);
     return;
 L_967B:
     c = 0;
     a = 0x6E;
-    z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c;
     b0_e_9472(m);
     x = m->x;
     RAM(ent_timer_584 + x) = 0x38;
@@ -4293,7 +4277,6 @@ L_967B:
     RAM(tmp_1d) = a;
     tmp = 0x01;
     sum = (unsigned)a + tmp;
-    v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
     c = (sum > 0xFF);
     a = (uint8_t)sum;
     a &= 0x07;
@@ -4306,8 +4289,7 @@ L_967B:
     RAM(ent_field_593 + x) = a;
     a = 0x80;
     z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->y = y; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->y = y; m->z = z;
     b0_e_efaa(m);
     a = 0x50;
     RAM(ent_field_3c2 + x) = a;
@@ -4526,7 +4508,6 @@ L9796:
     m->c = m->a & 1;
     m->a >>= 1;
     m->z = (m->a == 0);
-    m->n = 0;
 
     b0_sub_ec40(m);
 
@@ -4541,7 +4522,7 @@ L97A0:
 /* sub_97a3 (bank 0 $97A3-$97EF) */
 void b0_check_boss_melee_range_and_trigger_atk(M6 *m)
 {
-    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = m->z, n = 0, v = 0, tmp;
+    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = m->z, tmp;
     unsigned sum;
     b0_get_entity_flag_from_game_timer_bit(m);
     a = m->a; y = m->y; z = m->z;
@@ -4573,12 +4554,11 @@ void b0_check_boss_melee_range_and_trigger_atk(M6 *m)
     }
     tmp = 0x1C;
     sum = (unsigned)a + tmp + c;
-    v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
     a = (uint8_t)sum;
     z = (a == 0);
-    m->a = a; m->y = y; m->z = z; m->v = v;
+    m->a = a; m->y = y; m->z = z;
     b0_calc_entity_xy_diff_and_check_lives(m);
-    a = m->a; z = m->z; v = m->v;
+    a = m->a; z = m->z;
     if (!z) {
         m->a = a; m->y = y;
         return;
@@ -4611,9 +4591,8 @@ void b0_check_boss_melee_range_and_trigger_atk(M6 *m)
     RAM(zp_temp_1b) = 0x53;
     a = 0xC6;
     z = (a == 0);
-    n = (a >> 7) & 1;
     RAM(tmp_1c) = a;
-    m->a = a; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->y = y; m->c = c; m->z = z;
     b0_e_cf13(m);
 }
 
@@ -4709,14 +4688,14 @@ L_IN_9868_DFDE:
     z = (a == tmp);
     n = (((uint8_t)(a - tmp)) >> 7) & 1;
     if (!z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_sub_8f6a(m);
         return;
     }
     m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
     b0_e_8eab(m);
     return;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+    m->a = a; m->x = x; m->y = y;
     b0_sub_8f6a(m);
     return;
 L_9878:
@@ -4869,7 +4848,7 @@ L_9CAB:
         tmp = 0xEF;
         c = (y >= tmp);
         if (!c) {
-            m->a = a; m->x = x; m->y = y; m->c = c;
+            m->a = a; m->x = x; m->y = y;
             return;
         }
         a = 0xED;
@@ -4901,18 +4880,18 @@ L_9CB9:
         c = (a >= tmp);
         z = (a == tmp);
         if (z) {
-            m->a = a; m->x = x; m->y = y; m->c = c;
+            m->a = a; m->x = x; m->y = y;
             return;
         }
         a = RAM(ent_move_dir + x);
         a &= 0x78;
         if (a != 0) {
-            m->a = a; m->x = x; m->y = y; m->c = c;
+            m->a = a; m->x = x; m->y = y;
             return;
         }
     }
     RAM(ent_speed + x) = a;
-    m->a = a; m->x = x; m->y = y; m->c = c;
+    m->a = a; m->x = x; m->y = y;
 }
 
 /* clamp_stage4_entity_position (bank 0 $9CD6-$9D05) */
@@ -5080,7 +5059,7 @@ L_9DB0:
         (void)m;
         return;
     }
-    RAM(unknown_00c1) = a;
+    RAM(bg_palette_fade_idx) = a;
     RAM(ent_field_94 + 7) = 0x84;
     RAM(ent_counter_4df + x) = 0x07;
     RAM(ent_player_dir + x)++;
@@ -5149,7 +5128,6 @@ void b0_check_ent_counter_4df_nonzero(M6 *m) {
     uint8_t val = RAM(ent_counter_4df + m->x);
     m->a = val;
     m->z = (val == 0);
-    m->n = (val >> 7) & 1;
 
     if (m->z) {
         b0_sub_9e76(m);
@@ -5582,17 +5560,17 @@ void b0_stage4_projectile_noop_rts(M6 *m) {
 /* sub_a056 (bank 0 $A056-$A1AC) */
 void b0_update_stage4_or_stage5_boss_ai(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a, x = m->x, y = m->y, c = 0, z = 0, tmp;
     unsigned sum;
     a = RAM(level_load_step);
     tmp = 0x08;
     c = (a >= tmp);
     z = (a == tmp);
     if (z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c;
         b0_init_stage5_entity_state_and_move(m);
         return;
-        m->a = a; m->x = x; m->y = y; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_loc_a377(m);
         return;
     }
@@ -5613,7 +5591,6 @@ void b0_update_stage4_or_stage5_boss_ai(M6 *m)
             a = 0x01;
         tmp = RAM(ent_speed + x);
         sum = (unsigned)a + tmp + c;
-        v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
         a = (uint8_t)sum;
         RAM(ent_speed + x) = a;
         tmp = 0x08;
@@ -5621,9 +5598,9 @@ void b0_update_stage4_or_stage5_boss_ai(M6 *m)
         if (c)
             goto L_A0C1;
         a = 0x39;
-        m->a = a; m->x = x; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->c = c;
         b0_sub_9468(m);
-        x = m->x; v = m->v;
+        x = m->x;
         a = 0xF8;
         y = 0x01;
         do {
@@ -5644,14 +5621,14 @@ L_A0C1:
         tmp = 0x81;
         c = (a >= tmp);
         if (c) {
-            m->a = a; m->x = x; m->y = y; m->v = v;
+            m->a = a; m->x = x; m->y = y;
             b0_loc_a377(m);
             return;
         }
         a = 0xC9;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c;
         b0_sub_9468(m);
-        x = m->x; y = m->y; v = m->v;
+        x = m->x; y = m->y;
         a = 0x10;
         tmp = RAM(ent_x + x);
         c = (a >= tmp);
@@ -5660,12 +5637,11 @@ L_A0C1:
         tmp = (uint8_t)(RAM(ent_facing_dir_2 + x) + 1);
         RAM(ent_facing_dir_2 + x) = tmp;
         z = (tmp == 0);
-        n = (tmp >> 7) & 1;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z;
         b0_e_a3f1(m);
-        a = m->a; x = m->x; y = m->y; c = m->c; z = m->z; n = m->n;
+        a = m->a; x = m->x; y = m->y; c = m->c; z = m->z;
         b0_sub_fda3(m);
-        x = m->x; y = m->y; v = m->v;
+        x = m->x; y = m->y;
         RAM(ent_field_3c2 + x) = 0x29;
         RAM(ent_player_action + x) = RAM(player_1_input);
         a = x;
@@ -5678,16 +5654,16 @@ L_A0EF:
     tmp = 0x3E;
     c = (a >= tmp);
     if (c) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c;
         b0_loc_a1b3(m);
         return;
     }
     if (RAM(ent_timer_584 + x) == 0) {
         if ((RAM(ent_move_dir + x) & 0x80) == 0) {
             a = 0xFE;
-            m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+            m->a = a; m->x = x; m->y = y; m->c = c;
             b0_update_entity_speed(m);
-            x = m->x; y = m->y; c = m->c; v = m->v;
+            x = m->x; y = m->y; c = m->c;
             if (RAM(ent_speed + x) != 0)
                 goto L_A125;
             RAM(ent_move_dir + x) = 0xF8;
@@ -5696,17 +5672,16 @@ L_A0EF:
         a = 0x06;
         tmp = RAM(ent_speed + x);
         sum = (unsigned)a + tmp;
-        v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
         c = (sum > 0xFF);
         a = (uint8_t)sum;
         if (!c)
             RAM(ent_speed + x) = a;
-        m->x = x; m->y = y; m->c = c; m->v = v;
+        m->x = x; m->y = y; m->c = c;
         b0_sub_8f6a(m);
-        x = m->x; y = m->y; c = m->c; v = m->v;
+        x = m->x; y = m->y; c = m->c;
     }
 L_A125:
-    m->x = x; m->y = y; m->c = c; m->v = v;
+    m->x = x; m->y = y; m->c = c;
     b0_sub_8f6a(m);
     x = m->x; y = m->y;
     a = RAM(tmp_93);
@@ -5735,7 +5710,6 @@ L_A14F:
     a = RAM(ent_field_94);
     tmp = RAM(ent_y + x);
     sum = (unsigned)a - tmp;
-    v = (((a ^ tmp) & (a ^ sum)) & 0x80) != 0;
     a = (uint8_t)sum;
     RAM(ent_field_5a2 + x) = a;
     a = RAM(ent_facing_dir_2 + x);
@@ -5765,12 +5739,11 @@ L_A14F:
     }
     a &= 0x07;
     z = (a == 0);
-    n = (a >> 7) & 1;
     if (!z) {
         m->a = a; m->x = x; m->y = y;
         return;
     }
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z;
     b0_sub_fda3(m);
     x = m->x;
     y = RAM(player_1_input);
@@ -5810,11 +5783,10 @@ L_A14F:
 L_A1A2:
     tmp = 0xF0;
     sum = (unsigned)a + tmp + c;
-    v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
     a = (uint8_t)sum;
     RAM(ent_speed + x) = a;
     a = 0x27;
-    m->a = a; m->x = x; m->y = y; m->v = v;
+    m->a = a; m->x = x; m->y = y;
     b0_load_player_action_data_and_decrement_timer(m);
     a = m->a; x = m->x; y = m->y;
 }
@@ -6291,13 +6263,11 @@ void b0_check_stage4_boss_min_x_b0(M6 *m)
 /* update_entity_move_dir_and_increment_direction (bank 0 $A3CB-$A3E7) */
 void b0_update_entity_move_dir_and_increment_direction(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a, x = m->x, y = m->y, c = m->c, tmp;
     unsigned sum;
     RAM(tmp_1d) = 0x0C;
     a = RAM(zp_temp_1b);
-    z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->z = z; m->n = n;
+    m->a = a;
     b0_e_a7df(m);
     x = m->x; y = m->y; c = m->c;
     if (((0x6E + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xA800 | ((0x6E + y) & 0xFF)));
@@ -6415,7 +6385,6 @@ void b0_update_entity_speed_and_call_hit_death(M6 *m)
     a = 0x00;
     z = (a == 0);
     RAM(tmp_00) = a;
-    m->z = z;
     b0_sub_a423(m);
     x = m->x; y = m->y; v = m->v;
     a = RAM(ent_flags_4b2 + x);
@@ -6575,7 +6544,7 @@ L_A4CA:
     z = (a == 0);
     n = (a >> 7) & 1;
     if (!z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c;
         b0_update_entity_move_dir_and_speed(m);
         return;
     }
@@ -6705,8 +6674,6 @@ void b0_update_stage1_ship_entity_z_and_flags(M6 *m) {
 
     m->a = RAM(ent_z + m->y);
     m->a -= 0x20;
-    m->z = (m->a == 0);
-    m->n = (m->a >> 7) & 1;
     RAM(ent_z + m->x) = m->a;
 
     v = RAM(ent_flags_4a3 + m->y);
@@ -6755,7 +6722,7 @@ void b0_update_stage1_ship_entity_z_and_flags(M6 *m) {
 /* loc_a5a5 (bank 0 $A5A5-$A5AC) */
 void b0_update_enemy_knockback_frame(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = m->c, v = m->v;
+    uint8_t a, x = m->x, y = m->y, c = m->c;
     b0_sub_937e(m);
     x = m->x; y = m->y; c = m->c;
     a = 0x15;
@@ -6766,7 +6733,7 @@ void b0_update_enemy_knockback_frame(M6 *m)
 /* sub_a5b0 (bank 0 $A5B0-$A5ED) */
 void b0_check_enemy_target_player_switch(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = m->c;
+    uint8_t a, x = m->x, y = m->y;
     if (RAM(ent_sprite_frame + x) != 0) {
         a = RAM(ent_field_593 + x);
         a &= 0x01;
@@ -6777,7 +6744,6 @@ void b0_check_enemy_target_player_switch(M6 *m)
             if ((uint8_t)(a & 0x3F) != 0)
                 goto L_A5EB;
             a = RAM(ent_flags_4b2 + y);
-            c = (a >> 7) & 1;
             a = (uint8_t)(a << 1);
             if (((uint8_t)(a | RAM(ent_state_575 + y)) & 0x80) == 0)
                 goto L_A5EB;
@@ -6785,7 +6751,6 @@ void b0_check_enemy_target_player_switch(M6 *m)
             a ^= 0x01;
             y = a;
             a = RAM(ent_flags_4b2 + y);
-            c = (a >> 7) & 1;
             a = (uint8_t)(a << 1);
             if (((uint8_t)(a | RAM(ent_state_575 + y)) & 0x80) != 0)
                 goto L_A5EB;
@@ -6794,15 +6759,15 @@ void b0_check_enemy_target_player_switch(M6 *m)
         if (((uint8_t)(a | RAM(player_lives + 1)) & 0x80) != 0)
             goto L_A5EB;
     }
-    m->y = y; m->c = c;
+    m->y = y;
     b0_check_entity_x_alignment_and_set_flag(m);
     y = m->y;
     a = 0x01;
-    m->a = a; m->z = 0; m->n = 0;
+    m->a = a;
     return;
 L_A5EB:
     a = 0x00;
-    m->a = a; m->y = y; m->c = c; m->z = 1; m->n = 0;
+    m->a = a; m->y = y;
 }
 
 /* update_entity_move_dir_and_call_facing (bank 0 $A6D2-$A701) */
@@ -6852,20 +6817,17 @@ void b0_check_enemy_target_in_attack_range(M6 *m) {
     val &= 0x08;
     m->a = val;
     m->z = (val == 0);
-    m->n = (val & 0x80);
     
     if (m->z) return;
     
     m->a = RAM(ent_facing_dir + m->y);
     m->c = (m->a >= 0x30);
     m->z = (m->a == 0x30);
-    m->n = (m->a & 0x80);
     
     if (!m->c) return;
     
     m->a = 0x30;
     m->z = 0;
-    m->n = 0;
 }
 
 /* init_stage5_entity_and_call_handlers (bank 0 $A737-$A753) */
@@ -6921,7 +6883,7 @@ void b0_handle_entity_state_switch(M6 *m) {
 /* sub_a7d9 (bank 0 $A7D9-$A86D) */
 void b0_calc_entity_target_dx_dy_and_heading(M6 *m)
 {
-    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = 0, tmp;
+    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, tmp;
     unsigned sum;
     tmp = RAM(tmp_1e);
     sum = ((unsigned)tmp << 1) | c;
@@ -6951,13 +6913,12 @@ void b0_calc_entity_target_dx_dy_and_heading(M6 *m)
     a = RAM(tmp_1c);
     tmp = RAM(ent_x_hi + x);
     sum = (unsigned)a - tmp - (unsigned)(1 - c);
-    v = (((a ^ tmp) & (a ^ sum)) & 0x80) != 0;
     c = (sum < 0x100);
     a = (uint8_t)sum;
     z = (a == 0);
     n = (a >> 7) & 1;
     RAM(unknown_00d3) = a;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n;
     b0_handle_entity_hit_response(m);
     a = m->a; x = m->x; y = m->y; c = m->c;
     tmp = RAM(tmp_1d);
@@ -6979,13 +6940,12 @@ void b0_calc_entity_target_dx_dy_and_heading(M6 *m)
         a = RAM(ent_y_hi + y);
         tmp = RAM(ent_y_hi + x);
         sum = (unsigned)a - tmp - (unsigned)(1 - c);
-        v = (((a ^ tmp) & (a ^ sum)) & 0x80) != 0;
         c = (sum < 0x100);
         a = (uint8_t)sum;
         z = (a == 0);
         n = (a >> 7) & 1;
         RAM(unknown_00d5) = a;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n;
         b0_handle_entity_hit_response(m);
         a = m->a; x = m->x;
         RAM(zp_temp_1b) = a;
@@ -7132,7 +7092,6 @@ LA8EA:
         uint16_t sum = (uint16_t)old_a + old_c;
         m->a = (uint8_t)sum;
         m->c = (sum > 0xFF) ? 1 : 0;
-        m->v = ((old_a ^ (uint8_t)sum) & ((uint8_t)old_c ^ (uint8_t)sum) & 0x80) ? 1 : 0;
         m->z = (m->a == 0) ? 1 : 0;
         m->n = (m->a & 0x80);
     }
@@ -7752,7 +7711,7 @@ void b0_jump_player_combat_finish_b003(M6 *m) {
 /* loc_ae29 (bank 0 $AE29-$AE31) */
 void b0_apply_player_floor_and_speed_after_hurt(M6 *m)
 {
-    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = m->z, n = m->n, v = m->v;
+    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, v = m->v;
     b0_e_ecc7(m);
     a = m->a;
     m->x = x; m->y = y; m->c = c; m->v = v;
@@ -7922,7 +7881,7 @@ L_AECB:
 /* update_entity_state_and_movement (bank 0 $AF02-$B008) */
 void b0_update_entity_state_and_movement(M6 *m)
 {
-    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = m->z, n = m->n, v = m->v, tmp;
+    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = m->z, v = m->v, tmp;
     uint8_t stk[16];
     int sp = 0;
     b0_e_ecd4(m);
@@ -9296,16 +9255,12 @@ void b0_check_entity_state_and_handle_player_1_input(M6 *m) {
 
     /* $B547 */
     m->a = 0xA8;
-    m->z = (m->a == 0);
-    m->n = (m->a >> 7) & 1;
 
     /* $B549 */
     b0_sub_d266(m);
 
     /* $B54C */
     m->y = RAM(ptr_1f_hi);
-    m->z = (m->y == 0);
-    m->n = (m->y >> 7) & 1;
 
     /* $B54E */
     b0_sub_f1d8(m);
@@ -10506,13 +10461,13 @@ L_BA3F:
 /* sub_ba43 (bank 0 $BA43-$BA4F) */
 void b0_play_footstep_sfx_e6_if_moving(M6 *m)
 {
-    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, v = m->v;
+    uint8_t a = m->a, x = m->x, y = m->y, c = m->c;
     uint8_t stk[16];
     int sp = 0;
     stk[sp++] = a;
     if (RAM(ent_speed + x) != 0) {
         a = 0xE6;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c;
         b0_sub_9468(m);
         x = m->x; y = m->y; c = m->c;
     }
@@ -10670,13 +10625,13 @@ void b0_update_hanging_hazard_timer_and_frame(M6 *m)
     unsigned sum;
     a = RAM(ent_field_548 + x);
     if (a != 0) {
-        m->a = a; m->y = y; m->v = v;
+        m->a = a; m->y = y;
         b0_loc_ba78(m);
         return;
     }
     a = RAM(ent_speed + x);
     if (a != 0) {
-        m->a = a; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->y = y; m->v = v;
         b0_update_stage3_shaft_entity_speed_and_state(m);
         return;
     }
@@ -10685,7 +10640,7 @@ void b0_update_hanging_hazard_timer_and_frame(M6 *m)
     z = (tmp == 0);
     if (z) {
         RAM(ent_counter_4df + x) = a;
-        m->a = a; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->y = y; m->v = v;
         b0_check_entity_x_alignment_and_set_flag(m);
         a = m->a; y = m->y;
         b0_update_stage3_shaft_entity_speed_and_state(m);
@@ -10871,7 +10826,7 @@ void b0_trigger_boss_lunge_after_charge_50(M6 *m)
 /* loc_bb86 (bank 0 $BB86-$BB8D) */
 void b0_set_boss_lunge_anim_script_03(M6 *m)
 {
-    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = m->z, n = m->n, v = m->v;
+    uint8_t a = m->a, x = m->x, y = m->y, v = m->v;
     b0_e_a4f0(m);
     x = m->x; y = m->y; v = m->v;
     a = 0x03;
@@ -11037,7 +10992,7 @@ void b0_apply_vertical_vel_dc_or_24_by_carry(M6 *m) {
 /* update_stage1_ship_entity_flags_and_handlers (bank 0 $BC26-$BC8C) */
 void b0_update_stage1_ship_entity_flags_and_handlers(M6 *m)
 {
-    uint8_t a = m->a, x = m->x, y, c = m->c, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a = m->a, x = m->x, y, c = m->c, tmp;
     uint8_t stk[16];
     int sp = 0;
     a &= 0x1F;
@@ -11053,10 +11008,8 @@ void b0_update_stage1_ship_entity_flags_and_handlers(M6 *m)
     tmp = (uint8_t)((a << 1) | c);
     c = (a >> 7) & 1;
     a = tmp;
-    z = (a == 0);
-    n = (a >> 7) & 1;
     if (!c) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c;
         b0_e_efb9(m);
         x = m->x; y = m->y;
     }
@@ -11516,7 +11469,7 @@ void b0_update_boss_dash_and_transition_anim(M6 *m)
 /* update_entity_xy_and_call_handler (bank 0 $BF6D-$BFBE) */
 void b0_update_entity_xy_and_call_handler(M6 *m)
 {
-    uint8_t a, x = m->x, y, c = 0, z = 0, n = 0, v = 0, tmp;
+    uint8_t a, x = m->x, y, c = 0, z = 0, tmp;
     unsigned sum;
     y = 0x00;
     a = RAM(ent_facing_dir_2 + x);
@@ -11556,21 +11509,19 @@ void b0_update_entity_xy_and_call_handler(M6 *m)
     a = y;
     tmp = RAM(ent_y_hi + x);
     sum = (unsigned)a + tmp + c;
-    v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
     a = (uint8_t)sum;
     RAM(ent_y_hi + x) = a;
     a = RAM(level_load_step);
     tmp = 0x08;
     c = (a >= tmp);
     z = (a == tmp);
-    n = (((uint8_t)(a - tmp)) >> 7) & 1;
     if (z) {
         m->a = a; m->x = x; m->y = y;
         return;
     }
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y;
     b0_e_8f0a(m);
-    x = m->x; y = m->y; v = m->v;
+    x = m->x; y = m->y;
     a = RAM(ent_field_3c2 + x);
     tmp = 0x0B;
     c = (a >= tmp);
@@ -11579,7 +11530,7 @@ void b0_update_entity_xy_and_call_handler(M6 *m)
         m->a = a; m->x = x; m->y = y;
         return;
     }
-    m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+    m->a = a; m->x = x; m->y = y;
     b0_sub_89ad(m);
     a = m->a; x = m->x; y = m->y;
 }
@@ -11734,7 +11685,7 @@ void b0_init_player_1_facing_and_state(M6 *m) {
 /* init_player_1_state_and_fields (bank 0 $C078-$C0CC) */
 void b0_init_player_1_state_and_fields(M6 *m)
 {
-    uint8_t a, x = m->x, y, c = 0, z = 0, v = 0, tmp;
+    uint8_t a, x = m->x, y, c = 0, z = 0, tmp;
     unsigned sum;
     y = RAM(ent_player_action + x);
     b0_scan_entity_flags(m);
@@ -11770,7 +11721,6 @@ void b0_init_player_1_state_and_fields(M6 *m)
     a &= 0x01;
     tmp = 0x05;
     sum = (unsigned)a + tmp + c;
-    v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
     a = (uint8_t)sum;
     RAM(ent_vel_y + x) = a;
     RAM(ent_facing_dir_2 + x) = 0x38;
@@ -11779,7 +11729,7 @@ void b0_init_player_1_state_and_fields(M6 *m)
     a &= 0x03;
     RAM(ent_flags_4a3 + x) = a;
     a = 0x27;
-    m->a = a; m->x = x; m->y = y; m->v = v;
+    m->a = a; m->x = x; m->y = y;
     b0_load_player_action_data_and_decrement_timer(m);
 }
 
@@ -11872,13 +11822,13 @@ void b0_move_ent_x_by_a_dir_y(M6 *m) {
 /* update_stage1_ship_entity_position_and_collision (bank 0 $C11F-$C1A1) */
 void b0_update_stage1_ship_entity_position_and_collision(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, tmp;
     a = RAM(ent_sprite_frame + x);
     if (a == 0) {
         a = 0x75;
-        m->a = a; m->x = x; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->c = c;
         b0_sub_9468(m);
-        x = m->x; c = m->c; v = m->v;
+        x = m->x; c = m->c;
         a = RAM(ent_timer_584 + x);
         a &= 0x03;
         RAM(ent_counter_4df + x) = a;
@@ -11923,20 +11873,17 @@ L_C172:
     RAM(ent_move_dir + x) = a;
     if (((0xA5 + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xC100 | ((0xA5 + y) & 0xFF)));
     a = bus_read(m, (uint16_t)(0xC1A5 + y));
-    z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c;
     b0_e_8f6d(m);
     x = m->x; y = m->y;
     a = 0x20;
     z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->z = z; m->n = n;
+    m->a = a;
     b0_e_8ec7(m);
-    x = m->x; y = m->y; c = m->c; v = m->v;
+    x = m->x; y = m->y; c = m->c;
     a = RAM(ent_field_5a2 + x);
     if (a == 0) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_sub_89ad(m);
         a = m->a; x = m->x; y = m->y;
         return;
@@ -12029,19 +11976,15 @@ void b0_update_stage3_shaft_entity_z_x_diff_and_move_dir(M6 *m)
     }
 L_C1F7:
     a = 0x02;
-    z = (a == 0);
-    n = (a >> 7) & 1;
     c = 0;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
     b0_e_8f17(m);
     x = m->x; y = m->y;
     a = RAM(ent_facing_dir_2 + x);
     a &= 0x80;
     RAM(ent_move_dir + x) = a;
     a = RAM(ent_field_50c + x);
-    z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->z = z; m->n = n;
+    m->a = a;
     b0_e_8f6d(m);
     x = m->x; y = m->y; c = m->c; v = m->v;
     a = RAM(ent_field_50c + x);
@@ -12065,7 +12008,7 @@ L_C214:
         z = (tmp == 0);
         n = (tmp >> 7) & 1;
     }
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->z = z; m->n = n; m->v = v;
     b0_e_efb9(m);
     a = 0x24;
     m->a = a; m->x = x; m->y = y; m->c = c;
@@ -12121,13 +12064,13 @@ void b0_play_sfx_9b_and_despawn_entity(M6 *m) {
 /* update_stage3_shaft_entity_state_and_timer (bank 0 $C266-$C2C2) */
 void b0_update_stage3_shaft_entity_state_and_timer(M6 *m)
 {
-    uint8_t a, x = m->x, y, c = m->c, z = 0, v = m->v, tmp;
+    uint8_t a, x = m->x, y, c = m->c, z = 0, tmp;
     uint8_t stk[16];
     int sp = 0;
     a = 0x99;
     m->a = a;
     b0_sub_9468(m);
-    x = m->x; v = m->v;
+    x = m->x;
     y = RAM(ent_player_action + x);
     a = RAM(ent_field_4fd + y);
     tmp = 0x52;
@@ -12143,9 +12086,9 @@ void b0_update_stage3_shaft_entity_state_and_timer(M6 *m)
     if (RAM(unknown_00ed) == 0) {
         x = RAM(unknown_00e5 + 3);
         a = 0x68;
-        m->a = a; m->x = x; m->y = y; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_calc_entity_xy_diff_and_check_lives(m);
-        a = m->a; v = m->v;
+        a = m->a;
         stk[sp++] = a;
         a = RAM(tmp_95);
         a &= 0x80;
@@ -12171,7 +12114,7 @@ L_C2A3:
     RAM(ent_counter_4df + x) = tmp;
     z = (tmp == 0);
     if (z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c;
         b0_loc_c25e(m);
         return;
     }
@@ -12219,26 +12162,25 @@ void b0_increment_stage3_shaft_entity_x_threshold(M6 *m) {
 /* update_stage3_shaft_entity_x_and_flags (bank 0 $C2D5-$C312) */
 void b0_update_stage3_shaft_entity_x_and_flags(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, tmp;
     RAM(scroll_gate) = 0x1E;
     a = 0x40;
     RAM(tmp_c7) = a;
     RAM(ent_flags_4a3 + x) = a;
     a = RAM(ent_field_5a2 + x);
     if (a != 0) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_increment_stage3_shaft_entity_x_threshold(m);
         return;
     }
     y = 0x08;
     a = 0x10;
     z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c;
     b0_e_bbfd(m);
     x = m->x; y = m->y;
     b0_reset_players_links_and_anim(m);
-    x = m->x; y = m->y; v = m->v;
+    x = m->x; y = m->y;
     a = RAM(ent_timer_584 + x);
     RAM(ent_timer_584 + x)++;
     tmp = 0x82;
@@ -12258,8 +12200,7 @@ void b0_update_stage3_shaft_entity_x_and_flags(M6 *m)
     }
     a = 0x10;
     z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c;
     b0_e_8f6d(m);
     x = m->x; y = m->y;
 L_C308:
@@ -12269,7 +12210,7 @@ L_C308:
     return;
 L_C30D:
     RAM(ent_field_5a2 + x)++;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c;
     b0_increment_stage_timer_and_wrap(m);
 }
 
@@ -12287,7 +12228,7 @@ void b0_check_hazard_hit_on_player_c313(M6 *m) {
 /* loc_c318 (bank 0 $C318-$C328) */
 void b0_apply_hazard_hit_damage_20(M6 *m)
 {
-    uint8_t a, x, y = m->y, c = m->c, v = m->v;
+    uint8_t a, x, y = m->y;
     x = 0xE6;
     a = 0x20;
     m->a = a; m->x = x;
@@ -12313,11 +12254,11 @@ void b0_hazard_hit_noop_rts(M6 *m) {
 /* loc_c32a (bank 0 $C32A-$C35B) */
 void b0_update_stage3_or_stage4_projectile(M6 *m)
 {
-    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v;
+    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = 0;
     uint8_t stk[16];
     int sp = 0;
     b0_sub_c35f(m);
-    a = m->a; y = m->y; c = m->c; v = m->v;
+    a = m->a; y = m->y; c = m->c;
     if (c) {
         m->a = a; m->x = x; m->y = y;
         b0_sub_c35c(m);
@@ -12325,39 +12266,36 @@ void b0_update_stage3_or_stage4_projectile(M6 *m)
     }
     a = RAM(ent_move_dir + x);
     z = (a == 0);
-    n = (a >> 7) & 1;
     stk[sp++] = a;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c;
     b0_e_cc7b(m);
-    x = m->x; y = m->y; c = m->c; v = m->v;
+    x = m->x; y = m->y; c = m->c;
     a = stk[--sp];
     RAM(ent_move_dir + x) = a;
     if ((RAM(ent_hp + x) & 0x80) != 0) {
         a = 0x10;
         y = 0x40;
         z = (y == 0);
-        n = (y >> 7) & 1;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c;
         b0_e_bbfd(m);
-        x = m->x; y = m->y; c = m->c; v = m->v;
+        x = m->x; y = m->y; c = m->c;
     }
     a = RAM(ent_timer_584 + x);
     z = (a == 0);
     RAM(ent_speed + x) = a;
     if (!z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c;
         b0_sub_9e52(m);
         a = m->a; x = m->x; y = m->y;
         b0_load_entity_speed_and_flags_from_table(m);
         return;
     }
-    m->x = x; m->y = y; m->c = c; m->v = v;
+    m->x = x; m->y = y; m->c = c;
     b0_sub_8ea3(m);
-    x = m->x; y = m->y; c = m->c; v = m->v;
+    x = m->x; y = m->y; c = m->c;
     a = 0x40;
     z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->z = z; m->n = n;
+    m->a = a;
     b0_e_cc42(m);
 }
 
@@ -12391,23 +12329,19 @@ void b0_check_spawner_counter_48_68_b0(M6 *m) {
     RAM(ent_state + m->x) = val;
     m->a = val;
     m->z = (val == 0);
-    m->n = (val & 0x80);
 
     if (m->z) { b0_loc_c385(m); return; }
 
     m->c = (m->a >= 0x48);
     m->z = (m->a == 0x48);
-    m->n = (m->a & 0x80);
     if (m->z) { b0_loc_c385(m); return; }
 
     m->c = (m->a >= 0x68);
     m->z = (m->a == 0x68);
-    m->n = (m->a & 0x80);
     if (m->z) { b0_loc_c385(m); return; }
 
     m->a ^= 0xB0;
     m->z = (m->a == 0);
-    m->n = (m->a & 0x80);
 
     if (m->z) { b0_code_c382(m); return; }
     b0_e_c36d(m); return;
@@ -12439,9 +12373,9 @@ void b0_spawn_falling_bomb_type21(M6 *m)
 /* loc_c3a1 (bank 0 $C3A1-$C3C3) */
 void b0_update_homing_hazard_or_spark_c3a1(M6 *m)
 {
-    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v;
+    uint8_t a = m->a, x = m->x, y = m->y, c = m->c;
     b0_sub_c35f(m);
-    a = m->a; y = m->y; c = m->c; v = m->v;
+    a = m->a; y = m->y; c = m->c;
     if (c) {
         m->a = a; m->x = x; m->y = y;
         b0_sub_c35c(m);
@@ -12450,20 +12384,16 @@ void b0_update_homing_hazard_or_spark_c3a1(M6 *m)
     a = RAM(ent_field_548 + x);
     if (a == 0) {
         a = 0xF6;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c;
         b0_sub_9468(m);
         x = m->x; y = m->y;
         a = 0x70;
-        z = (a == 0);
-        n = (a >> 7) & 1;
-        m->a = a; m->z = z; m->n = n;
+        m->a = a;
         b0_e_bb37(m);
         x = m->x; y = m->y;
         b0_sub_8a22(m);
         a = RAM(ent_timer_584 + x);
-        z = (a == 0);
-        n = (a >> 7) & 1;
-        m->a = a; m->x = x; m->y = y; m->z = z; m->n = n;
+        m->a = a; m->x = x; m->y = y;
         b0_e_8f6d(m);
         a = m->a; x = m->x; y = m->y;
         b0_loc_c313(m);
@@ -12472,7 +12402,7 @@ void b0_update_homing_hazard_or_spark_c3a1(M6 *m)
     m->a = a; m->x = x;
     b0_sub_ba70(m);
     a = m->a;
-    m->x = x; m->y = y; m->c = c; m->v = v;
+    m->x = x; m->y = y; m->c = c;
     b0_loc_c3c4(m);
 }
 
@@ -12539,7 +12469,6 @@ void b0_update_exploding_mine_frame_5c(M6 *m) {
     RAM(unknown_00eb) = m->a;
     
     m->a = 0x80;
-    m->z = 0; m->n = 1;
     RAM(ent_speed + m->x) = m->a;
     
     b0_e_8f6d(m);
@@ -12612,32 +12541,27 @@ void b0_tick_stage4_mine_countdown_timer(M6 *m) {
     m->a = 5;
     m->c = (m->y >= 0x5C);
     m->z = (m->y == 0x5C);
-    m->n = 0;
     if (!m->c) m->a = 8;
     RAM(tmp_84 + m->x) = m->a;
 
     m->a = RAM(game_timer);
     m->a &= 3;
     m->z = (m->a == 0);
-    m->n = (m->a & 0x80) ? 1 : 0;
     if (!m->z) { b0_e_c473(m); return; }
 
     val = RAM(ent_field_548 + m->x);
     val++;
     RAM(ent_field_548 + m->x) = val;
     m->z = (val == 0);
-    m->n = (val & 0x80) ? 1 : 0;
     if (m->z) { b0_code_c426(m); return; }
 
     m->a = RAM(ent_field_548 + m->x);
     m->c = (m->a >= 0xF0);
     m->z = (m->a == 0xF0);
-    m->n = (m->a & 0x80) ? 1 : 0;
     if (!m->c) { b0_e_c473(m); return; }
 
     m->c = (m->y >= 0xFE);
     m->z = (m->y == 0xFE);
-    m->n = 0;
     if (m->c) { b0_sub_c464(m); return; }
 
     b0_code_c45f(m);
@@ -12697,7 +12621,6 @@ LC492:
     }
 
     m->a = RAM(ent_speed + m->x);
-    m->c = m->a & 1;
     m->a >>= 1;
 
     b0_e_ec42(m);
@@ -12768,7 +12691,7 @@ void b0_update_stage4_space_enemy_and_laser_hit(M6 *m)
         n = (a >> 7) & 1;
     }
     stk[sp++] = a;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c; m->n = n; m->v = v;
     b0_e_c691(m);
     y = m->y;
     a = stk[--sp];
@@ -13135,13 +13058,10 @@ L_C736:
     a = RAM(ent_speed + x);
     tmp = 0x20;
     sum = (unsigned)a + tmp + c;
-    v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
     c = (sum > 0xFF);
     a = (uint8_t)sum;
-    z = (a == 0);
-    n = (a >> 7) & 1;
     RAM(ent_speed + x) = a;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c;
     b0_sub_fda3(m);
     x = m->x; c = m->c;
     y = RAM(player_1_input);
@@ -13273,20 +13193,20 @@ void b0_despawn_entity_c7f7(M6 *m) {
 /* loc_c7fa (bank 0 $C7FA-$C82E) */
 void b0_steer_stage4_tethered_pod_by_joy(M6 *m)
 {
-    uint8_t a, x = m->x, y, c = m->c, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a, x = m->x, y, c = m->c, z = 0, n = 0, tmp;
     unsigned sum;
     y = RAM(ent_player_action + x);
     a = RAM(ent_state_575 + x);
     z = (a == 0);
     n = (a >> 7) & 1;
     if (!z) {
-        m->a = a; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->y = y;
         b0_e_c7b5(m);
         return;
     }
     a = RAM(ent_state_575 + y);
     if ((a & 0x80) != 0) {
-        m->a = a; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->y = y;
         b0_loc_c7ab(m);
         return;
     }
@@ -13295,7 +13215,7 @@ void b0_steer_stage4_tethered_pod_by_joy(M6 *m)
     a = (uint8_t)(a << 1);
     n = (a >> 7) & 1;
     if (!n) {
-        m->a = a; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->y = y;
         b0_loc_c7ab(m);
         return;
     }
@@ -13311,7 +13231,6 @@ void b0_steer_stage4_tethered_pod_by_joy(M6 *m)
     if (c) {
         tmp = 0x01;
         sum = (unsigned)a + tmp + c;
-        v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
         c = (sum > 0xFF);
         a = (uint8_t)sum;
     }
@@ -13323,7 +13242,6 @@ void b0_steer_stage4_tethered_pod_by_joy(M6 *m)
     if (c) {
         tmp = 0x02;
         sum = (unsigned)a - tmp - (unsigned)(1 - c);
-        v = (((a ^ tmp) & (a ^ sum)) & 0x80) != 0;
         c = (sum < 0x100);
         a = (uint8_t)sum;
     }
@@ -13337,7 +13255,6 @@ void b0_steer_stage4_tethered_pod_by_joy(M6 *m)
     if (c) {
         tmp = 0x01;
         sum = (unsigned)a + tmp + c;
-        v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
         c = (sum > 0xFF);
         a = (uint8_t)sum;
     }
@@ -13349,11 +13266,11 @@ void b0_steer_stage4_tethered_pod_by_joy(M6 *m)
     z = (tmp == 0);
     n = (tmp >> 7) & 1;
     if (!c) {
-        m->a = a; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->y = y;
         b0_update_stage4_space_entity_collision_buffer(m);
         return;
     }
-    m->a = a; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->y = y; m->c = c;
     b0_code_c82f(m);
 }
 
@@ -13663,10 +13580,8 @@ void b0_update_stage4_boss_pod_and_laser_ai(M6 *m)
     goto L_C9CF;
 L_C99A:
     a = 0x45;
-    z = (a == 0);
-    n = (a >> 7) & 1;
     c = 1;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
     b0_e_9472(m);
     x = m->x; y = m->y; v = m->v;
     a = 0x45;
@@ -13849,9 +13764,7 @@ L_CA39:
     a = y;
     x = a;
     y = 0x10;
-    z = (y == 0);
-    n = (y >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
     b0_e_c578(m);
     y = m->y;
     x = RAM(tmp_93);
@@ -13926,7 +13839,7 @@ void b0_check_scroll_lock_and_player_trigger(M6 *m)
     c = (sum < 0x100);
     a = (uint8_t)sum;
     if (c) {
-        m->a = a; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->y = y; m->c = c;
         b0_update_stage3_shaft_entity_direction_and_state(m);
         return;
     }
@@ -13937,7 +13850,7 @@ void b0_check_scroll_lock_and_player_trigger(M6 *m)
     b0_get_entity_flag_from_game_timer_bit(m);
     a = m->a; y = m->y; z = m->z;
     if (z) {
-        m->a = a; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->y = y; m->c = c;
         b0_update_stage3_shaft_entity_direction_and_state(m);
         return;
     }
@@ -13946,7 +13859,7 @@ void b0_check_scroll_lock_and_player_trigger(M6 *m)
     a = (uint8_t)(a << 1);
     a |= RAM(ent_state_575 + y);
     if ((a & 0x80) != 0) {
-        m->a = a; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->y = y; m->c = c;
         b0_update_stage3_shaft_entity_direction_and_state(m);
         return;
     }
@@ -13954,7 +13867,7 @@ void b0_check_scroll_lock_and_player_trigger(M6 *m)
     tmp = 0xE1;
     c = (a >= tmp);
     if (!c) {
-        m->a = a; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->y = y; m->c = c;
         b0_update_stage3_shaft_entity_direction_and_state(m);
         return;
     }
@@ -13981,7 +13894,7 @@ void b0_set_hazard_flag_40_and_prep_hit(M6 *m)
 /* clear_entity_status_and_call_handler (bank 0 $CBE6-$CBF7) */
 void b0_clear_entity_status_and_call_handler(M6 *m)
 {
-    uint8_t a = m->a, x = m->x, y = m->y, z = 0, n = 0;
+    uint8_t a = m->a, x = m->x, y = m->y;
     RAM(unknown_0080) = a;
     RAM(zp_temp_1b) = x;
     x = RAM(player_1_input);
@@ -13989,9 +13902,7 @@ void b0_clear_entity_status_and_call_handler(M6 *m)
     RAM(ent_field_4fd + y) = a;
     RAM(zp_temp_91) = a;
     a = RAM(zp_temp_1b);
-    z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->z = z; m->n = n;
+    m->a = a; m->x = x;
     b0_e_d4f2(m);
 }
 
@@ -14072,16 +13983,14 @@ void b0_load_entity_speed_and_flags_from_table(M6 *m) {
 /* loc_cc5c (bank 0 $CC5C-$CC7F) */
 void b0_update_bouncing_hazard_vel_and_hit(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a, x = m->x, y = m->y, c = m->c, n = 0, tmp;
     a = 0x40;
-    z = (a == 0);
     n = (a >> 7) & 1;
-    m->a = a; m->z = z; m->n = n;
+    m->a = a; m->n = n;
     b0_e_cc42(m);
-    a = m->a; x = m->x; y = m->y; c = m->c; v = m->v;
+    a = m->a; x = m->x; y = m->y; c = m->c;
     tmp = (uint8_t)(RAM(ent_counter_4df + x) - 1);
     RAM(ent_counter_4df + x) = tmp;
-    z = (tmp == 0);
     n = (tmp >> 7) & 1;
     if (n) {
         tmp = RAM(tmp_87);
@@ -14101,21 +14010,20 @@ void b0_update_bouncing_hazard_vel_and_hit(M6 *m)
         a = bus_read(m, (uint16_t)(0xCCCF + y));
         RAM(ent_vel_y + x) = a;
         a = bus_read(m, (uint16_t)(0xCCD2 + y));
-        z = (a == 0);
         n = (a >> 7) & 1;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c; m->n = n;
         b0_e_8f0d(m);
-        a = m->a; x = m->x; y = m->y; c = m->c; z = m->z; n = m->n; v = m->v;
+        a = m->a; x = m->x; y = m->y; c = m->c; n = m->n;
     }
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c; m->n = n;
     b0_loc_cc86(m);
-    a = m->a; x = m->x; y = m->y; c = m->c; z = m->z; n = m->n; v = m->v;
+    a = m->a; x = m->x; y = m->y; c = m->c; n = m->n;
     if (c) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_e_cccf(m);
         return;
     }
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c; m->n = n;
     b0_code_cc80(m);
 }
 
@@ -14129,12 +14037,12 @@ void b0_despawn_entity_cc83(M6 *m) {
 /* loc_cc86 (bank 0 $CC86-$CCA0) */
 void b0_check_hazard_xy_overlap_with_player(M6 *m)
 {
-    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = m->z, n = m->n, v = m->v;
+    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = m->z, n = m->n;
     b0_get_entity_flag_from_game_timer_bit(m);
     a = m->a; y = m->y; z = m->z; n = m->n;
     RAM(zp_temp_1b) = x;
     if (z) {
-        m->a = a; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->y = y; m->c = c;
         b0_e_ccce(m);
         return;
     }
@@ -14146,7 +14054,7 @@ void b0_check_hazard_xy_overlap_with_player(M6 *m)
     z = (a == 0);
     n = (a >> 7) & 1;
     if (n) {
-        m->a = a; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->y = y; m->c = c;
         b0_e_ccce(m);
         return;
     }
@@ -14253,7 +14161,7 @@ void b0_update_stage3_shaft_entity_timer_and_state(M6 *m) {
 /* decrement_entity_timer_and_handle_attack (bank 0 $CCFC-$CD29) */
 void b0_decrement_entity_timer_and_handle_attack(M6 *m)
 {
-    uint8_t a = m->a, x = m->x, y, c = 0, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a = m->a, x = m->x, y, c = 0, z = 0, tmp;
     y = 0x02;
     tmp = (uint8_t)(RAM(ent_timer_584 + x) - 1);
     RAM(ent_timer_584 + x) = tmp;
@@ -14263,36 +14171,33 @@ void b0_decrement_entity_timer_and_handle_attack(M6 *m)
     tmp = 0x34;
     c = (a >= tmp);
     z = (a == tmp);
-    n = (((uint8_t)(a - tmp)) >> 7) & 1;
     if (c) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c;
         b0_e_cd34(m);
         return;
     }
     tmp = 0x10;
     c = (a >= tmp);
     z = (a == tmp);
-    n = (((uint8_t)(a - tmp)) >> 7) & 1;
     if (z) {
-        m->a = a; m->x = x; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->c = c;
         b0_check_entity_x_alignment_and_set_flag(m);
         a = m->a;
         m->x = x;
         b0_rotate_entity_attack_flag_and_increment_timer(m);
         a = m->a; x = m->x;
         b0_clear_entity_flag_and_calc_x_distance(m);
-        a = m->a; x = m->x; c = m->c; v = m->v;
+        a = m->a; x = m->x; c = m->c;
         y = 0x02;
         z = (y == 0);
-        n = (y >> 7) & 1;
         if (!z) {
-            m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+            m->a = a; m->x = x; m->y = y;
             b0_e_cd7b(m);
             return;
         }
     }
     if (c) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_e_cd7b(m);
         return;
     }
@@ -14302,7 +14207,7 @@ void b0_decrement_entity_timer_and_handle_attack(M6 *m)
     if (a == 0)
         RAM(ent_y + x)++;
     y = RAM(ptr_a3_hi);
-    m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c;
     b0_update_entity_state_and_z_from_hit_response(m);
 }
 
@@ -14410,7 +14315,7 @@ LCD80:
 /* sub_cd8d (bank 0 $CD8D-$CEBC) */
 void b0_update_abobo_or_big_blag_boss_ai(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, v = m->v, tmp;
     unsigned sum;
     RAM(scroll_gate) = 0x1E;
     RAM(ent_height + x) = RAM(ent_player_action + x);
@@ -14454,8 +14359,7 @@ void b0_update_abobo_or_big_blag_boss_ai(M6 *m)
             RAM(ent_x + x) = a;
             a = 0x1E;
             z = (a == 0);
-            n = (a >> 7) & 1;
-            m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+            m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->v = v;
             b0_e_d573(m);
             x = m->x;
             a = RAM(ent_x + x);
@@ -14500,8 +14404,7 @@ L_CDFE:
             x = m->x; y = m->y;
             a = 0x26;
             z = (a == 0);
-            n = (a >> 7) & 1;
-            m->a = a; m->z = z; m->n = n; m->v = v;
+            m->a = a; m->z = z; m->v = v;
             b0_e_8f17(m);
             x = m->x; y = m->y;
             b0_update_entity_status_and_decrement_speed(m);
@@ -14513,8 +14416,7 @@ L_CDFE:
 L_CE23:
         a = 0xFB;
         z = (a == 0);
-        n = (a >> 7) & 1;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->v = v;
         b0_e_a431(m);
         x = m->x; y = m->y;
         RAM(ent_player_action + x) = RAM(ent_height + x);
@@ -14548,13 +14450,12 @@ L_CE23:
         RAM(ent_player_dir + x) = a;
         a = RAM(ent_state_575 + x);
         z = (a == 0);
-        n = (a >> 7) & 1;
         if (z) {
             m->a = a; m->x = x; m->y = y; m->v = v;
             b0_process_entity_state_and_handle_death(m);
             return;
         }
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_e_a406(m);
         return;
         m->a = a; m->x = x; m->y = y;
@@ -14577,10 +14478,9 @@ L_CE23:
     if (RAM(ent_field_4fd + x) != 0) {
         a = 0x00;
         z = (a == 0);
-        n = (a >> 7) & 1;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->v = v;
         b0_step_entity_anim_script(m);
-        a = m->a; x = m->x; y = m->y; z = m->z; n = m->n;
+        a = m->a; x = m->x; y = m->y; z = m->z;
         b0_e_a4e0(m);
         x = m->x;
         RAM(zp_temp_1b) = 0x00;
@@ -14609,9 +14509,7 @@ L_CE23:
             RAM(zp_temp_1b) = a;
         }
         a = y;
-        z = (a == 0);
-        n = (a >> 7) & 1;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_e_ced3(m);
         return;
     }
@@ -14818,12 +14716,12 @@ void b0_update_stage2_or_stage5_moving_platform(M6 *m)
 /* sub_d037 (bank 0 $D037-$D086) */
 void b0_check_player_standing_on_platform_d037(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, tmp;
     RAM(ent_field_0098) = y;
     RAM(ent_y + y) = 0x28;
     RAM(tmp_97) = 0x01;
     b0_update_entity_move_dir_and_increment_direction(m);
-    x = m->x; v = m->v;
+    x = m->x;
     y = RAM(ent_field_0098);
     RAM(ent_y + y) = 0x17;
     a = RAM(ent_y + x);
@@ -14833,9 +14731,9 @@ void b0_check_player_standing_on_platform_d037(M6 *m)
     }
     a = 0x08;
     z = (a == 0);
-    m->a = a; m->x = x; m->y = y; m->z = z; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->z = z;
     b0_calc_entity_xy_diff_and_check_lives(m);
-    a = m->a; z = m->z; v = m->v;
+    a = m->a; z = m->z;
     if (!z) {
         m->a = a; m->x = x; m->y = y;
         return;
@@ -14854,10 +14752,9 @@ void b0_check_player_standing_on_platform_d037(M6 *m)
         RAM(ent_field_50c + x) = a;
         a = 0x85;
         z = (a == 0);
-        n = (a >> 7) & 1;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z;
         b0_e_9476(m);
-        x = m->x; v = m->v;
+        x = m->x;
         y = RAM(unknown_00e5 + 3);
         if ((RAM(ent_state_575 + y) & 0x80) != 0)
             goto L_D081;
@@ -14865,7 +14762,7 @@ void b0_check_player_standing_on_platform_d037(M6 *m)
     }
 L_D081:
     a = 0xEC;
-    m->a = a; m->x = x; m->y = y; m->v = v;
+    m->a = a; m->x = x; m->y = y;
     b0_update_entity_speed(m);
     a = m->a; x = m->x; y = m->y;
 }
@@ -14979,7 +14876,7 @@ void b0_update_boss_arena_lock_and_hp_phase(M6 *m)
     RAM(ent_field_548 + x) = tmp;
     z = (tmp == 0);
     if (!z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_update_stage3_shaft_entity_state_and_z(m);
         return;
     }
@@ -15073,8 +14970,6 @@ void b0_sync_entity_5a2_with_target_climb_flag(M6 *m) {
     /* If this bit of tmp_b2 is set, skip the facing update entirely. */
     if (RAM(tmp_b2 + x) & 0x08) {
         m->a = 0x08;
-        m->z = 0;
-        m->n = 0;
         b0_sub_a492(m);
         return;
     }
@@ -15088,8 +14983,6 @@ void b0_sync_entity_5a2_with_target_climb_flag(M6 *m) {
 
         if (nf != 0) {
             m->a = facing;
-            m->z = 0;
-            m->n = (nf & 0x80) ? 1 : 0;
             b0_sub_a492(m);
             return;
         }
@@ -15104,9 +14997,6 @@ void b0_sync_entity_5a2_with_target_climb_flag(M6 *m) {
 
     m->a = a;
     m->y = y;
-    m->z = (a == 0) ? 1 : 0;
-    m->n = 0;
-    m->c = (field & 0x40) ? 1 : 0; /* carry left by ASL then LSR */
 
     b0_sub_a492(m);
 }
@@ -15741,7 +15631,7 @@ L_D54D:
     a = RAM(unknown_0080);
     a &= 0x0F;
     if (a == 0) {
-        m->a = a; m->x = x; m->y = y; m->c = c;
+        m->a = a; m->x = x; m->y = y;
         return;
     }
     y = RAM(cur_ent_slot);
@@ -15789,7 +15679,7 @@ L_D573:
     b0_scan_entity_flags(m);
     a = m->a; x = m->x; c = m->c; z = m->z;
     if (!z) {
-        m->a = a; m->x = x; m->y = y; m->c = c;
+        m->a = a; m->x = x; m->y = y;
         b0_sub_d55e(m);
         return;
     }
@@ -16005,7 +15895,7 @@ void b0_update_entity_move_dir_from_state_and_joystick(M6 *m)
     c = (a >= tmp);
     z = (a == tmp);
     if (z) {
-        m->a = a; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->y = y; m->v = v;
         b0_sub_d6a8(m);
         return;
     }
@@ -16013,7 +15903,7 @@ void b0_update_entity_move_dir_from_state_and_joystick(M6 *m)
     c = (a >= tmp);
     z = (a == tmp);
     if (!z) {
-        m->a = a; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->y = y; m->v = v;
         b0_handle_entity_hit_and_toggle_move_dir(m);
         return;
     }
@@ -16450,13 +16340,11 @@ void b0_update_roper_or_shadow_boss_ai_d97e(M6 *m)
     if (z) {
         bus_write(m, 0x2001, a);
         bus_write(m, 0x2000, a);
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_e_d9e4(m);
         x = m->x; y = m->y;
         a = 0x06;
-        z = (a == 0);
-        n = (a >> 7) & 1;
-        m->a = a; m->z = z; m->n = n;
+        m->a = a;
         b0_e_f860(m);
         return;
     }
@@ -16486,7 +16374,7 @@ void b0_update_roper_or_shadow_boss_ai_d97e(M6 *m)
             n = (a >> 7) & 1;
             if (!z)
                 goto L_D9DC;
-            m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+            m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
             b0_e_e846(m);
             x = m->x; y = m->y; c = m->c; v = m->v;
             a = 0x00;
@@ -16495,7 +16383,7 @@ void b0_update_roper_or_shadow_boss_ai_d97e(M6 *m)
             z = (tmp == 0);
             if (!z)
                 goto L_D9DC;
-            m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+            m->a = a; m->x = x; m->y = y;
             b0_increment_entity_collision_buffer(m);
             return;
         }
@@ -16514,12 +16402,10 @@ L_D9D4:
     RAM(ent_facing_dir_2 + x)--;
 L_D9DC:
     y = 0x02;
-    z = (y == 0);
-    n = (y >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->z = z; m->n = n;
+    m->a = a; m->x = x; m->y = y;
     b0_sub_dc6e(m);
     a = m->a;
-    m->x = x; m->y = y; m->c = c; m->v = v;
+    m->x = x; m->y = y;
     b0_e_a4e5(m);
     x = m->x; y = m->y;
     a = 0x55;
@@ -16531,7 +16417,7 @@ L_D9E9:
     z = (a == 0);
     n = (a >> 7) & 1;
     if (!z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
         b0_e_a4e5(m);
         x = m->x; y = m->y;
         a = 0x03;
@@ -16546,7 +16432,7 @@ L_D9E9:
         a = 0x1C;
         z = (a == 0);
         n = (a >> 7) & 1;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
         b0_e_e094(m);
         x = m->x; y = m->y; c = m->c; v = m->v;
     }
@@ -16557,7 +16443,7 @@ L_D9E9:
         y = RAM(ent_counter_4df + x);
         if (y == 0) {
             a = 0x07;
-            m->a = a; m->y = y; m->c = c; m->v = v;
+            m->a = a; m->y = y;
             b0_play_music_track(m);
             y = m->y;
             x = RAM(player_1_input);
@@ -16598,7 +16484,7 @@ L_D9E9:
         RAM(ent_player_dir + x) = a;
     }
     if (n) {
-        m->a = a; m->x = x; m->y = y; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_loc_da79(m);
         return;
     }
@@ -16623,7 +16509,7 @@ L_DA51:
     tmp = RAM(ent_z + x);
     c = (a >= tmp);
     if (c) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c;
         b0_update_stage7_entity_timer(m);
         return;
     }
@@ -16634,7 +16520,7 @@ L_DA51:
     z = (a == tmp);
     n = (((uint8_t)(a - tmp)) >> 7) & 1;
     if (!c) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_e_da7e(m);
         return;
     }
@@ -16652,7 +16538,7 @@ L_DA51:
         b0_sub_da76(m);
         return;
     }
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
     b0_code_da74(m);
 }
 
@@ -16771,8 +16657,6 @@ void b0_update_stage7_entity_timer(M6 *m) {
 void b0_check_boss_timer_ge_20_for_special(M6 *m) {
     m->a = RAM(tmp_84 + m->x);
     m->c = (m->a >= 0x20);
-    m->z = (m->a == 0x20);
-    m->n = (m->a & 0x80);
     if (!m->c) {
         b0_sub_daf6(m);
         return;
@@ -17039,7 +16923,7 @@ void b0_shake_entity_x_by_1_on_game_timer(M6 *m) {
 /* update_stage3_shaft_entity_z_and_move_dir (bank 0 $DC84-$DD24) */
 void b0_update_stage3_shaft_entity_z_and_move_dir(M6 *m)
 {
-    uint8_t a, x = m->x, y, c = m->c, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a, x = m->x, y, c = m->c, z = 0, n = 0, tmp;
     unsigned sum;
     RAM(ent_move_dir + x) = 0x80;
     a = RAM(ent_sprite_frame + x);
@@ -17063,7 +16947,6 @@ L_IN_DC89_DFDE:
         a = RAM(camera_x_lo);
         tmp = RAM(ent_counter_4df + x);
         sum = (unsigned)a - tmp;
-        v = (((a ^ tmp) & (a ^ sum)) & 0x80) != 0;
         a = (uint8_t)sum;
         a = (uint8_t)(a << 1);
         a = (uint8_t)(a << 1);
@@ -17073,9 +16956,9 @@ L_IN_DC89_DFDE:
         a = (uint8_t)(a << 1);
         z = (a == 0);
         n = (a >> 7) & 1;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z;
         b0_e_8f6d(m);
-        x = m->x; y = m->y; c = m->c; v = m->v;
+        x = m->x; y = m->y; c = m->c;
     }
 L_DCA3:
     a = RAM(ent_player_dir + x);
@@ -17084,17 +16967,17 @@ L_DCA3:
     if (!z) {
         if (!n)
             goto L_DCF5;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z;
         b0_e_8ec7(m);
         a = m->a; x = m->x; y = m->y;
         b0_sub_89ad(m);
-        x = m->x; y = m->y; c = m->c; v = m->v;
+        x = m->x; y = m->y; c = m->c;
         if (RAM(ent_height + x) != 0)
             goto L_DCE6;
         RAM(screen_shake_y) = 0xFB;
-        m->x = x; m->y = y; m->c = c; m->v = v;
+        m->x = x; m->y = y; m->c = c;
         b0_sub_ef7d(m);
-        x = m->x; y = m->y; c = m->c; v = m->v;
+        x = m->x; y = m->y; c = m->c;
         RAM(ent_field_5a2 + x) = 0x20;
         a = 0x01;
         z = (a == 0);
@@ -17109,9 +16992,9 @@ L_DCA3:
     if (!z) {
         a = 0x1A;
         z = (a == 0);
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z;
         b0_calc_entity_xy_diff_and_check_lives(m);
-        c = m->c; z = m->z; v = m->v;
+        c = m->c; z = m->z;
         if (!z)
             goto L_DCE6;
         RAM(ent_vel_y + x) = 0xFF;
@@ -17119,14 +17002,14 @@ L_DCA3:
         a = 0x9D;
         z = (a == 0);
         n = (a >> 7) & 1;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z;
         b0_e_9476(m);
-        x = m->x; c = m->c; v = m->v;
+        x = m->x; c = m->c;
     }
 L_DCE6:
     RAM(ent_counter_4df + x) = RAM(camera_x_lo);
     y = 0x18;
-    m->x = x; m->y = y; m->c = c; m->v = v;
+    m->x = x; m->y = y;
     b0_check_stage3_entity_flag_and_call_handler(m);
     x = m->x; y = m->y;
     a = 0x96;
@@ -17144,9 +17027,9 @@ L_DCF5:
     a = 0x9F;
     z = (a == 0);
     n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z;
     b0_e_9476(m);
-    a = m->a; x = m->x; v = m->v;
+    a = m->a; x = m->x;
     RAM(ent_z + x)++;
     y = RAM(ent_z + x);
     tmp = 0xB2;
@@ -17202,7 +17085,7 @@ void b0_init_stage5_entity_action_from_state(M6 *m) {
 /* loc_de3d (bank 0 $DE3D-$DEDE) */
 void b0_update_stage5_or_stage6_boss_ai_de3d(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, v = m->v, tmp;
     unsigned sum;
     uint8_t stk[16];
     int sp = 0;
@@ -17214,7 +17097,7 @@ void b0_update_stage5_or_stage6_boss_ai_de3d(M6 *m)
         y = RAM(ent_flags_4a3 + x);
         if ((y & 0x80) == 0)
             goto L_DE5D;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_increment_entity_collision_buffer(m);
         return;
     }
@@ -17224,8 +17107,7 @@ void b0_update_stage5_or_stage6_boss_ai_de3d(M6 *m)
     if (!z) {
         a = 0x86;
         z = (a == 0);
-        n = (a >> 7) & 1;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->v = v;
         b0_e_9476(m);
         x = m->x; c = m->c; v = m->v;
     }
@@ -17251,13 +17133,12 @@ L_DE5D:
     x = m->x; y = m->y; c = m->c; v = m->v;
     a = RAM(ent_state_575 + x);
     z = (a == 0);
-    n = (a >> 7) & 1;
     if (!z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_e_8eab(m);
         return;
     }
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->v = v;
     b0_e_8f0a(m);
     x = m->x; c = m->c; v = m->v;
     y = 0x02;
@@ -17268,8 +17149,7 @@ L_DE5D:
                     do {
                         a = 0x35;
                         z = (a == 0);
-                        n = (a >> 7) & 1;
-                        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+                        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->v = v;
                         b0_e_fdd8(m);
                         a = m->a; x = m->x; y = m->y; z = m->z; v = m->v;
                         if (!z) {
@@ -17319,15 +17199,12 @@ L_DE5D:
             a = y;
             stk[sp++] = a;
             y = 0x01;
-            z = (y == 0);
-            n = (y >> 7) & 1;
-            m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+            m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
             b0_handle_player_1_input_for_state(m);
             x = m->x; y = m->y;
             a = 0x85;
             z = (a == 0);
-            n = (a >> 7) & 1;
-            m->a = a; m->z = z; m->n = n;
+            m->a = a; m->z = z;
             b0_e_9476(m);
             x = m->x; c = m->c; v = m->v;
             a = stk[--sp];
@@ -17416,7 +17293,7 @@ L_DF2E:
     z = (a == 0);
     n = (a >> 7) & 1;
     if (z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_update_stage5_entity_state_and_flags(m);
         return;
     }
@@ -18160,21 +18037,19 @@ void b0_set_player_knockback_dir_and_state_18(M6 *m) {
 /* update_scroll_gate_and_entity_collision (bank 0 $E1FC-$E22A) */
 void b0_update_scroll_gate_and_entity_collision(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a, x = m->x, y = m->y, z = 0, tmp;
     RAM(scroll_gate) = 0x1E;
     a = 0x00;
-    z = (a == 0);
-    n = (a >> 7) & 1;
     RAM(ent_height + x) = a;
-    m->a = a; m->z = z; m->n = n;
+    m->a = a;
     b0_set_entity_speed_to_max(m);
-    a = m->a; x = m->x; y = m->y; n = m->n;
+    a = m->a; x = m->x; y = m->y;
     b0_e_9c4e(m);
-    x = m->x; y = m->y; c = m->c;
+    x = m->x; y = m->y;
     a = RAM(game_timer);
     m->a = a;
     b0_update_entity_x_and_call_handlers(m);
-    a = m->a; x = m->x; y = m->y; v = m->v;
+    a = m->a; x = m->x; y = m->y;
     tmp = (uint8_t)(RAM(ent_field_5a2 + x) - 1);
     RAM(ent_field_5a2 + x) = tmp;
     z = (tmp == 0);
@@ -18184,29 +18059,28 @@ void b0_update_scroll_gate_and_entity_collision(M6 *m)
     }
     a = RAM(level_load_step);
     tmp = 0x02;
-    c = (a >= tmp);
     z = (a == tmp);
     if (z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_increment_entity_collision_buffer(m);
         return;
     }
-    m->a = a; m->x = x; m->c = c; m->v = v;
+    m->a = a; m->x = x;
     b0_clear_entity_collision_buffer(m);
-    a = m->a; x = m->x; c = m->c; v = m->v;
+    a = m->a; x = m->x;
     y = RAM(unknown_00e5 + 5);
     if (y != 0) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_loc_9a5e(m);
         return;
     }
     RAM(stage_end_timer)--;
     m->a = a; m->x = x; m->y = y;
     return;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+    m->a = a; m->x = x; m->y = y;
     b0_increment_entity_collision_buffer(m);
     return;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+    m->a = a; m->x = x; m->y = y;
     b0_loc_9a5e(m);
 }
 
@@ -18242,7 +18116,7 @@ void b0_update_robo_manus_boss_ai_e23c(M6 *m)
     c = (a >= tmp);
     z = (a == tmp);
     if (z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->v = v;
         b0_sub_e239(m);
         return;
     }
@@ -18252,7 +18126,7 @@ void b0_update_robo_manus_boss_ai_e23c(M6 *m)
     if (z) {
         bus_write(m, 0x2001, a);
         bus_write(m, 0x2000, a);
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
         b0_e_e26a(m);
         x = m->x; y = m->y;
         a = 0xAE;
@@ -18433,9 +18307,7 @@ void b0_init_entity_state_and_call_input_handler(M6 *m)
         a = 0x3D;
         RAM(ent_field_3c2 + x) = a;
         y = 0x02;
-        z = (y == 0);
-        n = (y >> 7) & 1;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c;
         b0_handle_player_1_input_for_state(m);
         x = m->x; y = m->y;
         a = stk[--sp];
@@ -18617,7 +18489,7 @@ L_E402:
     z = (a == 0);
     n = (a >> 7) & 1;
     if (c) {
-        m->a = a; m->x = x; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->c = c;
         b0_sub_e4c5(m);
         a = m->a;
         m->x = x; m->y = y;
@@ -18645,7 +18517,7 @@ L_E402:
             b0_sub_e4c5(m);
             return;
         }
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c;
         b0_e_e4be(m);
         return;
     }
@@ -18675,7 +18547,7 @@ L_E446:
     z = (a == 0);
     n = (a >> 7) & 1;
     if (!z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_e_e4c9(m);
         return;
     }
@@ -18707,9 +18579,7 @@ L_E460:
     a = bus_read(m, (uint16_t)(0xE4D4 + y));
     RAM(ent_field_5a2 + x) = a;
     a = 0xE8;
-    z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
     b0_e_9476(m);
     x = m->x; y = m->y;
     a = 0x30;
@@ -18852,7 +18722,6 @@ void b0_update_stage2_ship_entity_offsets(M6 *m) {
     // Prepare accumulator and flags for the first subroutine
     m->a = 3;
     m->c = 0;
-    m->z = 0;
     m->n = 0;
     b0_e_8b63(m);
     if (m->n) return;
@@ -18946,19 +18815,18 @@ void b0_jump_sync_attached_boss_part_e576(M6 *m) {
 /* update_stage2_ship_entity_state_and_call_handler (bank 0 $E5BB-$E5FC) */
 void b0_update_stage2_ship_entity_state_and_call_handler(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a, x = m->x, y = m->y, c = 0, z = 0, tmp;
     a = RAM(ent_state_575 + x);
     tmp = 0xA1;
     c = (a >= tmp);
     z = (a == tmp);
-    n = (((uint8_t)(a - tmp)) >> 7) & 1;
     if (z)
         goto L_E5DF;
     a = RAM(ent_player_action + x);
     tmp = 0x40;
     c = (a >= tmp);
     if (c) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_loc_e5b8(m);
         return;
     }
@@ -18966,7 +18834,7 @@ void b0_update_stage2_ship_entity_state_and_call_handler(M6 *m)
     if (a == 0x02)
         goto L_E5D9;
     a = 0x03;
-    m->a = a; m->x = x; m->y = y; m->v = v;
+    m->a = a; m->x = x; m->y = y;
     b0_update_stage2_ship_entity_offsets(m);
     x = m->x; y = m->y;
 L_E5D4:
@@ -18980,20 +18848,19 @@ L_E5D9:
     c = a & 1;
     a >>= 1;
     z = (a == 0);
-    n = (a >> 7) & 1;
 L_E5DF:
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y;
     b0_e_8f6d(m);
-    x = m->x; y = m->y; v = m->v;
+    x = m->x; y = m->y;
     a = RAM(ent_flags_4a3 + x);
     if ((a & 0x80) != 0) {
         m->a = a; m->x = x; m->y = y;
         b0_clear_entity_collision_buffer(m);
         return;
     }
-    m->x = x; m->y = y; m->v = v;
+    m->x = x; m->y = y;
     b0_update_stage2_timer_and_x_frac(m);
-    x = m->x; y = m->y; v = m->v;
+    x = m->x; y = m->y;
     b0_check_stage2_ship_entity_flag_and_call_handler(m);
     x = m->x; y = m->y;
     b0_calc_entity_z_offset_and_clear_if_low(m);
@@ -19152,7 +19019,7 @@ LE710:
 /* sub_e724 (bank 0 $E724-$E7B9) */
 void b0_check_thrown_weapon_entity_hits(M6 *m)
 {
-    uint8_t a = m->a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a = m->a, x = m->x, y = m->y, c = 0, z = 0, tmp;
     RAM(ent_stage_2_timer + 8) = a;
     do {
         a = RAM(ent_field_3c2 + y);
@@ -19191,34 +19058,33 @@ void b0_check_thrown_weapon_entity_hits(M6 *m)
 L_E757:
             a = 0x10;
             z = (a == 0);
-            m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->v = v;
+            m->a = a; m->x = x; m->y = y; m->c = c; m->z = z;
             b0_calc_entity_vertical_distance_and_call_handler(m);
-            a = m->a; x = m->x; y = m->y; c = m->c; z = m->z; v = m->v;
+            a = m->a; x = m->x; y = m->y; c = m->c; z = m->z;
             if (!z)
                 goto L_E778;
             a = 0x18;
             z = (a == 0);
-            m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->v = v;
+            m->a = a; m->x = x; m->y = y; m->c = c; m->z = z;
             b0_calc_entity_z_diff_and_set_sign(m);
-            a = m->a; c = m->c; z = m->z; v = m->v;
+            a = m->a; c = m->c; z = m->z;
             if (!z)
                 goto L_E778;
             a = 0x20;
             z = (a == 0);
-            m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->v = v;
+            m->a = a; m->x = x; m->y = y; m->c = c; m->z = z;
             b0_calc_entity_xy_diff_and_check_lives(m);
-            a = m->a; c = m->c; z = m->z; v = m->v;
+            a = m->a; c = m->c; z = m->z;
             if (!z)
                 goto L_E778;
             a = RAM(tmp_95);
             a ^= 0x80;
             a &= 0x80;
             z = (a == 0);
-            n = (a >> 7) & 1;
             RAM(ent_move_dir + y) = a;
-            m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+            m->a = a; m->x = x; m->y = y; m->c = c; m->z = z;
             b0_e_e783(m);
-            a = m->a; x = m->x; y = m->y; v = m->v;
+            a = m->a; x = m->x; y = m->y;
         }
 L_E778:
         y--;
@@ -19229,7 +19095,7 @@ L_E77C:
     a = y;
     x = a;
     a = 0x89;
-    m->a = a; m->x = x; m->y = y; m->v = v;
+    m->a = a; m->x = x; m->y = y;
     b0_load_player_action_data_and_decrement_timer(m);
     return;
 L_E7AE:
@@ -19240,8 +19106,7 @@ L_E7AE:
         goto L_E77C;
     a = 0x06;
     z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z;
     b0_e_d555(m);
 }
 
@@ -19258,7 +19123,6 @@ void b0_check_stage6_red_hall_hazard_spawn(M6 *m) {
         m->c = (old_a >> 7) & 1;
         m->z = (m->a == 0);
         m->n = m->a & 0x80;
-        m->v = 0;
         if (m->c) {
             b0_code_e82b(m);
             return;
@@ -19358,7 +19222,7 @@ void b0_init_stage6_red_hall_entity_state_and_flags(M6 *m) {
 /* update_entity_x_and_call_handlers (bank 0 $E842-$E866) */
 void b0_update_entity_x_and_call_handlers(M6 *m)
 {
-    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = 0, tmp;
+    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = 0, tmp;
     unsigned sum;
     a &= 0x03;
     z = (a == 0);
@@ -19384,18 +19248,16 @@ void b0_update_entity_x_and_call_handlers(M6 *m)
     a = (uint8_t)sum;
     tmp = RAM(ent_x + y);
     sum = (unsigned)a + tmp + c;
-    v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
     c = (sum > 0xFF);
     a = (uint8_t)sum;
     RAM(ent_x + x) = a;
-    m->a = a; m->c = c; m->v = v;
+    m->a = a; m->c = c;
     b0_sub_8624(m);
-    a = m->a; c = m->c; v = m->v;
+    a = m->a; c = m->c;
     RAM(zp_temp_91) = a;
     a &= 0x1F;
     z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->z = z; m->n = n;
+    m->a = a; m->x = x; m->y = y; m->z = z;
     b0_e_d5af(m);
     a = m->a; x = m->x; y = m->y;
 }
@@ -19421,7 +19283,7 @@ void b0_update_stage6_red_hall_entity_y_and_timer(M6 *m)
     c = (a >= tmp);
     z = (a == tmp);
     if (!z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->v = v;
         b0_sub_e877(m);
         return;
     }
@@ -19440,7 +19302,7 @@ void b0_update_stage6_red_hall_entity_y_and_timer(M6 *m)
         a = m->a; y = m->y; c = m->c; v = m->v;
         x = RAM(player_1_input);
         if (x != 0) {
-            m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+            m->a = a; m->x = x; m->y = y; m->v = v;
             b0_sub_e877(m);
             return;
         }
@@ -19448,7 +19310,7 @@ void b0_update_stage6_red_hall_entity_y_and_timer(M6 *m)
     RAM(scroll_gate) = 0x1E;
     a = RAM(ent_field_548 + x);
     if (a == 0) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->v = v;
         b0_sub_e877(m);
         return;
     }
@@ -19496,9 +19358,7 @@ void b0_update_stage6_red_hall_entity_y_and_timer(M6 *m)
     m->a = a; m->x = x;
     b0_sub_a702(m);
     a = 0xE0;
-    z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c;
     b0_e_9d79(m);
     a = 0x98;
     z = (a == 0);
@@ -19531,9 +19391,7 @@ void b0_update_stage6_red_hall_entity_y_and_timer(M6 *m)
             a = 0x3D;
             RAM(ent_field_3c2 + x) = a;
             y = 0x02;
-            z = (y == 0);
-            n = (y >> 7) & 1;
-            m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+            m->a = a; m->x = x; m->y = y; m->c = c;
             b0_handle_player_1_input_for_state(m);
             a = m->a; x = m->x; y = m->y;
             b0_sub_f593(m);
@@ -19564,7 +19422,7 @@ void b0_update_stage6_red_hall_entity_y_and_timer(M6 *m)
         c = (a >= tmp);
         z = (a == tmp);
         if (!z) {
-            m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+            m->a = a; m->x = x; m->y = y; m->c = c;
             b0_loc_e906(m);
             return;
         }
@@ -19606,7 +19464,7 @@ void b0_check_dark_queen_random_teleport(M6 *m) {
 /* loc_e90d (bank 0 $E90D-$E91E) */
 void b0_start_dark_queen_teleport_charge(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v;
+    uint8_t a, x = m->x, y = m->y, z = 0, n = 0;
     a = 0x02;
     RAM(ent_state_575 + x) = a;
     RAM(ent_vel_y + x) = a;
@@ -19698,7 +19556,7 @@ void b0_update_dark_queen_whirlwind_attack(M6 *m)
     b0_e_9c5b(m);
     a = m->a; x = m->x; y = m->y; c = m->c; z = m->z; n = m->n; v = m->v;
     if (c) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
         b0_sub_c7e7(m);
         a = m->a;
         x = RAM(player_1_input);
@@ -19881,12 +19739,9 @@ L_EA6B:
 L_EAB3:
             a = RAM(ent_timer_584 + x);
             a >>= 1;
-            c = a & 1;
             a >>= 1;
-            z = (a == 0);
-            n = (a >> 7) & 1;
             stk[sp++] = a;
-            m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+            m->a = a; m->x = x; m->y = y;
             b0_e_8f6d(m);
             x = m->x; y = m->y;
             a = stk[--sp];
@@ -19955,9 +19810,7 @@ L_EAB3:
     a = 0xC8;
     RAM(ent_y + x) = a;
     y = 0x0A;
-    z = (y == 0);
-    n = (y >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->v = v;
     b0_handle_player_1_input_for_state(m);
     x = m->x; y = m->y;
     a = 0x00;
@@ -19981,9 +19834,7 @@ L_EB1F:
 L_EB21:
     RAM(tmp_93) = y;
     a = 0x60;
-    z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
     b0_e_8f6d(m);
     x = m->x; y = m->y; c = m->c; v = m->v;
     a = 0x20;
@@ -20077,7 +19928,7 @@ L_EB6E:
 /* sub_eb85 (bank 0 $EB85-$EC08) */
 void b0_update_stage5_laser_beam_hazard_eb85(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = 0, tmp;
+    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, tmp;
     unsigned sum;
     if ((RAM(ent_flags_4a3 + x) & 0x80) == 0) {
         a = RAM(ent_pos_x + x);
@@ -20108,7 +19959,6 @@ L_EB96:
     a = 0x77;
     tmp = 0x00;
     sum = (unsigned)a + tmp + c;
-    v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
     a = (uint8_t)sum;
     RAM(ent_sprite_frame + x) = a;
     a = RAM(ent_counter_4df + x);
@@ -20123,10 +19973,9 @@ L_EB96:
         RAM(ent_flags_4a3 + x) = 0x40;
         a = 0x0C;
         z = (a == 0);
-        n = (a >> 7) & 1;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c;
         b0_e_e094(m);
-        x = m->x; y = m->y; c = m->c; v = m->v;
+        x = m->x; y = m->y; c = m->c;
         RAM(ent_flags_4a3 + x) = 0x00;
     }
 L_EBCC:
@@ -20136,9 +19985,9 @@ L_EBCC:
     if (a == 0) {
         if (RAM(tmp_c7) == 0) {
             a = 0xB7;
-            m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+            m->a = a; m->x = x; m->y = y; m->c = c;
             b0_sub_9468(m);
-            x = m->x; y = m->y; v = m->v;
+            x = m->x; y = m->y;
         }
         a = 0x00;
     }
@@ -20148,7 +19997,6 @@ L_EBCC:
         a = 0xFC;
         y = 0xFF;
         z = (y == 0);
-        n = (y >> 7) & 1;
         if (!z)
             goto L_EBF7;
     }
@@ -20163,9 +20011,8 @@ L_EBCC:
     y = 0x00;
     a = 0x04;
     z = (a == 0);
-    n = (a >> 7) & 1;
 L_EBF7:
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y;
     b0_e_c110(m);
     a = m->a; x = m->x; y = m->y;
     return;
@@ -20380,7 +20227,7 @@ void b0_drop_held_weapon_entity_on_hit(M6 *m)
 /* update_entity_status_and_decrement_speed (bank 0 $ED01-$ED18) */
 void b0_update_entity_status_and_decrement_speed(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a, x = m->x, y = m->y, c = 0, tmp;
     b0_sub_ed19(m);
     x = m->x; y = m->y;
     RAM(ent_field_3c2 + x)++;
@@ -20390,9 +20237,7 @@ void b0_update_entity_status_and_decrement_speed(M6 *m)
     tmp >>= 1;
     RAM(ent_speed + x) = tmp;
     a = 0x10;
-    z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->c = c;
     b0_e_8f17(m);
     x = m->x;
     a = x;
@@ -20424,7 +20269,6 @@ void b0_init_stage5_entity_and_call_handler(M6 *m) {
     RAM(unknown_00d1) = m->a;
     m->y = 1;
     m->a = 3;
-    m->z = (m->a == 0);
     m->n = (m->a >> 7);
     m->c = 0;
     b0_e_8b63(m);
@@ -20438,7 +20282,6 @@ void b0_update_entity_speed(M6 *m) {
     // cmp #$FF
     m->c = (m->a >= 0xFF);
     m->z = (m->a == 0xFF);
-    m->n = (m->a & 0x80);
     
     if (m->z) {
         b0_sub_8f6a(m);
@@ -20448,16 +20291,13 @@ void b0_update_entity_speed(M6 *m) {
     // adc zp_temp_1b
     uint8_t val = RAM(zp_temp_1b);
     uint16_t s = (uint16_t)m->a + val + m->c;
-    m->v = ((int8_t)m->a + (int8_t)val + m->c < -128 || (int8_t)m->a + (int8_t)val + m->c > 127);
     m->a = s & 0xFF;
     m->c = (s > 0xFF);
     m->z = (m->a == 0);
-    m->n = (m->a & 0x80);
     
     if (!m->c) {
         m->a = 0;
         m->z = 1;
-        m->n = 0;
     }
     
     RAM(ent_speed + m->x) = m->a;
@@ -20509,7 +20349,7 @@ void b0_clear_entity_collision_buffer(M6 *m)
 /* update_entity_z_and_decrement_state_timer (bank 0 $EE62-$EEC2) */
 void b0_update_entity_z_and_decrement_state_timer(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, tmp;
     RAM(unknown_00ed) = x;
     if ((RAM(ent_x_hi + x) & 0x80) != 0) {
         RAM(ent_x_hi + x)++;
@@ -20522,17 +20362,16 @@ void b0_update_entity_z_and_decrement_state_timer(M6 *m)
     if (c) {
         RAM(ent_z + x)++;
         a = 0x76;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c;
         b0_sub_ecb6(m);
-        x = m->x; v = m->v;
+        x = m->x;
     }
     a = 0x80;
     RAM(ent_x + x) = a;
     y = RAM(level_load_step);
     if (y != 0x04) {
-        m->a = a; m->x = x; m->v = v;
+        m->a = a; m->x = x;
         b0_set_ent_x_from_camera_plus_a(m);
-        v = m->v;
     }
     y = RAM(ent_timer_584 + x);
     a = 0xC0;
@@ -20548,10 +20387,9 @@ void b0_update_entity_z_and_decrement_state_timer(M6 *m)
     RAM(ent_move_dir + x) = a;
     a = 0xF0;
     z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c;
     b0_e_8f6d(m);
-    x = m->x; y = m->y; c = m->c; v = m->v;
+    x = m->x; y = m->y; c = m->c;
 L_EEA4:
     tmp = (uint8_t)(RAM(ent_timer_584 + x) - 1);
     RAM(ent_timer_584 + x) = tmp;
@@ -20567,14 +20405,13 @@ L_EEA4:
     RAM(ent_x + x) = 0x01;
     a = 0x00;
     z = (a == 0);
-    n = (a >> 7) & 1;
     RAM(unknown_00ed) = a;
     if (z) {
         m->a = a; m->x = x; m->y = y;
         b0_sub_a702(m);
         return;
     }
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c;
     b0_sub_eec3(m);
 }
 
@@ -20592,8 +20429,6 @@ void b0_update_entity_move_dir_and_flags_from_joystick(M6 *m) {
     uint8_t masked = joy_val & 0x03;
     if (masked == 0) {
         m->a = 0;
-        m->z = 1;
-        m->n = 0;
         return;
     }
 
@@ -20604,7 +20439,6 @@ void b0_update_entity_move_dir_and_flags_from_joystick(M6 *m) {
     RAM(ent_move_dir + m->x) = dir_bit;
 
     // Shift right to prepare the flag for entity status (becomes 0x40 or 0)
-    m->c = dir_bit & 1;
     dir_bit >>= 1;
 
     // Save shifted value to zero-page temporary
@@ -20615,8 +20449,6 @@ void b0_update_entity_move_dir_and_flags_from_joystick(M6 *m) {
     flags = (flags & 0xBF) | dir_bit;
     RAM(ent_flags_4a3 + m->x) = flags;
     m->a = flags;
-    m->z = (flags == 0);
-    m->n = (flags >> 7) & 1;
 }
 
 /* update_stage3_shaft_boss_and_hazard_flags (bank 0 $EF2E-$EF49) */
@@ -20692,14 +20524,14 @@ void b0_play_sfx_1c_and_queue_1e(M6 *m) {
 /* sub_ef87 (bank 0 $EF87-$EFA6) */
 void b0_apply_grapple_slam_hit_if_flag_bit2(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = m->c, v = m->v, tmp;
+    uint8_t a, x = m->x, y = m->y, c = m->c, tmp;
     a = RAM(ent_flags_4b2 + x);
     a &= 0x04;
     if (a == 0) {
-        m->a = a; m->x = x; m->y = y; m->c = c;
+        m->a = a; m->x = x; m->y = y;
         return;
     }
-    m->x = x; m->y = y; m->c = c; m->v = v;
+    m->x = x; m->y = y; m->c = c;
     b0_sub_ef7d(m);
     x = m->x;
     a = RAM(ent_flags_4b2 + x);
@@ -20738,8 +20570,6 @@ void b0_swap_entity_fields_between_players(M6 *m)
     a = RAM(ent_y + y);
     RAM(ent_y + x) = a;
     m->a = a;
-    m->z = (a == 0);
-    m->n = (a >> 7) & 1;
 }
 
 /* sub_efd2 (bank 0 $EFD2-$EFD4) */
@@ -20769,7 +20599,7 @@ void b0_update_stage3_hoverbike_enemy_ai(M6 *m)
         tmp = 0x5B;
         c = (a >= tmp);
         if (c) {
-            m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+            m->a = a; m->x = x; m->y = y;
             b0_sub_efd2(m);
             return;
         }
@@ -20791,7 +20621,7 @@ void b0_update_stage3_hoverbike_enemy_ai(M6 *m)
     RAM(ent_field_593 + x) = tmp;
     a = RAM(ent_field_548 + x);
     if (a == 0) {
-        m->a = a; m->x = x; m->y = y; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_loc_efd5(m);
         return;
     }
@@ -20809,7 +20639,7 @@ void b0_update_stage3_hoverbike_enemy_ai(M6 *m)
         z = (a == 0);
         n = (a >> 7) & 1;
         if (n) {
-            m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+            m->a = a; m->x = x; m->y = y;
             b0_e_f094(m);
             return;
         }
@@ -20859,7 +20689,7 @@ L_F058:
     z = (a == 0);
     n = (a >> 7) & 1;
     if (!z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_e_f0d7(m);
         return;
     }
@@ -20886,7 +20716,6 @@ void b0_update_stage2_ship_entity_z_and_timer(M6 *m) {
     m->y = 0;
 
     m->a = 2;
-    m->z = (m->a == 0); m->n = (m->a & 0x80);
 
     b0_e_c110(m);
 
@@ -20913,7 +20742,6 @@ LF09F:
     if (m->z) goto LF0BD;
 
     m->a = 0xFC;
-    m->z = (m->a == 0); m->n = (m->a & 0x80);
     b0_sub_ee2d(m);
 
     m->a = 3;
@@ -20931,7 +20759,6 @@ LF0BD:
     RAM(ent_field_5a2 + m->x) = m->a;
 
     m->a = RAM(ent_timer_584 + m->x);
-    m->z = (m->a == 0); m->n = (m->a & 0x80);
     b0_sub_f0e7(m);
 
     m->a = 0xF8;
@@ -21351,7 +21178,7 @@ void b0_despawn_entity_f2b0(M6 *m)
 /* update_stage2_ship_entity_timer_and_state (bank 0 $F2B3-$F2CE) */
 void b0_update_stage2_ship_entity_timer_and_state(M6 *m)
 {
-    uint8_t a, x = m->x, c = m->c, z = 0, n = 0, tmp;
+    uint8_t a, x = m->x, c = m->c, z = 0, tmp;
     a = 0x09;
     RAM(ent_sprite_frame + x) = a;
     tmp = (uint8_t)(RAM(ent_timer_584 + x) - 1);
@@ -21374,55 +21201,51 @@ void b0_update_stage2_ship_entity_timer_and_state(M6 *m)
     c = m->c;
     a = 0x65;
     z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->z = z; m->n = n;
+    m->a = a;
     b0_e_9476(m);
 }
 
 /* loc_f2cf (bank 0 $F2CF-$F311) */
 void b0_check_stage2_pickup_or_hazard_hit_f2cf(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, tmp;
     unsigned sum;
     uint8_t stk[16];
     int sp = 0;
     a = RAM(unknown_00cb);
     z = (a == 0);
-    n = (a >> 7) & 1;
     if (z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c;
         b0_e_f346(m);
         return;
     }
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z;
     b0_sub_8f6a(m);
-    a = m->a; x = m->x; y = m->y; c = m->c; v = m->v;
+    a = m->a; x = m->x; y = m->y; c = m->c;
     b0_get_entity_flag_from_game_timer_bit(m);
-    a = m->a; y = m->y; z = m->z; n = m->n;
+    a = m->a; y = m->y; z = m->z;
     if (z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c;
         b0_e_f334(m);
         return;
     }
     a = 0x10;
     z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z;
     b0_calc_entity_xy_diff_and_check_lives(m);
-    a = m->a; c = m->c; z = m->z; n = m->n; v = m->v;
+    a = m->a; c = m->c; z = m->z;
     if (!z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c;
         b0_e_f334(m);
         return;
     }
     a = 0x08;
     z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z;
     b0_calc_entity_vertical_distance_and_call_handler(m);
-    a = m->a; x = m->x; y = m->y; c = m->c; z = m->z; n = m->n; v = m->v;
+    a = m->a; x = m->x; y = m->y; c = m->c; z = m->z;
     if (!z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c;
         b0_e_f334(m);
         return;
     }
@@ -21430,9 +21253,8 @@ void b0_check_stage2_pickup_or_hazard_hit_f2cf(M6 *m)
     tmp = 0x5C;
     c = (a >= tmp);
     z = (a == tmp);
-    n = (((uint8_t)(a - tmp)) >> 7) & 1;
     if (c) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c;
         b0_e_f334(m);
         return;
     }
@@ -21442,7 +21264,7 @@ void b0_check_stage2_pickup_or_hazard_hit_f2cf(M6 *m)
     RAM(unknown_03be + y) = 0x30;
     RAM(tmp_97) = y;
     a = 0xB5;
-    m->a = a; m->x = x; m->c = c; m->v = v;
+    m->a = a; m->x = x; m->c = c;
     b0_sub_9468(m);
     x = m->x;
     y = RAM(ent_field_593 + x);
@@ -21450,18 +21272,16 @@ void b0_check_stage2_pickup_or_hazard_hit_f2cf(M6 *m)
     stk[sp++] = a;
     tmp = 0x01;
     sum = (unsigned)a + tmp;
-    v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
     a = (uint8_t)sum;
     tmp = 0x0A;
     c = (a >= tmp);
     z = (a == tmp);
-    n = (((uint8_t)(a - tmp)) >> 7) & 1;
     if (!c) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_sub_f314(m);
         return;
     }
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z;
     b0_code_f312(m);
 }
 
@@ -21661,7 +21481,7 @@ void b0_update_walker_or_abobo_charge_f3e3(M6 *m)
     n = (a >> 7) & 1;
     if (!c)
         goto L_F404;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
     b0_e_a4f3(m);
     x = m->x; y = m->y;
     a = 0xD0;
@@ -21937,7 +21757,7 @@ void b0_update_stage1_boss_fade_and_script_f561(M6 *m)
         b0_clear_entity_flag_bit5_and_reset_fields(m);
         c = m->c;
     }
-    a = RAM(unknown_00bf);
+    a = RAM(bg_palette_fade_level);
     z = (a == 0);
     n = (a >> 7) & 1;
     if (!z) {
@@ -22042,8 +21862,6 @@ void b0_init_or_tick_abobo_boss_entry_f59d(M6 *m) {
     RAM(ent_player_dir + m->x) = m->a;
     
     m->a = 0x00;
-    m->z = 1;
-    m->n = 0;
     
     b0_e_f860(m);
     return;
@@ -22149,9 +21967,7 @@ L_F61D:
         if (!c)
             RAM(ent_vel_y + x) = 0x04;
         a = 0xF0;
-        z = (a == 0);
-        n = (a >> 7) & 1;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_e_9d79(m);
         a = 0xE0;
         z = (a == 0);
@@ -22273,7 +22089,7 @@ void b0_update_entity_hp_and_call_handlers(M6 *m)
         b0_sub_f6b9(m);
         return;
     }
-    m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->v = v;
     b0_sub_fac7(m);
     a = m->a; x = m->x;
     a = (uint8_t)(a << 1);
@@ -22325,28 +22141,25 @@ void b0_update_entity_hp_and_call_handlers(M6 *m)
 /* sub_f6ef (bank 0 $F6EF-$F6F7) */
 void b0_offset_boss_frame_plus_21(M6 *m)
 {
-    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, v = m->v, tmp;
+    uint8_t a = m->a, x = m->x, y = m->y, tmp;
     unsigned sum;
     b0_sub_faec(m);
     a = m->a; x = m->x; y = m->y;
     tmp = 0x21;
     sum = (unsigned)a + tmp;
-    c = (sum > 0xFF);
     a = (uint8_t)sum;
-    m->a = a; m->c = c;
+    m->a = a;
     b0_sub_a702(m);
 }
 
 /* check_stage1_ship_entity_speed (bank 0 $F6F8-$F718) */
 void b0_check_stage1_ship_entity_speed(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v;
+    uint8_t a, x = m->x, y = m->y, c = m->c, n = 0;
     a = 0x90;
-    z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->z = z; m->n = n;
+    m->a = a;
     b0_sub_a4e2(m);
-    x = m->x; y = m->y; v = m->v;
+    x = m->x; y = m->y;
     a = RAM(ent_flags_4b2 + x);
     c = (a >> 7) & 1;
     a = (uint8_t)(a << 1);
@@ -22368,7 +22181,7 @@ void b0_check_stage1_ship_entity_speed(M6 *m)
     y = RAM(ent_timer_584 + x);
     if (y == 0)
         RAM(ent_speed + x) = a;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c;
     b0_sub_ef7d(m);
     a = m->a; x = m->x; y = m->y; c = m->c;
 }
@@ -22376,7 +22189,7 @@ void b0_check_stage1_ship_entity_speed(M6 *m)
 /* loc_f719 (bank 0 $F719-$F784) */
 void b0_spawn_stage3_falling_rock_f719(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, tmp;
     unsigned sum;
     a = RAM(camera_y_hi);
     a ^= 0x1A;
@@ -22391,7 +22204,7 @@ void b0_spawn_stage3_falling_rock_f719(M6 *m)
     z = (a == 0);
     n = (a >> 7) & 1;
     if (!z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_e_f718(m);
         return;
     }
@@ -22400,9 +22213,7 @@ void b0_spawn_stage3_falling_rock_f719(M6 *m)
     b0_scan_entity_flags(m);
     a = m->a; x = m->x;
     y = RAM(player_1_input);
-    z = (y == 0);
-    n = (y >> 7) & 1;
-    m->y = y; m->z = z; m->n = n; m->v = v;
+    m->y = y;
     b0_e_efb9(m);
     x = m->x; y = m->y; c = m->c;
     a = 0xEC;
@@ -22456,7 +22267,6 @@ void b0_spawn_stage3_falling_rock_f719(M6 *m)
     a >>= 1;
     tmp = 0x18;
     sum = (unsigned)a + tmp + c;
-    v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
     c = (sum > 0xFF);
     a = (uint8_t)sum;
     RAM(ent_speed + x) = a;
@@ -22467,12 +22277,12 @@ void b0_spawn_stage3_falling_rock_f719(M6 *m)
     z = (a == 0);
     n = (a >> 7) & 1;
     if (!n) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_e_f718(m);
         return;
     }
     a = 0xA3;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c;
     b0_sub_9468(m);
     return;
     m->a = a; m->x = x; m->y = y;
@@ -22482,7 +22292,7 @@ void b0_spawn_stage3_falling_rock_f719(M6 *m)
 /* update_stage3_shaft_entity_flag_and_call_handler (bank 0 $F789-$F7A9) */
 void b0_update_stage3_shaft_entity_flag_and_call_handler(M6 *m)
 {
-    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = m->z, n = m->n, v = m->v;
+    uint8_t a = m->a, x = m->x, y = m->y, z = m->z, n = m->n;
     a = RAM(ent_sprite_frame + x);
     z = (a == 0);
     n = (a >> 7) & 1;
@@ -22497,7 +22307,7 @@ void b0_update_stage3_shaft_entity_flag_and_call_handler(M6 *m)
         return;
     }
 L_IN_F789_DFDE:
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->z = z; m->n = n;
     b0_e_9c4e(m);
     a = m->a; x = m->x; y = m->y;
     b0_sub_8f6a(m);
@@ -22510,7 +22320,7 @@ L_IN_F789_DFDE:
     b0_check_stage3_shaft_z_flag_and_call_handler(m);
     x = m->x; y = m->y;
     b0_check_stage3_shaft_z_flag_and_call_handler(m);
-    x = m->x; c = m->c; v = m->v;
+    x = m->x;
     y = RAM(ent_field_5a2 + x);
     if (((0x85 + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xF700 | ((0x85 + y) & 0xFF)));
     a = bus_read(m, (uint16_t)(0xF785 + y));
@@ -22518,14 +22328,14 @@ L_IN_F789_DFDE:
     n = (a >> 7) & 1;
     m->a = a; m->x = x;
     b0_sub_a702(m);
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->z = z; m->n = n;
     b0_loc_c313(m);
 }
 
 /* sub_f7aa (bank 0 $F7AA-$F820) */
 void b0_update_stage3_barrier_hazard_f7aa(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, tmp;
     unsigned sum;
     a = RAM(ent_sprite_frame + x);
     z = (a == 0);
@@ -22559,9 +22369,9 @@ L_IN_F7AA_DFDE:
         RAM(ent_hp + x) = a;
         RAM(ent_player_dir + x) = RAM(ent_counter_4df + x);
         a = 0x17;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c;
         b0_load_player_action_data_and_decrement_timer(m);
-        y = m->y; c = m->c; v = m->v;
+        y = m->y; c = m->c;
         x = RAM(player_1_input);
     }
     RAM(ent_speed + x) = RAM(ent_timer_584 + x);
@@ -22579,22 +22389,20 @@ L_IN_F7AA_DFDE:
     a = tmp;
     z = (a == 0);
     n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c;
     b0_e_c100(m);
-    y = m->y; c = m->c; v = m->v;
+    y = m->y; c = m->c;
 L_F7F6:
     a = 0x10;
-    z = (a == 0);
-    n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y;
     b0_e_e094(m);
-    x = m->x; y = m->y; v = m->v;
+    x = m->x; y = m->y;
     a = RAM(game_timer);
     c = (a >> 7) & 1;
     a = (uint8_t)(a << 1);
     z = (a == 0);
     n = (a >> 7) & 1;
-    m->a = a; m->c = c; m->z = z; m->n = n;
+    m->a = a; m->c = c;
     b0_e_cc01(m);
     a = m->a; x = m->x; c = m->c;
     tmp = 0x9E;
@@ -22633,9 +22441,9 @@ L_F814:
         z = (a == 0);
         n = (a >> 7) & 1;
     }
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c;
     b0_e_8f17(m);
-    x = m->x; y = m->y; c = m->c; v = m->v;
+    x = m->x; y = m->y; c = m->c;
     goto L_F7F6;
 }
 
@@ -22743,7 +22551,7 @@ void b0_update_shadow_boss_or_rat_ship_ai_f838(M6 *m)
         b0_sub_fa57(m);
         a = m->a; x = m->x; y = m->y; c = m->c; v = m->v;
         if (c) {
-            m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+            m->a = a; m->x = x; m->y = y;
             b0_init_entity_state_and_call_input_handler(m);
             return;
         }
@@ -22755,7 +22563,7 @@ void b0_update_shadow_boss_or_rat_ship_ai_f838(M6 *m)
             return;
         }
         RAM(ent_player_dir + x) = a;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c;
         b0_e_f90f(m);
         a = m->a; x = m->x; y = m->y;
         b0_init_entity_state_and_call_input_handler(m);
@@ -22895,7 +22703,7 @@ L_F8EF:
         b0_e_ec6e(m);
         a = m->a; y = m->y; c = m->c; z = m->z; n = m->n; v = m->v;
     }
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c;
     b0_e_a4e0(m);
     a = m->a; x = m->x; y = m->y;
     b0_clear_entity_flag_and_calc_x_distance(m);
@@ -22952,7 +22760,7 @@ L_IN_F950_DFDE:
     z = (a == 0);
     n = (a >> 7) & 1;
     if (z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
         b0_e_cbff(m);
         x = m->x; y = m->y;
         b0_sub_9e52(m);
@@ -23013,9 +22821,7 @@ L_IN_F950_DFDE:
             if (!c)
                 RAM(ent_field_539 + x) = a;
             a = RAM(ent_field_539 + x);
-            z = (a == 0);
-            n = (a >> 7) & 1;
-            m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+            m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
             b0_e_8f6d(m);
             x = m->x; y = m->y;
             a = RAM(ent_field_539 + x);
@@ -23061,21 +22867,20 @@ L_IN_F950_DFDE:
 /* loc_fa03 (bank 0 $FA03-$FA2A) */
 void b0_update_boss_explosion_overlay_fa03(M6 *m)
 {
-    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
+    uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = 0, tmp;
     unsigned sum;
     tmp = (uint8_t)(RAM(ent_counter_4df + x) - 1);
     RAM(ent_counter_4df + x) = tmp;
     z = (tmp == 0);
-    n = (tmp >> 7) & 1;
     if (z) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_e_fa31(m);
         return;
     }
     a = RAM(ent_field_593 + x);
     x = a;
     a = 0x17;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c;
     b0_load_player_action_data_and_decrement_timer(m);
     a = m->a; c = m->c;
     x = RAM(player_1_input);
@@ -23186,21 +22991,21 @@ void b0_update_stage5_boss_phase_and_timer_fa6d(M6 *m)
                 return;
             }
             if (z) {
-                m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+                m->a = a; m->x = x; m->y = y;
                 b0_init_entity_state_and_call_input_handler(m);
                 return;
             }
         }
         a = 0x6A;
         RAM(music_tempo_step) = a;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_init_entity_state_and_call_input_handler(m);
         return;
     }
     RAM(ent_field_5a2 + x) = 0x10;
     a = RAM(ent_field_4fd + x);
     if (a == 0) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_update_stage5_entity_behavior(m);
         return;
     }
@@ -23254,18 +23059,16 @@ void b0_jump_boss_anim_step_a473(M6 *m) {
 /* sub_fac7 (bank 0 $FAC7-$FAD4) */
 void b0_calc_boss_target_angle_and_move(M6 *m)
 {
-    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v;
+    uint8_t a, x = m->x, y = m->y, c = m->c;
     b0_sub_a492(m);
-    x = m->x; v = m->v;
+    x = m->x;
     a = RAM(ent_field_593 + x);
     a = (uint8_t)(a << 1);
     RAM(unknown_0025) = a;
     c = a & 1;
     a >>= 1;
     y = a;
-    z = (y == 0);
-    n = (y >> 7) & 1;
-    m->a = a; m->y = y; m->c = c; m->z = z; m->n = n;
+    m->a = a; m->y = y; m->c = c;
     b0_e_ec90(m);
 }
 
@@ -23422,9 +23225,7 @@ L_FBC6:
             goto L_FB85;
         c = 0;
         a = 0x2D;
-        z = (a == 0);
-        n = (a >> 7) & 1;
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
         b0_e_9472(m);
         x = m->x; y = m->y;
         a = 0x04;
@@ -23487,7 +23288,7 @@ L_FC16:
     RAM(ent_speed + x) = a;
     if (z)
         goto L_FC77;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y;
     b0_init_player_1_facing_and_state(m);
     return;
 L_FC20:
@@ -23495,7 +23296,7 @@ L_FC20:
     z = (a == 0);
     n = (a >> 7) & 1;
     if (n) {
-        m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+        m->a = a; m->x = x; m->y = y;
         b0_init_player_1_facing_and_state(m);
         return;
     }
@@ -23578,7 +23379,7 @@ L_FC77:
     b0_e_bc1d(m);
     a = m->a; x = m->x; y = m->y; c = m->c; z = m->z; n = m->n; v = m->v;
 L_FC84:
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
     b0_e_9c4e(m);
     x = m->x;
     RAM(tmp_1c) = 0xFF;
@@ -23709,14 +23510,14 @@ void b0_play_sfx_dc_if_boss_aligned_x(M6 *m) {
 /* sub_fd1e (bank 0 $FD1E-$FD43) */
 void b0_clamp_boss_height_from_floor_z_fd1e(M6 *m)
 {
-    uint8_t a, x = m->x, c = 0, z = 0, v = m->v, tmp;
+    uint8_t a, x = m->x, c = 0, z = 0, tmp;
     unsigned sum;
     a = RAM(level_load_step);
     tmp = 0x06;
     c = (a >= tmp);
     z = (a == tmp);
     if (z) {
-        m->a = a; m->c = c; m->v = v;
+        m->a = a;
         b0_sub_89ad(m);
         return;
     }
@@ -23782,8 +23583,6 @@ L_FD69:
 void b0_find_boss_partner_entity_type0a(M6 *m) {
     uint8_t action = RAM(ent_player_action + m->x);
     m->y = action;
-    m->z = (action == 0);
-    m->n = (action & 0x80) != 0;
 
     if (action != 0) {
         return;
@@ -23793,16 +23592,12 @@ void b0_find_boss_partner_entity_type0a(M6 *m) {
     RAM(tmp_b2 + m->x) = m->a;
 
     m->a = 0x0A;
-    m->z = 0;
-    m->n = 0;
     b0_sub_fdd1(m);
 
     m->a = m->y;
     RAM(ent_player_action + m->x) = m->a;
 
     m->a = 0x80;
-    m->z = 0;
-    m->n = 1;
     RAM(ent_move_dir + m->x) = m->a;
 }
 
@@ -23885,7 +23680,7 @@ L_FF09:
         RAM(tmp_1e) = tmp;
         z = (tmp == 0);
     } while (!z);
-    m->a = a; m->y = y; m->c = c;
+    m->a = a; m->y = y;
 }
 
 /* fill_chr_tiles_11a0_from_0700 (bank 0 $FF1C-$FF62) */
@@ -23928,8 +23723,6 @@ void b0_fill_chr_tiles_11a0_from_0700(M6 *m) {
     // Final CPY #$14 with Y == $14: C=1, Z=1, N=0, V=0.
     m->c = 1;
     m->z = 1;
-    m->n = 0;
-    m->v = 0;
 
     b0_sub_ff63(m);
 }
@@ -25109,13 +24902,13 @@ void b0_e_c691(M6 *m)
     RAM(zp_temp_1b) = 0x0Eu;
 
     for (;;) {
-        a = RAM(ent_field_0681 + y);
+        a = RAM(screen_next_state + y);
         if (a != 0) {
             uint8_t fl = RAM(unknown_0684 + y) & 0x03u;
             c = (fl >= 0x03u) ? 1u : 0u;
             if (fl != 0x03u) {
                 /* X range check: sbc ent_x,x (with current C=0 since fl < 3!) then adc tmp_1c */
-                unsigned s1 = (unsigned)RAM(ent_field_0681 + y) - (unsigned)RAM(ent_x + x) - (unsigned)(1u - c);
+                unsigned s1 = (unsigned)RAM(screen_next_state + y) - (unsigned)RAM(ent_x + x) - (unsigned)(1u - c);
                 c = (s1 < 0x100u) ? 1u : 0u;
                 unsigned s2 = (s1 & 0xFFu) + (unsigned)RAM(tmp_1c) + c;
                 c = (s2 > 0xFFu) ? 1u : 0u;
@@ -25131,7 +24924,7 @@ void b0_e_c691(M6 *m)
                     c = (a >= RAM(tmp_1d)) ? 1u : 0u;
                     if (!c) {
                         /* Laser hit! */
-                        RAM(ent_field_0681 + y) = 0x00u;
+                        RAM(screen_next_state + y) = 0x00u;
                         RAM(0x00D2u) = (RAM(unknown_0684 + y) & 0x03u) ^ 0x01u;
                         a = RAM(ent_field_3c2 + x);
                         if (a == 0x27u) {
@@ -25263,7 +25056,7 @@ void b0_e_9495(M6 *m)
     uint8_t a = m->a, y = m->y, x = m->x, c = m->c;
     RAM(zp_temp_1b) = a;
     for (;;) {
-        if (RAM(ent_field_0681 + y) == 0)
+        if (RAM(screen_next_state + y) == 0)
             break;
         /* $9485 tail */
         {
@@ -25333,7 +25126,7 @@ void b0_e_9495(M6 *m)
     {
         unsigned sx = (unsigned)RAM(ent_x + x) - 3u - (unsigned)(1u - c);
         c = (sx < 0x100u) ? 1u : 0u;
-        RAM(ent_field_0681 + y) = (uint8_t)sx;
+        RAM(screen_next_state + y) = (uint8_t)sx;
         unsigned sy = (unsigned)RAM(ent_y + x) + 2u + c;
         c = (sy > 0xFFu) ? 1u : 0u;
         RAM(unknown_0683 + y) = (uint8_t)sy;
@@ -26450,6 +26243,228 @@ void b0_select_stage_clear_or_gameover_screen(M6 *m)
     m->z = 0u;
     m->n = 0u;
     jump_to(m, 0xD21Du);
+}
+
+/* ---- Native C hardware shell (b0_wave19_shell.c) ---- */
+/* M15_SHELL: bank 0 $8325 $8397 $83FA $85CF $95E1 $D21D $D260 */
+/* Wave 19 Bank 0 main gameplay loop, pause/VBlank, stage loader, subarea transition, and Bank 6 screen
+ * state machine loop (pushing M15 to 1,210 / 1,307 = 92.6% native C11).
+ * Kept non-LIVE (M15_FLAG_POLLS_2002 / shell) because these routines run the NMI frame loop or poll PPUSTATUS. */
+
+void b0_init_hardware_and_ram(M6 *m);
+void b0_fill_initial_nametable_scroll_strips(M6 *m);
+void b0_load_area_music_track_id(M6 *m);
+void b0_load_stage_chr_and_palettes(M6 *m);
+void b0_read_controllers(M6 *m);
+void b0_increment_24bit_playtime_counter(M6 *m);
+void b0_check_level_load_step_and_swap_ram(M6 *m);
+void b0_play_music_track(M6 *m);
+void b0_far_call_b4_update_stage_camera(M6 *m);
+void b0_far_call_b5_prep_nametable_scroll_strip(M6 *m);
+void b0_swap_camera_x_and_y(M6 *m);
+void b0_update_all_entities(M6 *m);
+void b0_step_bg_palette_fade_timer_b0(M6 *m);
+void b0_far_call_bank3_sfx(M6 *m);
+void b0_trigger_pcm_drum_and_step_game_timer(M6 *m);
+void b0_wait_sprite0_and_set_split_scroll(M6 *m);
+void b0_stir_random_seed(M6 *m);
+void b0_advance_rng_state(M6 *m);
+void b0_store_stage_ids_and_enter_stage(M6 *m);
+void b0_trigger_pcm_during_screen_and_wait_nmi(M6 *m);
+
+/* b0:$8325 init_stage_ram_nametable_and_start_loop */
+void b0_init_stage_ram_nametable_and_start_loop(M6 *m)
+{
+    b0_init_hardware_and_ram(m);
+    for (uint16_t x = 0; x < 0x100u; x++)
+        m->ram[0x0100u + x] = 0x00u;
+    far_call(m, 0x16u, 0x06u);
+    far_call(m, 0x05u, 0x09u);
+    b0_fill_initial_nametable_scroll_strips(m);
+    far_call(m, 0x03u, 0x30u);
+    b0_load_area_music_track_id(m);
+    b0_load_stage_chr_and_palettes(m);
+    b0_read_controllers(m);
+    RAM(unknown_0059) = 0xFFu;
+    m->x = 0x97u;
+    m->y = 0x83u;
+    jump_to(m, 0x85CFu);
+}
+
+/* b0:$8397 main_gameplay_frame_vblank_and_pause */
+void b0_main_gameplay_frame_vblank_and_pause(M6 *m)
+{
+    m6_call(m, 0x80FFu);
+    uint8_t step = RAM(level_load_step);
+    if (step != 0x02u && step != 0x04u) {
+        m->a = 0x00u;
+        m6_call(m, 0xFF84u);
+    }
+    RAM(ppu_ctrl_shadow) = 0x10u;
+    bus_write(m, 0x2000u, 0x90u);
+    far_call(m, 0x03u, 0x4Bu);
+    uint8_t start_edge = (uint8_t)((RAM(joy_pressed) | RAM(player1_direction)) & 0x10u);
+    if (start_edge) {
+        uint8_t paused = (uint8_t)(start_edge ^ RAM(game_paused));
+        RAM(game_paused) = paused;
+        if (paused) {
+            RAM(0x00FBu) = 0x00u;
+            bus_write(m, 0x4015u, 0x0Cu);
+            RAM(pending_sfx_id) = 0x40u;
+            jump_to(m, 0x8422u);
+            return;
+        }
+        bus_write(m, 0x4015u, 0x0Fu);
+    }
+    if (!RAM(game_paused)) {
+        jump_to(m, 0x83FAu);
+        return;
+    }
+    if (RAM(level_load_step) == 0x05u)
+        b0_wait_sprite0_and_set_split_scroll(m);
+    jump_to(m, 0x85F4u);
+}
+
+/* b0:$83FA main_gameplay_frame_logic_and_render */
+void b0_main_gameplay_frame_logic_and_render(M6 *m)
+{
+    b0_increment_24bit_playtime_counter(m);
+    uint8_t end_tmr = RAM(stage_end_timer);
+    if (end_tmr != 0) {
+        if (end_tmr == 0xFFu) {
+            b0_check_level_load_step_and_swap_ram(m);
+            m->a = 0x09u;
+            b0_play_music_track(m);
+            while (RAM(music_ch_active) != 0) {
+                if (RAM(pcm_drum_id) & 0x80u)
+                    far_call(m, 0x03u, 0x1Bu);
+            }
+            jump_to(m, 0xD217u);
+            return;
+        }
+        RAM(stage_end_timer) = (uint8_t)(end_tmr - 1u);
+    }
+    b0_far_call_b4_update_stage_camera(m);
+    m6_call(m, 0xFD9Cu);
+    RAM(vram_hud_dirty_flag) = 0x00u;
+    if (RAM(level_load_step) != 0x05u) {
+        b0_far_call_b5_prep_nametable_scroll_strip(m);
+        b0_swap_camera_x_and_y(m);
+    }
+    far_call(m, 0x03u, 0x45u);
+    if (RAM(level_load_step) == 0x05u) {
+        m->x = 0x1Bu;
+        m6_call(m, 0x863Au);
+    } else {
+        b0_update_all_entities(m);
+    }
+    far_call(m, 0x02u, 0x03u);
+    far_call(m, 0x06u, 0x03u);
+    b0_check_level_load_step_and_swap_ram(m);
+    if (RAM(vram_blit_mode) == 0x80u && ((0x80u ^ RAM(vram_hud_dirty_flag)) & 0x80u) != 0 && RAM(player_hit_cnt) != 0)
+        far_call(m, 0x03u, 0x48u);
+    if (RAM(vram_blit_mode) == 0x80u)
+        b0_step_bg_palette_fade_timer_b0(m);
+    uint8_t sfx = RAM(pending_sfx_id);
+    if (sfx == 0) {
+        jump_to(m, 0x84E7u);
+        return;
+    }
+    RAM(pending_sfx_id) = 0x00u;
+    uint8_t drum = m15_rom_read(m, 0, (uint16_t)(0x84ECu + sfx));
+    if (drum != 0) {
+        m->a = drum;
+        m->y = sfx;
+        b0_trigger_pcm_drum_and_step_game_timer(m);
+        return;
+    }
+    uint8_t sx = m15_rom_read(m, 0, (uint16_t)(0x84EDu + sfx));
+    uint8_t sa = m15_rom_read(m, 0, (uint16_t)(0x84EEu + sfx));
+    m->x = sx;
+    m->a = sa;
+    if (sa == 0x19u) {
+        b0_far_call_bank3_sfx(m);
+        m->x = 0x0Cu;
+        m->a = 0x19u;
+    }
+    b0_far_call_bank3_sfx(m);
+    jump_to(m, 0x84E7u);
+}
+
+/* b0:$85CF start_main_loop */
+void b0_start_main_loop(M6 *m)
+{
+    RAM(unknown_002a) = m->x;
+    RAM(unknown_002b) = m->y;
+    RAM(ppu_mask_shadow) |= 0x18u;
+    RAM(game_timer) = 0x00u;
+    RAM(game_timer_half) = 0x00u;
+    (void)bus_read(m, 0x2002u);
+    RAM(ppu_ctrl_shadow) = 0x90u;
+    bus_write(m, 0x2000u, 0x90u);
+    jump_to(m, 0x8600u);
+}
+
+/* b0:$95E1 transition_stage_subarea_and_reload_bg */
+void b0_transition_stage_subarea_and_reload_bg(M6 *m)
+{
+    far_call(m, 0x01u, 0x12u);
+    if (RAM(stage5_subarea_id) != 0) {
+        far_call(m, 0x05u, 0x06u);
+    } else {
+        m->a = 0x2Bu;
+        m6_call(m, 0xFDD1u);
+        if (m->z) {
+            uint8_t y = m->y;
+            RAM(ent_timer_584 + y) = RAM(zp_temp_1b);
+            RAM(ent_x + y) = RAM(ent_x);
+        }
+    }
+    m6_call(m, 0xA3E8u);
+    m6_call(m, 0xA3E8u);
+    uint8_t saved_frac = RAM(ent_x_frac);
+    b0_update_all_entities(m);
+    bus_write(m, 0x2000u, 0x00u);
+    b0_fill_initial_nametable_scroll_strips(m);
+    bus_write(m, 0x2000u, 0x80u);
+    far_call(m, 0x03u, 0x30u);
+    b0_load_stage_chr_and_palettes(m);
+    RAM(level_id) = saved_frac;
+    jump_to(m, 0x834Fu);
+}
+
+/* b0:$D21D run_bank6_screen_state_machine_loop */
+void b0_run_bank6_screen_state_machine_loop(M6 *m)
+{
+    uint8_t next_st = m->a;
+    RAM(screen_state_id) = 0xFFu;
+    if (next_st == 0x7Fu) {
+        m->a = RAM(level_load_step);
+        b0_store_stage_ids_and_enter_stage(m);
+        return;
+    }
+    RAM(screen_next_state) = next_st;
+    far_call(m, 0x06u, 0x0Fu);
+    if ((RAM(zp_temp_1b) & 0x80u) == 0) {
+        m->a = RAM(zp_temp_1b);
+        b0_play_music_track(m);
+    }
+    b0_read_controllers(m);
+    m->x = 0x41u;
+    m->y = 0xD2u;
+    jump_to(m, 0x85CFu);
+}
+
+/* b0:$D260 wait_vblank_b0 */
+void b0_wait_vblank_b0(M6 *m)
+{
+    uint8_t st;
+    do {
+        st = bus_read(m, 0x2002u);
+    } while ((st & 0x80u) == 0);
+    m->a = st;
+    m->z = (st == 0) ? 1u : 0u;
+    m->n = (st >> 7) & 1u;
 }
 
 /* ---- Native C hardware shell (b0_wave5_helpers.c) ---- */
@@ -29036,7 +29051,7 @@ static void stage4_hit_loop(M6 *m, int enter_edaa)
 
 L_ED58:
     iters++;
-    a = RAM(ent_field_0681 + y);
+    a = RAM(screen_next_state + y);
     if (a == 0)
         goto L_EDE1;
     a = (uint8_t)(RAM(unknown_0684 + y) & 0x03u);
@@ -29052,7 +29067,7 @@ L_ED58:
         goto L_EDE1;
     /* Note: on 6502 sbc uses existing carry (usually 0 from cmp/lsr); exact match: */
     c = (RAM(tmp_1e) == 0x03u) ? 1u : (RAM(game_mode) & 1u);
-    sum = (unsigned)RAM(ent_field_0681 + y) - RAM(ent_x + x) - (unsigned)(1u - c);
+    sum = (unsigned)RAM(screen_next_state + y) - RAM(ent_x + x) - (unsigned)(1u - c);
     c = (sum < 0x100u) ? 1u : 0u;
     sum = (unsigned)(uint8_t)sum + 0x0Au + c;
     if ((uint8_t)sum >= 0x10u)
@@ -29064,7 +29079,7 @@ L_ED58:
     if ((uint8_t)sum >= 0x10u)
         goto L_EDE1;
 
-    RAM(ent_field_0681 + y) = 0x00u;
+    RAM(screen_next_state + y) = 0x00u;
     m->a = 0; m->x = x; m->y = y; m->c = 0u;
     b0_e_ee12(m);
     x = m->x; y = m->y;

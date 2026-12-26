@@ -1,6 +1,6 @@
 btdd.meta 1
 rom sha1=0218a66c6ee9887ec9115213a2f5b64055d79599 prg=262144 mapper=7 banks=8
-source decomp=76b7fca4a036 exporter=tools/export_meta.py cdl_logs=65
+source decomp=15761f76a914 exporter=tools/export_meta.py cdl_logs=65
 conv farcall stub=$FFCB x=slot_lo y=bank_index bank_table=$FFB3 ptr=$13 slot=$8000+x
 conv xycall bank=0 stub=$85CF x=lo y=hi
 conv entity_slots count=15 slot0=player1 slot1=player2
@@ -3904,6 +3904,8 @@ ram $0015 1 area_id kind=var naming=reviewed
 ram $0016 1 game_mode kind=var naming=reviewed
 ram $0017 1 start_lives kind=var naming=reviewed
 ram $0018 1 irq_frame_counter kind=var naming=reviewed
+ram $0019 1 playtime_mid kind=var naming=reviewed
+ram $001A 1 playtime_hi kind=var naming=reviewed
 ram $001B 1 zp_temp_1b kind=var naming=reviewed
 ram $001C 1 tmp_1c kind=var naming=reviewed
 ram $001D 1 tmp_1d kind=var naming=reviewed
@@ -3919,16 +3921,16 @@ ram $0026 2 ptr_26 kind=ptr naming=reviewed
 ram $0027 1 ptr_26_hi kind=alias naming=reviewed of=ptr_26 part=hi
 ram $0028 1 zp_cur_atk_id kind=var naming=reviewed
 ram $0029 1 tmp_29 kind=var naming=proposed
-ram $002A 1 unknown_002a kind=var naming=proposed
-ram $002B 1 unknown_002b kind=var naming=proposed
+ram $002A 1 nmi_frame_cb_lo kind=var naming=reviewed
+ram $002B 1 nmi_frame_cb_hi kind=var naming=reviewed
 ram $002C 1 rng_state kind=var naming=reviewed
-ram $002D 1 unknown_002d kind=var naming=proposed
-ram $002E 1 player1_vel_y kind=var naming=proposed
-ram $002F 1 unknown_002f kind=var naming=proposed
+ram $002D 1 rng_seed_1 kind=var naming=reviewed
+ram $002E 1 rng_seed_2 kind=var naming=reviewed
+ram $002F 1 rng_seed_3 kind=var naming=reviewed
 ram $0030 2 joy_held kind=array naming=reviewed stride=1 index=player
 ram $0032 2 joy_pressed kind=array naming=reviewed stride=1 index=player
-ram $0033 1 player1_direction kind=var naming=proposed
-ram $0034 1 prg_bank_shadow kind=var naming=reviewed
+ram $0033 1 p2_joy_pressed kind=var naming=reviewed
+ram $0034 1 far_call_saved_bank kind=var naming=reviewed
 ram $0035 1 nmi_saved_bank kind=var naming=reviewed
 ram $0036 1 saved_stack_ptr kind=var naming=reviewed
 ram $0037 1 unknown_0037 kind=var naming=proposed
@@ -3938,7 +3940,7 @@ ram $003B 1 music_tempo_tick kind=var naming=reviewed
 ram $003C 1 music_swing_flag kind=var naming=reviewed
 ram $003D 2 ptr_3d kind=ptr naming=reviewed
 ram $003E 1 ptr_3d_hi kind=alias naming=reviewed of=ptr_3d part=hi
-ram $003F 1 tmp_3f kind=var naming=proposed
+ram $003F 1 sfx_far_call_param kind=var naming=reviewed
 ram $0041 1 unknown_0041 kind=var naming=proposed
 ram $0044 1 saved_bank_44 kind=var naming=reviewed
 ram $0045 1 pcm_sample_delay kind=var naming=reviewed
@@ -3990,6 +3992,7 @@ ram $009B 1 vram_blit_mode kind=var naming=reviewed
 ram $009C 1 unknown_009c kind=var naming=proposed
 ram $009D 1 unknown_009d kind=var naming=proposed
 ram $009E 1 unknown_009e kind=var naming=proposed
+ram $009F 1 nametable_strip_ready kind=var naming=reviewed
 ram $00A0 2 ptr_a0 kind=ptr naming=reviewed
 ram $00A1 1 ptr_a0_hi kind=alias naming=reviewed of=ptr_a0 part=hi
 ram $00A2 1 unknown_00a2 kind=var naming=proposed
@@ -4002,7 +4005,7 @@ ram $00A9 1 scroll_gate kind=var naming=reviewed
 ram $00AA 1 ptr_a9_hi kind=alias naming=reviewed of=ptr_a9 part=hi
 ram $00AB 2 ptr_ab kind=ptr naming=reviewed
 ram $00AC 1 ptr_ab_hi kind=alias naming=reviewed of=ptr_ab part=hi
-ram $00AD 1 unknown_00ad kind=var naming=proposed
+ram $00AD 1 vram_hud_dirty_flag kind=var naming=reviewed
 ram $00AE 1 ptr_lo kind=var naming=proposed
 ram $00AF 1 unknown_00af kind=var naming=proposed
 ram $00B6 1 split_scroll_x_lo kind=var naming=reviewed
@@ -4012,8 +4015,8 @@ ram $00BB 1 stage_attr_ptr_hi kind=var naming=reviewed
 ram $00BC 1 stage_blocks_ptr_lo kind=var naming=reviewed
 ram $00BD 1 stage_blocks_ptr_hi kind=var naming=reviewed
 ram $00BE 1 stage_map_cols kind=var naming=reviewed
-ram $00BF 1 unknown_00bf kind=var naming=proposed
-ram $00C1 1 unknown_00c1 kind=var naming=proposed
+ram $00BF 1 bg_palette_fade_level kind=var naming=reviewed
+ram $00C1 1 bg_palette_fade_idx kind=var naming=reviewed
 ram $00C2 1 unknown_00c2 kind=var naming=proposed
 ram $00C6 1 player_hit_cnt kind=var naming=reviewed
 ram $00C7 1 tmp_c7 kind=var naming=proposed
@@ -4203,8 +4206,8 @@ ram $05FF 15 ent_title_screen_counter kind=array naming=proposed stride=1 index=
 ram $0600 15 ent_state_index kind=array naming=proposed stride=1 index=slot
 ram $0601 15 ent_0601 kind=array naming=proposed stride=1 index=slot
 ram $0680 1 screen_state_id kind=var naming=reviewed
-ram $0681 15 ent_field_0681 kind=array naming=proposed stride=1 index=slot
-ram $0682 1 unknown_0682 kind=var naming=proposed
+ram $0681 1 screen_next_state kind=var naming=reviewed
+ram $0682 1 screen_run_status kind=var naming=reviewed
 ram $0683 1 unknown_0683 kind=var naming=proposed
 ram $0684 15 unknown_0684 kind=array naming=proposed stride=1 index=slot
 ram $0685 15 unknown_0685 kind=array naming=proposed stride=1 index=slot

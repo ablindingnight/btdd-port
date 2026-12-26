@@ -345,7 +345,7 @@ void b3_dmc_sample_player_tick(M6 *m)
     do {
         x--;
     } while (x != 0);
-    RAM(unknown_002f)++;
+    RAM(rng_seed_3)++;
     a = RAM(unknown_0059);
     z = (a == 0);
     n = (a >> 7) & 1;
@@ -376,7 +376,7 @@ void b3_update_rng_state_with_player1_vel_y(M6 *m) {
     uint8_t c = m->c;
 
     // Mix RNG state with unknown_002f
-    a = RAM(rng_state) ^ RAM(unknown_002f);
+    a = RAM(rng_state) ^ RAM(rng_seed_3);
 
     // Add player1_vel_y with carry
     uint16_t sum = (uint16_t)a + RAM(player1_vel_y) + c;
@@ -384,7 +384,7 @@ void b3_update_rng_state_with_player1_vel_y(M6 *m) {
     c = (sum > 0xFF);
 
     // Save intermediate result
-    RAM(unknown_002d) = a;
+    RAM(rng_seed_1) = a;
 
     // Rotate player1_vel_y left through carry
     a = RAM(player1_vel_y);
@@ -393,7 +393,7 @@ void b3_update_rng_state_with_player1_vel_y(M6 *m) {
     a = (a << 1) | rol_carry;
 
     // Subtract unknown_002f with borrow
-    uint8_t sub_val = RAM(unknown_002f);
+    uint8_t sub_val = RAM(rng_seed_3);
     uint8_t borrow = 1 - c;
     c = (a >= (sub_val + borrow));
     a = (uint8_t)(a - sub_val - borrow);
@@ -402,7 +402,7 @@ void b3_update_rng_state_with_player1_vel_y(M6 *m) {
     RAM(player1_vel_y) = a;
 
     // Finalize RNG state
-    a ^= RAM(unknown_002d);
+    a ^= RAM(rng_seed_1);
     RAM(rng_state) = a;
 
     m->a = a;
@@ -984,8 +984,6 @@ void b3_music_op_toggle_channel_mute_or_env(M6 *m) {
     a ^= RAM(music_ret_ptr_lo + x);
 
     m->a = a;
-    m->n = (a & 0x80) ? 1 : 0;
-    m->z = (a == 0) ? 1 : 0;
     RAM(music_ret_ptr_lo + x) = a;
 
     b3_sub_910f(m);
@@ -1691,9 +1689,6 @@ void b3_decode_huffman_next_symbol(M6 *m) {
             bus_read(m, (uint16_t)(final_addr ^ 0x100));
 
         m->a = bus_read(m, final_addr);
-        m->z = (m->a == 0);
-        m->n = (uint8_t)(m->a >> 7);
-        m->c = carry;
 
         return;
     }

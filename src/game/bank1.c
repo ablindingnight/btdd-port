@@ -582,7 +582,7 @@ void b1_update_boss_shake_and_palette_fade_b1(M6 *m) {
         }
 
         RAM(vram_blit_mode) = 0x84;
-        RAM(unknown_00c1) = 0x00;
+        RAM(bg_palette_fade_idx) = 0x00;
 
         m->a = 0x00;
         m->x = x;
