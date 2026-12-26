@@ -93,6 +93,8 @@ void app_quit(App *a);
 void app_save_settings(App *a);
 void app_set_advanced(App *a, int on); /* simple / advanced settings, kept in launcher.ini */
 void app_set_updates(App *a, int on);  /* the player's answer to "check for updates?"; on = check now if due */
+void app_check_updates_now(App *a);    /* manual on-demand check for a newer GitHub release */
+void app_start_upgrade(App *a);        /* download, SHA-256 verify, and apply latest release (explicit user click) */
 int app_update_available(const App *a); /* 1 if update_tag is newer than LAUNCHER_VERSION */
 void app_check_rom(App *a);                      /* quick verify of cfg.rom (main thread) */
 void app_set_rom(App *a, const char *path);      /* new ROM: verify, save, restart the checklist */

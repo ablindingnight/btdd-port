@@ -138,12 +138,12 @@ static void app_update_due(App *a)
 {
     long long now = (long long)time(NULL);
     if (a->updates == 1 && !a->demo && !a->upd.th && (now - a->update_last >= 86400 || now < a->update_last))
-        update_start(&a->upd);
+        update_start(&a->upd, 0);
 }
 
 int app_update_available(const App *a)
 {
-    return a->updates == 1 && update_newer(a->update_tag, LAUNCHER_VERSION);
+    return a->update_tag[0] && update_newer(a->update_tag, LAUNCHER_VERSION);
 }
 
 void app_set_updates(App *a, int on)
@@ -154,6 +154,37 @@ void app_set_updates(App *a, int on)
     if (!a->demo)
         ini_write(a, sha);
     app_update_due(a);
+}
+
+void app_check_updates_now(App *a)
+{
+    if (a->demo) {
+        app_toast(a, "Update checks are disabled in demo mode");
+        return;
+    }
+    if (a->upd.th) {
+        app_toast(a, "Update operation already in progress...");
+        return;
+    }
+    update_start(&a->upd, 1);
+}
+
+void app_start_upgrade(App *a)
+{
+    if (a->demo) {
+        app_toast(a, "Upgrades are disabled in demo mode");
+        return;
+    }
+    if (a->game) {
+        app_toast(a, "Close the game before upgrading");
+        return;
+    }
+    if (a->upd.th) {
+        app_toast(a, "Update operation already in progress...");
+        return;
+    }
+    if (update_start_upgrade(&a->upd) != 0)
+        app_toast(a, "Self-upgrade unavailable here — use the Releases page");
 }
 
 void app_init(App *a, const char *argv0, int demo)
@@ -171,6 +202,7 @@ void app_init(App *a, const char *argv0, int demo)
         if (n && (a->exe_dir[n - 1] == '/' || a->exe_dir[n - 1] == '\\'))
             a->exe_dir[n - 1] = 0;
     }
+    update_init(&a->upd, a->exe_dir);
     snprintf(p, sizeof p, "%s" SEP "fonts" SEP "Bangers-Regular.ttf", a->exe_dir);
     if (exists(p))
         snprintf(a->font_dir, sizeof a->font_dir, "%s" SEP "fonts", a->exe_dir);
@@ -677,13 +709,35 @@ int app_launch_game(App *a, const char *what, const char *const *extra)
 void app_poll(App *a)
 {
     int code = 0;
-    if (update_finished(&a->upd)) { /* a failed check (no network, rate limit) keeps the last tag and says nothing */
-        char sha[64];
-        ini_read(a, sha, sizeof sha);
-        a->update_last = (long long)time(NULL); /* tried today, whatever the result: at most one request a day */
-        if (a->upd.tag[0])
-            snprintf(a->update_tag, sizeof a->update_tag, "%s", a->upd.tag);
-        ini_write(a, sha);
+    if (update_finished(&a->upd)) {
+        if (a->upd.mode == 0) {
+            char sha[64];
+            ini_read(a, sha, sizeof sha);
+            a->update_last = (long long)time(NULL);
+            if (a->upd.tag[0])
+                snprintf(a->update_tag, sizeof a->update_tag, "%s", a->upd.tag);
+            if (!a->demo)
+                ini_write(a, sha);
+            if (a->upd.manual) {
+                if (!a->upd.check_ok)
+                    app_toast(a, "Could not reach GitHub — check your connection");
+                else if (app_update_available(a)) {
+                    char msg[96];
+                    snprintf(msg, sizeof msg, "Update available: %s (click UPGRADE NOW)", a->update_tag);
+                    app_toast(a, msg);
+                } else {
+                    app_toast(a, "You already have the latest version (" LAUNCHER_VERSION ")");
+                }
+            }
+        } else {
+            int ph = UPD_IDLE;
+            char st[160];
+            update_snapshot(&a->upd, &ph, NULL, NULL, st, sizeof st);
+            if (ph == UPD_READY_TO_QUIT)
+                a->quit = 1;
+            else if (ph == UPD_ERROR && st[0])
+                app_toast(a, st);
+        }
     }
     if (a->game && SDL_WaitProcess(a->game, false, &code)) {
         char took[64], res[64];

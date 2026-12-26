@@ -169,17 +169,36 @@ static void home_row(float y, float deg, const char *label, const char *value, c
     *act = it.activate;
 }
 
-/* Home banner: the one-time "check for new versions?" question, then "version X is available" when a check found one.
- * Opens the Releases page in the browser; nothing is ever downloaded here. */
+/* Home banner: the one-time "check for new versions?" question, then "version X is available" with explicit
+ * UPGRADE NOW (download + SHA-256 verify + apply) and RELEASES PAGE fallback. Nothing is ever downloaded
+ * automatically without the player clicking UPGRADE NOW. */
 static void update_banner(App *a, float by)
 {
-    char msg[96];
-    if (a->updates < 0) {
+    char msg[160], st[160];
+    int ph = UPD_IDLE;
+    uint64_t done = 0, total = 0;
+    update_snapshot(&a->upd, &ph, &done, &total, st, sizeof st);
+
+    if (ph == UPD_DOWNLOADING || ph == UPD_VERIFYING || ph == UPD_APPLYING || ph == UPD_READY_TO_QUIT ||
+        (ph == UPD_CHECKING && a->upd.mode == 1)) {
+        float frac = (total > 0 && done <= total) ? (float)((double)done / (double)total)
+                     : (ph == UPD_VERIFYING || ph == UPD_APPLYING || ph == UPD_READY_TO_QUIT) ? 1.0f
+                                                                                              : 0.0f;
+        theme_box(70, by, 790, 62, C_YELLOW, 3, 5);
+        kit_text(FONT_LABEL, 19, 88, by + 7, st[0] ? st : "UPGRADING...", C_INK, 1, ALIGN_LEFT);
+        kit_rect(88, by + 37, 754, 14, C_PAPER, 1);
+        if (frac > 0.0f)
+            kit_rect(88, by + 37, 754.0f * frac, 14, C_GREEN, 1);
+        kit_frame(88, by + 37, 754, 14, 2, C_INK, 1);
+        return;
+    }
+
+    if (a->updates < 0 && !app_update_available(a)) {
         It y = item(620, by + 12, 104, 38), n = item(736, by + 12, 104, 38);
         theme_box(70, by, 790, 62, C_PAPER, 3, 5);
         kit_text(FONT_LABEL, 19, 88, by + 8, "CHECK FOR NEW VERSIONS?", C_INK, 1, ALIGN_LEFT);
-        kit_text(FONT_BODY, 16, 88, by + 35, "Once a day it asks GitHub for the newest version. Nothing is downloaded.", C_INK, 0.80f,
-                 ALIGN_LEFT);
+        kit_text(FONT_BODY, 16, 88, by + 35, "Once a day it asks GitHub for the newest version. Nothing downloads automatically.",
+                 C_INK, 0.80f, ALIGN_LEFT);
         theme_button(620, by + 12, 104, 38, "YES", C_YELLOW, C_INK, y.focused, 0);
         theme_button(736, by + 12, 104, 38, "NO", C_PAPER, C_INK, n.focused, 0);
         if (y.activate) {
@@ -191,15 +210,28 @@ static void update_banner(App *a, float by)
         }
     } else if (app_update_available(a)) {
         const char *t = a->update_tag + (a->update_tag[0] == 'v' || a->update_tag[0] == 'V');
-        It g = item(660, by + 12, 180, 38);
+        int can_up = update_can_upgrade(&a->upd);
         theme_box(70, by, 790, 62, C_YELLOW, 3, 5);
         snprintf(msg, sizeof msg, "VERSION %s IS AVAILABLE", t);
         kit_text(FONT_LABEL, 21, 88, by + 7, msg, C_INK, 1, ALIGN_LEFT);
-        kit_text(FONT_BODY, 14, 88, by + 36, "You have " LAUNCHER_VERSION ". Get the new one from the Releases page.", C_INK, 1,
-                 ALIGN_LEFT);
-        theme_button(660, by + 12, 180, 38, "RELEASES PAGE", C_PAPER, C_INK, g.focused, 0);
-        if (g.activate)
-            SDL_OpenURL(UPDATE_PAGE);
+        kit_text(FONT_BODY, 14, 88, by + 36,
+                 ph == UPD_ERROR && st[0] ? st : "You have " LAUNCHER_VERSION ". Click UPGRADE NOW (SHA-256 verified) or open Releases.",
+                 C_INK, 1, ALIGN_LEFT);
+        if (can_up) {
+            It up = item(516, by + 12, 162, 38);
+            It g = item(688, by + 12, 152, 38);
+            theme_button(516, by + 12, 162, 38, "UPGRADE NOW", C_GREEN, C_INK, up.focused, 0);
+            theme_button(688, by + 12, 152, 38, "RELEASES", C_PAPER, C_INK, g.focused, 0);
+            if (up.activate)
+                app_start_upgrade(a);
+            if (g.activate)
+                SDL_OpenURL(UPDATE_PAGE);
+        } else {
+            It g = item(660, by + 12, 180, 38);
+            theme_button(660, by + 12, 180, 38, "RELEASES PAGE", C_PAPER, C_INK, g.focused, 0);
+            if (g.activate)
+                SDL_OpenURL(UPDATE_PAGE);
+        }
     }
 }
 
@@ -1713,15 +1745,51 @@ static void draw_about(void)
     }
     y += 54;
     {
-        It u = item(x, y, 300, 38);
-        theme_button(x, y, 300, 38, a->updates == 1 ? "UPDATE CHECKS: ON" : "UPDATE CHECKS: OFF", a->updates == 1 ? C_YELLOW : C_PAPER,
-                     C_INK, u.focused, 0);
-        kit_text_wrap(FONT_BODY, 14, x + 314, y + 1, PR - x - 324, 18,
-                      app_update_available(a) ? "A new version is out: the home screen has the link."
-                                              : "Once a day, asks GitHub for the newest version. Never downloads anything.",
-                      C_INK_DIM, 1);
+        int ph = UPD_IDLE;
+        uint64_t done = 0, total = 0;
+        char st[160], note[200];
+        int busy, avail = app_update_available(a), can_up = update_can_upgrade(&a->upd);
+        It u = item(x, y, 250, 38);
+        It chk = item(x + 262, y, 160, 38);
+        update_snapshot(&a->upd, &ph, &done, &total, st, sizeof st);
+        busy = (ph == UPD_CHECKING || ph == UPD_DOWNLOADING || ph == UPD_VERIFYING || ph == UPD_APPLYING ||
+                ph == UPD_READY_TO_QUIT);
+        theme_button(x, y, 250, 38, a->updates == 1 ? "AUTO-CHECK: ON" : "AUTO-CHECK: OFF",
+                     a->updates == 1 ? C_YELLOW : C_PAPER, C_INK, u.focused, 0);
+        theme_button(x + 262, y, 160, 38, ph == UPD_CHECKING ? "CHECKING..." : "CHECK NOW", C_CYAN, C_INK, chk.focused,
+                     busy);
+        if (avail && can_up) {
+            It up = item(x + 434, y, 186, 38);
+            theme_button(x + 434, y, 186, 38, "UPGRADE NOW", C_GREEN, C_INK, up.focused, busy);
+            if (up.activate && !busy)
+                app_start_upgrade(a);
+        }
         if (u.activate)
             app_set_updates(a, a->updates != 1);
+        if (chk.activate && !busy)
+            app_check_updates_now(a);
+        y += 48;
+        if (ph == UPD_DOWNLOADING || ph == UPD_VERIFYING || ph == UPD_APPLYING || ph == UPD_READY_TO_QUIT) {
+            float frac = (total > 0 && done <= total) ? (float)((double)done / (double)total)
+                         : (ph == UPD_VERIFYING || ph == UPD_APPLYING || ph == UPD_READY_TO_QUIT) ? 1.0f
+                                                                                                  : 0.0f;
+            kit_text(FONT_BODY, 15, x, y, st[0] ? st : "Upgrading...", C_INK, 1, ALIGN_LEFT);
+            kit_rect(x, y + 24, PR - x - 20, 14, C_PAPER, 1);
+            if (frac > 0.0f)
+                kit_rect(x, y + 24, (PR - x - 20) * frac, 14, C_GREEN, 1);
+            kit_frame(x, y + 24, PR - x - 20, 14, 2, C_INK, 1);
+        } else {
+            if (st[0])
+                snprintf(note, sizeof note, "%s", st);
+            else if (avail)
+                snprintf(note, sizeof note, "Version %s is available! Click UPGRADE NOW (SHA-256 verified) or open Releases.",
+                         a->update_tag);
+            else if (a->update_tag[0])
+                snprintf(note, sizeof note, "Up to date (version " LAUNCHER_VERSION "). Auto-check asks GitHub once a day; upgrades only run when you click UPGRADE NOW.");
+            else
+                snprintf(note, sizeof note, "Click CHECK NOW anytime. Auto-check asks GitHub once a day; nothing downloads unless you click UPGRADE NOW.");
+            kit_text_wrap(FONT_BODY, 14, x, y, PR - x - 20, 18, note, ph == UPD_ERROR ? C_RED : C_INK_DIM, 1);
+        }
     }
 }
 

@@ -63,6 +63,7 @@ endfunction()
 add_library(btdd_core STATIC
     src/rom/rom.c
     src/rom/sha1.c
+    src/rom/sha256.c
     src/runtime/cpu.c
     src/runtime/fm2.c
     src/nes/ppu.c
@@ -106,6 +107,19 @@ endif()
 add_executable(m15_test tests/m15/m15_test.c)
 target_link_libraries(m15_test PRIVATE btdd_game)
 btdd_warnings(m15_test)
+
+# Launcher Check & Upgrade unit test (no SDL, no ROM: SHA-256, host allowlist, JSON release parser, Zip-Slip guard)
+add_executable(update_test tests/update/update_test.c src/launcher/update.c src/launcher/unzip.c src/platform/http_get.c)
+target_include_directories(update_test PRIVATE src src/launcher)
+target_compile_definitions(update_test PRIVATE BTDD_UPDATE_NO_SDL)
+target_link_libraries(update_test PRIVATE btdd_core)
+if(WIN32)
+    target_link_libraries(update_test PRIVATE winhttp)
+endif()
+btdd_warnings(update_test)
+if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(update_test PRIVATE -Wno-format-truncation)
+endif()
 
 # Display layer without SDL: picture from the PPU, palette, PNG, M10 HD packs (M2/M10)
 add_library(btdd_screen STATIC

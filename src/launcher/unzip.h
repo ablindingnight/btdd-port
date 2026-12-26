@@ -11,4 +11,8 @@ int unzip_first_nes(const uint8_t *zip, size_t len, uint8_t **out, size_t *out_l
 /* number of *.nes entries in the zip, or -1 if it is not a readable zip */
 int unzip_count_nes(const uint8_t *zip, size_t len);
 
+/* Extract all files in a zip archive into dest_dir (creates subdirectories; rejects path traversal).
+ * Returns number of extracted files (>= 0) on success, or < 0 on error. */
+int unzip_extract_all(const uint8_t *zip, size_t len, const char *dest_dir);
+
 #endif

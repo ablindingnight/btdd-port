@@ -251,9 +251,13 @@ int main(int argc, char **argv)
     console_setup(want_console); /* GUI program: print to the starting terminal (or --console) */
     if (update_arg && !update_arg[0]) {
         static Update u;
-        update_start(&u);
+        update_init(&u, ".");
+        update_start(&u, 1);
         update_wait(&u);
-        printf("ours: %s\ntag: %s\nnewer: %d\n", LAUNCHER_VERSION, u.tag[0] ? u.tag : "(none)", update_newer(u.tag, LAUNCHER_VERSION));
+        printf("ours: %s\ntag: %s\nnewer: %d\nasset: %s\nsha256: %s\n", LAUNCHER_VERSION,
+               u.tag[0] ? u.tag : "(none)", update_newer(u.tag, LAUNCHER_VERSION),
+               u.rel.asset_name[0] ? u.rel.asset_name : "(none)",
+               u.rel.asset_sha256[0] ? u.rel.asset_sha256 : "(sums-fallback)");
         return u.tag[0] ? 0 : 1;
     }
     if (update_arg) { /* what the update check makes of a release JSON (tests feed canned files: no network) */

@@ -1,8 +1,15 @@
 /* Minimal .zip reader for the launcher: finds the first *.nes entry and returns its bytes. Supports "stored"
  * and "deflate" entries (RFC 1951, a small decoder written for this project). No encryption, no zip64. */
 #include "unzip.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <direct.h>
+#else
+#include <sys/stat.h>
+#include <sys/types.h>
+#endif
 
 /* ---------- inflate ---------- */
 typedef struct Bits {
@@ -328,4 +335,145 @@ int unzip_count_nes(const uint8_t *zip, size_t len)
         i += 46 + nlen + xlen + clen;
     }
     return count;
+}
+
+static void mk_dir_one(const char *p)
+{
+#ifdef _WIN32
+    (void)_mkdir(p);
+#else
+    (void)mkdir(p, 0755);
+#endif
+}
+
+static void mk_dir_all(const char *path)
+{
+    char tmp[1024];
+    size_t i, n = strlen(path);
+    if (!n || n >= sizeof tmp)
+        return;
+    memcpy(tmp, path, n + 1);
+    for (i = 1; i < n; i++) {
+        if (tmp[i] == '/' || tmp[i] == '\\') {
+            char sav = tmp[i];
+            if (i == 2 && tmp[1] == ':')
+                continue;
+            tmp[i] = 0;
+            mk_dir_one(tmp);
+            tmp[i] = sav;
+        }
+    }
+    mk_dir_one(tmp);
+}
+
+static int safe_rel_entry(const uint8_t *nm, size_t nlen, char *rel, size_t cap)
+{
+    size_t i, seg_start = 0;
+    if (!nlen || nlen + 1 > cap)
+        return 0;
+    if (nm[0] == '/' || nm[0] == '\\')
+        return 0;
+    for (i = 0; i < nlen; i++) {
+        uint8_t c = nm[i];
+        if (c == 0 || c == ':')
+            return 0;
+        if (c == '/' || c == '\\') {
+            if (i - seg_start == 2 && nm[seg_start] == '.' && nm[seg_start + 1] == '.')
+                return 0;
+            rel[i] = '/';
+            seg_start = i + 1;
+        } else {
+            rel[i] = (char)c;
+        }
+    }
+    if (nlen - seg_start == 2 && nm[seg_start] == '.' && nm[seg_start + 1] == '.')
+        return 0;
+    rel[nlen] = 0;
+    return 1;
+}
+
+int unzip_extract_all(const uint8_t *zip, size_t len, const char *dest_dir)
+{
+    size_t eocd, i, cd, n_entries, k;
+    int extracted = 0;
+    if (!zip || !dest_dir || !dest_dir[0] || len < 22)
+        return -1;
+    for (eocd = len - 22;; eocd--) {
+        if (rd32(zip + eocd) == 0x06054b50)
+            break;
+        if (eocd == 0 || len - eocd > 22 + 65535)
+            return -1;
+    }
+    n_entries = rd16(zip + eocd + 10);
+    if (n_entries > 512)
+        return -1;
+    cd = rd32(zip + eocd + 16);
+    mk_dir_all(dest_dir);
+    for (i = cd, k = 0; k < n_entries; k++) {
+        uint32_t method, csize, usize, nlen, xlen, clen, lho;
+        char rel[512], full[1024], parent[1024];
+        size_t data, got = 0;
+        char *slash;
+        if (i + 46 > len || rd32(zip + i) != 0x02014b50)
+            return -1;
+        method = rd16(zip + i + 10);
+        csize = rd32(zip + i + 20);
+        usize = rd32(zip + i + 24);
+        nlen = rd16(zip + i + 28);
+        xlen = rd16(zip + i + 30);
+        clen = rd16(zip + i + 32);
+        lho = rd32(zip + i + 42);
+        if (i + 46 + nlen > len)
+            return -1;
+        if (!safe_rel_entry(zip + i + 46, nlen, rel, sizeof rel))
+            return -3; /* path traversal or unsafe entry */
+        if (snprintf(full, sizeof full, "%s/%s", dest_dir, rel) >= (int)sizeof full)
+            return -1;
+        if (rel[nlen - 1] == '/') {
+            mk_dir_all(full);
+        } else {
+            FILE *fp;
+            uint8_t *buf = NULL;
+            if (usize > 64u * 1024u * 1024u)
+                return -2;
+            if ((size_t)lho + 30 > len || rd32(zip + lho) != 0x04034b50)
+                return -1;
+            data = (size_t)lho + 30 + rd16(zip + lho + 26) + rd16(zip + lho + 28);
+            if (data + csize > len)
+                return -1;
+            snprintf(parent, sizeof parent, "%s", full);
+            slash = strrchr(parent, '/');
+            if (slash) {
+                *slash = 0;
+                mk_dir_all(parent);
+            }
+            if (usize > 0) {
+                buf = (uint8_t *)malloc(usize);
+                if (!buf)
+                    return -1;
+                if (method == 0 && csize == usize) {
+                    memcpy(buf, zip + data, usize);
+                    got = usize;
+                } else if (method != 8 || inflate_raw(zip + data, csize, buf, usize, &got) != 0 || got != usize) {
+                    free(buf);
+                    return -2;
+                }
+            }
+            fp = fopen(full, "wb");
+            if (!fp) {
+                free(buf);
+                return -1;
+            }
+            if (got > 0 && fwrite(buf, 1, got, fp) != got) {
+                fclose(fp);
+                free(buf);
+                return -1;
+            }
+            fclose(fp);
+            free(buf);
+            extracted++;
+        }
+        i += 46 + nlen + xlen + clen;
+    }
+    return extracted;
 }
