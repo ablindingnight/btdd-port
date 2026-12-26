@@ -402,6 +402,27 @@ static void test_wideplay(const Fm2 *m1p)
     snprintf(text, sizeof text, "wideplay: walking into left margin reached sx=%d (<=-50)", min_wx_after_left);
     check(min_wx_after_left <= -50, text);
 
+    /* Verify floating score popup ($30) and dying enemy ($A3F8) survive in the right 16:9 margin */
+    {
+        int cam_b = b.ram[0x8D] | (b.ram[0x8E] << 8);
+        int margin_wx = cam_b + 280;
+        b.ram[0x03C2 + 5] = 0x30u; /* floating score popup */
+        b.ram[0x03D1 + 5] = 0x04u; /* "1000" */
+        b.ram[0x03FE + 5] = (uint8_t)(margin_wx & 0xFF);
+        b.ram[0x03EF + 5] = (uint8_t)((margin_wx >> 8) & 0xFF);
+        b.ram[0x04A3 + 5] = 0x80u; /* marked off-screen by 4:3NES bounds */
+        b.ram[0x04DF + 5] = 0x10u; /* 16 frames remaining */
+        b.ram[0x041C + 5] = 0x90u;
+        b.ram[0x040D + 5] = 0x00u;
+        for (f = 0; f < 4; f++) {
+            b.ram[0xA9] = 0x1E;
+            nes_set_pads(&b, 0, 0);
+            nes_run_frame(&b);
+        }
+        check(b.ram[0x03C2 + 5] == 0x30u, "wideplay: floating score popup stays alive inside right 16:9 margin");
+        b.ram[0x03C2 + 5] = 0x00u;
+    }
+
     /* Walk back into the right margin, then toggle widescreen OFF: player must snap cleanly back inside 4:3 */
     for (f = 0; f < 200; f++) {
         b.ram[0xA9] = 0x1E;

@@ -270,12 +270,34 @@ static void wideplay_despawn_offscreen(Nes *nes, Cpu *cpu, int value)
     }
 }
 
+/* MOD_BEFORE for Bank 0 `lda ent_flags_4a3,x; bmi ...` off-screen checks ($A627, $A95D, $BEC4, $F5EE, $F641):
+ * while the entity is still visible inside the 424px widescreen viewport, clear CPU N flag so the
+ * `bmi` branch treats it as on-screen (preventing premature despawn, mid-air Walker death, knockback
+ * cutoff, and Abobo boss margin teleport/early clear). Once it genuinely exits the 424px viewport,
+ * N stays set and the original 6502 branch runs unmodified. */
+static void wideplay_clear_offscreen_n(Nes *nes, Cpu *cpu, int value)
+{
+    uint8_t slot = cpu->x;
+    (void)value;
+    if (!(cpu->p & CPU_N))
+        return;
+    if (slot >= 15u)
+        slot = nes->ram[RAM_CUR_SLOT];
+    if (slot < 15u && entity_in_wide_view(nes, slot))
+        cpu->p &= (uint8_t)~CPU_N;
+}
+
 static const ModHook hooks[] = {
     {0, 0x9C89, MOD_REPLACE, wideplay_clamp_x, 42},
     {0, 0x8681, MOD_BEFORE, wideplay_saturate_pos_x, 0},
     {0, 0x91BA, MOD_REPLACE, wideplay_score_popup, 18},
     {0, 0xA3F8, MOD_REPLACE, wideplay_enemy_death, 45},
     {0, 0xDFCF, MOD_REPLACE, wideplay_despawn_offscreen, 18},
+    {0, 0xA627, MOD_BEFORE, wideplay_clear_offscreen_n, 0},
+    {0, 0xA95D, MOD_BEFORE, wideplay_clear_offscreen_n, 0},
+    {0, 0xBEC4, MOD_BEFORE, wideplay_clear_offscreen_n, 0},
+    {0, 0xF5EE, MOD_BEFORE, wideplay_clear_offscreen_n, 0},
+    {0, 0xF641, MOD_BEFORE, wideplay_clear_offscreen_n, 0},
 };
 
 const ModDef mod_wideplay = {

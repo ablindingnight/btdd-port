@@ -22,6 +22,33 @@ static int g_pure_count = 0;
 static uint64_t g_stat_c_calls = 0;
 static uint64_t g_stat_far_calls = 0;
 static const uint8_t *g_mod_watch_map = NULL;
+static uint8_t g_entry_watched[2048];
+static int g_entry_watch_ready = 0;
+
+static void rebuild_entry_watch(void)
+{
+    int i, total = m15_rout_count + m15_extra_hook_count;
+    memset(g_entry_watched, 0, sizeof g_entry_watched);
+    if (!g_mod_watch_map) {
+        g_entry_watch_ready = 1;
+        return;
+    }
+    if (total > (int)(sizeof g_entry_watched))
+        total = (int)(sizeof g_entry_watched);
+    for (i = 0; i < total; i++) {
+        const M15RoutInfo *ri = (i < m15_rout_count) ? &m15_routs[i] : &m15_extra_hooks[i - m15_rout_count];
+        uint32_t a, end = ri->end >= ri->start ? (uint32_t)ri->end : (uint32_t)ri->start;
+        if (ri->start < 0x8000u)
+            continue;
+        for (a = ri->start; a <= end; a++) {
+            if (g_mod_watch_map[a]) {
+                g_entry_watched[i] = 1;
+                break;
+            }
+        }
+    }
+    g_entry_watch_ready = 1;
+}
 
 static inline const M15RoutInfo *get_rout_info(int eid)
 {
@@ -140,11 +167,25 @@ static inline int is_mod_watched(const Cpu *c, uint16_t addr)
     return 0;
 }
 
+static inline int is_entry_mod_watched(const Cpu *c, int eid, uint16_t addr)
+{
+    if (is_mod_watched(c, addr))
+        return 1;
+    if (g_mod_watch_map && eid >= 0 && eid < (int)(sizeof g_entry_watched)) {
+        if (!g_entry_watch_ready)
+            rebuild_entry_watch();
+        if (g_entry_watched[eid])
+            return 1;
+    }
+    return 0;
+}
+
 int m15_call_if_watched(M6 *m, uint16_t addr)
 {
     Nes *nes = (Nes *)m->ctx;
     Cpu *c = &nes->cpu;
-    if (!is_mod_watched(c, addr))
+    int eid = (addr >= 0x8000u) ? g_entry_id[nes->prg_bank & 7][addr - 0x8000u] : -1;
+    if (!is_entry_mod_watched(c, eid, addr))
         return 0;
     sync_to_cpu(m, c);
     cpu_call(c, addr, 2000000);
@@ -164,7 +205,7 @@ void m6_call(M6 *m, uint16_t addr)
             if ((ri->flags & M15_FLAG_HAS_C) && ri->fn &&
                 (ri->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE)) &&
                 !(ri->flags & M15_FLAG_POLLS_2002) &&
-                !is_mod_watched(c, addr)) {
+                !is_entry_mod_watched(c, eid, addr)) {
                 g_stat_c_calls++;
                 ri->fn(m);
                 return;
@@ -197,7 +238,7 @@ void far_call(M6 *m, uint8_t bank_index, uint8_t slot)
     if (fn && bank_index < 0x18u && rom_read(nes->rom, caller_bank, 0xFFCB) == 0xA9u &&
         (get_rout_info(eid)->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE)) &&
         !(get_rout_info(eid)->flags & M15_FLAG_POLLS_2002) &&
-        !is_mod_watched(&nes->cpu, target_pc)) {
+        !is_entry_mod_watched(&nes->cpu, eid, target_pc)) {
         uint8_t saved_13 = nes->ram[0x13];
         uint8_t saved_34 = (uint8_t)caller_bank;
         nes->ram[0x34] = saved_34;
@@ -248,6 +289,8 @@ static int on_m15_hook(void *ctx, Cpu *cpu)
     bank = nes->prg_bank & 7;
     eid = g_entry_id[bank][pc - 0x8000u];
     if (eid < 0)
+        return 0;
+    if (is_entry_mod_watched(cpu, eid, pc))
         return 0;
     ri = get_rout_info(eid);
     if (!(ri->flags & M15_FLAG_HAS_C) || !ri->fn)
@@ -348,6 +391,9 @@ void m15_set_mode(int mode)
 void m15_set_mod_watch(const uint8_t *pc_map)
 {
     g_mod_watch_map = pc_map;
+    g_entry_watch_ready = 0;
+    if (g_tables_ready)
+        rebuild_entry_watch();
 }
 
 int m15_routine_count(void)

@@ -393,17 +393,22 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
 #define REC_HI_ENEMY 0xC244
 #define REC_LO_ALT 0xC2F6
 #define REC_HI_ALT 0xC319
-#define REC_MAX_STD 0xB2
+#define REC_MAX_PLAYER 0xB2
+#define REC_MAX_ENEMY 0xFF
 #define REC_MAX_ALT 0x23
 #define CHAR_PALETTE 0x8EBF
 #define CHAR_FACE_PALETTE 0x8138
 #define SPECIAL_ENT_TABLE 0x8041
 #define SCORE_POPUP_TABLE 0x83A6
+#define SPARK_TILE_TABLE 0x8B26
+#define SPARK_OFFSET_TABLE 0x8E9F
+#define WEAPON_OFFSET_TABLE 0xA4F6
 
 /* Bank 6 $8041,y + $AA jump table:
  *   $00 = standard metasprite ($8C15), $24 = standard metasprite + diagonal clip ($80CE)
+ *   $09 = radial 8-dot hit sparks / starburst / boss debris ($80B3 -> $8B37)
  *   $0C = 3-tile horizontal score popup & 1UP ($80B6 -> $8359)
- *   $09 = special hit-spark / thrown-object drawer ($80B3 -> $8B37; NOT a score popup or $C093 metasprite!) */
+ *   $12 = single tile + $DD shadow ($80BC -> $87E3) */
 static int is_standard_metasprite_type(const Nes *n, uint8_t ent_type)
 {
     uint8_t spec = B6(n, SPECIAL_ENT_TABLE + ent_type);
@@ -466,6 +471,71 @@ static void draw_score_popup_raw(const Nes *n, uint8_t id, int ox, int sy, int w
         draw_tile_in_margin(&n->ppu, NULL, tile, x0 + k * 8, sy + 1, 0x02, 2, win_x, clip_mode, hide_left8, out,
                             widened, bg_opaque);
     }
+}
+
+/* Bank 6 $8B37 (draw_entity_sprite, spec $09): 8-dot radial hit sparks / starburst / boss debris */
+static void draw_radial_sparks_raw(const Nes *n, int slot, int ox, int sy_ground, int win_x, int clip_mode,
+                                   int hide_left8, uint8_t out[PPU_H][WIDE_W], const uint8_t *widened,
+                                   const uint8_t *bg_opaque)
+{
+    int phase = n->ram[0x0B] & 1;
+    int r = (int)n->ram[0x04DF + slot];
+    uint8_t stg = n->ram[0x10];
+    uint8_t attr = 0x02;
+    uint8_t tile;
+    int tbl_off, k;
+
+    if (stg == 0x04) {
+        int tidx = ((int)n->ram[0x0593 + slot] >> 4) + 1;
+        attr = (uint8_t)((n->ram[0x1A] + r + slot) & 0x03);
+        tile = B6(n, SPARK_TILE_TABLE + (tidx <= 16 ? tidx : 16));
+    } else if (stg == 0x03 && n->ram[0xC7] == 0x01) {
+        attr = (uint8_t)((n->ram[0x1A] & 0xC0u) + 0x03u);
+        phase = slot & 1;
+        tile = (uint8_t)((slot & 3) + 0x99);
+    } else {
+        tile = B6(n, SPARK_TILE_TABLE);
+    }
+
+    if (phase) {
+        int half = r >> 1;
+        int qtr = half >> 1;
+        int c = half & 1;
+        r = (qtr + half + c) & 0xFF;
+        tbl_off = 0x10;
+    } else {
+        tbl_off = 0x00;
+    }
+
+    for (k = 0; k < 8; k++) {
+        uint8_t bx = B6(n, SPARK_OFFSET_TABLE + tbl_off + k * 2);
+        uint8_t by = B6(n, SPARK_OFFSET_TABLE + tbl_off + k * 2 + 1);
+        int dx = 0, dy = 0;
+        if (bx) {
+            int mag = (bx & 1) ? (r >> 1) : r;
+            dx = (bx & 0x80) ? -mag : mag;
+        }
+        if (by) {
+            int mag = (by & 1) ? (r >> 1) : r;
+            dy = (by & 0x80) ? -mag : mag;
+        }
+        draw_tile_in_margin(&n->ppu, NULL, tile, ox + dx, sy_ground + dy + 1, attr, attr & 3, win_x, clip_mode,
+                            hide_left8, out, widened, bg_opaque);
+    }
+}
+
+/* Bank 6 $87E3 (load_entity_sprite_data, spec $12): single sprite tile + $DD shadow */
+static void draw_single_tile_shadow_raw(const Nes *n, int slot, int ox, int sy_ground, int sy_anchor, int win_x,
+                                        int clip_mode, int hide_left8, uint8_t out[PPU_H][WIDE_W],
+                                        const uint8_t *widened, const uint8_t *bg_opaque)
+{
+    uint8_t tile = n->ram[0x04DF + slot];
+    uint8_t attr = (uint8_t)(n->ram[0x04A3 + slot] & 0x03u);
+    draw_tile_in_margin(&n->ppu, NULL, 0xDD, ox, sy_ground + 1, 0x00, 0, win_x, clip_mode, hide_left8, out, widened,
+                        bg_opaque);
+    if (sy_anchor >= 0 && sy_anchor < 248)
+        draw_tile_in_margin(&n->ppu, NULL, tile, ox, sy_anchor + 1, attr, attr & 3, win_x, clip_mode, hide_left8, out,
+                            widened, bg_opaque);
 }
 
 static void draw_entity_shadow_raw(const Nes *n, int ox, int sy_ground, uint8_t height, uint8_t flags, int win_x,
@@ -580,6 +650,19 @@ static uint16_t draw_entity_group(const Nes *n, int slot, uint8_t id, int flags,
     return rec;
 }
 
+static int oam_has_near(const uint8_t oam[256], int sx, int sy)
+{
+    int i;
+    for (i = 4; i < 256; i += 4) { /* skip sprite 0 (HUD split) */
+        int oy = (int)oam[i], ox = (int)oam[i + 3];
+        if (oy >= 0xEF)
+            continue;
+        if (ox >= sx - 20 && ox <= sx + 20 && oy >= sy - 24 && oy <= sy + 24)
+            return 1;
+    }
+    return 0;
+}
+
 static void draw_entity_raw(const Nes *n, int slot, uint8_t etype, uint8_t id, uint8_t flags_in, uint8_t char_id,
                             int ox, int sy, int win_x, int clip_mode, int clamp_edges, int hide_left8,
                             uint8_t out[PPU_H][WIDE_W], const uint8_t *widened, const uint8_t *bg_opaque)
@@ -594,21 +677,25 @@ static void draw_entity_raw(const Nes *n, int slot, uint8_t etype, uint8_t id, u
         if (id >= REC_MAX_ALT)
             return;
         rec = (uint16_t)(B6(n, REC_LO_ALT + id) | B6(n, REC_HI_ALT + id) << 8);
-    } else {
-        if (id >= REC_MAX_STD)
+    } else if (slot < 2) {
+        if (id >= REC_MAX_PLAYER)
             return;
-        rec = slot < 2 ? (uint16_t)(B6(n, REC_LO_PLAYER + id) | B6(n, REC_HI_PLAYER + id) << 8)
-                       : (uint16_t)(B6(n, REC_LO_ENEMY + id) | B6(n, REC_HI_ENEMY + id) << 8);
+        rec = (uint16_t)(B6(n, REC_LO_PLAYER + id) | B6(n, REC_HI_PLAYER + id) << 8);
+    } else {
+        if (id >= REC_MAX_ENEMY)
+            return;
+        rec = (uint16_t)(B6(n, REC_LO_ENEMY + id) | B6(n, REC_HI_ENEMY + id) << 8);
     }
     if (rec < 0x8000 || rec > 0xFFFB)
         return;
     ax = flip ? ox + B6(n, rec) - 7 : ox - B6(n, rec);
     /* Bank 6 @L8D6D..@L8D7E early-culls any entity whose 8-bit anchor wraps outside [0, 256) (e.g. a
-     * left-facing enemy at sx=248..255 whose flipped anchor exceeds 255). When that happens the NES PPU
-     * drew nothing at all, so allow margin rendering to complete its tiles across the x=256 boundary. */
+     * left-facing enemy at sx=248..255 whose flipped anchor exceeds 255). When that happens AND the NES
+     * PPU actually drew nothing in OAM at this spot, allow margin rendering to complete its tiles across
+     * the x=256 boundary (preventing both chopped limbs AND 1-frame double images). */
     if (clamp_edges && clip_mode == 0) {
         int nes_ax = ax - win_x;
-        if (nes_ax < 0 || nes_ax >= PPU_W)
+        if ((nes_ax < 0 || nes_ax >= PPU_W) && !oam_has_near(n->ppu.oam, ox - win_x, sy))
             clip_mode = 2;
     }
     ay = sy + (int8_t)B6(n, rec + 1);
@@ -619,6 +706,45 @@ static void draw_entity_raw(const Nes *n, int slot, uint8_t etype, uint8_t id, u
     if (slot < 2 && (id == 0x1A || id == 0x1E) && next_rec >= 0x8000)
         draw_entity_group(n, slot, id, flags, flip, char_id, ax, ay, base, next_rec, win_x, clip_mode, hide_left8,
                           out, widened, bg_opaque);
+}
+
+/* Bank 6 @L8C38..@L8CF8: held weapon / stick / dynamite overlay for players (ent_flags_4b2 & 0x20) */
+static void draw_player_weapon_raw(const Nes *n, int slot, uint8_t id, uint8_t flags_in, uint8_t char_id, int ox,
+                                   int sy, int win_x, int clip_mode, int clamp_edges, int hide_left8,
+                                   uint8_t out[PPU_H][WIDE_W], const uint8_t *widened, const uint8_t *bg_opaque)
+{
+    uint8_t wtype, attr, tile;
+    uint16_t tbl;
+    int flip, y_start, k;
+    if (slot >= 2 || !(n->ram[0x04B2 + slot] & 0x20u) || !id)
+        return;
+    if (id >= 0x26 && id < 0x29) {
+        draw_entity_raw(n, slot, 0, (uint8_t)((id - 0x26) + 0xAD), flags_in, char_id, ox, sy, win_x, clip_mode,
+                        clamp_edges, hide_left8, out, widened, bg_opaque);
+        return;
+    }
+    wtype = n->ram[0x05B9 + slot];
+    attr = (uint8_t)((flags_in & 0x60u) | 0x02u);
+    flip = (flags_in & 0x40u) != 0;
+    tile = 0xDA;
+    if ((id >= 0x68 && id < 0x70) || (id >> 1) == 0x53 || (id >> 1) == 0x2C)
+        tile = 0xBB;
+    y_start = 0;
+    if (wtype == 0x35) {
+        tile = (tile >= 0xD0) ? 0x8B : 0x8E;
+        y_start = 2;
+    }
+    tbl = (uint16_t)(WEAPON_OFFSET_TABLE + (unsigned)id * 4u);
+    if (tbl < 0x8000u || tbl > 0xFFFCu)
+        return;
+    for (k = y_start; k < 4; k += 2) {
+        int8_t dx = (int8_t)B6(n, tbl + k);
+        int8_t dy = (int8_t)B6(n, tbl + k + 1);
+        int tx = flip ? (ox - 7 - (int)dx) : (ox + (int)dx);
+        int ty = sy + (int)dy + 1;
+        draw_tile_in_margin(&n->ppu, NULL, tile, tx, ty, attr, attr & 3, win_x, clip_mode, hide_left8, out, widened,
+                            bg_opaque);
+    }
 }
 
 static int entity_screen_y(const Nes *n, int slot, int camy)
@@ -744,23 +870,38 @@ static int draw_margin_sprites(WideState *ws, const Nes *n, uint8_t out[PPU_H][W
             uint8_t spec = (slot < 2) ? 0x00 : B6(n, SPECIAL_ENT_TABLE + etype);
             uint8_t eflags = n->ram[0x04A3 + slot];
             uint8_t st575 = n->ram[0x0575 + slot];
-            int clip_mode = (ws->clamp_edges && (eflags & 0x80u) && sx >= -48 && sx < PPU_W + 48) ? 2 : 0;
+            int clip_mode;
             /* Honor bank 6 @L8101..@L810E invulnerability / death blink skip */
             if (spec == 0x00 && ((st575 & 0x80u) ? ((st575 >> 3) & 1u) : (st575 >= 0x20u && (st575 & 1u))))
                 continue;
             sy_ground = entity_screen_y(n, slot, camy) + ddy;
             sy_anchor = sy_ground - (int)n->ram[0x0476 + slot];
+            clip_mode = (ws->clamp_edges && (eflags & 0x80u) && sx >= -48 && sx < PPU_W + 48 &&
+                         !oam_has_near(n->ppu.oam, sx, sy_anchor))
+                            ? 2
+                            : 0;
             if (spec == 0x0C) {
                 /* Bank 6 $80B6 -> $8359: floating score popups (100..5000) & 1UP */
-                if (ws->clamp_edges && (sx < 12 || sx >= PPU_W - 12))
+                if (ws->clamp_edges && (sx < 12 || sx >= PPU_W - 12) && !oam_has_near(n->ppu.oam, sx, sy_anchor))
                     clip_mode = 2;
                 draw_score_popup_raw(n, n->ram[0x03D1 + slot], ox, sy_anchor, win_x, clip_mode, hide_left8, out,
                                      widened, bg_opaque);
+            } else if (spec == 0x09) {
+                /* Bank 6 $80B3 -> $8B37: radial 8-dot hit sparks / starburst / boss debris */
+                draw_radial_sparks_raw(n, slot, ox, sy_ground, win_x, clip_mode, hide_left8, out, widened, bg_opaque);
+            } else if (spec == 0x12) {
+                /* Bank 6 $80BC -> $87E3: single sprite tile + $DD shadow */
+                draw_single_tile_shadow_raw(n, slot, ox, sy_ground, sy_anchor, win_x, clip_mode, hide_left8, out,
+                                            widened, bg_opaque);
             } else if (spec == 0x00 || spec == 0x24) {
                 draw_entity_shadow_raw(n, ox, sy_ground, n->ram[0x0476 + slot], eflags, win_x, clip_mode, hide_left8,
                                        out, widened, bg_opaque);
                 draw_entity_raw(n, slot, etype, n->ram[0x03D1 + slot], eflags, n->ram[0x05F0 + slot], ox, sy_anchor,
                                 win_x, clip_mode, ws->clamp_edges, hide_left8, out, widened, bg_opaque);
+                if (slot < 2)
+                    draw_player_weapon_raw(n, slot, n->ram[0x03D1 + slot], eflags, n->ram[0x05F0 + slot], ox,
+                                           sy_anchor, win_x, clip_mode, ws->clamp_edges, hide_left8, out, widened,
+                                           bg_opaque);
             } else {
                 continue; /* custom OAM drawer in bank 6 ($8041 != 0): $03D1 is not a $C093 metasprite ID */
             }

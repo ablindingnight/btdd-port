@@ -7034,6 +7034,8 @@ void b0_clear_entity_flag_and_calc_x_distance(M6 *m)
 
 /* handle_entity_hit_response (bank 0 $A8C9-$A9AA) */
 void b0_handle_entity_hit_response(M6 *m) {
+    if (m15_call_if_watched(m, 0xA8C9u))
+        return;
     RAM(tmp_1c) = m->a;
     RAM(tmp_1e) = m->a;
 
@@ -11292,6 +11294,8 @@ void b0_handle_player_action_state_and_entity_logic(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
+    if (m15_call_if_watched(m, 0xBEAEu))
+        return;
     a = RAM(ent_state_575 + x);
     z = (a == 0);
     n = (a >> 7) & 1;
@@ -21876,6 +21880,8 @@ void b0_update_stage1_ship_entity_state(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
+    if (m15_call_if_watched(m, 0xF5CEu))
+        return;
     RAM(tmp_c7)++;
     a = RAM(ent_sprite_frame + x);
     tmp = 0xD7;
@@ -24342,6 +24348,8 @@ L_a4dc:
 void b0_loc_a5ee(M6 *m)
 {
     uint8_t a, x = m->x, y, c = m->c;
+    if (m15_call_if_watched(m, 0xA5EEu))
+        return;
     a = RAM(lives_or_score);
     c = (a >= 0x06u) ? 1u : 0u;
     if (a == 0x06u) {
