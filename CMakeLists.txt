@@ -191,6 +191,7 @@ add_library(btdd_mods STATIC
     src/mods/mod_lagfix.c
     src/mods/mod_softlockfix.c
     src/mods/mod_wide.c
+    src/mods/mod_wideplay.c
     src/mods/mod_cheats.c
 )
 target_link_libraries(btdd_mods PUBLIC btdd_core)

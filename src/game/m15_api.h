@@ -21,6 +21,7 @@ void m6_call(M6 *m, uint16_t addr);
 uint8_t m15_get_s(M6 *m);
 uint8_t m15_rom_read(M6 *m, uint8_t bank, uint16_t addr);
 void m15_delay_cycles(M6 *m, int cycles);
+int m15_call_if_watched(M6 *m, uint16_t addr);
 
 #define M15_FLAG_HAS_C         0x01u
 #define M15_FLAG_PURE          0x02u

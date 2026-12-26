@@ -808,7 +808,6 @@ void b3_music_op_call_subroutine(M6 *m) {
     // adc #$00
     sum = (uint16_t)a + c;
     a = (uint8_t)sum;
-    c = (sum >> 8) & 1;
     RAM(music_ret_ptr_hi + m->x) = a;
 
     // lda (ptr_3d),y  (y is initial + 1)
@@ -1415,7 +1414,6 @@ LB3EA:
             uint8_t rom_val = bus_read(m, 0xB40B + y);
             uint8_t t = a + rom_val + c;
             v = ((a ^ rom_val) & (a ^ t) & 0x80) != 0;
-            c = t < a;
             a = t;
             RAM(0x0203 + x) = a;
 
@@ -1766,15 +1764,15 @@ void b3_update_hud_score_and_lives_tiles(M6 *m)
 
     /* LDX #$01; LDA $EA; ASL A; BNE keep X=1, else LDX $10 */
     x = 0x01;
-    a = RAM(0xEA);
+    a = RAM(stage5_subarea_id);
     a = (uint8_t)(a << 1);
     if (a == 0)
         x = RAM(level_load_step);
 
     /* LDA $DF; BEQ skip; INC $DF */
-    a = RAM(unknown_00df);
+    a = RAM(screen_shake_y);
     if (a != 0)
-        RAM(unknown_00df) = (uint8_t)(a + 1);
+        RAM(screen_shake_y) = (uint8_t)(a + 1);
 
     /* CLC; ADC $CF99,X; CLC; ADC $89 */
     ea = (uint16_t)(0xCF99 + x);
@@ -1949,7 +1947,7 @@ void b3_load_stage_pointer_and_process_level_load_step(M6 *m)
     RAM(unknown_00af) = a;
     m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
     b3_e_d0ed(m);
-    a = m->a; x = m->x; y = m->y; c = m->c; z = m->z; n = m->n; v = m->v;
+    a = m->a; x = m->x; y = m->y; z = m->z; n = m->n;
     b3_e_d0ed(m);
     y = m->y; c = m->c; v = m->v;
     x = RAM(area_id);

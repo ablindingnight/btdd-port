@@ -1066,7 +1066,7 @@ void b4_update_stage2_ship_camera_x_and_call_handlers(M6 *m)
             if (((0x61 + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xB400 | ((0x61 + y) & 0xFF)));
             a = bus_read(m, (uint16_t)(0xB461 + y));
         }
-        RAM(unknown_00e4) = a;
+        RAM(camera_pan_vel_x) = a;
     }
 L_B47A:
     a = RAM(camera_x_hi);
@@ -2025,7 +2025,7 @@ void b4_load_metasprite_c6c5(M6 *m) {
     // Shift lower 4 bits of field into ptr_26:ptr_26_hi via carry
     uint8_t field_val = RAM(ent_field_71c + m->y);
     uint8_t c = field_val & 1; field_val >>= 1;
-    c = field_val & 1; field_val >>= 1;
+    field_val >>= 1;
     c = field_val & 1; field_val >>= 1;
     uint8_t p26 = RAM(ptr_26);
     p26 = (p26 >> 1) | (c << 7);
@@ -2859,7 +2859,7 @@ void b4_e_b4bb(M6 *m)
 
 void b4_update_stage2_ship_scroll_gate_and_call_handler(M6 *m)
 {
-    if (RAM(0x00D7u) != 0)
+    if (RAM(hit_shake_timer) != 0)
         return;
     uint8_t c7 = RAM(tmp_c7);
     if (c7 != 0 && c7 < 0x10u) {
@@ -2919,7 +2919,7 @@ void b4_e_b7e4(M6 *m)
     }
     if (a == 0x08u) {
         /* @LB790 */
-        if (RAM(0x00EAu) == 0 && RAM(unknown_008e) == 0 && RAM(tmp_8d) < 0x40u) {
+        if (RAM(stage5_subarea_id) == 0 && RAM(unknown_008e) == 0 && RAM(tmp_8d) < 0x40u) {
             b4_sub_ab62(m);
             RAM(tmp_8d)++;
             m15_delay_cycles(m, 95);
@@ -2944,7 +2944,7 @@ void b4_e_b7e4(M6 *m)
                 RAM(unknown_008e) = 0x00u;
             }
         }
-        if (RAM(0x00EAu) != 0) {
+        if (RAM(stage5_subarea_id) != 0) {
             m6_call(m, 0xB3D8u);
             return;
         }

@@ -47,6 +47,8 @@ CONTROL_RE = re.compile(
 )
 LABEL_RE = re.compile(r'^\s*[A-Za-z_]\w*\s*:(?!:)')
 PURE_M_ASSIGN_RE = re.compile(r'^m->([cznvaxy])\s*=\s*(.+)$')
+PURE_LOCAL_FLAG_RE = re.compile(r'^([cznv])\s*=\s*(.+)$')
+LOCAL_FLAG_READ_RE = re.compile(r'(?<![.\w>])([cznv])\b')
 SIMPLE_FROM_M_RE = re.compile(r'^([A-Za-z_]\w*)\s*=\s*m->([cznvaxy])$')
 SIMPLE_TO_M_RE = re.compile(r'^m->([cznvaxy])\s*=\s*([A-Za-z_]\w*)$')
 VAR_MOD_RE = re.compile(r'\b([A-Za-z_]\w*)\s*(?:[+\-*/%&|^]|<<|>>)?=(?!=)|\b([A-Za-z_]\w*)\s*(?:\+\+|--)|(?:\+\+|--)\s*([A-Za-z_]\w*)\b|&\s*([A-Za-z_]\w*)\b')
@@ -61,7 +63,7 @@ SINGLE_DECL_RE = re.compile(
 )
 MULTI_DECL_RE = re.compile(
     r'^(\s*(?:(?:const|unsigned|signed)\s+)*(?:u?int(?:8|16|32)_t|int|unsigned|char|bool|long)\s+)'
-    r'([^;={}()\n]+)(\s*;\s*)$'
+    r'([^;{}()\n]+)(\s*;\s*)$'
 )
 
 
@@ -514,6 +516,120 @@ def eliminate_redundant_copybacks(text):
     return ''.join(new_lines), removed
 
 
+def eliminate_dead_local_flags(text):
+    """Sound intra-block backward dead-store elimination for local flag variables c/z/n/v."""
+    # Find declared local flag variables in {'c','z','n','v'} (skip if address-taken)
+    local_flags = set()
+    for m_d in re.finditer(
+        r'\b(?:u?int(?:8|16|32)_t|int|unsigned|char|bool)\s+([^;(){}\n]+);', text
+    ):
+        for part in m_d.group(1).split(','):
+            m_id = re.match(r'^\s*([cznv])\b', part)
+            if m_id:
+                local_flags.add(m_id.group(1))
+    local_flags = {f for f in local_flags if not re.search(r'&\s*' + f + r'\b', text)}
+    if not local_flags:
+        return text, 0
+
+    lines = text.splitlines(keepends=True)
+    n = len(lines)
+
+    codes = []
+    in_block = False
+    line_has_comment = []
+    is_branch_body = [False] * n
+    prev_was_unbraced = False
+
+    for i, raw in enumerate(lines):
+        code, next_block = strip_comments_line(raw.rstrip('\r\n'), in_block)
+        had_comment = (in_block or next_block or '//' in raw or '/*' in raw)
+        in_block = next_block
+        codes.append(code)
+        line_has_comment.append(had_comment)
+        stripped = code.strip()
+        if not stripped:
+            continue
+        if prev_was_unbraced:
+            is_branch_body[i] = True
+            prev_was_unbraced = False
+        if is_unbraced_ctrl_header(stripped):
+            prev_was_unbraced = True
+
+    parsed = [None] * n
+    for i in range(n):
+        c = codes[i].strip()
+        if not c or is_branch_body[i]:
+            continue
+        if line_has_comment[i]:
+            raw_no_nl = lines[i].rstrip('\r\n')
+            if '/*' in raw_no_nl and '*/' not in raw_no_nl:
+                continue
+        if (c.startswith('#') or '{' in c or '}' in c or '"' in c or "'" in c
+                or CONTROL_RE.search(c) or LABEL_RE.match(c)):
+            continue
+        stmts = split_top_level_stmts(c)
+        if stmts is not None:
+            parsed[i] = stmts
+
+    killed = set()
+    dead_flags = 0
+    new_lines = list(lines)
+
+    for i in range(n - 1, -1, -1):
+        c = codes[i].strip()
+        if not c:
+            continue
+        stmts = parsed[i]
+        if stmts is None:
+            # Bare `return;` kills all local flag variables going out of scope (unless inside unbraced ctrl)
+            if c == 'return;' and not is_branch_body[i]:
+                killed = set(local_flags)
+            else:
+                killed.clear()
+            continue
+
+        kept = []
+        changed_line = False
+        for stmt in reversed(stmts):
+            m_asgn = PURE_LOCAL_FLAG_RE.match(stmt)
+            if m_asgn:
+                fld, rhs = m_asgn.group(1), m_asgn.group(2).strip()
+                if fld in local_flags and is_side_effect_free_rhs(rhs):
+                    if fld in killed:
+                        changed_line = True
+                        dead_flags += 1
+                        continue
+                    kept.append(stmt)
+                    killed.add(fld)
+                    for r in LOCAL_FLAG_READ_RE.findall(rhs):
+                        killed.discard(r)
+                    continue
+
+            # Any other statement revives every local flag identifier it references
+            for r in LOCAL_FLAG_READ_RE.findall(stmt):
+                killed.discard(r)
+            kept.append(stmt)
+
+        if changed_line:
+            kept.reverse()
+            raw = lines[i]
+            eol = '\r\n' if raw.endswith('\r\n') else ('\n' if raw.endswith('\n') else '')
+            indent = re.match(r'^(\s*)', raw).group(1)
+            if not kept:
+                new_lines[i] = ''
+            else:
+                tail_comment = ''
+                if line_has_comment[i]:
+                    last_semi = raw.rfind(';')
+                    if last_semi != -1:
+                        after = raw[last_semi + 1:].rstrip('\r\n')
+                        if after.strip().startswith(('//', '/*')):
+                            tail_comment = after
+                new_lines[i] = indent + '; '.join(kept) + ';' + tail_comment + eol
+
+    return ''.join(new_lines), dead_flags
+
+
 def prune_write_only_locals(text):
     """Remove local variables that became write-only (never read) after dead-flag elimination."""
     removed_assigns = 0
@@ -539,10 +655,10 @@ def prune_write_only_locals(text):
             m_m = MULTI_DECL_RE.match(c)
             if m_m and ',' in m_m.group(2):
                 parts = [p.strip() for p in m_m.group(2).split(',')]
-                if all(re.match(r'^[A-Za-z_]\w*$', p) for p in parts):
-                    for p in parts:
-                        if p not in C_KEYWORDS:
-                            decl_vars.setdefault(p, []).append((i, False))
+                for p in parts:
+                    m_p = re.match(r'^([A-Za-z_]\w*)(?:\s*=\s*(?:0|1|0u|1u))?$', p)
+                    if m_p and m_p.group(1) not in C_KEYWORDS:
+                        decl_vars.setdefault(m_p.group(1), []).append((i, False))
 
         if not decl_vars:
             break
@@ -564,12 +680,15 @@ def prune_write_only_locals(text):
                     continue
                 if not var_re.search(c):
                     continue
-                # Must NOT be preceded by `.` or `->`
+                # Must NOT be preceded by `.` or `->` (only check standalone identifier uses)
+                standalone_re = re.compile(r'(?<![.\w>])' + re.escape(var) + r'\b')
+                if not standalone_re.search(c):
+                    continue
                 # Check if this entire line is a single pure assignment `var = <rhs>;`
                 m_w = pure_lhs_re.match(c)
                 if (m_w and not CONTROL_RE.search(c) and '{' not in c and '}' not in c
                         and is_side_effect_free_rhs(m_w.group(1))
-                        and not var_re.search(m_w.group(1))):
+                        and not standalone_re.search(m_w.group(1))):
                     # Also ensure previous non-empty code line isn't an unbraced control header
                     prev_idx = i - 1
                     while prev_idx >= 0 and not codes[prev_idx].strip():
@@ -581,7 +700,7 @@ def prune_write_only_locals(text):
                 else:
                     is_dead = False
                     break
-            if is_dead and wlines:
+            if is_dead:
                 dead_vars.add(var)
                 pure_write_lines[var] = wlines
 
@@ -615,7 +734,7 @@ def prune_write_only_locals(text):
                 m_m = MULTI_DECL_RE.match(codes[dline])
                 if m_m:
                     parts = [p.strip() for p in m_m.group(2).split(',')]
-                    kept = [p for p in parts if p not in dead_on_line]
+                    kept = [p for p in parts if re.match(r'^([A-Za-z_]\w*)', p).group(1) not in dead_on_line]
                     removed_decls += len(parts) - len(kept)
                     if not kept:
                         new_lines[dline] = ''
@@ -631,13 +750,14 @@ def clean_text(text, addr_to_name):
     t1, ram_syms = symbolize_ram(text, addr_to_name)
     t2, copybacks = eliminate_redundant_copybacks(t1)
     t3, dead_flags, dead_regs = eliminate_dead_m_stores(t2)
-    t4, dead_loc_w, dead_loc_d = prune_write_only_locals(t3)
+    t3b, dead_lflags = eliminate_dead_local_flags(t3)
+    t4, dead_loc_w, dead_loc_d = prune_write_only_locals(t3b)
     # Collapse 3+ consecutive blank lines down to 2
     t4 = re.sub(r'\n{3,}', '\n\n', t4)
     return t4, {
         'ram_syms': ram_syms,
         'copybacks': copybacks,
-        'dead_flags': dead_flags,
+        'dead_flags': dead_flags + dead_lflags,
         'dead_regs': dead_regs,
         'dead_loc_w': dead_loc_w,
         'dead_loc_d': dead_loc_d,

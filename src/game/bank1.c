@@ -666,8 +666,8 @@ void b1_upload_inverted_chr_tiles_817e(M6 *m)
 void b1_init_stage_entry_camera_and_players_b1(M6 *m)
 {
     uint8_t a, x, y;
-    RAM(unknown_0449) = RAM(level_id);
-    RAM(level_id) = 0xFEu;
+    RAM(unknown_0449) = RAM(stage_transition_flag);
+    RAM(stage_transition_flag) = 0xFEu;
     RAM(unknown_00c2) = 0x00u;
     bus_write(m, 0x2001u, 0x00u);
 

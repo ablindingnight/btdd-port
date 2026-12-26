@@ -240,7 +240,7 @@ L_EF15:
             tmp = 0x00;
             sum = (unsigned)a + tmp + c;
             a = (uint8_t)sum;
-            RAM(unknown_00e4) = a;
+            RAM(camera_pan_vel_x) = a;
             m->a = a; m->x = x; m->y = y;
             return;
         }
@@ -344,14 +344,14 @@ void b2_load_stage5_entity_data_from_table(M6 *m) {
 void b2_update_stage4_space_entity_flags(M6 *m) {
     // Initialize stage-related state variables
     RAM(unknown_00e3) = 0x40;
-    RAM(unknown_00e4) = 0xF1;
+    RAM(camera_pan_vel_x) = 0xF1;
     RAM(unknown_00e5) = 0x06;
     RAM(unknown_00e6) = 0x06;
     RAM(unknown_00e7) = 0x58;
     RAM(unknown_00ee) = 0x03;
 
     // Advance the stage counter if the condition at $EA is met
-    uint8_t ea_value = RAM(0xEA);
+    uint8_t ea_value = RAM(stage5_subarea_id);
     if (ea_value >= 0xA0) {
         RAM(unknown_00ee) = (RAM(unknown_00ee) + 1) & 0xFF;
     }
@@ -373,7 +373,7 @@ void b2_update_stage3_tunnel_scroll_bands(M6 *m)
             RAM(unknown_00f5) = a;
             RAM(unknown_00e5 + 11) = a;
             RAM(unknown_00ec) = RAM(unknown_00e3);
-            RAM(unknown_00ed) = RAM(unknown_00e4);
+            RAM(unknown_00ed) = RAM(camera_pan_vel_x);
             a = RAM(unknown_00e5 + 5);
             a >>= 1;
             RAM(unknown_00eb) = a;

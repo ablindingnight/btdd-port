@@ -784,6 +784,8 @@ static void draw_display(void)
             mods_enable(mods_find("widesprites"), 1);
             mods_enable(mods_find("widehud"), 1);
         }
+        ch |= mod_toggle_row("wideplay", "Playable 424px arena",
+                             "remove invisible 4:3 walls and fight across the full 16:9 screen");
         ch |= mod_toggle_row("widehud", "Status bar at the edges", "each player's half moves outward");
         ch |= mod_toggle_row("widefade", "Fade outer edges", "optional subtle vignette on the far outer edges");
     }

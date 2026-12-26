@@ -1349,7 +1349,7 @@ L_A311:
 #endif
         return;
     }
-    RAM(ptr_23_hi) = RAM(unknown_00be);
+    RAM(ptr_23_hi) = RAM(stage_map_cols);
     a = 0x00;
     x = 0x08;
     do {
@@ -1433,7 +1433,6 @@ void b5_calc_wrapped_nametable_tile_addr(M6 *m) {
     // Load ptr_1f, add 0x08 and carry
     a = RAM(ptr_1f);
     sum = a + 0x08 + c;
-    c = (sum >> 8) & 1;
     a = sum & 0xFF;
 
     // Shift A right by 3, carry gets bit 2 (last bit shifted out)
@@ -1506,7 +1505,7 @@ void b5_init_entity_state_index_and_load_fields(M6 *m) {
     }
 
     // Determine X offset from $EA
-    uint8_t ea_val = RAM(0xEA);
+    uint8_t ea_val = RAM(stage5_subarea_id);
     if (ea_val != 0) {
         m->x = (ea_val + 9) & 0xFF;
     } else {
@@ -1532,16 +1531,16 @@ void b5_init_entity_state_index_and_load_fields(M6 *m) {
 
     // Read from ROM tables and write to RAM using X as offset
     m->a = bus_read(m, 0xA4A1 + m->x);
-    RAM(unknown_00bc) = m->a;
+    RAM(stage_blocks_ptr_lo) = m->a;
 
     m->a = bus_read(m, 0xA4AE + m->x);
-    RAM(0x00BD) = m->a;
+    RAM(stage_blocks_ptr_hi) = m->a;
 
     m->a = bus_read(m, 0xA4BB + m->x);
-    RAM(0x00BA) = m->a;
+    RAM(stage_attr_ptr_lo) = m->a;
 
     m->a = bus_read(m, 0xA4C8 + m->x);
-    RAM(0x00BB) = m->a;
+    RAM(stage_attr_ptr_hi) = m->a;
 }
 
 /* check_stage5_entity_state_and_call_handler (bank 5 $AC52-$ACD9) */
@@ -1557,7 +1556,7 @@ void b5_check_stage5_entity_state_and_call_handler(M6 *m) {
     // If the field value is zero, clear accumulator and flag, then call handler and exit
     if (field_val == 0) {
         m->a = 0;
-        RAM(0xEA) = 0;
+        RAM(stage5_subarea_id) = 0;
         b5_e_b875(m);
         return;
     }
@@ -1577,7 +1576,7 @@ void b5_check_stage5_entity_state_and_call_handler(M6 *m) {
 
     // Otherwise, clear accumulator and flag, then call handler
     m->a = 0;
-    RAM(0xEA) = 0;
+    RAM(stage5_subarea_id) = 0;
     b5_e_b875(m);
 }
 
@@ -2304,7 +2303,7 @@ void b5_step_metatile_row_up_and_continue(M6 *m) {
 void b5_sub_row_stride_from_metatile_ptr(M6 *m) {
     // Invert the value at unknown_00be and add it to ptr_21.
     // SEC sets carry to 1, so ADC effectively adds 1.
-    uint8_t val = RAM(unknown_00be) ^ 0xFF;
+    uint8_t val = RAM(stage_map_cols) ^ 0xFF;
     uint8_t ptr_lo = RAM(ptr_21);
     uint16_t sum = (uint16_t)val + ptr_lo + 1;
 
@@ -4605,7 +4604,7 @@ void b5_e_ba99(M6 *m)
         unsigned lo = (unsigned)a + (unsigned)RAM(unknown_00bc) + c;
         c = (lo > 0xFFu) ? 1u : 0u;
         RAM(ptr_1f) = (uint8_t)lo;
-        unsigned fhi = (unsigned)hi + (unsigned)RAM(0x00BDu) + c;
+        unsigned fhi = (unsigned)hi + (unsigned)RAM(stage_blocks_ptr_hi) + c;
         c = (fhi > 0xFFu) ? 1u : 0u;
         RAM(ptr_1f_hi) = (uint8_t)fhi;
     }

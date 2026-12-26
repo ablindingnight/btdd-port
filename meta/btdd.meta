@@ -1,6 +1,6 @@
 btdd.meta 1
 rom sha1=0218a66c6ee9887ec9115213a2f5b64055d79599 prg=262144 mapper=7 banks=8
-source decomp=92e3aeafcc8c exporter=tools/export_meta.py cdl_logs=65
+source decomp=76b7fca4a036 exporter=tools/export_meta.py cdl_logs=65
 conv farcall stub=$FFCB x=slot_lo y=bank_index bank_table=$FFB3 ptr=$13 slot=$8000+x
 conv xycall bank=0 stub=$85CF x=lo y=hi
 conv entity_slots count=15 slot0=player1 slot1=player2
@@ -3892,14 +3892,14 @@ ram $0009 1 ppu_ctrl_shadow kind=var naming=reviewed
 ram $000A 1 ppu_mask_shadow kind=var naming=reviewed
 ram $000B 1 game_timer kind=var naming=reviewed
 ram $000C 1 game_timer_half kind=var naming=reviewed
-ram $000D 1 level_id kind=var naming=reviewed
+ram $000D 1 stage_transition_flag kind=var naming=reviewed
 ram $000E 1 p1_lives_saved kind=var naming=reviewed
 ram $000F 1 p2_lives_saved kind=var naming=reviewed
 ram $0010 1 level_load_step kind=var naming=reviewed
 ram $0011 2 player_lives kind=array naming=reviewed stride=1 index=player
 ram $0012 1 p2_lives kind=var naming=reviewed
 ram $0013 1 bank_call_target_lo kind=var naming=reviewed
-ram $0014 1 title_screen_flag kind=var naming=reviewed
+ram $0014 1 gameplay_active_flag kind=var naming=reviewed
 ram $0015 1 area_id kind=var naming=reviewed
 ram $0016 1 game_mode kind=var naming=reviewed
 ram $0017 1 start_lives kind=var naming=reviewed
@@ -4005,17 +4005,20 @@ ram $00AC 1 ptr_ab_hi kind=alias naming=reviewed of=ptr_ab part=hi
 ram $00AD 1 unknown_00ad kind=var naming=proposed
 ram $00AE 1 ptr_lo kind=var naming=proposed
 ram $00AF 1 unknown_00af kind=var naming=proposed
-ram $00B6 15 player1_vel_x kind=array naming=proposed stride=1 index=slot
-ram $00B7 1 unknown_00b7 kind=var naming=proposed
-ram $00BC 1 unknown_00bc kind=var naming=proposed
-ram $00BE 1 unknown_00be kind=var naming=proposed
+ram $00B6 1 split_scroll_x_lo kind=var naming=reviewed
+ram $00B7 1 split_scroll_x_hi kind=var naming=reviewed
+ram $00BA 1 stage_attr_ptr_lo kind=var naming=reviewed
+ram $00BB 1 stage_attr_ptr_hi kind=var naming=reviewed
+ram $00BC 1 stage_blocks_ptr_lo kind=var naming=reviewed
+ram $00BD 1 stage_blocks_ptr_hi kind=var naming=reviewed
+ram $00BE 1 stage_map_cols kind=var naming=reviewed
 ram $00BF 1 unknown_00bf kind=var naming=proposed
 ram $00C1 1 unknown_00c1 kind=var naming=proposed
 ram $00C2 1 unknown_00c2 kind=var naming=proposed
 ram $00C6 1 player_hit_cnt kind=var naming=reviewed
 ram $00C7 1 tmp_c7 kind=var naming=proposed
-ram $00C8 1 unknown_00c8 kind=var naming=proposed
-ram $00C9 1 stage_3_counter kind=var naming=proposed
+ram $00C8 1 screen_shake_x_timer kind=var naming=reviewed
+ram $00C9 1 screen_shake_x kind=var naming=reviewed
 ram $00CA 15 ent_stage_2_timer kind=array naming=proposed stride=1 index=slot
 ram $00CB 1 unknown_00cb kind=var naming=proposed
 ram $00CD 15 unknown_00cd kind=array naming=proposed stride=1 index=slot
@@ -4024,15 +4027,17 @@ ram $00D1 1 unknown_00d1 kind=var naming=proposed
 ram $00D3 1 unknown_00d3 kind=var naming=proposed
 ram $00D5 1 unknown_00d5 kind=var naming=proposed
 ram $00D6 15 ent_title_screen_stage kind=array naming=proposed stride=1 index=slot
+ram $00D7 1 hit_shake_timer kind=var naming=reviewed
 ram $00DA 1 stage_end_timer kind=var naming=reviewed
 ram $00DD 1 unknown_00dd kind=var naming=proposed
-ram $00DF 1 unknown_00df kind=var naming=proposed
+ram $00DF 1 screen_shake_y kind=var naming=reviewed
 ram $00E3 1 unknown_00e3 kind=var naming=proposed
-ram $00E4 1 unknown_00e4 kind=var naming=proposed
+ram $00E4 1 camera_pan_vel_x kind=var naming=reviewed
 ram $00E5 15 unknown_00e5 kind=array naming=proposed stride=1 index=slot
 ram $00E6 1 unknown_00e6 kind=var naming=proposed
 ram $00E7 1 unknown_00e7 kind=var naming=proposed
 ram $00E9 1 unknown_00e9 kind=var naming=proposed
+ram $00EA 1 stage5_subarea_id kind=var naming=reviewed
 ram $00EB 1 unknown_00eb kind=var naming=proposed
 ram $00EC 1 unknown_00ec kind=var naming=proposed
 ram $00ED 1 unknown_00ed kind=var naming=proposed

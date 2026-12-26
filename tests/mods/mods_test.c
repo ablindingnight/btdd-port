@@ -323,6 +323,110 @@ static void test_lagfix(const Fm2 *m, long frames)
         check(saw_3773, "lagfix 2P: frame 3773 (a known flashing frame) is torn and drawn from the last complete table");
 }
 
+static void test_wideplay(const Fm2 *m1p)
+{
+    static Nes a, b;
+    static Screen sb;
+    static uint8_t widx[PPU_H][WIDE_W];
+    static WideState ws;
+    char text[300];
+    int iw = mods_find("widescreen"), iwp = mods_find("wideplay");
+    long f;
+    int max_dx_43 = 0, max_dx_wp = 0, min_wx_after_left = 9999;
+    int snapped_back_43 = 0, cam_a0 = 0, cam_b0 = 0;
+
+    check(iw >= 0 && iwp >= 0, "wideplay: mod registered alongside widescreen");
+    if (iw < 0 || iwp < 0)
+        return;
+
+    /* Run both machines cleanly into active Stage 1 gameplay */
+    nes_init(&a, &rom);
+    nes_power(&a, PPU_MODEL_OLD);
+    nes_init(&b, &rom);
+    nes_power(&b, PPU_MODEL_OLD);
+    screen_attach(&sb, &b.ppu);
+    ws.sprites = 1;
+    ws.clamp_edges = 1;
+    for (f = 0; f < 2500 && f < m1p->count; f++) {
+        nes_set_pads(&a, m1p->frames[f].pad[0], 0);
+        nes_set_pads(&b, m1p->frames[f].pad[0], 0);
+        nes_run_frame(&a);
+        nes_run_frame(&b);
+        if (a.ram[0x10] == 1 && a.ram[0x14] == 0x80 && a.ram[0x0D] != 0xFE && a.ram[0x03C2] != 0 && f > 2400)
+            break;
+    }
+
+    /* Hold RIGHT during a scroll-locked wave (scroll_gate = $1E):
+     *   a = authentic 4:3 walls (wideplay OFF)
+     *   b = True 424px Playable Widescreen (widescreen + wideplay ON) */
+    mods_enable(iw, 1);
+    mods_enable(iwp, 1);
+    mods_attach(&b);
+    cam_a0 = a.ram[0x8D] | (a.ram[0x8E] << 8);
+    cam_b0 = b.ram[0x8D] | (b.ram[0x8E] << 8);
+
+    for (f = 0; f < 220; f++) {
+        int wx_a, wx_b, cam_a, cam_b;
+        a.ram[0xA9] = 0x1E;
+        b.ram[0xA9] = 0x1E;
+        nes_set_pads(&a, 0x80, 0); /* PAD_RIGHT */
+        nes_set_pads(&b, 0x80, 0);
+        nes_run_frame(&a);
+        nes_run_frame(&b);
+        wide_render(&ws, &b, &sb, widx);
+        cam_a = a.ram[0x8D] | (a.ram[0x8E] << 8);
+        cam_b = b.ram[0x8D] | (b.ram[0x8E] << 8);
+        wx_a = a.ram[0x03FE] | (a.ram[0x03EF] << 8);
+        wx_b = b.ram[0x03FE] | (b.ram[0x03EF] << 8);
+        if (wx_a - cam_a > max_dx_43)
+            max_dx_43 = wx_a - cam_a;
+        if (wx_b - cam_b > max_dx_wp)
+            max_dx_wp = wx_b - cam_b;
+    }
+    snprintf(text, sizeof text, "wideplay: 4:3 stopped at dx=%d (<=240); 424px walked smoothly to dx=%d (>=290, cam %d->%d)",
+             max_dx_43, max_dx_wp, cam_a0, cam_b0);
+    check(max_dx_43 <= 240 && max_dx_wp >= 290, text);
+
+    /* Walk LEFT back across the screen into the left 84px margin and verify no wraparound or stall */
+    for (f = 0; f < 260; f++) {
+        int wx_b, cam_b;
+        b.ram[0xA9] = 0x1E;
+        nes_set_pads(&b, 0x40, 0); /* PAD_LEFT */
+        nes_run_frame(&b);
+        wide_render(&ws, &b, &sb, widx);
+        cam_b = b.ram[0x8D] | (b.ram[0x8E] << 8);
+        wx_b = (int)(int16_t)(b.ram[0x03FE] | (b.ram[0x03EF] << 8));
+        if (wx_b - cam_b < min_wx_after_left)
+            min_wx_after_left = wx_b - cam_b;
+    }
+    snprintf(text, sizeof text, "wideplay: walking into left margin reached sx=%d (<=-50)", min_wx_after_left);
+    check(min_wx_after_left <= -50, text);
+
+    /* Walk back into the right margin, then toggle widescreen OFF: player must snap cleanly back inside 4:3 */
+    for (f = 0; f < 200; f++) {
+        b.ram[0xA9] = 0x1E;
+        nes_set_pads(&b, 0x80, 0);
+        nes_run_frame(&b);
+    }
+    mods_enable(iw, 0);
+    for (f = 0; f < 5; f++) {
+        b.ram[0xA9] = 0x1E;
+        nes_set_pads(&b, 0x80, 0);
+        nes_run_frame(&b);
+    }
+    {
+        int cam_b = b.ram[0x8D] | (b.ram[0x8E] << 8);
+        int wx_b = b.ram[0x03FE] | (b.ram[0x03EF] << 8);
+        snapped_back_43 = (wx_b - cam_b) <= 240;
+        snprintf(text, sizeof text, "wideplay: turning widescreen off snaps player back inside 4:3 (dx=%d)", wx_b - cam_b);
+        check(snapped_back_43, text);
+    }
+
+    mods_enable(iwp, 0);
+    mods_enable(iw, 0);
+    mods_attach(&b);
+}
+
 int main(int argc, char **argv)
 {
     char hash[41], err[256];
@@ -349,6 +453,7 @@ int main(int argc, char **argv)
     test_lagfix(&m2p, frames);
     test_widescreen(&m2p, PPU_MODEL_OLD, 60000, "2P old PPU");
     test_widescreen(&m1p, PPU_MODEL_NEW, frames, "1P new PPU");
+    test_wideplay(&m1p);
     printf("%s\n", failed ? "FAIL" : "PASS");
     fm2_free(&m2p);
     fm2_free(&m1p);

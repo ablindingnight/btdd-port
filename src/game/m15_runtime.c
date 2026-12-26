@@ -140,6 +140,18 @@ static inline int is_mod_watched(const Cpu *c, uint16_t addr)
     return 0;
 }
 
+int m15_call_if_watched(M6 *m, uint16_t addr)
+{
+    Nes *nes = (Nes *)m->ctx;
+    Cpu *c = &nes->cpu;
+    if (!is_mod_watched(c, addr))
+        return 0;
+    sync_to_cpu(m, c);
+    cpu_call(c, addr, 2000000);
+    sync_from_cpu(m, c);
+    return 1;
+}
+
 void m6_call(M6 *m, uint16_t addr)
 {
     Nes *nes = (Nes *)m->ctx;

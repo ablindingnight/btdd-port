@@ -1,0 +1,198 @@
+/* Mod "wideplay": True 424px Playable Widescreen (opt-in logic mod).
+ *
+ * Pure-Visual 16:9 widescreen ("widescreen") keeps gameplay 100% NES-authentic inside the 256px
+ * window [camera_x + 22, camera_x + 237], which feels like invisible left/right walls ~84px inward
+ * on scroll-locked waves.
+ *
+ * This opt-in logic mod eliminates those invisible walls on horizontal wide stages whenever
+ * "widescreen" is active:
+ *   1. Replaces Bank 0 $9C89 (player/entity horizontal screen clamp) to clamp 16-bit world X
+ *      (ent_x/ent_x_hi) to the visible 424px viewport [view_x + 22, view_x + 405] instead of
+ *      [camera_x + 22, camera_x + 237], while preserving original scroll_gate & speed physics.
+ *   2. Before Bank 0 $8681 (camera scroll update), saturates 8-bit ent_pos_x ($0485/$0486) for
+ *      players standing in the left (sx < 0 -> $01) or right (sx >= 256 -> $FE) margins so
+ *      follow_players_horizontal_camera ($B618) and left-edge scroll_gate checks never suffer
+ *      8-bit wraparound.
+ *
+ * Strictly ROM-free original C code: reads level map dimensions from Nes.rom at runtime.
+ * Off by default (and blocked in online netplay like all MOD_LOGIC mods). */
+#include "mods.h"
+#include <stdint.h>
+
+#define WIDEPLAY_W       424
+#define WIDEPLAY_MARGIN  84
+#define T_MAP_LO         0xA4D5u
+#define T_MAP_HI         0xA4E2u
+
+#define RAM_STAGE        0x0010u
+#define RAM_MODE_14      0x0014u
+#define RAM_TRANS_0D     0x000Du
+#define RAM_CUR_SLOT     0x0088u
+#define RAM_CAM_X_LO     0x008Du
+#define RAM_CAM_X_HI     0x008Eu
+#define RAM_SCROLLGATE   0x00A9u
+#define RAM_BLOCKS_LO    0x00BCu
+#define RAM_BLOCKS_HI    0x00BDu
+#define RAM_MAP_COLS     0x00BEu
+#define RAM_ST5_CA       0x00CAu
+#define RAM_ST5_CB       0x00CBu
+#define RAM_ST5_SUB      0x00EAu
+
+#define ENT_TYPE         0x03C2u
+#define ENT_X_HI         0x03EFu
+#define ENT_X_LO         0x03FEu
+#define ENT_POS_X        0x0485u
+#define ENT_FLAGS_4A3    0x04A3u
+#define ENT_MOVE_DIR     0x0557u
+#define ENT_SPEED        0x0566u
+
+static int wideplay_viewport(const Nes *nes, int *out_view_x, int *out_map_px)
+{
+    const uint8_t *ram = nes->ram;
+    int idx, cols, map_px, camx, view_x;
+    uint16_t map_addr, blocks;
+
+    if (!(mods_display_flags() & MODS_DISPLAY_WIDESCREEN))
+        return 0;
+    if (ram[RAM_MODE_14] != 0x80u || ram[RAM_TRANS_0D] == 0xFEu)
+        return 0;
+    idx = ram[RAM_STAGE];
+    if (idx == 0x00 || idx == 0x04) /* title/menu or Stage 4 space shooter (256px RAM map) */
+        return 0;
+    if (ram[RAM_ST5_SUB] && !(ram[RAM_ST5_SUB] & 0x80u))
+        idx = ram[RAM_ST5_SUB] + 9;
+    if (idx < 0 || idx > 12)
+        return 0;
+
+    cols = ram[RAM_MAP_COLS];
+    blocks = (uint16_t)(ram[RAM_BLOCKS_LO] | ((unsigned)ram[RAM_BLOCKS_HI] << 8));
+    map_addr = (uint16_t)(rom_read(nes->rom, 5, (uint16_t)(T_MAP_LO + idx)) |
+                          ((unsigned)rom_read(nes->rom, 5, (uint16_t)(T_MAP_HI + idx)) << 8));
+    if (!cols || map_addr < 0x8000u || blocks <= map_addr)
+        return 0;
+    map_px = cols * 32;
+    if (map_px < WIDEPLAY_W)
+        return 0;
+
+    camx = (int)(ram[RAM_CAM_X_LO] | ((unsigned)ram[RAM_CAM_X_HI] << 8));
+    view_x = camx - WIDEPLAY_MARGIN;
+    if (view_x < 0)
+        view_x = 0;
+    if (view_x > map_px - WIDEPLAY_W)
+        view_x = map_px - WIDEPLAY_W;
+    if (out_view_x)
+        *out_view_x = view_x;
+    if (out_map_px)
+        *out_map_px = map_px;
+    return 1;
+}
+
+/* MOD_REPLACE for Bank 0 $9C89 (update_entity_speed_from_x_diff_and_level_load). */
+static void wideplay_clamp_x(Nes *nes, Cpu *cpu, int value)
+{
+    uint8_t *ram = nes->ram;
+    uint8_t slot = cpu->x;
+    uint8_t stage = ram[RAM_STAGE];
+    int camx = (int)(ram[RAM_CAM_X_LO] | ((unsigned)ram[RAM_CAM_X_HI] << 8));
+    int view_x = 0, map_px = 0;
+    int wx, min_wx, max_wx, gate_wx;
+    int clamped = 0;
+    (void)value;
+
+    if (slot >= 15u)
+        slot = ram[RAM_CUR_SLOT];
+    if (slot >= 15u)
+        return;
+
+    wx = (int)(int16_t)(ram[ENT_X_LO + slot] | ((unsigned)ram[ENT_X_HI + slot] << 8));
+
+    if (wideplay_viewport(nes, &view_x, &map_px)) {
+        min_wx = view_x + 22;
+        max_wx = view_x + WIDEPLAY_W - 19;
+        if (max_wx > map_px - 19)
+            max_wx = map_px - 19;
+        if (min_wx < 22)
+            min_wx = 22;
+        gate_wx = view_x + 26;
+    } else {
+        /* Authentic 4:3 bounds whenever widescreen is off or on non-wide stages */
+        min_wx = camx + 0x16;
+        max_wx = camx + 0xED;
+        gate_wx = camx + 0x1A;
+    }
+
+    if (wx < gate_wx) {
+        if (stage == 0x05u) {
+            if ((ram[RAM_ST5_CA] | ram[RAM_ST5_CB]) != 0) {
+                wx = gate_wx;
+                clamped = 1;
+            }
+        } else {
+            ram[RAM_SCROLLGATE] = rom_read(nes->rom, 0, (uint16_t)(0x9C7Fu + stage));
+        }
+    }
+
+    if (!clamped) {
+        if (wx < min_wx) {
+            wx = min_wx;
+            clamped = 1;
+        } else if (wx > max_wx) {
+            wx = max_wx;
+            clamped = 1;
+        }
+    }
+
+    if (clamped) {
+        ram[ENT_X_LO + slot] = (uint8_t)(wx & 0xFF);
+        ram[ENT_X_HI + slot] = (uint8_t)((wx >> 8) & 0xFF);
+        /* Match $9D6F (clear_entity_flag_and_set_speed) + $9CC1..$9CD4 */
+        ram[ENT_FLAGS_4A3 + slot] &= 0xEFu;
+        if (ram[ENT_SPEED + slot] > 0x80u)
+            ram[ENT_SPEED + slot] = 0x80u;
+        if (slot >= 2u || (stage != 0x02u && !(ram[ENT_MOVE_DIR + slot] & 0x78u)))
+            ram[ENT_SPEED + slot] = 0x01u;
+    }
+
+    cpu->x = ram[RAM_CUR_SLOT];
+}
+
+/* MOD_BEFORE for Bank 0 $8681 (far_call_b4_update_stage_camera): prevent 8-bit ent_pos_x wrap
+ * when players stand in the left (< 0) or right (>= 256) 16:9 margins. */
+static void wideplay_saturate_pos_x(Nes *nes, Cpu *cpu, int value)
+{
+    uint8_t *ram = nes->ram;
+    int view_x = 0, map_px = 0, camx, s;
+    (void)cpu;
+    (void)value;
+
+    if (!wideplay_viewport(nes, &view_x, &map_px))
+        return;
+
+    camx = (int)(ram[RAM_CAM_X_LO] | ((unsigned)ram[RAM_CAM_X_HI] << 8));
+    for (s = 0; s < 2; s++) {
+        int wx, sx;
+        if (!ram[ENT_TYPE + (unsigned)s])
+            continue;
+        wx = (int)(int16_t)(ram[ENT_X_LO + (unsigned)s] | ((unsigned)ram[ENT_X_HI + (unsigned)s] << 8));
+        sx = wx - camx;
+        if (sx < 0)
+            ram[ENT_POS_X + (unsigned)s] = 0x01u;
+        else if (sx >= 256)
+            ram[ENT_POS_X + (unsigned)s] = 0xFEu;
+    }
+}
+
+static const ModHook hooks[] = {
+    {0, 0x9C89, MOD_REPLACE, wideplay_clamp_x, 42},
+    {0, 0x8681, MOD_BEFORE, wideplay_saturate_pos_x, 0},
+};
+
+const ModDef mod_wideplay = {
+    "wideplay",
+    "Wide playable (424px)",
+    "walk & fight across the full 16:9 screen (no invisible 4:3 walls)",
+    MOD_LOGIC,
+    0, 0, 0,
+    hooks,
+    (int)(sizeof hooks / sizeof hooks[0]),
+};

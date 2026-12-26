@@ -1447,9 +1447,12 @@ static void build_page(Menu *m, PlayCtx *c)
         menu_add(m, ITEM_CHOICE, ID_FULLSCREEN, "Fullscreen", onoff(c->cfg->fullscreen), "F11 / Alt+Enter in game");
 #ifdef BTDD_HAVE_MODS
         if (iw >= 0 && !mods_shelved(iw)) {
-            int ihud = mods_find("widehud"), ifade = mods_find("widefade");
+            int iwp = mods_find("wideplay"), ihud = mods_find("widehud"), ifade = mods_find("widefade");
             menu_add(m, ITEM_CHOICE, ID_MOD_BASE + iw, "Widescreen 16:9", onoff(wide_on),
                      "native 424x240 16:9 with margin sprites (F10)");
+            if (wide_on && iwp >= 0)
+                menu_add(m, ITEM_CHOICE, ID_MOD_BASE + iwp, "Wide playable", onoff(mods_enabled(iwp)),
+                         "walk & fight across full 424px (no 4:3 walls)");
             if (wide_on && ihud >= 0)
                 menu_add(m, ITEM_CHOICE, ID_MOD_BASE + ihud, "Wide status bar", onoff(mods_enabled(ihud)),
                          "move each player's HUD to the outer edges");

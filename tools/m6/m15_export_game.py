@@ -113,6 +113,7 @@ def compute_routine_cycles(rom_prg, bank, start, end):
 RESERVED = {
     'routine', 'far_call', 'jump_to', 'm6_call', 'bus_read', 'bus_write',
     'm6_bus_read', 'm6_bus_write', 'm15_get_s', 'm15_rom_read', 'm15_delay_cycles',
+    'm15_call_if_watched',
 }
 
 
@@ -291,6 +292,7 @@ void m6_call(M6 *m, uint16_t addr);
 uint8_t m15_get_s(M6 *m);
 uint8_t m15_rom_read(M6 *m, uint8_t bank, uint16_t addr);
 void m15_delay_cycles(M6 *m, int cycles);
+int m15_call_if_watched(M6 *m, uint16_t addr);
 
 #define M15_FLAG_HAS_C         0x01u
 #define M15_FLAG_PURE          0x02u
@@ -644,6 +646,9 @@ extern const int m15_extra_hook_count;
                 clean = strip_private_header(txt)
                 # Rename `void routine(M6 *m)` -> `void b<N>_<name>(M6 *m)`
                 clean = re.sub(r'\bvoid\s+routine\s*\(', 'void %s(' % sym, clean, count=1)
+                # Allow M7 logic mods hooking directly-called Bank 0 $9C89 (e.g. mod_wideplay) to intercept M15 C
+                if bank == 0 and r['start'] == 0x9C89 and 'm15_call_if_watched' not in clean:
+                    clean = re.sub(r'(unsigned sum;\s*\n)', r'\1    if (m15_call_if_watched(m, 0x9C89u))\n        return;\n', clean, count=1)
                 # Normalize any legacy 1-arg bus_read(addr) -> bus_read(m, addr)
                 clean = re.sub(r'\bbus_read\s*\(\s*(?!m\s*,)', 'bus_read(m, ', clean)
                 # Replace constant jump_to(m, 0xXXXX) targeting a 1-byte RTS (0x60) or a compiled C routine/helper in this bank
