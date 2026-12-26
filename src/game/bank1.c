@@ -25,51 +25,67 @@
 #endif
 
 /* Forward declarations for all routines in bank 1 */
+void b1_copy_chr_bytes_to_ppudata_b1(M6 *m);
+void b1_decode_rle_chr_tiles_b1(M6 *m);
+void b1_dispatch_b1_slot03_load_chr_set(M6 *m);
+void b1_dispatch_b1_slot09_load_stage5_entity(M6 *m);
+void b1_dispatch_b1_slot0c_load_chr_set(M6 *m);
+void b1_dispatch_b1_slot0f_boss_death_fade(M6 *m);
+void b1_dispatch_chr_upload_mode_b1(M6 *m);
+void b1_fill_zero_bytes_to_ppudata_b1(M6 *m);
+void b1_finish_chr_upload_clear_flag_b1(M6 *m);
+void b1_load_chr_tile_set_from_table_b1(M6 *m);
 void b1_load_stage5_entity_state_and_position(M6 *m);
 void b1_loc_8015(M6 *m);
-void b1_sub_8003(M6 *m);
-void b1_sub_8009(M6 *m);
-void b1_sub_800c(M6 *m);
-void b1_sub_800f(M6 *m);
 void b1_sub_8081(M6 *m);
 void b1_sub_808f(M6 *m);
 void b1_sub_809c(M6 *m);
 void b1_sub_811b(M6 *m);
-void b1_sub_8127(M6 *m);
-void b1_sub_8138(M6 *m);
-void b1_sub_8149(M6 *m);
 void b1_sub_8174(M6 *m);
 void b1_sub_818a(M6 *m);
 void b1_sub_f513(M6 *m);
 void b1_sub_f569(M6 *m);
+void b1_update_boss_shake_and_palette_fade_b1(M6 *m);
+void b1_upload_1bpp_chr_tile_both_planes_b1(M6 *m);
+void b1_upload_1bpp_chr_tile_plane0_b1(M6 *m);
+void b1_upload_1bpp_chr_tile_plane1_b1(M6 *m);
+void b1_upload_raw_chr_tile_16b_b1(M6 *m);
 
+void b1_loc_8015(M6 *m) { b1_load_chr_tile_set_from_table_b1(m); }
+void b1_sub_8081(M6 *m) { b1_dispatch_chr_upload_mode_b1(m); }
+void b1_sub_808f(M6 *m) { b1_finish_chr_upload_clear_flag_b1(m); }
+void b1_sub_809c(M6 *m) { b1_decode_rle_chr_tiles_b1(m); }
+void b1_sub_811b(M6 *m) { b1_upload_raw_chr_tile_16b_b1(m); }
+void b1_sub_8174(M6 *m) { b1_copy_chr_bytes_to_ppudata_b1(m); }
+void b1_sub_818a(M6 *m) { b1_fill_zero_bytes_to_ppudata_b1(m); }
 void b1_sub_f513(M6 *m) { b1_load_stage5_entity_state_and_position(m); }
+void b1_sub_f569(M6 *m) { b1_update_boss_shake_and_palette_fade_b1(m); }
 
 /* sub_8003 (bank 1 $8003-$8005) */
-void b1_sub_8003(M6 *m)
+void b1_dispatch_b1_slot03_load_chr_set(M6 *m)
 {
     b1_loc_8015(m);
 }
 
 /* sub_8009 (bank 1 $8009-$800B) */
-void b1_sub_8009(M6 *m) {
+void b1_dispatch_b1_slot09_load_stage5_entity(M6 *m) {
     b1_sub_f513(m);
 }
 
 /* sub_800c (bank 1 $800C-$800E) */
-void b1_sub_800c(M6 *m)
+void b1_dispatch_b1_slot0c_load_chr_set(M6 *m)
 {
     b1_loc_8015(m);
 }
 
 /* sub_800f (bank 1 $800F-$8011) */
-void b1_sub_800f(M6 *m)
+void b1_dispatch_b1_slot0f_boss_death_fade(M6 *m)
 {
     b1_sub_f569(m);
 }
 
 /* loc_8015 (bank 1 $8015-$8080) */
-void b1_loc_8015(M6 *m)
+void b1_load_chr_tile_set_from_table_b1(M6 *m)
 {
     uint8_t a, x, y, c = 0, v = 0, tmp;
     uint16_t ea;
@@ -170,7 +186,7 @@ L_8068:
 }
 
 /* sub_8081 (bank 1 $8081-$808E) */
-void b1_sub_8081(M6 *m)
+void b1_dispatch_chr_upload_mode_b1(M6 *m)
 {
     uint8_t a = m->a, x, z = 0, n = 0;
     uint16_t ea;
@@ -189,7 +205,7 @@ void b1_sub_8081(M6 *m)
 }
 
 /* sub_808f (bank 1 $808F-$8093) */
-void b1_sub_808f(M6 *m) {
+void b1_finish_chr_upload_clear_flag_b1(M6 *m) {
     // Set accumulator to zero
     m->a = 0;
     // Store zero to tmp_00
@@ -197,7 +213,7 @@ void b1_sub_808f(M6 *m) {
 }
 
 /* sub_809c (bank 1 $809C-$811A) */
-void b1_sub_809c(M6 *m)
+void b1_decode_rle_chr_tiles_b1(M6 *m)
 {
     uint8_t a, x = m->x, y, c = 0, z = 0, n = 0, v = 0, tmp;
     uint16_t ea;
@@ -336,7 +352,7 @@ L_8101:
 }
 
 /* sub_811b (bank 1 $811B-$8126) */
-void b1_sub_811b(M6 *m)
+void b1_upload_raw_chr_tile_16b_b1(M6 *m)
 {
     uint8_t a, x, y, z = 0, n = 0;
     y = 0x00;
@@ -352,7 +368,7 @@ void b1_sub_811b(M6 *m)
 }
 
 /* sub_8127 (bank 1 $8127-$8137) */
-void b1_sub_8127(M6 *m)
+void b1_upload_1bpp_chr_tile_plane0_b1(M6 *m)
 {
     uint8_t a, x, y, z = 0, n = 0;
     y = 0x00;
@@ -372,7 +388,7 @@ void b1_sub_8127(M6 *m)
 }
 
 /* sub_8138 (bank 1 $8138-$8148) */
-void b1_sub_8138(M6 *m)
+void b1_upload_1bpp_chr_tile_plane1_b1(M6 *m)
 {
     uint8_t a, x, y, z = 0, n = 0;
     y = 0x00;
@@ -391,7 +407,7 @@ void b1_sub_8138(M6 *m)
 }
 
 /* sub_8149 (bank 1 $8149-$8173) */
-void b1_sub_8149(M6 *m)
+void b1_upload_1bpp_chr_tile_both_planes_b1(M6 *m)
 {
     uint8_t a, x, y, c = 0, tmp;
     unsigned sum;
@@ -431,7 +447,7 @@ void b1_sub_8149(M6 *m)
 }
 
 /* sub_8174 (bank 1 $8174-$817D) */
-void b1_sub_8174(M6 *m) {
+void b1_copy_chr_bytes_to_ppudata_b1(M6 *m) {
     uint16_t base = RAM(ptr_06) | ((uint16_t)RAM(ptr_06 + 1) << 8);
     do {
         m->a = bus_read(m, base + m->y);
@@ -442,7 +458,7 @@ void b1_sub_8174(M6 *m) {
 }
 
 /* sub_818a (bank 1 $818A-$8192) */
-void b1_sub_818a(M6 *m) {
+void b1_fill_zero_bytes_to_ppudata_b1(M6 *m) {
     m->a = 0;
     do {
         bus_write(m, 0x2007, m->a);
@@ -502,7 +518,7 @@ void b1_load_stage5_entity_state_and_position(M6 *m) {
 }
 
 /* sub_f569 (bank 1 $F569-$F5FE) */
-void b1_sub_f569(M6 *m) {
+void b1_update_boss_shake_and_palette_fade_b1(M6 *m) {
     uint8_t x, y, a, carry, val, ex, f, rom1, rom2, res, yv;
     uint16_t sum, sub;
 

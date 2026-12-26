@@ -27,69 +27,79 @@
 /* Forward declarations for all routines in bank 7 */
 void b7_clear_stage7_vram_with_zero(M6 *m);
 void b7_copy_ptr06_to_ppudata(M6 *m);
+void b7_decode_rle_chr_tiles_b7(M6 *m);
+void b7_dispatch_b7_slot03_load_chr_set(M6 *m);
+void b7_dispatch_b7_slot06_load_chr_set(M6 *m);
+void b7_dispatch_b7_slot09_load_chr_set(M6 *m);
+void b7_dispatch_b7_slot0c_load_chr_set(M6 *m);
+void b7_dispatch_b7_slot0f_load_chr_set(M6 *m);
+void b7_dispatch_b7_slot12_load_chr_set(M6 *m);
+void b7_dispatch_b7_slot15_install_ram_blit(M6 *m);
 void b7_e_80e4(M6 *m);
+void b7_finish_chr_upload_clear_flag_b7(M6 *m);
+void b7_init_sprite0_oam_and_install_ram_chr_copy(M6 *m);
+void b7_load_chr_tile_set_from_table_b7(M6 *m);
 void b7_load_subroutine_pointer_from_table(M6 *m);
 void b7_loc_80e2(M6 *m);
-void b7_sub_8003(M6 *m);
-void b7_sub_8006(M6 *m);
-void b7_sub_8009(M6 *m);
-void b7_sub_800c(M6 *m);
-void b7_sub_800f(M6 *m);
-void b7_sub_8012(M6 *m);
-void b7_sub_8015(M6 *m);
 void b7_sub_801b(M6 *m);
 void b7_sub_80dd(M6 *m);
 void b7_sub_8164(M6 *m);
 void b7_sub_81e3(M6 *m);
-void b7_sub_81ef(M6 *m);
-void b7_sub_8211(M6 *m);
 void b7_sub_823c(M6 *m);
 void b7_update_vram_tiles(M6 *m);
+void b7_upload_1bpp_chr_tile_both_planes_b7(M6 *m);
+void b7_upload_1bpp_chr_tile_plane0_b7(M6 *m);
+void b7_upload_raw_chr_tile_16b_b7(M6 *m);
 void b7_upload_stage7_chr_plane_pair(M6 *m);
 void b7_vram_update_tiles(M6 *m);
 
 void b7_e_80e4(M6 *m) { m6_call(m, 0x80E4u); }
+void b7_loc_80e2(M6 *m) { b7_load_chr_tile_set_from_table_b7(m); }
+void b7_sub_801b(M6 *m) { b7_init_sprite0_oam_and_install_ram_chr_copy(m); }
+void b7_sub_80dd(M6 *m) { b7_finish_chr_upload_clear_flag_b7(m); }
+void b7_sub_8164(M6 *m) { b7_decode_rle_chr_tiles_b7(m); }
+void b7_sub_81e3(M6 *m) { b7_upload_raw_chr_tile_16b_b7(m); }
 void b7_sub_823c(M6 *m) { b7_copy_ptr06_to_ppudata(m); }
 
 /* sub_8003 (bank 7 $8003-$8005) */
-void b7_sub_8003(M6 *m) {
+void b7_dispatch_b7_slot03_load_chr_set(M6 *m) {
     b7_loc_80e2(m);
     return;
 }
 
 /* sub_8006 (bank 7 $8006-$8008) */
-void b7_sub_8006(M6 *m)
+void b7_dispatch_b7_slot06_load_chr_set(M6 *m)
 {
     b7_loc_80e2(m);
 }
 
 /* sub_8009 (bank 7 $8009-$800B) */
-void b7_sub_8009(M6 *m)
+void b7_dispatch_b7_slot09_load_chr_set(M6 *m)
 {
     b7_loc_80e2(m);
 }
 
 /* sub_800c (bank 7 $800C-$800E) */
-void b7_sub_800c(M6 *m)
+void b7_dispatch_b7_slot0c_load_chr_set(M6 *m)
 {
     b7_loc_80e2(m);
 }
 
 /* sub_800f (bank 7 $800F-$8011) */
-void b7_sub_800f(M6 *m)
+void b7_dispatch_b7_slot0f_load_chr_set(M6 *m)
 {
     b7_loc_80e2(m);
 }
 
 /* sub_8012 (bank 7 $8012-$8014) */
-void b7_sub_8012(M6 *m) {
+void b7_dispatch_b7_slot12_load_chr_set(M6 *m) {
     // Delegate to the actual implementation at $80E2
     b7_loc_80e2(m);
     return;
 }
 
 /* sub_8015 (bank 7 $8015-$8017) */
-void b7_sub_8015(M6 *m) {
+void b7_dispatch_b7_slot15_install_ram_blit(M6 *m) {
     // Tail jump to sub_801b
     b7_sub_801b(m);
     return;
@@ -103,7 +113,7 @@ void b7_update_vram_tiles(M6 *m) {
 }
 
 /* sub_801b (bank 7 $801B-$804E) */
-void b7_sub_801b(M6 *m)
+void b7_init_sprite0_oam_and_install_ram_chr_copy(M6 *m)
 {
     uint8_t a, x, y;
     x = 0x07;
@@ -139,14 +149,14 @@ L_8031:
 }
 
 /* sub_80dd (bank 7 $80DD-$80E1) */
-void b7_sub_80dd(M6 *m) {
+void b7_finish_chr_upload_clear_flag_b7(M6 *m) {
     // Set accumulator to zero and store it in tmp_00
     m->a = 0;
     RAM(tmp_00) = m->a;
 }
 
 /* loc_80e2 (bank 7 $80E2-$814D) */
-void b7_loc_80e2(M6 *m)
+void b7_load_chr_tile_set_from_table_b7(M6 *m)
 {
     uint8_t a, x, y, c = 0, v = 0, tmp;
     uint16_t ea;
@@ -266,7 +276,7 @@ void b7_load_subroutine_pointer_from_table(M6 *m)
 }
 
 /* sub_8164 (bank 7 $8164-$81E2) */
-void b7_sub_8164(M6 *m)
+void b7_decode_rle_chr_tiles_b7(M6 *m)
 {
     uint8_t a, x = m->x, y, c = 0, z = 0, n = 0, v = 0, tmp;
     uint16_t ea;
@@ -405,7 +415,7 @@ L_81C9:
 }
 
 /* sub_81e3 (bank 7 $81E3-$81EE) */
-void b7_sub_81e3(M6 *m)
+void b7_upload_raw_chr_tile_16b_b7(M6 *m)
 {
     uint8_t a, x, y, z = 0, n = 0;
     y = 0x00;
@@ -421,7 +431,7 @@ void b7_sub_81e3(M6 *m)
 }
 
 /* sub_81ef (bank 7 $81EF-$81FF) */
-void b7_sub_81ef(M6 *m)
+void b7_upload_1bpp_chr_tile_plane0_b7(M6 *m)
 {
     uint8_t a, x, y, z = 0, n = 0;
     y = 0x00;
@@ -460,7 +470,7 @@ void b7_upload_stage7_chr_plane_pair(M6 *m)
 }
 
 /* sub_8211 (bank 7 $8211-$823B) */
-void b7_sub_8211(M6 *m)
+void b7_upload_1bpp_chr_tile_both_planes_b7(M6 *m)
 {
     uint8_t a, x, y, c = 0, tmp;
     unsigned sum;

@@ -253,7 +253,8 @@ static int on_m15_hook(void *ctx, Cpu *cpu)
             return 0;
         for (int s = 2; s < 15; s++) {
             uint8_t t = nes->ram[0x03C2u + s];
-            if (t == 0x33u || t == 0x3Cu || t == 0x3Du || t == 0x4Au || t == 0x4Fu || t == 0x5Au)
+            if ((t == 0x33u && nes->ram[0x0584u + s] >= 0xF0u) ||
+                t == 0x3Cu || t == 0x3Du || t == 0x4Au || t == 0x4Fu || t == 0x5Au)
                 return 0;
         }
     }

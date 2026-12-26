@@ -27,8 +27,25 @@
 /* Forward declarations for all routines in bank 3 */
 void b3_clear_apu_status_and_write_silence(M6 *m);
 void b3_clear_entity_active_flag_and_call_handler(M6 *m);
+void b3_decode_huffman_next_symbol(M6 *m);
+void b3_decode_huffman_text_string(M6 *m);
 void b3_dispatch_b3_slot03_init_music_track(M6 *m);
+void b3_dispatch_b3_slot09_pcm_drum_tick(M6 *m);
+void b3_dispatch_b3_slot18_pcm_drum_play(M6 *m);
+void b3_dispatch_b3_slot1b_pcm_drum_play(M6 *m);
 void b3_dispatch_b3_slot1e_enemy_spawn(M6 *m);
+void b3_dispatch_b3_slot21_enemy_spawn_mid(M6 *m);
+void b3_dispatch_b3_slot2a_load_stage_ptr(M6 *m);
+void b3_dispatch_b3_slot2d_starfield_coords(M6 *m);
+void b3_dispatch_b3_slot30_silence_apu(M6 *m);
+void b3_dispatch_b3_slot33_decode_huffman(M6 *m);
+void b3_dispatch_b3_slot36_stage1_ship_spr(M6 *m);
+void b3_dispatch_b3_slot39_sprite_buf_dec(M6 *m);
+void b3_dispatch_b3_slot3c_entity_anim_data(M6 *m);
+void b3_dispatch_b3_slot45_update_hud_tiles(M6 *m);
+void b3_dispatch_b3_slot48_hud_tiles_mid1(M6 *m);
+void b3_dispatch_b3_slot4b_hud_tiles_mid2(M6 *m);
+void b3_dispatch_pcm_drum_playback(M6 *m);
 void b3_dmc_sample_player_tick(M6 *m);
 void b3_e_8d5a(M6 *m);
 void b3_e_8d5b(M6 *m);
@@ -44,6 +61,8 @@ void b3_e_cfdd(M6 *m);
 void b3_e_cfe1(M6 *m);
 void b3_e_d0ed(M6 *m);
 void b3_e_d164(M6 *m);
+void b3_find_free_enemy_slot_b3(M6 *m);
+void b3_generate_starfield_oam_coords(M6 *m);
 void b3_init_entity_state_and_load_attack_id(M6 *m);
 void b3_init_music_track(M6 *m);
 void b3_load_entity_animation_data(M6 *m);
@@ -56,21 +75,33 @@ void b3_load_stage1_ship_entity_sprite_data(M6 *m);
 void b3_load_stage_entity_z_and_x_from_table(M6 *m);
 void b3_load_stage_pointer_and_process_level_load_step(M6 *m);
 void b3_load_stage_table_entry(M6 *m);
-void b3_loc_90f9(M6 *m);
-void b3_loc_929f(M6 *m);
-void b3_loc_93b0(M6 *m);
 void b3_loc_93b8(M6 *m);
 void b3_music_clear_slide_and_update(M6 *m);
+void b3_music_load_instrument_and_volume(M6 *m);
+void b3_music_op_add_channel_transpose(M6 *m);
+void b3_music_op_add_global_transpose(M6 *m);
+void b3_music_op_call_subroutine(M6 *m);
 void b3_music_op_clear_note_len(M6 *m);
+void b3_music_op_clear_pitch_bend(M6 *m);
 void b3_music_op_env_off(M6 *m);
 void b3_music_op_env_preset(M6 *m);
 void b3_music_op_jump(M6 *m);
+void b3_music_op_load_env_loop_params(M6 *m);
 void b3_music_op_loop_end(M6 *m);
+void b3_music_op_set_all_ch_transpose(M6 *m);
+void b3_music_op_set_envelope_param(M6 *m);
+void b3_music_op_set_global_transpose(M6 *m);
 void b3_music_op_set_note_len(M6 *m);
 void b3_music_op_set_regs(M6 *m);
 void b3_music_op_slide_down(M6 *m);
 void b3_music_op_slide_up(M6 *m);
 void b3_music_op_stop_channel(M6 *m);
+void b3_music_op_toggle_channel_mute_or_env(M6 *m);
+void b3_music_op_trigger_pcm_drum_1(M6 *m);
+void b3_music_op_trigger_pcm_drum_2(M6 *m);
+void b3_music_op_trigger_pcm_drum_3(M6 *m);
+void b3_music_op_trigger_pcm_drum_4(M6 *m);
+void b3_music_op_trigger_pcm_drum_5(M6 *m);
 void b3_music_op_vibrato_off(M6 *m);
 void b3_music_op_vibrato_on(M6 *m);
 void b3_music_read_vibrato_params(M6 *m);
@@ -79,12 +110,16 @@ void b3_music_tick_pitch_slide(M6 *m);
 void b3_music_update_pitch_and_env(M6 *m);
 void b3_music_write_channel_regs(M6 *m);
 void b3_pcm_sample_out_indirect(M6 *m);
+void b3_play_pcm_drum_by_id(M6 *m);
 void b3_process_entity_data(M6 *m);
 void b3_queue_sfx_ch0(M6 *m);
 void b3_queue_sfx_ch1(M6 *m);
 void b3_queue_sfx_ch2(M6 *m);
 void b3_queue_sfx_ch3(M6 *m);
 void b3_queue_sfx_channel(M6 *m);
+void b3_read_3byte_stage_spawn_record(M6 *m);
+void b3_read_spawn_record_and_select_bank(M6 *m);
+void b3_run_sound_init_and_return_bank0(M6 *m);
 void b3_set_pcm_drum_handler_ptr_4b(M6 *m);
 void b3_sfx_op_clear_id_bit0(M6 *m);
 void b3_sfx_write_channel_regs(M6 *m);
@@ -93,17 +128,6 @@ void b3_sound_driver_tick_entry(M6 *m);
 void b3_sub_8009(M6 *m);
 void b3_sub_8018(M6 *m);
 void b3_sub_801b(M6 *m);
-void b3_sub_8021(M6 *m);
-void b3_sub_802a(M6 *m);
-void b3_sub_802d(M6 *m);
-void b3_sub_8030(M6 *m);
-void b3_sub_8033(M6 *m);
-void b3_sub_8036(M6 *m);
-void b3_sub_8039(M6 *m);
-void b3_sub_803c(M6 *m);
-void b3_sub_8045(M6 *m);
-void b3_sub_8048(M6 *m);
-void b3_sub_804b(M6 *m);
 void b3_sub_896b(M6 *m);
 void b3_sub_8977(M6 *m);
 void b3_sub_899a(M6 *m);
@@ -111,20 +135,9 @@ void b3_sub_8cc8(M6 *m);
 void b3_sub_8d58(M6 *m);
 void b3_sub_910f(M6 *m);
 void b3_sub_9180(M6 *m);
-void b3_sub_91d7(M6 *m);
-void b3_sub_9205(M6 *m);
 void b3_sub_9217(M6 *m);
-void b3_sub_9277(M6 *m);
 void b3_sub_92b8(M6 *m);
-void b3_sub_92ca(M6 *m);
 void b3_sub_92e1(M6 *m);
-void b3_sub_9370(M6 *m);
-void b3_sub_937b(M6 *m);
-void b3_sub_938c(M6 *m);
-void b3_sub_9392(M6 *m);
-void b3_sub_93a4(M6 *m);
-void b3_sub_93b4(M6 *m);
-void b3_sub_93bc(M6 *m);
 void b3_sub_b320(M6 *m);
 void b3_sub_b3bb(M6 *m);
 void b3_sub_b41f(M6 *m);
@@ -135,10 +148,7 @@ void b3_sub_cfa7(M6 *m);
 void b3_sub_d063(M6 *m);
 void b3_sub_d073(M6 *m);
 void b3_sub_d73f(M6 *m);
-void b3_sub_ff20(M6 *m);
-void b3_sub_ff71(M6 *m);
-void b3_sub_ff7b(M6 *m);
-void b3_sub_ff8e(M6 *m);
+void b3_tick_sound_driver_and_restore_bank(M6 *m);
 void b3_update_entity_flag_and_subtract_attack_id(M6 *m);
 void b3_update_entity_sprite_buffer_and_decrement_y(M6 *m);
 void b3_update_hud_score_and_lives_tiles(M6 *m);
@@ -161,6 +171,7 @@ void b3_e_cfdd(M6 *m) { m6_call(m, 0xCFDDu); }
 void b3_e_cfe1(M6 *m) { m6_call(m, 0xCFE1u); }
 void b3_e_d0ed(M6 *m) { m6_call(m, 0xD0EDu); }
 void b3_e_d164(M6 *m) { m6_call(m, 0xD164u); }
+void b3_loc_93b8(M6 *m) { b3_music_op_trigger_pcm_drum_4(m); }
 void b3_sub_899a(M6 *m) { b3_set_pcm_drum_handler_ptr_4b(m); }
 void b3_sub_8cc8(M6 *m) { b3_sound_driver_tick(m); }
 void b3_sub_8d58(M6 *m) { b3_load_entity_pointer_and_process_level_load(m); }
@@ -172,9 +183,13 @@ void b3_sub_92e1(M6 *m) { b3_music_op_env_preset(m); }
 void b3_sub_b320(M6 *m) { b3_load_entity_animation_data(m); }
 void b3_sub_b3bb(M6 *m) { b3_update_entity_sprite_buffer_and_decrement_y(m); }
 void b3_sub_b41f(M6 *m) { b3_load_stage1_ship_entity_sprite_data(m); }
+void b3_sub_b50a(M6 *m) { b3_decode_huffman_text_string(m); }
+void b3_sub_b57e(M6 *m) { b3_decode_huffman_next_symbol(m); }
+void b3_sub_c63c(M6 *m) { b3_generate_starfield_oam_coords(m); }
 void b3_sub_cfa7(M6 *m) { b3_update_hud_score_and_lives_tiles(m); }
 void b3_sub_d063(M6 *m) { b3_clear_apu_status_and_write_silence(m); }
 void b3_sub_d073(M6 *m) { b3_load_stage_pointer_and_process_level_load_step(m); }
+void b3_sub_d73f(M6 *m) { b3_read_3byte_stage_spawn_record(m); }
 
 /* sub_8003 (bank 3 $8003-$8005) */
 void b3_dispatch_b3_slot03_init_music_track(M6 *m)
@@ -188,70 +203,70 @@ void b3_dispatch_b3_slot1e_enemy_spawn(M6 *m) {
 }
 
 /* sub_8021 (bank 3 $8021-$8023) */
-void b3_sub_8021(M6 *m)
+void b3_dispatch_b3_slot21_enemy_spawn_mid(M6 *m)
 {
     b3_e_d164(m);
 }
 
 /* sub_802a (bank 3 $802A-$802C) */
-void b3_sub_802a(M6 *m) {
+void b3_dispatch_b3_slot2a_load_stage_ptr(M6 *m) {
     b3_sub_d073(m);
     return;
 }
 
 /* sub_802d (bank 3 $802D-$802F) */
-void b3_sub_802d(M6 *m) {
+void b3_dispatch_b3_slot2d_starfield_coords(M6 *m) {
     b3_sub_c63c(m);
     return;
 }
 
 /* sub_8030 (bank 3 $8030-$8032) */
-void b3_sub_8030(M6 *m) {
+void b3_dispatch_b3_slot30_silence_apu(M6 *m) {
     b3_sub_d063(m);
     return;
 }
 
 /* sub_8033 (bank 3 $8033-$8035) */
-void b3_sub_8033(M6 *m) {
+void b3_dispatch_b3_slot33_decode_huffman(M6 *m) {
     // Tail jump to sub_b50a
     b3_sub_b50a(m);
     return;
 }
 
 /* sub_8036 (bank 3 $8036-$8038) */
-void b3_sub_8036(M6 *m) {
+void b3_dispatch_b3_slot36_stage1_ship_spr(M6 *m) {
     // Tail jump to the main handler at $B41F
     b3_sub_b41f(m);
     return;
 }
 
 /* sub_8039 (bank 3 $8039-$803B) */
-void b3_sub_8039(M6 *m) {
+void b3_dispatch_b3_slot39_sprite_buf_dec(M6 *m) {
     b3_sub_b3bb(m);
     return;
 }
 
 /* sub_803c (bank 3 $803C-$803E) */
-void b3_sub_803c(M6 *m) {
+void b3_dispatch_b3_slot3c_entity_anim_data(M6 *m) {
     // Tail jump to sub_b320
     b3_sub_b320(m);
     return;
 }
 
 /* sub_8045 (bank 3 $8045-$8047) */
-void b3_sub_8045(M6 *m) {
+void b3_dispatch_b3_slot45_update_hud_tiles(M6 *m) {
     // Tail jump to sub_cfa7
     b3_sub_cfa7(m);
     return;
 }
 
 /* sub_8048 (bank 3 $8048-$804A) */
-void b3_sub_8048(M6 *m) {
+void b3_dispatch_b3_slot48_hud_tiles_mid1(M6 *m) {
     b3_e_cfdd(m);
 }
 
 /* sub_804b (bank 3 $804B-$804D) */
-void b3_sub_804b(M6 *m) {
+void b3_dispatch_b3_slot4b_hud_tiles_mid2(M6 *m) {
     // Direct jump to the implementation at $CFE1
     b3_e_cfe1(m);
     return;
@@ -584,7 +599,7 @@ void b3_init_entity_state_and_load_attack_id(M6 *m) {
 }
 
 /* loc_90f9 (bank 3 $90F9-$910E) */
-void b3_loc_90f9(M6 *m)
+void b3_music_load_instrument_and_volume(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, z = 0, n = 0;
     uint16_t ea;
@@ -776,7 +791,7 @@ void b3_music_op_loop_end(M6 *m)
 }
 
 /* sub_91d7 (bank 3 $91D7-$91F5) */
-void b3_sub_91d7(M6 *m) {
+void b3_music_op_call_subroutine(M6 *m) {
     uint8_t ptr_low = RAM(ptr_3d);
     uint8_t ptr_high = RAM(unknown_003e);
     uint8_t y = m->y;
@@ -838,7 +853,7 @@ void b3_load_stage_entity_z_and_x_from_table(M6 *m) {
 }
 
 /* sub_9205 (bank 3 $9205-$9210) */
-void b3_sub_9205(M6 *m)
+void b3_music_op_set_envelope_param(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v;
     uint16_t ea;
@@ -959,7 +974,7 @@ void b3_load_entity_collision_and_attack_data(M6 *m) {
 }
 
 /* sub_9277 (bank 3 $9277-$929E) */
-void b3_sub_9277(M6 *m) {
+void b3_music_op_toggle_channel_mute_or_env(M6 *m) {
     uint8_t x = m->x;
     uint8_t a = RAM(unknown_03a3 + x) ^ 0x80;
 
@@ -994,7 +1009,7 @@ void b3_sub_9277(M6 *m) {
 }
 
 /* loc_929f (bank 3 $929F-$92B7) */
-void b3_loc_929f(M6 *m) {
+void b3_music_op_load_env_loop_params(M6 *m) {
     uint16_t ptr = RAM(0x3D) | ((uint16_t)RAM(0x3E) << 8);
     
     m->y++;
@@ -1054,7 +1069,7 @@ void b3_clear_entity_active_flag_and_call_handler(M6 *m) {
 }
 
 /* sub_92ca (bank 3 $92CA-$92D1) */
-void b3_sub_92ca(M6 *m) {
+void b3_music_op_clear_pitch_bend(M6 *m) {
     m->a = 0;
     m->z = 1;
     m->n = 0;
@@ -1168,7 +1183,7 @@ void b3_music_op_env_off(M6 *m) {
 }
 
 /* sub_9370 (bank 3 $9370-$937A) */
-void b3_sub_9370(M6 *m)
+void b3_music_op_set_global_transpose(M6 *m)
 {
     uint8_t a, y = m->y, c = 0, z = 0, n = 0, v = 0, tmp;
     uint16_t ea;
@@ -1190,7 +1205,7 @@ void b3_sub_9370(M6 *m)
 }
 
 /* sub_937b (bank 3 $937B-$937F) */
-void b3_sub_937b(M6 *m) {
+void b3_music_op_add_global_transpose(M6 *m) {
     m->a = RAM(0x3A);
     m->z = (m->a == 0);
     m->n = (m->a & 0x80) != 0;
@@ -1214,7 +1229,7 @@ void b3_load_ptr_3d_table_entry(M6 *m) {
 }
 
 /* sub_938c (bank 3 $938C-$9391) */
-void b3_sub_938c(M6 *m) {
+void b3_music_op_add_channel_transpose(M6 *m) {
     // Load the value from the unknown_0354 lookup table indexed by X.
     m->a = RAM(unknown_0354 + m->x);
 
@@ -1223,7 +1238,7 @@ void b3_sub_938c(M6 *m) {
 }
 
 /* sub_9392 (bank 3 $9392-$93A3) */
-void b3_sub_9392(M6 *m)
+void b3_music_op_set_all_ch_transpose(M6 *m)
 {
     uint8_t a, y = m->y, z = 0, n = 0;
     uint16_t ea;
@@ -1242,7 +1257,7 @@ void b3_sub_9392(M6 *m)
 }
 
 /* sub_93a4 (bank 3 $93A4-$93AF) */
-void b3_sub_93a4(M6 *m) {
+void b3_music_op_trigger_pcm_drum_1(M6 *m) {
     // Load constant $81 into A and store it to unknown_0046
     m->a = 0x81;
     RAM(unknown_0046) = m->a;
@@ -1263,7 +1278,7 @@ void b3_sub_93a4(M6 *m) {
 }
 
 /* loc_93b0 (bank 3 $93B0-$93B3) */
-void b3_loc_93b0(M6 *m) {
+void b3_music_op_trigger_pcm_drum_2(M6 *m) {
     m->a = 0x82;
     m->n = 1;
     m->z = 0;
@@ -1271,7 +1286,7 @@ void b3_loc_93b0(M6 *m) {
 }
 
 /* sub_93b4 (bank 3 $93B4-$93B7) */
-void b3_sub_93b4(M6 *m)
+void b3_music_op_trigger_pcm_drum_3(M6 *m)
 {
     uint8_t a, z = 0, n = 0;
     a = 0x83;
@@ -1287,7 +1302,7 @@ void b3_sub_93b4(M6 *m)
 }
 
 /* loc_93b8 (bank 3 $93B8-$93BB) */
-void b3_loc_93b8(M6 *m) {
+void b3_music_op_trigger_pcm_drum_4(M6 *m) {
     m->a = 0x84;
     m->z = 0;
     m->n = 1;
@@ -1297,7 +1312,7 @@ void b3_loc_93b8(M6 *m) {
 }
 
 /* sub_93bc (bank 3 $93BC-$93BF) */
-void b3_sub_93bc(M6 *m)
+void b3_music_op_trigger_pcm_drum_5(M6 *m)
 {
     uint8_t a, z = 0, n = 0;
     a = 0x85;
@@ -1506,7 +1521,7 @@ void b3_load_stage1_ship_entity_sprite_data(M6 *m) {
 }
 
 /* sub_b50a (bank 3 $B50A-$B57D) */
-void b3_sub_b50a(M6 *m)
+void b3_decode_huffman_text_string(M6 *m)
 {
     uint8_t a, x, y, c = 0, z = 0, n = 0, v = 0, tmp;
     uint16_t ea;
@@ -1627,7 +1642,7 @@ L_B56A:
 }
 
 /* sub_b57e (bank 3 $B57E-$B5A9) */
-void b3_sub_b57e(M6 *m) {
+void b3_decode_huffman_next_symbol(M6 *m) {
     m->x = 0;
 
     for (;;) {
@@ -1704,7 +1719,7 @@ void b3_sub_b57e(M6 *m) {
 }
 
 /* sub_c63c (bank 3 $C63C-$C68B) */
-void b3_sub_c63c(M6 *m)
+void b3_generate_starfield_oam_coords(M6 *m)
 {
     uint8_t a, x, y = m->y, c = 0, z = 0, tmp;
     unsigned sum;
@@ -2005,7 +2020,7 @@ void b3_process_entity_data(M6 *m)
 
 #undef ptr_lo
 /* sub_d73f (bank 3 $D73F-$D774) */
-void b3_sub_d73f(M6 *m) {
+void b3_read_3byte_stage_spawn_record(M6 *m) {
     if (m->y == 0xFF) {
         m->y = RAM(zp_temp_1b);
         m->a = m->y;
@@ -2056,7 +2071,7 @@ void b3_sub_d73f(M6 *m) {
 #define ptr_lo 0x00AEu
 
 /* sub_ff20 (bank 3 $FF20-$FF2D) */
-void b3_sub_ff20(M6 *m) {
+void b3_find_free_enemy_slot_b3(M6 *m) {
     uint8_t x = 2;
     
     // Scan ent_field_3c2 from index 2 up to 14 for a zero value.
@@ -2077,20 +2092,20 @@ void b3_sub_ff20(M6 *m) {
 }
 
 /* sub_ff71 (bank 3 $FF71-$FF77) */
-void b3_sub_ff71(M6 *m) {
+void b3_read_spawn_record_and_select_bank(M6 *m) {
     b3_sub_d73f(m);
     bus_write(m, 0xFFB3, m->a);
 }
 
 /* sub_ff7b (bank 3 $FF7B-$FF83) */
-void b3_sub_ff7b(M6 *m) {
+void b3_run_sound_init_and_return_bank0(M6 *m) {
     b3_update_vram_tile_data(m);
     m->a = 0x00;
     bus_write(m, 0xFFB3, m->a);
 }
 
 /* sub_ff8e (bank 3 $FF8E-$FF97) */
-void b3_sub_ff8e(M6 *m) {
+void b3_tick_sound_driver_and_restore_bank(M6 *m) {
     // Execute the subroutine at $8CC8
     b3_sub_8cc8(m);
 

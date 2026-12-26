@@ -25,18 +25,31 @@
 #endif
 
 /* Forward declarations for all routines in bank 4 */
+void b4_add_camera_x_signed_delta(M6 *m);
 void b4_add_camera_y_signed_delta(M6 *m);
 void b4_build_stage4_chr_tile_buffer(M6 *m);
+void b4_center_players_y_and_nudge_camera_x(M6 *m);
+void b4_check_players_left_edge_camera_push(M6 *m);
 void b4_clamp_stage1_ship_camera_x(M6 *m);
 void b4_clamp_stage2_ship_camera_x(M6 *m);
 void b4_clamp_stage4_camera_y_min(M6 *m);
 void b4_clear_ppu_background_to_zero(M6 *m);
 void b4_clear_stage5_entity_fields(M6 *m);
 void b4_code_80c9(M6 *m);
+void b4_decode_nametable_rle_block_to_ppudata(M6 *m);
+void b4_decode_nametable_rle_header_nibble(M6 *m);
+void b4_decode_rle_chr_tile_set_b4(M6 *m);
+void b4_dispatch_b4_slot03_load_rle_chr_set(M6 *m);
+void b4_dispatch_b4_slot06_render_entity_data(M6 *m);
 void b4_dispatch_b4_slot0f_update_camera(M6 *m);
 void b4_dispatch_b4_slot12_stage5_tiles(M6 *m);
 void b4_dispatch_b4_slot15_stage4_chr_buf(M6 *m);
 void b4_dispatch_b4_slot18_entity_interact(M6 *m);
+void b4_dispatch_b4_slot1b_update_entity_pos(M6 *m);
+void b4_dispatch_b4_slot1e_load_metasprite_c756(M6 *m);
+void b4_dispatch_b4_slot21_update_metasprite(M6 *m);
+void b4_dispatch_b4_slot24_draw_metasprite(M6 *m);
+void b4_dispatch_b4_slot27_load_metasprite_b987(M6 *m);
 void b4_draw_metasprite(M6 *m);
 void b4_e_ab4d(M6 *m);
 void b4_e_ada2(M6 *m);
@@ -50,26 +63,22 @@ void b4_e_c5d4(M6 *m);
 void b4_e_c62f(M6 *m);
 void b4_e_c88f(M6 *m);
 void b4_entity_interaction_handler(M6 *m);
+void b4_far_call_slot03_helper_b4(M6 *m);
 void b4_follow_players_horizontal_camera(M6 *m);
 void b4_invoke_player_1_input_handler(M6 *m);
+void b4_load_bg_and_sprite_palettes_from_ptr23(M6 *m);
 void b4_load_entity_sprite_data_and_set_state(M6 *m);
 void b4_load_metasprite_b987(M6 *m);
 void b4_load_metasprite_c6c5(M6 *m);
 void b4_load_metasprite_c756(M6 *m);
 void b4_load_stage5_entity_metasprite_data(M6 *m);
 void b4_load_stage5_entity_tile_data(M6 *m);
-void b4_loc_b50f(M6 *m);
 void b4_loc_b510(M6 *m);
 void b4_loc_b72f(M6 *m);
 void b4_process_entity_render_data(M6 *m);
-void b4_sub_8003(M6 *m);
-void b4_sub_8006(M6 *m);
+void b4_rle_chr_upload_done_rts_b4(M6 *m);
+void b4_stage2_camera_noop_rts(M6 *m);
 void b4_sub_800f(M6 *m);
-void b4_sub_801b(M6 *m);
-void b4_sub_801e(M6 *m);
-void b4_sub_8021(M6 *m);
-void b4_sub_8024(M6 *m);
-void b4_sub_8027(M6 *m);
 void b4_sub_802a(M6 *m);
 void b4_sub_802b(M6 *m);
 void b4_sub_ab62(M6 *m);
@@ -77,7 +86,6 @@ void b4_sub_ab77(M6 *m);
 void b4_sub_abb5(M6 *m);
 void b4_sub_abc3(M6 *m);
 void b4_sub_af7c(M6 *m);
-void b4_sub_b3a0(M6 *m);
 void b4_sub_b75d(M6 *m);
 void b4_sub_b76e(M6 *m);
 void b4_sub_b947(M6 *m);
@@ -103,6 +111,7 @@ void b4_update_stage5_entity_z_and_x_flags(M6 *m);
 void b4_update_stage_camera_and_scroll(M6 *m);
 
 void b4_sub_ab2e(M6 *m);
+void b4_sub_b3a0(M6 *m);
 
 void b4_code_80c9(M6 *m) { m6_call(m, 0x80C9u); }
 void b4_e_ab4d(M6 *m) { m6_call(m, 0xAB4Du); }
@@ -114,25 +123,34 @@ void b4_e_c5d4(M6 *m) { m6_call(m, 0xC5D4u); }
 void b4_e_c62f(M6 *m) { m6_call(m, 0xC62Fu); }
 void b4_e_c88f(M6 *m) { m6_call(m, 0xC88Fu); }
 void b4_loc_b72f(M6 *m) { b4_clamp_stage4_camera_y_min(m); }
+void b4_sub_802a(M6 *m) { b4_rle_chr_upload_done_rts_b4(m); }
+void b4_sub_802b(M6 *m) { b4_decode_rle_chr_tile_set_b4(m); }
 void b4_sub_ab2e(M6 *m) { b4_update_stage5_entity_z_and_x_flags(m); }
 void b4_sub_ab62(M6 *m) { b4_clear_stage5_entity_fields(m); }
 void b4_sub_ab77(M6 *m) { b4_update_entity_position_and_state(m); }
 void b4_sub_abb5(M6 *m) { b4_invoke_player_1_input_handler(m); }
 void b4_sub_abc3(M6 *m) { b4_entity_interaction_handler(m); }
 void b4_sub_af7c(M6 *m) { b4_build_stage4_chr_tile_buffer(m); }
+void b4_sub_b3a0(M6 *m) { b4_center_players_y_and_nudge_camera_x(m); }
+void b4_sub_b75d(M6 *m) { b4_add_camera_x_signed_delta(m); }
+void b4_sub_b76e(M6 *m) { b4_check_players_left_edge_camera_push(m); }
 void b4_sub_b947(M6 *m) { b4_load_stage5_entity_metasprite_data(m); }
+void b4_sub_c597(M6 *m) { b4_far_call_slot03_helper_b4(m); }
+void b4_sub_c59c(M6 *m) { b4_load_bg_and_sprite_palettes_from_ptr23(m); }
+void b4_sub_c5fe(M6 *m) { b4_decode_nametable_rle_header_nibble(m); }
+void b4_sub_c61a(M6 *m) { b4_decode_nametable_rle_block_to_ppudata(m); }
 void b4_sub_c691(M6 *m) { b4_update_entity_metasprite_data_and_render(m); }
 void b4_sub_c706(M6 *m) { b4_update_entity_sprite_buffer_and_render(m); }
 void b4_sub_ffcb(M6 *m) { m6_call(m, 0xFFCBu); }
 
 /* sub_8003 (bank 4 $8003-$8005) */
-void b4_sub_8003(M6 *m)
+void b4_dispatch_b4_slot03_load_rle_chr_set(M6 *m)
 {
     b4_sub_802b(m);
 }
 
 /* sub_8006 (bank 4 $8006-$8008) */
-void b4_sub_8006(M6 *m)
+void b4_dispatch_b4_slot06_render_entity_data(M6 *m)
 {
     b4_process_entity_render_data(m);
 }
@@ -156,41 +174,41 @@ void b4_dispatch_b4_slot18_entity_interact(M6 *m) {
 }
 
 /* sub_801b (bank 4 $801B-$801D) */
-void b4_sub_801b(M6 *m) {
+void b4_dispatch_b4_slot1b_update_entity_pos(M6 *m) {
     b4_sub_ab77(m);
     return;
 }
 
 /* sub_801e (bank 4 $801E-$8020) */
-void b4_sub_801e(M6 *m) {
+void b4_dispatch_b4_slot1e_load_metasprite_c756(M6 *m) {
     b4_load_metasprite_c756(m);
 }
 
 /* sub_8021 (bank 4 $8021-$8023) */
-void b4_sub_8021(M6 *m) {
+void b4_dispatch_b4_slot21_update_metasprite(M6 *m) {
     b4_sub_c691(m);
     return;
 }
 
 /* sub_8024 (bank 4 $8024-$8026) */
-void b4_sub_8024(M6 *m) {
+void b4_dispatch_b4_slot24_draw_metasprite(M6 *m) {
     b4_e_c88f(m);
     return;
 }
 
 /* sub_8027 (bank 4 $8027-$8029) */
-void b4_sub_8027(M6 *m) {
+void b4_dispatch_b4_slot27_load_metasprite_b987(M6 *m) {
     b4_load_metasprite_b987(m);
     return;
 }
 
 /* sub_802a (bank 4 $802A-$802A) */
-void b4_sub_802a(M6 *m)
+void b4_rle_chr_upload_done_rts_b4(M6 *m)
 {
 }
 
 /* sub_802b (bank 4 $802B-$80C8) */
-void b4_sub_802b(M6 *m)
+void b4_decode_rle_chr_tile_set_b4(M6 *m)
 {
     uint8_t a, x, y, c = 0, z = 0, n = 0, v = 0, tmp;
     uint16_t ea;
@@ -889,7 +907,7 @@ void b4_build_stage4_chr_tile_buffer(M6 *m) {
 }
 
 /* sub_b3a0 (bank 4 $B3A0-$B3C8) */
-void b4_sub_b3a0(M6 *m) {
+void b4_center_players_y_and_nudge_camera_x(M6 *m) {
     uint8_t timer = RAM(game_timer) & 0x03;
 
     /* Only run on every 4th game timer tick. */
@@ -1169,7 +1187,7 @@ void b4_update_stage3_hoverbike_accel_scroll(M6 *m)
 }
 
 /* loc_b50f (bank 4 $B50F-$B50F) */
-void b4_loc_b50f(M6 *m) {
+void b4_stage2_camera_noop_rts(M6 *m) {
     return;
 }
 
@@ -1287,7 +1305,7 @@ L_B74D:
 }
 
 /* sub_b75d (bank 4 $B75D-$B76D) */
-void b4_sub_b75d(M6 *m) {
+void b4_add_camera_x_signed_delta(M6 *m) {
     uint8_t y = (m->a >= 0x80) ? 0xFF : 0;
     uint8_t c = 0;
     uint8_t lo = RAM(camera_x_lo);
@@ -1308,7 +1326,7 @@ void b4_sub_b75d(M6 *m) {
 }
 
 /* sub_b76e (bank 4 $B76E-$B789) */
-void b4_sub_b76e(M6 *m)
+void b4_check_players_left_edge_camera_push(M6 *m)
 {
 }
 
@@ -1716,7 +1734,7 @@ L_C56D:
 }
 
 /* sub_c597 (bank 4 $C597-$C59B) */
-void b4_sub_c597(M6 *m) {
+void b4_far_call_slot03_helper_b4(M6 *m) {
     // Select bank-switching mode index 3.
     m->x = 3;
     // Transfer control to the bank-switching handler at $FFCB.
@@ -1725,7 +1743,7 @@ void b4_sub_c597(M6 *m) {
 }
 
 /* sub_c59c (bank 4 $C59C-$C5BD) */
-void b4_sub_c59c(M6 *m)
+void b4_load_bg_and_sprite_palettes_from_ptr23(M6 *m)
 {
     uint8_t a = m->a, x, y, c = m->c, z = 0, n = 0, v = m->v;
     uint16_t ea;
@@ -1806,7 +1824,7 @@ void b4_update_oam_dma_data(M6 *m) {
 }
 
 /* sub_c5fe (bank 4 $C5FE-$C619) */
-void b4_sub_c5fe(M6 *m) {
+void b4_decode_nametable_rle_header_nibble(M6 *m) {
     uint16_t ptr = RAM(ptr_1f) | ((uint16_t)RAM(ptr_1f + 1) << 8);
     uint8_t y = m->y;
 
@@ -1835,7 +1853,7 @@ void b4_sub_c5fe(M6 *m) {
 }
 
 /* sub_c61a (bank 4 $C61A-$C690) */
-void b4_sub_c61a(M6 *m)
+void b4_decode_nametable_rle_block_to_ppudata(M6 *m)
 {
     uint8_t a, x, y, c = 0, z = 0, n = 0, tmp;
     uint16_t ea;

@@ -34,6 +34,7 @@ void b5_check_entity_z_threshold_and_call_handler(M6 *m);
 void b5_check_stage1_ship_entity_x_alignment(M6 *m);
 void b5_check_stage3_shaft_entity_flags_and_call_handler(M6 *m);
 void b5_check_stage3_shaft_entity_z_and_call_handler(M6 *m);
+void b5_check_stage4_asteroid_wall_collision(M6 *m);
 void b5_check_stage5_entity_flag_and_call_handler(M6 *m);
 void b5_check_stage5_entity_state_and_call_handler(M6 *m);
 void b5_clamp_entity_y_to_table_bounds(M6 *m);
@@ -74,6 +75,7 @@ void b5_e_ba99(M6 *m);
 void b5_eval_stage_slope_offset(M6 *m);
 void b5_init_entity_state_index_and_load_fields(M6 *m);
 void b5_init_entity_z_and_x_from_camera(M6 *m);
+void b5_land_entity_on_stage_metatile_floor(M6 *m);
 void b5_load_entity_xy_from_stage_table(M6 *m);
 void b5_load_entity_z_and_x_ptrs(M6 *m);
 void b5_load_stage4_entity_state(M6 *m);
@@ -92,13 +94,13 @@ void b5_loc_ae61(M6 *m);
 void b5_loc_aec9(M6 *m);
 void b5_loc_aed1(M6 *m);
 void b5_loc_af49(M6 *m);
-void b5_loc_b09b(M6 *m);
 void b5_loc_b120(M6 *m);
 void b5_loc_b1d3(M6 *m);
 void b5_loc_b209(M6 *m);
 void b5_loc_b261(M6 *m);
 void b5_loc_b2dd(M6 *m);
 void b5_loc_b4eb(M6 *m);
+void b5_lookup_stage_metatile_collision_type(M6 *m);
 void b5_prep_nametable_scroll_strip(M6 *m);
 void b5_stage4_players_collide_by_speed(M6 *m);
 void b5_sub_8003(M6 *m);
@@ -133,7 +135,6 @@ void b5_sub_af5e(M6 *m);
 void b5_sub_b0e9(M6 *m);
 void b5_sub_b13d(M6 *m);
 void b5_sub_b143(M6 *m);
-void b5_sub_b151(M6 *m);
 void b5_sub_b1cd(M6 *m);
 void b5_sub_b1d0(M6 *m);
 void b5_sub_b24b(M6 *m);
@@ -159,6 +160,7 @@ void b5_update_stage3_shaft_entity_collision_buffer(M6 *m);
 void b5_update_stage3_shaft_entity_data(M6 *m);
 void b5_update_stage3_shaft_entity_x_and_call_handler(M6 *m);
 void b5_update_stage3_shaft_entity_z_threshold(M6 *m);
+void b5_update_stage3_stage5_metatile_collision(M6 *m);
 void b5_update_stage4_background_data(M6 *m);
 void b5_update_stage4_players_input_and_collide(M6 *m);
 void b5_update_stage4_space_entity_sprite_depth(M6 *m);
@@ -201,9 +203,11 @@ void b5_sub_80ea(M6 *m) { b5_vram_stack_blit_dispatch(m); }
 void b5_sub_8415(M6 *m) { b5_load_stage4_entity_state(m); }
 void b5_sub_9f08(M6 *m) { b5_prep_nametable_scroll_strip(m); }
 void b5_sub_a452(M6 *m) { b5_init_entity_state_index_and_load_fields(m); }
+void b5_sub_af5e(M6 *m) { b5_update_stage3_stage5_metatile_collision(m); }
 void b5_sub_b24b(M6 *m) { b5_check_stage5_entity_flag_and_call_handler(m); }
 void b5_sub_b501(M6 *m) { b5_update_stage1_floor_collision(m); }
 void b5_sub_b79f(M6 *m) { b5_clamp_entity_y_to_table_bounds(m); }
+void b5_sub_ba8e(M6 *m) { b5_check_stage4_asteroid_wall_collision(m); }
 
 /* sub_8006 (bank 5 $8006-$8008) */
 void b5_sub_8006(M6 *m) {
@@ -2067,12 +2071,12 @@ void b5_loc_af49(M6 *m)
 }
 
 /* sub_af5e (bank 5 $AF5E-$B09A) */
-void b5_sub_af5e(M6 *m)
+void b5_update_stage3_stage5_metatile_collision(M6 *m)
 {
 }
 
 /* loc_b09b (bank 5 $B09B-$B0E8) */
-void b5_loc_b09b(M6 *m)
+void b5_land_entity_on_stage_metatile_floor(M6 *m)
 {
     uint8_t a, x = m->x, c = 0, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -2257,7 +2261,7 @@ void b5_sub_b143(M6 *m) {
 #define ptr_lo 0x00AEu
 
 /* sub_b151 (bank 5 $B151-$B181) */
-void b5_sub_b151(M6 *m)
+void b5_lookup_stage_metatile_collision_type(M6 *m)
 {
     uint8_t a, x, y, c = 0, tmp;
     uint16_t ea;
@@ -2550,119 +2554,6 @@ void b5_check_stage5_entity_flag_and_call_handler(M6 *m) {
     m->a = (RAM(ent_x + m->x) & 0xE0) | 0x08;
 
     b5_e_b080(m);
-}
-
-/* loc_b261 (bank 5 $B261-$B2D1) */
-void b5_loc_b261(M6 *m)
-{
-    uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
-    uint16_t ea;
-    a = RAM(level_load_step);
-    if (a != 0x08) {
-        if (a != 0x02) {
-            m->a = a; m->x = x; m->y = y;
-            return;
-        }
-        a = RAM(ent_flags_4b2 + x);
-        a &= 0x08;
-        if (a != 0) {
-            m->a = a; m->x = x; m->y = y;
-            return;
-        }
-        a = RAM(ent_z + x);
-        a &= 0xE0;
-        tmp = 0xA0;
-        c = (a >= tmp);
-        z = (a == tmp);
-        if (!z) {
-            if (a != 0x40) {
-                m->a = a; m->x = x; m->y = y;
-                return;
-            }
-            a = RAM(ent_x_hi + x);
-            tmp = 0x0B;
-            c = (a >= tmp);
-            z = (a == tmp);
-            if (z)
-                goto L_B28A;
-            tmp = 0x1D;
-            c = (a >= tmp);
-            z = (a == tmp);
-            if (!z) {
-                m->a = a; m->x = x; m->y = y;
-                return;
-            }
-        }
-L_B28A:
-        a = RAM(ent_vel_y + x);
-        if ((a & 0x80) != 0) {
-            m->a = a; m->x = x; m->y = y;
-            return;
-        }
-        m->a = a; m->c = c;
-        b5_sub_b143(m);
-        a = m->a; c = m->c;
-        m->a = a; m->x = x; m->y = y; m->c = c;
-        b5_sub_b151(m);
-        a = m->a; x = m->x; y = m->y; c = m->c;
-        if (c) {
-            m->a = a; m->x = x; m->y = y;
-            return;
-        }
-        if (((0x8E + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xFD00 | ((0x8E + y) & 0xFF)));
-        a = bus_read(m, (uint16_t)(0xFD8E + y));
-        if (a != 0xBB) {
-            m->a = a; m->x = x; m->y = y;
-            return;
-        }
-        RAM(ent_vel_y + x) = 0xFF;
-        a = 0x0A;
-        RAM(unknown_00cd) = a;
-        m->a = a; m->x = x; m->y = y;
-        return;
-    }
-    if (x >= 0x02) {
-        m->a = a; m->x = x; m->y = y;
-        return;
-    }
-    a = RAM((uint8_t)(joy_held + x));
-    a &= 0x04;
-    a |= RAM(ent_field_548 + x);
-    if (a != 0) {
-        m->a = a; m->x = x; m->y = y;
-        return;
-    }
-    a = RAM(ent_vel_y + x);
-    if ((a & 0x80) != 0) {
-        m->a = a; m->x = x; m->y = y;
-        return;
-    }
-    m->v = v;
-    b5_sub_b143(m);
-    v = m->v;
-    y = 0x00;
-    ea = (uint16_t)((RAM(ptr_21) | ((uint16_t)RAM(ptr_21_hi) << 8)) + y);
-    if ((ea >> 8) != RAM(ptr_21_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(ptr_21_hi) << 8) | (ea & 0xFF)));
-    a = bus_read(m, ea);
-    if (a != 0x13) {
-        if (a != 0x12) {
-            m->a = a; m->x = x; m->y = y;
-            return;
-        }
-    }
-    a = RAM(ent_z + x);
-    a &= 0x18;
-    tmp = 0x08;
-    c = (a >= tmp);
-    z = (a == tmp);
-    n = (((uint8_t)(a - tmp)) >> 7) & 1;
-    if (!z) {
-        m->a = a; m->x = x; m->y = y;
-        b5_sub_b2dc(m);
-        return;
-    }
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-    jump_to(m, 0xB2D2);
 }
 
 /* sub_b2dc (bank 5 $B2DC-$B2DC) */
@@ -3060,7 +2951,7 @@ void b5_eval_stage_slope_offset(M6 *m)
 }
 
 /* sub_ba8e (bank 5 $BA8E-$BB48) */
-void b5_sub_ba8e(M6 *m)
+void b5_check_stage4_asteroid_wall_collision(M6 *m)
 {
 }
 
@@ -4770,6 +4661,74 @@ void b5_update_stage6_red_hall_entity_x_and_move_dir(M6 *m)
     }
     m->a = 0x40u; m->z = 0; m->n = 0;
     b5_check_entity_z_threshold_and_call_handler(m);
+}
+
+/* ---- Native C hardware shell (b5_wave13_floor.c) ---- */
+/* M15_SHELL: bank 5 GAMEPLAY $B261 */
+/* Wave 13: Stage 3 & Stage 5 platform/ledge metatile floor snap ($B261). */
+
+void b5_loc_b261(M6 *m)
+{
+    uint8_t a, x = m->x, y = m->y, c = m->c;
+    a = RAM(0x0010u);
+    if (a == 0x08u) {
+        if (x >= 0x02u)
+            goto done;
+        if ((RAM(0x0030u + x) & 0x04u) | RAM(0x0548u + x))
+            goto done;
+        if (RAM(0x0485u + x) & 0x80u)
+            goto done;
+        m->x = x; m->y = y; m->c = c;
+        m6_call(m, 0xB143u);
+        x = m->x; c = m->c;
+        {
+            uint16_t ptr = (uint16_t)(RAM(0x0021u) | ((uint16_t)RAM(0x0022u) << 8));
+            a = (ptr < 0x0800u) ? RAM(ptr) : m15_rom_read(m, 5, ptr);
+            y = 0;
+        }
+        if (a != 0x13u && a != 0x12u)
+            goto done;
+        a = RAM(0x043Au + x) & 0x18u;
+        if (a != 0x08u) {
+            c = (a >= 0x08u) ? 1u : 0u;
+            goto done;
+        }
+        /* $B2D2-$B2DB: lda ent_z,x; and #$E0; ora #$0C; jsr $B2F5 */
+        a = (RAM(0x043Au + x) & 0xE0u) | 0x0Cu;
+        m->a = a; m->x = x; m->y = y; m->c = 1; m->z = (a == 0); m->n = (a >> 7) & 1u;
+        m6_call(m, 0xB2F5u);
+        return;
+    }
+    if (a != 0x02u)
+        goto done;
+    if (RAM(0x04B2u + x) & 0x08u)
+        goto done;
+    a = RAM(0x043Au + x) & 0xE0u;
+    if (a != 0xA0u) {
+        if (a != 0x40u)
+            goto done;
+        a = RAM(0x03EFu + x);
+        if (a != 0x0Bu && a != 0x1Du)
+            goto done;
+    }
+    if (RAM(0x0485u + x) & 0x80u)
+        goto done;
+    m->x = x; m->y = y; m->c = c;
+    m6_call(m, 0xB143u);
+    m6_call(m, 0xB151u);
+    x = m->x; y = m->y; c = m->c;
+    if (c)
+        goto done;
+    a = m15_rom_read(m, 5, (uint16_t)(0xFD8Eu + y));
+    if (a != 0xBBu)
+        goto done;
+    RAM(0x0485u + x) = 0xFFu;
+    RAM(0x00CDu) = 0x0Au;
+    a = 0x0Au;
+    c = 1;
+done:
+    m->a = a; m->x = x; m->y = y; m->c = c; m->z = (a == 0); m->n = (a >> 7) & 1u;
+    m15_delay_cycles(m, 75);
 }
 
 /* ---- Native C hardware shell (b5_wave9_space.c) ---- */

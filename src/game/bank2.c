@@ -25,14 +25,29 @@
 #endif
 
 /* Forward declarations for all routines in bank 2 */
+void b2_align_player_pos_for_stage_cutscene(M6 *m);
 void b2_calc_stage5_gate_ptr21_offset(M6 *m);
 void b2_dispatch_b2_slot03_stage_chr_sprites(M6 *m);
+void b2_dispatch_b2_slot06_load_stage5_table(M6 *m);
+void b2_dispatch_b2_slot09_stage3_tunnel_step(M6 *m);
+void b2_dispatch_b2_slot0c_spawn_stage_wave(M6 *m);
+void b2_dispatch_b2_slot0f_spawn_wave_mid(M6 *m);
+void b2_dispatch_b2_slot12_init_stage_oam_buf(M6 *m);
+void b2_dispatch_b2_slot15_update_stage_ent(M6 *m);
+void b2_dispatch_b2_slot18_init_stage2_ship(M6 *m);
 void b2_dispatch_b2_slot1b_spawn_init(M6 *m);
+void b2_dispatch_b2_slot1e_load_stage4_tiles(M6 *m);
 void b2_dispatch_b2_slot21_check_stage5_gate(M6 *m);
+void b2_dispatch_b2_slot24_align_cutscene_pos(M6 *m);
+void b2_dispatch_b2_slot27_format_playtime(M6 *m);
 void b2_e_f67e(M6 *m);
 void b2_e_ffcd(M6 *m);
 void b2_far_call_bank4_preserve_return_bank(M6 *m);
+void b2_fill_32_alt_tiles_to_ppudata(M6 *m);
+void b2_fill_checkerboard_nametable_pattern(M6 *m);
+void b2_format_playtime_ascii_or_ages_str(M6 *m);
 void b2_init_stage2_ship_entity_fields(M6 *m);
+void b2_init_stage_oam_and_06xx_state_table(M6 *m);
 void b2_load_entity_state_from_stage_table(M6 *m);
 void b2_load_stage3_shaft_entity_sprite_data(M6 *m);
 void b2_load_stage4_space_tile_data(M6 *m);
@@ -40,18 +55,11 @@ void b2_load_stage5_entity_data_from_table(M6 *m);
 void b2_loc_fc20(M6 *m);
 void b2_loc_fc8f(M6 *m);
 void b2_scan_stage5_gate_x_intervals(M6 *m);
+void b2_select_axrom_bank_b2(M6 *m);
+void b2_sign_extend_shift_left4_hi_lo(M6 *m);
+void b2_spawn_stage_wave_entity_to_06da(M6 *m);
 void b2_store_ptr21_and_return(M6 *m);
 void b2_sub_8003(M6 *m);
-void b2_sub_8006(M6 *m);
-void b2_sub_8009(M6 *m);
-void b2_sub_800c(M6 *m);
-void b2_sub_800f(M6 *m);
-void b2_sub_8012(M6 *m);
-void b2_sub_8015(M6 *m);
-void b2_sub_8018(M6 *m);
-void b2_sub_801e(M6 *m);
-void b2_sub_8024(M6 *m);
-void b2_sub_8027(M6 *m);
 void b2_sub_eed0(M6 *m);
 void b2_sub_efb4(M6 *m);
 void b2_sub_efe1(M6 *m);
@@ -66,11 +74,13 @@ void b2_sub_f734(M6 *m);
 void b2_sub_fb50(M6 *m);
 void b2_sub_fbba(M6 *m);
 void b2_sub_fd44(M6 *m);
-void b2_sub_ff80(M6 *m);
 void b2_update_stage1_ship_entity_sprite_buffer(M6 *m);
+void b2_update_stage3_tunnel_scroll_bands(M6 *m);
 void b2_update_stage4_space_entity_flags(M6 *m);
 void b2_update_stage5_entity_z_and_call_handler(M6 *m);
 void b2_update_stage5_entity_z_from_flags_and_x(M6 *m);
+void b2_update_stage5_scrolling_entity_state(M6 *m);
+void b2_write_4_seq_tiles_to_ppudata(M6 *m);
 
 void b2_loc_fc5a(M6 *m);
 void b2_sub_fc57(M6 *m);
@@ -78,48 +88,58 @@ void b2_sub_fc57(M6 *m);
 void b2_e_f67e(M6 *m) { m6_call(m, 0xF67Eu); }
 void b2_e_ffcd(M6 *m) { m6_call(m, 0xFFCDu); }
 void b2_loc_fc5a(M6 *m) { b2_update_stage5_entity_z_and_call_handler(m); }
+void b2_sub_eed0(M6 *m) { b2_update_stage5_scrolling_entity_state(m); }
 void b2_sub_efb4(M6 *m) { b2_load_stage5_entity_data_from_table(m); }
+void b2_sub_efe1(M6 *m) { b2_update_stage3_tunnel_scroll_bands(m); }
 void b2_sub_f3e0(M6 *m) { b2_init_stage2_ship_entity_fields(m); }
+void b2_sub_f3ff(M6 *m) { b2_fill_32_alt_tiles_to_ppudata(m); }
+void b2_sub_f412(M6 *m) { b2_fill_checkerboard_nametable_pattern(m); }
+void b2_sub_f451(M6 *m) { b2_write_4_seq_tiles_to_ppudata(m); }
+void b2_sub_f4ad(M6 *m) { b2_init_stage_oam_and_06xx_state_table(m); }
 void b2_sub_f60f(M6 *m) { b2_load_entity_state_from_stage_table(m); }
+void b2_sub_f66e(M6 *m) { b2_spawn_stage_wave_entity_to_06da(m); }
+void b2_sub_f734(M6 *m) { b2_sign_extend_shift_left4_hi_lo(m); }
+void b2_sub_fb50(M6 *m) { b2_format_playtime_ascii_or_ages_str(m); }
+void b2_sub_fbba(M6 *m) { b2_align_player_pos_for_stage_cutscene(m); }
 void b2_sub_fc57(M6 *m) { b2_store_ptr21_and_return(m); }
 
 /* sub_8006 (bank 2 $8006-$8008) */
-void b2_sub_8006(M6 *m) {
+void b2_dispatch_b2_slot06_load_stage5_table(M6 *m) {
     b2_sub_efb4(m);
     return;
 }
 
 /* sub_8009 (bank 2 $8009-$800B) */
-void b2_sub_8009(M6 *m)
+void b2_dispatch_b2_slot09_stage3_tunnel_step(M6 *m)
 {
     b2_sub_efe1(m);
 }
 
 /* sub_800c (bank 2 $800C-$800E) */
-void b2_sub_800c(M6 *m) {
+void b2_dispatch_b2_slot0c_spawn_stage_wave(M6 *m) {
     b2_sub_f66e(m);
 }
 
 /* sub_800f (bank 2 $800F-$8011) */
-void b2_sub_800f(M6 *m)
+void b2_dispatch_b2_slot0f_spawn_wave_mid(M6 *m)
 {
     b2_e_f67e(m);
 }
 
 /* sub_8012 (bank 2 $8012-$8014) */
-void b2_sub_8012(M6 *m)
+void b2_dispatch_b2_slot12_init_stage_oam_buf(M6 *m)
 {
     b2_sub_f4ad(m);
 }
 
 /* sub_8015 (bank 2 $8015-$8017) */
-void b2_sub_8015(M6 *m)
+void b2_dispatch_b2_slot15_update_stage_ent(M6 *m)
 {
     b2_sub_eed0(m);
 }
 
 /* sub_8018 (bank 2 $8018-$801A) */
-void b2_sub_8018(M6 *m) {
+void b2_dispatch_b2_slot18_init_stage2_ship(M6 *m) {
     b2_sub_f3e0(m);
     return;
 }
@@ -131,7 +151,7 @@ void b2_dispatch_b2_slot1b_spawn_init(M6 *m) {
 }
 
 /* sub_801e (bank 2 $801E-$8020) */
-void b2_sub_801e(M6 *m)
+void b2_dispatch_b2_slot1e_load_stage4_tiles(M6 *m)
 {
     b2_load_stage4_space_tile_data(m);
 }
@@ -143,19 +163,19 @@ void b2_dispatch_b2_slot21_check_stage5_gate(M6 *m)
 }
 
 /* sub_8024 (bank 2 $8024-$8026) */
-void b2_sub_8024(M6 *m)
+void b2_dispatch_b2_slot24_align_cutscene_pos(M6 *m)
 {
     b2_sub_fbba(m);
 }
 
 /* sub_8027 (bank 2 $8027-$8029) */
-void b2_sub_8027(M6 *m) {
+void b2_dispatch_b2_slot27_format_playtime(M6 *m) {
     b2_sub_fb50(m);
     return;
 }
 
 /* sub_eed0 (bank 2 $EED0-$EFB3) */
-void b2_sub_eed0(M6 *m)
+void b2_update_stage5_scrolling_entity_state(M6 *m)
 {
     uint8_t a, x, y = m->y, c = m->c, z = 0, tmp;
     unsigned sum;
@@ -338,7 +358,7 @@ void b2_update_stage4_space_entity_flags(M6 *m) {
 }
 
 /* sub_efe1 (bank 2 $EFE1-$F130) */
-void b2_sub_efe1(M6 *m)
+void b2_update_stage3_tunnel_scroll_bands(M6 *m)
 {
     uint8_t a, x, y, c = 0, z = 0, tmp;
     uint16_t ea;
@@ -620,7 +640,7 @@ void b2_init_stage2_ship_entity_fields(M6 *m) {
 }
 
 /* sub_f3ff (bank 2 $F3FF-$F411) */
-void b2_sub_f3ff(M6 *m) {
+void b2_fill_32_alt_tiles_to_ppudata(M6 *m) {
     bus_write(m, 0x2006, m->x);
     bus_write(m, 0x2006, m->a);
     m->y = 0x20;
@@ -633,7 +653,7 @@ void b2_sub_f3ff(M6 *m) {
 }
 
 /* sub_f412 (bank 2 $F412-$F450) */
-void b2_sub_f412(M6 *m)
+void b2_fill_checkerboard_nametable_pattern(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y, z = 0, tmp;
     RAM(tmp_34) = a;
@@ -679,7 +699,7 @@ L_F437:
 }
 
 /* sub_f451 (bank 2 $F451-$F464) */
-void b2_sub_f451(M6 *m)
+void b2_write_4_seq_tiles_to_ppudata(M6 *m)
 {
     uint8_t a = m->a, x;
     a = (uint8_t)(a + RAM(tmp_1d));
@@ -717,7 +737,7 @@ void b2_load_stage4_space_tile_data(M6 *m) {
 }
 
 /* sub_f4ad (bank 2 $F4AD-$F52E) */
-void b2_sub_f4ad(M6 *m) {
+void b2_init_stage_oam_and_06xx_state_table(M6 *m) {
     uint8_t y_idx = RAM(zp_temp_1b) << 4;
     m->y = y_idx;
 
@@ -797,7 +817,7 @@ void b2_load_entity_state_from_stage_table(M6 *m) {
 }
 
 /* sub_f66e (bank 2 $F66E-$F733) */
-void b2_sub_f66e(M6 *m)
+void b2_spawn_stage_wave_entity_to_06da(M6 *m)
 {
     uint8_t a, x = m->x, y, c = 0, z = 0, n = 0, v = m->v, tmp;
     uint16_t ea;
@@ -942,7 +962,7 @@ L_F704:
 }
 
 /* sub_f734 (bank 2 $F734-$F748) */
-void b2_sub_f734(M6 *m) {
+void b2_sign_extend_shift_left4_hi_lo(M6 *m) {
     uint8_t val = m->a;
     RAM(zp_temp_1b) = val;
 
@@ -956,7 +976,7 @@ void b2_sub_f734(M6 *m) {
 }
 
 /* sub_fb50 (bank 2 $FB50-$FB9D) */
-void b2_sub_fb50(M6 *m)
+void b2_format_playtime_ascii_or_ages_str(M6 *m)
 {
     uint8_t a, x, y, c = 0, z = 0, tmp;
     unsigned sum;
@@ -1008,7 +1028,7 @@ L_FB92:
 }
 
 /* sub_fbba (bank 2 $FBBA-$FC08) */
-void b2_sub_fbba(M6 *m)
+void b2_align_player_pos_for_stage_cutscene(M6 *m)
 {
     uint8_t a, x, c = 0, z = 0, tmp;
     x = RAM(player_1_input);
@@ -1136,7 +1156,7 @@ L_FC8C:
 }
 
 /* sub_ff80 (bank 2 $FF80-$FF83) */
-void b2_sub_ff80(M6 *m) {
+void b2_select_axrom_bank_b2(M6 *m) {
     bus_write(m, 0xFFB3, m->a);
 }
 
