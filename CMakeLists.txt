@@ -407,6 +407,9 @@ if(BTDD_SDL)
         "${CMAKE_SOURCE_DIR}/res/art/icon.png" "$<TARGET_FILE_DIR:btdd_play>/art/icon.png"
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/res/fonts" "$<TARGET_FILE_DIR:btdd_play>/fonts")
     btdd_warnings(btdd_play)
+    if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+        target_compile_options(btdd_play PRIVATE -Wno-format-truncation)
+    endif()
     # mods (M7) in the settings menu when this tree has them
     if(TARGET btdd_mods)
         target_link_libraries(btdd_play PRIVATE btdd_mods)

@@ -21,7 +21,7 @@ jobs:
     name: No game data tracked
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Tracked files under private/, generated/, assets/ or with ROM-like extensions
         shell: bash
         run: |
@@ -42,9 +42,9 @@ jobs:
       matrix:
         compiler: [msvc, clang]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Cache fetched libraries (SDL3, miniupnpc)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .deps
           key: deps-${{ matrix.compiler }}-${{ hashFiles('CMakeLists.txt') }}
@@ -86,7 +86,7 @@ jobs:
             os: macos-latest
             cc: clang
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Configure (headless + core + tools, warnings are errors)
         run: cmake -S . -B build -DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_BUILD_TYPE=Release -DBTDD_SDL=OFF -DBTDD_WERROR=ON
       - name: Build
@@ -101,3 +101,49 @@ jobs:
           done
           python3 tools/m6/test_m6_lint.py
           python3 tools/m6/test_m6_lift.py
+
+  build-linux-sdl:
+    name: Build Linux SDL3 + Package (x86_64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install SDL3 Linux build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build pkg-config \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev \
+            libxi-dev libxss-dev libwayland-dev libxkbcommon-dev libdrm-dev \
+            libgbm-dev libasound2-dev libpulse-dev libdbus-1-dev libudev-dev \
+            libgl-dev libibus-1.0-dev
+      - name: Cache fetched libraries (SDL3, miniupnpc)
+        uses: actions/cache@v6
+        with:
+          path: .deps
+          key: deps-linux-sdl-${{ hashFiles('CMakeLists.txt') }}
+      - name: Configure (SDL3 static + M15 native C, warnings are errors)
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DBTDD_SDL=ON -DBTDD_LIBTCC=OFF -DBTDD_RELEASE_PATHS=ON -DBTDD_WERROR=ON
+          "-DFETCHCONTENT_BASE_DIR=${{ github.workspace }}/.deps"
+      - name: Build PondToPavement, btdd_play, and tests
+        run: cmake --build build --target btdd_launcher btdd_play cpu_call_test apu_synth_test hdpack_test m15_test --parallel
+      - name: Unit & headless launcher UI tests
+        run: |
+          for t in cpu_call_test apu_synth_test hdpack_test m15_test; do
+            echo "== $t"
+            out=$(./build/$t) || { echo "$out"; exit 1; }
+            echo "$out" | tail -3
+            if echo "$out" | grep -q FAIL; then exit 1; fi
+          done
+          echo "== PondToPavement --ui-test (dummy video driver)"
+          SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/PondToPavement --ui-test
+      - name: Stage portable Linux archive (Steam Deck / Batocera / desktop)
+        run: python3 tools/package_linux.py --skip-build --build-dir build --out dist-linux --no-audit
+      - name: Upload portable Linux package artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: PondToPavement-linux-x86_64
+          path: |
+            dist-linux/PondToPavement-linux-*.tar.gz
+            dist-linux/SHA256SUMS-linux-*.txt
+          retention-days: 14

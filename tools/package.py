@@ -30,7 +30,6 @@ import zipfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BATTLE = os.path.dirname(REPO)
-TINYCC = os.path.join(BATTLE, 'tools', 'tinycc')
 def find_vs():
     vsw = r'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe'
     if os.path.isfile(vsw):

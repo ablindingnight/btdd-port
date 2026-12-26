@@ -109,6 +109,7 @@ void b3_music_set_channel_volume(M6 *m);
 void b3_music_tick_pitch_slide(M6 *m);
 void b3_music_update_pitch_and_env(M6 *m);
 void b3_music_write_channel_regs(M6 *m);
+void b3_music_write_regs_branch_or_rts(M6 *m);
 void b3_pcm_sample_out_indirect(M6 *m);
 void b3_play_pcm_drum_by_id(M6 *m);
 void b3_process_entity_data(M6 *m);
@@ -3230,4 +3231,28 @@ void b3_init_music_track(M6 *m)
     m->z = 1;
     m->n = 0;
     m15_delay_cycles(m, 410);
+}
+
+/* ---- Native C hardware shell (b3_wave17_pure.c) ---- */
+/* M15_SHELL: bank 3 GAMEPLAY $8EC5 */
+/* Wave 17 (Bank 3 gameplay-safe): music_write_regs_branch_or_rts ($8EC5) -> 7/8 banks 100% real code in C11! */
+
+void b3_music_write_regs_branch_or_rts(M6 *m)
+{
+    uint8_t a;
+    unsigned diff;
+    if (!m->z)
+        return;
+    a = (uint8_t)((RAM(0x0321u + m->x) & 0xE0u) | RAM(0x0352u + m->x));
+    bus_write(m, (uint16_t)(0x4000u + m->x), a);
+    a = RAM(0x0323u + m->x);
+    bus_write(m, (uint16_t)(0x4002u + m->x), a);
+    a = RAM(0x0324u + m->x);
+    diff = (unsigned)a - (unsigned)RAM(0x0040u);
+    m->a = a;
+    m->c = (diff < 0x100u) ? 1u : 0u;
+    m->z = ((uint8_t)diff == 0);
+    m->n = ((uint8_t)diff >> 7) & 1u;
+    if (!m->z)
+        bus_write(m, (uint16_t)(0x4003u + m->x), a);
 }

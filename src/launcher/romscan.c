@@ -78,8 +78,9 @@ static int SDLCALL scan_thread(void *ud)
                                          "C:\\RetroArch-Win64\\roms", NULL};
 #else
     static const char *const sub[] = {"Downloads", "Desktop", "Documents", "Games", "ROMs", "roms", "Emulation",
-                                      "Emulators", NULL};
-    static const char *const drives[] = {NULL};
+                                      "Emulation/roms/nes", "Emulators", NULL};
+    static const char *const drives[] = {"/userdata/roms/nes", "/userdata/roms/ports",
+                                         "/run/media/mmcblk0p1/Emulation/roms/nes", NULL};
 #endif
     char roots[24][600];
     int n = 0, i;
