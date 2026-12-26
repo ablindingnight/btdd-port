@@ -35,7 +35,7 @@ Our downloads aren't code-signed yet, so Windows SmartScreen warns on first laun
 
 ## Highlights & Features
 
-- **M15 Native C11 Game Engine (`src/game/`)**: **1,191 / 1,307** routines (**91.1%** of the entire ROM, including **100% of real non-boot/non-IRQ game code across 7 of 8 banks [Banks 1–7] and 94% of Bank 0!**) compiled directly in native C (**333** live-safe, **573** gameplay-safe, **290** pure; active by default, pass `--no-m15` to compare against the reference CPU) — synced 1:1 to our **100% carved, 100% human-named** 8-bank disassembly ([`btdd-decomp`](https://github.com/ablindingnight/btdd-decomp)), with zero runtime compiler or third-party DLLs (`libtcc.dll` retired).
+- **M15 Native C11 Game Engine (`src/game/`)**: **1,203 / 1,307** routines (**92.0%** of the entire ROM, including **100% of real non-boot/non-IRQ game code across 7 of 8 banks [Banks 1–7] and 94%+ of Bank 0!**) compiled directly in native C (**333** live-safe, **573** gameplay-safe, **290** pure; active by default, pass `--no-m15` to compare against the reference CPU) — synced 1:1 to our **100% carved, 100% human-named** 8-bank disassembly ([`btdd-decomp`](https://github.com/ablindingnight/btdd-decomp)), with zero runtime compiler or third-party DLLs (`libtcc.dll` retired).
 - **Pure-Visual 16:9 Widescreen (`F10`, opt-in)**: Balanced centered `424×240` edge-clamped viewport with seamless margin sprites, entity shadows, and outer-edge HUD — zero RAM mutations, 100% authentic NES gameplay & RAM parity.
 - **Mesen-HD-Compatible Custom Sprite Packs**: Drop any `1x–4x` CHR-RAM pack folder (`hires.txt` + PNG sheets) into `hdpacks/` and toggle it live in **Graphics → Sprite pack**, or generate starter sheets with `btdd_shot --dump-hdpack`.
 - **Modern Display & CRT Shaders (Direct3D 12 + Vulkan SPIR-V)**: Sharp pixels, CRT, CRT + Composite NTSC, MMPX, and xBR presets with curvature, scanlines, aperture grille mask, aspect ratio (`8:7`, `4:3`, square, stretch), and overscan crop — running natively on both Windows (D3D12) and Linux / Steam Deck / Batocera (Vulkan SPIR-V), with automatic SDL3 2D fallback on older GPUs.
@@ -106,8 +106,8 @@ Gamepads work automatically for Player 1 and Player 2 (press **Guide** or **Back
 
 | Metric | Current Status |
 |---|---|
-| **Companion Disassembly ([`btdd-decomp`](https://github.com/ablindingnight/btdd-decomp))** | **100.00% carved** (`262,144 / 262,144` PRG bytes, **8/8 banks complete**, `0` `.incbin`, **1,279 / 1,279** code routines human-named across **all 8/8 banks**, **170** verified RAM symbols, byte-identical `MATCH`) |
-| **M15 Native C11 Engine (`src/game/`)** | **1,191 / 1,307** routines (**91.1%**) compiled in native C across all 8 banks (**7/8 banks [Banks 1–7] 100% real game code**; **333** live-safe, **573** gameplay-safe, **290** pure; **0** Bank 0–7 RAM/APU diffs; M6 mean lint `10.8`) |
+| **Companion Disassembly ([`btdd-decomp`](https://github.com/ablindingnight/btdd-decomp))** | **100.00% carved** (`262,144 / 262,144` PRG bytes, **8/8 banks complete**, `0` `.incbin`, **1,279 / 1,279** code routines human-named across **all 8/8 banks**, **198** verified RAM symbols, byte-identical `MATCH`) |
+| **M15 Native C11 Engine (`src/game/`)** | **1,203 / 1,307** routines (**92.0%**) compiled in native C across all 8 banks (**7/8 banks [Banks 1–7] 100% real game code**; **333** live-safe, **573** gameplay-safe, **290** pure; **0** Bank 0–7 RAM/APU diffs; M6 mean lint `10.8`) |
 | **Cross-Platform CI & Releases** | **8-job CI** — Windows (MSVC + Clang), Linux (GCC + Clang), macOS (Clang), ROM-policy guard, and native SDL3 Linux `x86_64` & `aarch64` (`GLIBC_2.34`) release packages |
 | **TAS & Hardware Verification** | Full 1P (`83,576` frames) & 2P (`59,351` frames) FCEUX parity (`0` traps), `mods_test` **27/27 PASS**, and live Batocera Linux (`x86_64`) Vulkan CRT/MMPX/16:9 verification (**59.8 FPS, 0 lag, 0 audio drops**) |
 
