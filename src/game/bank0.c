@@ -27,11 +27,47 @@
 /* Forward declarations for all routines in bank 0 */
 void b0_add_score_bcd_and_check_1up(M6 *m);
 void b0_advance_rng_state(M6 *m);
+void b0_anim_op_add_speed_clamped_f0(M6 *m);
+void b0_anim_op_check_stage_facing_and_bounds(M6 *m);
+void b0_anim_op_decode_hitbox_and_attack(M6 *m);
+void b0_anim_op_flip_facing_and_continue(M6 *m);
+void b0_anim_op_land_entity_and_clear_vel_y(M6 *m);
+void b0_anim_op_loop_if_scroll_gate_clear(M6 *m);
+void b0_anim_op_play_sfx_or_dual_sfx(M6 *m);
+void b0_anim_op_set_field_3e0_from_arg(M6 *m);
+void b0_anim_op_set_flags_4a3_bit2(M6 *m);
+void b0_anim_op_set_flags_4a3_bits56(M6 *m);
+void b0_anim_op_set_speed_from_arg(M6 *m);
+void b0_anim_op_skip_1_byte_and_continue(M6 *m);
+void b0_anim_op_skip_hitbox_and_continue(M6 *m);
+void b0_anim_op_spawn_projectile_or_weapon(M6 *m);
+void b0_anim_op_trigger_knockback_if_hit_bit7(M6 *m);
+void b0_animate_rising_explosion_smoke_e617(M6 *m);
+void b0_animate_spark_palette_flash_f821(M6 *m);
+void b0_apply_cur_entity_speed_and_dir(M6 *m);
 void b0_apply_entity_speed_and_direction(M6 *m);
+void b0_apply_grapple_damage_and_pick_anim(M6 *m);
+void b0_apply_grapple_slam_hit_if_flag_bit2(M6 *m);
 void b0_apply_gravity_speed_and_floor_check(M6 *m);
+void b0_apply_hazard_hit_damage_20(M6 *m);
+void b0_apply_hazard_hit_e1_to_player(M6 *m);
+void b0_apply_jump_impulse_fe_and_move(M6 *m);
 void b0_apply_player_floor_and_speed_after_hurt(M6 *m);
+void b0_apply_player_jump_vel_from_flag_4b2(M6 *m);
+void b0_apply_upward_bounce_fc_and_move(M6 *m);
+void b0_apply_vel_y_from_zp3f_slot2(M6 *m);
+void b0_apply_vertical_impulse_e8(M6 *m);
+void b0_apply_vertical_vel_dc_or_24_by_carry(M6 *m);
+void b0_arm_entity_5a2_and_flag_4b2_bit5(M6 *m);
+void b0_attach_hazard_to_target_entity(M6 *m);
 void b0_award_points_and_spawn_popup(M6 *m);
+void b0_bank0_trampoline_bank3_ff6e(M6 *m);
 void b0_bounce_ent_vel_y_half(M6 *m);
+void b0_bounce_player_off_hazard_and_score_hit(M6 *m);
+void b0_branch_apply_hazard_hit_e17f(M6 *m);
+void b0_branch_skip_entity_scan_if_zero(M6 *m);
+void b0_branch_store_clamped_stage4_boss_x(M6 *m);
+void b0_calc_boss_target_angle_and_move(M6 *m);
 void b0_calc_entity_state_index_and_handle_collision(M6 *m);
 void b0_calc_entity_target_dx_dy_and_heading(M6 *m);
 void b0_calc_entity_vertical_distance_and_call_handler(M6 *m);
@@ -42,18 +78,31 @@ void b0_calc_entity_z_diff_and_set_vel_y(M6 *m);
 void b0_calc_entity_z_height_and_apply_offset(M6 *m);
 void b0_calc_entity_z_offset_and_clear_if_low(M6 *m);
 void b0_calc_hp_level_from_entity_hp(M6 *m);
+void b0_calc_mounted_entity_z_offset_from_frame(M6 *m);
+void b0_cap_entity_speed_at_80_f3cb(M6 *m);
+void b0_cap_stage4_pod_speed_and_drift_y(M6 *m);
+void b0_check_attack_flags_and_upgrade_hit_id(M6 *m);
 void b0_check_attack_hit_confirmed_or_next(M6 *m);
 void b0_check_attack_z_hitbox_overlap(M6 *m);
+void b0_check_boss_melee_range_and_trigger_atk(M6 *m);
+void b0_check_boss_speed_zero_for_turn(M6 *m);
+void b0_check_boss_timer_ge_20_for_special(M6 *m);
 void b0_check_camera_x_hi_and_call_handlers(M6 *m);
+void b0_check_dark_queen_random_teleport(M6 *m);
+void b0_check_dark_queen_script_51_active(M6 *m);
+void b0_check_defender_frame_27_for_hit(M6 *m);
 void b0_check_enemy_attack_range_fallback(M6 *m);
 void b0_check_enemy_hit_sound_trigger(M6 *m);
 void b0_check_enemy_target_in_attack_range(M6 *m);
 void b0_check_enemy_target_player_switch(M6 *m);
+void b0_check_ent_counter_4df_nonzero(M6 *m);
 void b0_check_entity_action_and_call_attack_handler(M6 *m);
 void b0_check_entity_attack_id_and_increment_timer(M6 *m);
 void b0_check_entity_data_block_for_zero(M6 *m);
 void b0_check_entity_flags_and_init_player_2(M6 *m);
 void b0_check_entity_movement_direction_and_speed_sign(M6 *m);
+void b0_check_entity_offscreen_or_adjust_z(M6 *m);
+void b0_check_entity_offscreen_or_frame_zero(M6 *m);
 void b0_check_entity_speed_and_call_handler(M6 *m);
 void b0_check_entity_state_and_call_attack_handler(M6 *m);
 void b0_check_entity_state_and_call_handler(M6 *m);
@@ -62,11 +111,31 @@ void b0_check_entity_state_and_handle_player_1_input(M6 *m);
 void b0_check_entity_state_and_hp(M6 *m);
 void b0_check_entity_x_alignment_and_set_flag(M6 *m);
 void b0_check_entity_y_threshold_call_handler(M6 *m);
+void b0_check_entity_y_vs_cam_eca7(M6 *m);
+void b0_check_floor_and_toggle_flag_on_timer(M6 *m);
 void b0_check_game_timer_bit_and_toggle_entity_flag(M6 *m);
+void b0_check_grapple_x_alignment_and_table(M6 *m);
+void b0_check_hazard_hit_on_player_c313(M6 *m);
+void b0_check_hazard_slot_matches_593(M6 *m);
+void b0_check_hazard_speed_ff_trigger(M6 *m);
+void b0_check_hazard_type_08_and_52a_bit7(M6 *m);
+void b0_check_hazard_vel_y_and_z_overlap(M6 *m);
+void b0_check_hazard_vel_y_fc_skip_hit(M6 *m);
+void b0_check_hazard_xy_overlap_with_player(M6 *m);
+void b0_check_hazard_z_overlap_with_player(M6 *m);
 void b0_check_level_load_step_and_set_entity_flag(M6 *m);
 void b0_check_level_load_step_and_swap_ram(M6 *m);
+void b0_check_mine_detonate_or_move(M6 *m);
 void b0_check_player_combo_chain_frame(M6 *m);
+void b0_check_player_grapple_or_pickup_target(M6 *m);
+void b0_check_player_grounded_for_jump_or_run(M6 *m);
+void b0_check_player_in_boss_grab_zone_fd44(M6 *m);
+void b0_check_player_standing_on_platform_d037(M6 *m);
+void b0_check_player_y_threshold_94(M6 *m);
+void b0_check_scroll_lock_and_player_trigger(M6 *m);
+void b0_check_spawner_counter_48_68_b0(M6 *m);
 void b0_check_stage1_ship_entity_speed(M6 *m);
+void b0_check_stage2_pickup_or_hazard_hit_f2cf(M6 *m);
 void b0_check_stage2_ship_entity_flag_and_call_handler(M6 *m);
 void b0_check_stage2_ship_entity_speed_and_call_handler(M6 *m);
 void b0_check_stage3_entity_flag_and_call_handler(M6 *m);
@@ -74,15 +143,29 @@ void b0_check_stage3_shaft_entity_flag_and_call_handler(M6 *m);
 void b0_check_stage3_shaft_entity_state(M6 *m);
 void b0_check_stage3_shaft_entity_x_range(M6 *m);
 void b0_check_stage3_shaft_z_flag_and_call_handler(M6 *m);
+void b0_check_stage4_boss_min_x_b0(M6 *m);
+void b0_check_stage4_entity_in_bounds_or_despawn(M6 *m);
 void b0_check_stage4_space_laser_hits(M6 *m);
+void b0_check_stage6_red_hall_hazard_spawn(M6 *m);
+void b0_check_stage_end_timer_and_player_pos(M6 *m);
+void b0_check_stomp_or_knockdown_hit_e197(M6 *m);
+void b0_check_thrown_weapon_entity_hits(M6 *m);
+void b0_clamp_boss_height_from_floor_z_fd1e(M6 *m);
+void b0_clamp_dark_queen_x_and_run_a473(M6 *m);
+void b0_clamp_entity_min_screen_x_18(M6 *m);
+void b0_clamp_entity_screen_x_18_to_e7(M6 *m);
 void b0_clamp_stage4_entity_position(M6 *m);
+void b0_clear_chr_bytes_and_stream_player_tiles(M6 *m);
 void b0_clear_entity_collision_buffer(M6 *m);
 void b0_clear_entity_flag_and_calc_x_distance(M6 *m);
 void b0_clear_entity_flag_and_set_speed(M6 *m);
 void b0_clear_entity_flag_bit5_and_reset_fields(M6 *m);
+void b0_clear_entity_height(M6 *m);
 void b0_clear_entity_speed_bit_and_init_state(M6 *m);
 void b0_clear_entity_status_and_call_handler(M6 *m);
 void b0_clear_grapple_pair_flags(M6 *m);
+void b0_clear_hit_bit7_and_spawn_d824(M6 *m);
+void b0_clear_player_flag_bit4_and_step_abfa(M6 *m);
 void b0_clear_ppu_ctrl_and_wait_for_vblank(M6 *m);
 void b0_code_8cee(M6 *m);
 void b0_code_8f68(M6 *m);
@@ -128,7 +211,14 @@ void b0_code_f312(M6 *m);
 void b0_code_f3cb(M6 *m);
 void b0_code_f3e0(M6 *m);
 void b0_code_f5cb(M6 *m);
+void b0_confirm_attack_hit_and_clear_sfx_cf(M6 *m);
 void b0_copy_entity_dir_and_coords_y_to_x(M6 *m);
+void b0_count_active_stage4_pod_and_branch(M6 *m);
+void b0_dark_queen_teleport_noop_rts(M6 *m);
+void b0_dec_abobo_entry_timer_584(M6 *m);
+void b0_dec_ent_548_twice_and_shake_x_4(M6 *m);
+void b0_dec_ent_counter_4df_or_despawn(M6 *m);
+void b0_dec_stage4_boss_state_and_hp(M6 *m);
 void b0_decrement_entity_state_bit_and_call_handler(M6 *m);
 void b0_decrement_entity_state_timer_and_handle_zero(M6 *m);
 void b0_decrement_entity_timer_and_handle_attack(M6 *m);
@@ -137,10 +227,36 @@ void b0_decrement_entity_x_and_call_state_handler(M6 *m);
 void b0_decrement_entity_z_and_fall_threshold(M6 *m);
 void b0_decrement_stage_timer_and_call_handlers(M6 *m);
 void b0_delay_xy_busy_wait(M6 *m);
+void b0_despawn_entity_ba50(M6 *m);
+void b0_despawn_entity_c7f7(M6 *m);
+void b0_despawn_entity_cba9(M6 *m);
+void b0_despawn_entity_cc83(M6 *m);
+void b0_despawn_entity_dc81(M6 *m);
+void b0_despawn_entity_e07f(M6 *m);
+void b0_despawn_entity_e82b(M6 *m);
+void b0_despawn_entity_e867(M6 *m);
+void b0_despawn_entity_eb53(M6 *m);
+void b0_despawn_entity_f2b0(M6 *m);
+void b0_despawn_entity_fd85(M6 *m);
+void b0_despawn_projectile_c35c(M6 *m);
+void b0_dispatch_b0_slot03_set_ent_x_from_cam(M6 *m);
+void b0_dispatch_b0_slot09_set_ent_x_from_cam(M6 *m);
 void b0_dispatch_b0_slot0c_gravity(M6 *m);
 void b0_dispatch_b0_slot0f_clear_col(M6 *m);
+void b0_dispatch_b0_slot15_set_ent_x_from_cam(M6 *m);
+void b0_dispatch_b0_slot18_set_ent_x_from_cam(M6 *m);
+void b0_dispatch_b0_slot1b_set_ent_x_from_cam(M6 *m);
+void b0_dispatch_b0_slot1e_set_ent_x_from_cam(M6 *m);
+void b0_dispatch_b0_slot21_apply_cur_ent_speed(M6 *m);
+void b0_dispatch_b0_slot24_set_ent_x_from_cam(M6 *m);
+void b0_dispatch_b0_slot27_play_music_and_bank2(M6 *m);
+void b0_dispatch_b0_slot2a_set_ent_x_from_cam(M6 *m);
+void b0_dispatch_b0_slot2d_set_ent_x_from_cam(M6 *m);
+void b0_dispatch_boss_phase_52a_action(M6 *m);
 void b0_dispatch_entity_type_handler(M6 *m);
+void b0_dispatch_hazard_collision_by_type(M6 *m);
 void b0_dispatch_player_grapple_action(M6 *m);
+void b0_drop_held_weapon_entity_on_hit(M6 *m);
 void b0_drop_held_weapon_preserve_slot(M6 *m);
 void b0_e_8109(M6 *m);
 void b0_e_820b(M6 *m);
@@ -396,12 +512,23 @@ void b0_e_f90f(M6 *m);
 void b0_e_fa31(M6 *m);
 void b0_e_fd43(M6 *m);
 void b0_e_fdd8(M6 *m);
+void b0_entity_z_action_noop_rts(M6 *m);
+void b0_execute_grapple_strike_or_finisher(M6 *m);
+void b0_face_target_and_step_boss_anim_f6b9(M6 *m);
+void b0_far_call_b4_slot18_if_entity_alive(M6 *m);
+void b0_far_call_b4_update_stage_camera(M6 *m);
+void b0_far_call_b5_and_restore_cur_slot_x(M6 *m);
+void b0_far_call_b5_prep_nametable_scroll_strip(M6 *m);
 void b0_far_call_bank3_sfx(M6 *m);
 void b0_far_call_bank3_spawn_wave(M6 *m);
 void b0_far_call_bank5_floor_check(M6 *m);
 void b0_fill_chr_tiles_11a0_from_0700(M6 *m);
+void b0_find_boss_partner_entity_type0a(M6 *m);
 void b0_find_free_or_popup_entity_slot(M6 *m);
+void b0_flip_entity_flags_from_table_bd5a(M6 *m);
 void b0_get_entity_flag_from_game_timer_bit(M6 *m);
+void b0_get_linked_entity_slot_y_from_a(M6 *m);
+void b0_handle_boss_hurt_timer_and_reset_dedf(M6 *m);
 void b0_handle_entity_hit(M6 *m);
 void b0_handle_entity_hit_and_toggle_move_dir(M6 *m);
 void b0_handle_entity_hit_response(M6 *m);
@@ -410,8 +537,13 @@ void b0_handle_entity_state_switch(M6 *m);
 void b0_handle_player_1_input_for_state(M6 *m);
 void b0_handle_player_action_state(M6 *m);
 void b0_handle_player_action_state_and_entity_logic(M6 *m);
+void b0_handle_player_attack_button_b_press(M6 *m);
 void b0_handle_player_hit_response(M6 *m);
 void b0_handle_stage3_shaft_entity_state(M6 *m);
+void b0_hazard_attach_noop_rts(M6 *m);
+void b0_hazard_hit_noop_rts(M6 *m);
+void b0_inc_boss_phase_counter_548(M6 *m);
+void b0_increment_24bit_playtime_counter(M6 *m);
 void b0_increment_entity_collision_buffer(M6 *m);
 void b0_increment_player_1_input_timer_and_call_handler(M6 *m);
 void b0_increment_stage3_shaft_entity_x_threshold(M6 *m);
@@ -421,6 +553,9 @@ void b0_init_entity_from_player_1_input(M6 *m);
 void b0_init_entity_position_and_call_handler(M6 *m);
 void b0_init_entity_state_and_call_input_handler(M6 *m);
 void b0_init_entity_vel_y_and_move_dir(M6 *m);
+void b0_init_explosion_state_30(M6 *m);
+void b0_init_ff18_entry(M6 *m);
+void b0_init_or_tick_abobo_boss_entry_f59d(M6 *m);
 void b0_init_player_1_facing_and_state(M6 *m);
 void b0_init_player_1_state_and_fields(M6 *m);
 void b0_init_player_2_state_and_flags(M6 *m);
@@ -432,9 +567,12 @@ void b0_init_stage1_ship_entity(M6 *m);
 void b0_init_stage2_ship_entity_attack_timer(M6 *m);
 void b0_init_stage2_ship_entity_state(M6 *m);
 void b0_init_stage3_shaft_entity_state_and_flags(M6 *m);
+void b0_init_stage4_boss_tail_segment(M6 *m);
+void b0_init_stage4_projectile_type24(M6 *m);
 void b0_init_stage5_entity_action_from_state(M6 *m);
 void b0_init_stage5_entity_and_call_handler(M6 *m);
 void b0_init_stage5_entity_and_call_handlers(M6 *m);
+void b0_init_stage5_entity_mode_02(M6 *m);
 void b0_init_stage5_entity_state_and_move(M6 *m);
 void b0_init_stage6_red_hall_entity_state_and_flags(M6 *m);
 void b0_jmp_attack_hitbox_body_check(M6 *m);
@@ -447,36 +585,63 @@ void b0_jmp_player_default_melee_attack(M6 *m);
 void b0_jmp_player_held_weapon_attack(M6 *m);
 void b0_jmp_player_start_combo_finisher(M6 *m);
 void b0_jmp_start_player_grapple_type57(M6 *m);
+void b0_jmp_update_grabbed_enemy_pos(M6 *m);
+void b0_jump_anim_script_continue_d746(M6 *m);
+void b0_jump_apply_entity_speed_and_dir(M6 *m);
+void b0_jump_boss_anim_step_a473(M6 *m);
+void b0_jump_check_hazard_hit_c313(M6 *m);
+void b0_jump_dark_queen_action_check_e920(M6 *m);
+void b0_jump_dispatch_player_grapple_action(M6 *m);
+void b0_jump_kill_entity_a410_efd2(M6 *m);
+void b0_jump_lift_grappled_enemy_b171(M6 *m);
+void b0_jump_next_attack_target_slot(M6 *m);
+void b0_jump_next_hazard_collision_e0e3(M6 *m);
+void b0_jump_player_combat_finish_b003(M6 *m);
+void b0_jump_player_idle_anim_eeda(M6 *m);
+void b0_jump_player_pickup_check_b38c(M6 *m);
+void b0_jump_player_walk_anim_eec6(M6 *m);
+void b0_jump_select_grapple_knee_or_throw(M6 *m);
+void b0_jump_set_hazard_flag_and_hit_cbd6(M6 *m);
+void b0_jump_spawn_explosion_c7f1(M6 *m);
+void b0_jump_spawn_stage4_laser_9fa5(M6 *m);
+void b0_jump_stage3_bike_hazard_f07d(M6 *m);
+void b0_jump_stage4_boss_chase_a345(M6 *m);
+void b0_jump_stage4_boss_retreat_a32d(M6 *m);
+void b0_jump_stage4_boss_update_a128(M6 *m);
+void b0_jump_stage7_boss_handler_d97e(M6 *m);
+void b0_jump_start_entity_anim_script_d266(M6 *m);
+void b0_jump_sync_attached_boss_part_e576(M6 *m);
+void b0_jump_walker_fall_check_f48c(M6 *m);
+void b0_launch_detached_boss_part_left(M6 *m);
+void b0_lift_grappled_enemy_and_start_throw(M6 *m);
+void b0_load_area_music_track_id(M6 *m);
+void b0_load_cur_slot_y_and_add_score_bcd(M6 *m);
+void b0_load_ent_566_and_update_facing_dir(M6 *m);
 void b0_load_entity_speed_and_flags_from_table(M6 *m);
 void b0_load_entity_speed_from_table_and_call_handler(M6 *m);
 void b0_load_player_action_data_and_decrement_timer(M6 *m);
 void b0_load_stage25_entity_action_data(M6 *m);
 void b0_load_stage4_entity_xy_from_table(M6 *m);
 void b0_load_stage_chr_and_palettes(M6 *m);
-void b0_loc_80a7(M6 *m);
-void b0_loc_89d9(M6 *m);
 void b0_loc_8bb3(M6 *m);
 void b0_loc_8c3b(M6 *m);
-void b0_loc_8cee(M6 *m);
 void b0_loc_8e20(M6 *m);
 void b0_loc_903a(M6 *m);
-void b0_loc_91ba(M6 *m);
+void b0_loc_91c6(M6 *m);
 void b0_loc_93d9(M6 *m);
 void b0_loc_9491(M6 *m);
 void b0_loc_9a5e(M6 *m);
 void b0_loc_9c70(M6 *m);
-void b0_loc_9d96(M6 *m);
 void b0_loc_9e57(M6 *m);
-void b0_loc_9e5c(M6 *m);
 void b0_loc_9ef4(M6 *m);
 void b0_loc_9f15(M6 *m);
 void b0_loc_9f72(M6 *m);
 void b0_loc_a016(M6 *m);
-void b0_loc_a029(M6 *m);
 void b0_loc_a1b0(M6 *m);
 void b0_loc_a1b3(M6 *m);
 void b0_loc_a377(M6 *m);
 void b0_loc_a3c2(M6 *m);
+void b0_loc_a3c9(M6 *m);
 void b0_loc_a3f8(M6 *m);
 void b0_loc_a5ee(M6 *m);
 void b0_loc_a9cb(M6 *m);
@@ -487,15 +652,13 @@ void b0_loc_adba(M6 *m);
 void b0_loc_ae15(M6 *m);
 void b0_loc_ae29(M6 *m);
 void b0_loc_ae32(M6 *m);
-void b0_loc_b171(M6 *m);
 void b0_loc_b1c2(M6 *m);
 void b0_loc_b1da(M6 *m);
-void b0_loc_b20a(M6 *m);
 void b0_loc_b237(M6 *m);
 void b0_loc_b242(M6 *m);
 void b0_loc_b291(M6 *m);
 void b0_loc_b308(M6 *m);
-void b0_loc_b338(M6 *m);
+void b0_loc_b372(M6 *m);
 void b0_loc_b398(M6 *m);
 void b0_loc_b3e9(M6 *m);
 void b0_loc_b448(M6 *m);
@@ -508,129 +671,142 @@ void b0_loc_b566(M6 *m);
 void b0_loc_b5d5(M6 *m);
 void b0_loc_b5e0(M6 *m);
 void b0_loc_b7cf(M6 *m);
+void b0_loc_b8f7(M6 *m);
 void b0_loc_b8f8(M6 *m);
 void b0_loc_b976(M6 *m);
 void b0_loc_b9d4(M6 *m);
-void b0_loc_ba53(M6 *m);
 void b0_loc_ba78(M6 *m);
-void b0_loc_ba82(M6 *m);
 void b0_loc_ba9d(M6 *m);
 void b0_loc_baa7(M6 *m);
-void b0_loc_bacb(M6 *m);
 void b0_loc_bb45(M6 *m);
 void b0_loc_bb86(M6 *m);
-void b0_loc_bcf5(M6 *m);
 void b0_loc_bdb3(M6 *m);
 void b0_loc_bdc9(M6 *m);
 void b0_loc_be71(M6 *m);
 void b0_loc_beae(M6 *m);
 void b0_loc_c25e(M6 *m);
 void b0_loc_c313(M6 *m);
-void b0_loc_c318(M6 *m);
-void b0_loc_c32a(M6 *m);
-void b0_loc_c36e(M6 *m);
+void b0_loc_c382(M6 *m);
 void b0_loc_c385(M6 *m);
-void b0_loc_c3a1(M6 *m);
 void b0_loc_c3c4(M6 *m);
 void b0_loc_c3ee(M6 *m);
-void b0_loc_c43b(M6 *m);
-void b0_loc_c45f(M6 *m);
-void b0_loc_c488(M6 *m);
-void b0_loc_c4b3(M6 *m);
+void b0_loc_c408(M6 *m);
 void b0_loc_c7ab(M6 *m);
-void b0_loc_c7fa(M6 *m);
+void b0_loc_c82f(M6 *m);
 void b0_loc_c919(M6 *m);
 void b0_loc_c925(M6 *m);
-void b0_loc_cbac(M6 *m);
 void b0_loc_cbd6(M6 *m);
 void b0_loc_cc3e(M6 *m);
-void b0_loc_cc5c(M6 *m);
+void b0_loc_cc80(M6 *m);
 void b0_loc_cc86(M6 *m);
 void b0_loc_d08f(M6 *m);
-void b0_loc_d09e(M6 *m);
-void b0_loc_d352(M6 *m);
-void b0_loc_d3c0(M6 *m);
-void b0_loc_d40f(M6 *m);
-void b0_loc_d447(M6 *m);
-void b0_loc_d69b(M6 *m);
 void b0_loc_d975(M6 *m);
 void b0_loc_d97e(M6 *m);
+void b0_loc_da74(M6 *m);
 void b0_loc_da79(M6 *m);
-void b0_loc_da85(M6 *m);
 void b0_loc_dacf(M6 *m);
-void b0_loc_dad6(M6 *m);
-void b0_loc_db1f(M6 *m);
-void b0_loc_db43(M6 *m);
-void b0_loc_de3d(M6 *m);
-void b0_loc_dedf(M6 *m);
 void b0_loc_df33(M6 *m);
-void b0_loc_dfdf(M6 *m);
 void b0_loc_e0f8(M6 *m);
-void b0_loc_e105(M6 *m);
 void b0_loc_e14b(M6 *m);
+void b0_loc_e15c(M6 *m);
 void b0_loc_e15e(M6 *m);
 void b0_loc_e176(M6 *m);
 void b0_loc_e197(M6 *m);
 void b0_loc_e1b3(M6 *m);
-void b0_loc_e23c(M6 *m);
-void b0_loc_e37b(M6 *m);
 void b0_loc_e4a9(M6 *m);
 void b0_loc_e576(M6 *m);
 void b0_loc_e5b8(M6 *m);
-void b0_loc_e7ba(M6 *m);
-void b0_loc_e7d6(M6 *m);
 void b0_loc_e906(M6 *m);
-void b0_loc_e90d(M6 *m);
 void b0_loc_e920(M6 *m);
-void b0_loc_e929(M6 *m);
-void b0_loc_ea17(M6 *m);
-void b0_loc_ec23(M6 *m);
 void b0_loc_efd5(M6 *m);
-void b0_loc_efd8(M6 *m);
-void b0_loc_f0ff(M6 *m);
 void b0_loc_f2b0(M6 *m);
-void b0_loc_f2cf(M6 *m);
-void b0_loc_f32d(M6 *m);
+void b0_loc_f3cb(M6 *m);
 void b0_loc_f3e3(M6 *m);
 void b0_loc_f48c(M6 *m);
 void b0_loc_f561(M6 *m);
-void b0_loc_f59d(M6 *m);
+void b0_loc_f5cb(M6 *m);
 void b0_loc_f6c2(M6 *m);
-void b0_loc_f719(M6 *m);
-void b0_loc_f821(M6 *m);
-void b0_loc_f950(M6 *m);
-void b0_loc_fa03(M6 *m);
-void b0_loc_fa6d(M6 *m);
 void b0_loc_faa7(M6 *m);
 void b0_loc_fd13(M6 *m);
+void b0_loc_fdb6(M6 *m);
+void b0_lock_scroll_32_and_move_entity(M6 *m);
 void b0_move_ent_x_by_a_dir_y(M6 *m);
 void b0_mul8_ya_hi_to_1b(M6 *m);
+void b0_offset_boss_frame_plus_21(M6 *m);
+void b0_oscillate_entity_vel_y_wave(M6 *m);
+void b0_pick_random_boss_special_attack_4c_3a(M6 *m);
+void b0_play_boss_music_track_12(M6 *m);
+void b0_play_footstep_sfx_e6_if_moving(M6 *m);
+void b0_play_hit_sfx_06_or_08_by_zp87(M6 *m);
 void b0_play_music_track(M6 *m);
+void b0_play_music_track_and_restore_slot_x(M6 *m);
+void b0_play_music_track_and_select_bank2(M6 *m);
+void b0_play_sfx_1c_and_queue_1e(M6 *m);
+void b0_play_sfx_57_slot12(M6 *m);
+void b0_play_sfx_5b_and_04(M6 *m);
+void b0_play_sfx_9b_and_despawn_entity(M6 *m);
 void b0_play_sfx_ch3_preserve_x(M6 *m);
+void b0_play_sfx_dc_if_boss_aligned_x(M6 *m);
+void b0_player_airborne_noop_rts(M6 *m);
+void b0_prep_stage4_shot_speed_f0(M6 *m);
+void b0_prepare_stage4_spread_shot_spawn(M6 *m);
 void b0_process_entity_movement(M6 *m);
 void b0_process_entity_state_and_handle_death(M6 *m);
+void b0_queue_boss_hit_sfx_51_and_53(M6 *m);
 void b0_queue_dual_channel_sfx(M6 *m);
+void b0_queue_dual_sfx_56(M6 *m);
+void b0_queue_dual_sfx_a1(M6 *m);
+void b0_queue_sfx_49(M6 *m);
+void b0_randomize_flash_palette_color(M6 *m);
 void b0_read_controllers(M6 *m);
+void b0_reflect_dir_and_continue_c4cf(M6 *m);
+void b0_reflect_entity_move_dir_on_wall(M6 *m);
+void b0_release_or_fire_stage4_tethered_pod(M6 *m);
+void b0_reset_anim_script_if_539_positive(M6 *m);
+void b0_reset_entity_frame_and_run_9e0b(M6 *m);
+void b0_reset_entity_script_if_548_zero(M6 *m);
 void b0_reset_players_links_and_anim(M6 *m);
+void b0_reset_spawner_counter_4df(M6 *m);
 void b0_reset_stage1_ship_entity_timer_and_state(M6 *m);
+void b0_reset_stage6_hazard_state_and_hp_08(M6 *m);
+void b0_resolve_entity_attack_hit_and_score(M6 *m);
+void b0_restore_cur_slot_x_return_ff(M6 *m);
 void b0_rotate_entity_attack_flag_and_increment_timer(M6 *m);
 void b0_rotate_entity_z_threshold_bits(M6 *m);
 void b0_rotate_game_timer_and_call_subroutine(M6 *m);
+void b0_rts_enemy_death_done(M6 *m);
 void b0_scan_entity_flags(M6 *m);
 void b0_scan_entity_flags_and_set_x_threshold_result(M6 *m);
+void b0_scan_nearby_enemy_for_player_grapple(M6 *m);
+void b0_scan_weapon_hit_starting_slot_1(M6 *m);
+void b0_select_boss_anim_script_39(M6 *m);
+void b0_select_boss_frame_from_subarea_ea(M6 *m);
 void b0_select_enemy_target_player_and_chase(M6 *m);
+void b0_select_grapple_action_18_or_16(M6 *m);
+void b0_select_grapple_knee_or_throw_action(M6 *m);
 void b0_select_player_action_sprite_frame(M6 *m);
 void b0_select_player_boss_hurt_anim_speed(M6 *m);
+void b0_select_player_boss_hurt_blink_frame(M6 *m);
 void b0_select_player_jump_or_crouch_frame(M6 *m);
 void b0_select_player_pickup_or_melee_attack(M6 *m);
 void b0_select_player_type50_or_ground_attack(M6 *m);
 void b0_select_player_type57_grapple_or_knee(M6 *m);
 void b0_select_player_walk_cycle_frame(M6 *m);
 void b0_select_player_walk_frame_from_x(M6 *m);
+void b0_select_player_walk_or_idle_sprite_eec3(M6 *m);
 void b0_select_player_weapon_or_melee_frame(M6 *m);
+void b0_set_anim_dir_from_ent_x_bit7(M6 *m);
+void b0_set_boss_active_flag_c7_and_sfx_cf(M6 *m);
+void b0_set_boss_cooldown_5a2_60(M6 *m);
+void b0_set_boss_frame_and_push_if_timer_lt_f0(M6 *m);
+void b0_set_boss_jump_frame_52_and_check_z(M6 *m);
+void b0_set_boss_lunge_anim_script_03(M6 *m);
+void b0_set_boss_palette_shift_from_timer(M6 *m);
 void b0_set_ent_x_from_camera_plus_a(M6 *m);
 void b0_set_ent_z_from_slot_y_plus_a(M6 *m);
 void b0_set_entity_facing_dir_and_call_handler(M6 *m);
+void b0_set_entity_frame_9f_plus_carry(M6 *m);
+void b0_set_entity_hit_connected_bit7(M6 *m);
 void b0_set_entity_left_hit_flag_and_call_handler(M6 *m);
 void b0_set_entity_move_dir_speed_vel_y(M6 *m);
 void b0_set_entity_speed_and_call_handler(M6 *m);
@@ -639,12 +815,34 @@ void b0_set_entity_speed_to_max(M6 *m);
 void b0_set_entity_sprite_frame(M6 *m);
 void b0_set_entity_state_and_facing(M6 *m);
 void b0_set_entity_state_and_toggle_level_load_step(M6 *m);
+void b0_set_entity_state_facing_f0(M6 *m);
 void b0_set_entity_vel_y_or_speed_from_attack_id(M6 *m);
 void b0_set_entity_y_velocity_if_no_input(M6 *m);
+void b0_set_hazard_flag_40_and_prep_hit(M6 *m);
+void b0_set_mine_burst_start_angle_20(M6 *m);
+void b0_set_player_knockback_dir_and_state_18(M6 *m);
+void b0_set_stage2_ship_offset_mode_02(M6 *m);
 void b0_set_stage4_space_entity_speed_and_call_handler(M6 *m);
+void b0_set_stage_clear_flag_da_1(M6 *m);
+void b0_shake_and_elevate_carried_target_z(M6 *m);
+void b0_shake_boss_x_and_clear_height_df33(M6 *m);
+void b0_shake_entity_x_by_1_on_game_timer(M6 *m);
+void b0_shake_entity_x_by_y_every_4_frames(M6 *m);
 void b0_shake_entity_x_stage4(M6 *m);
+void b0_sign_of_a_to_plus_or_minus_1(M6 *m);
+void b0_spawn_4way_mine_shrapnel_and_despawn(M6 *m);
+void b0_spawn_bouncing_debris_type2d(M6 *m);
+void b0_spawn_explosion_and_kill_entity(M6 *m);
+void b0_spawn_falling_bomb_type21(M6 *m);
+void b0_spawn_stage3_falling_rock_f719(M6 *m);
+void b0_spawn_stage4_homing_or_spread_shot(M6 *m);
+void b0_spawn_stage4_missile_burst_entity(M6 *m);
 void b0_spawn_stage4_space_laser_or_spark(M6 *m);
 void b0_spawn_type50_entities_on_timer(M6 *m);
+void b0_stage4_burst_noop_rts(M6 *m);
+void b0_stage4_projectile_noop_rts(M6 *m);
+void b0_stage_clear_flag_noop_rts(M6 *m);
+void b0_start_dark_queen_teleport_charge(M6 *m);
 void b0_start_player_grapple_knee_hit(M6 *m);
 void b0_start_player_grapple_move(M6 *m);
 void b0_start_player_grapple_type0f_enemy(M6 *m);
@@ -653,29 +851,21 @@ void b0_start_player_grapple_type57_enemy(M6 *m);
 void b0_start_player_pickup_or_throw_anim(M6 *m);
 void b0_start_player_random_combo_hit(M6 *m);
 void b0_start_player_throw_e8_anim(M6 *m);
+void b0_steer_stage4_tethered_pod_by_joy(M6 *m);
+void b0_step_bg_palette_fade_timer_b0(M6 *m);
+void b0_step_boss_charge_speed_f0_and_sfx_e8(M6 *m);
 void b0_step_entity_anim_script(M6 *m);
 void b0_stir_random_seed(M6 *m);
-void b0_sub_8003(M6 *m);
-void b0_sub_8009(M6 *m);
-void b0_sub_8015(M6 *m);
-void b0_sub_8018(M6 *m);
-void b0_sub_801b(M6 *m);
-void b0_sub_801e(M6 *m);
-void b0_sub_8021(M6 *m);
-void b0_sub_8024(M6 *m);
-void b0_sub_8027(M6 *m);
-void b0_sub_802a(M6 *m);
-void b0_sub_802d(M6 *m);
+void b0_store_clamped_stage4_boss_x(M6 *m);
+void b0_store_counter_4df_and_flip_flags(M6 *m);
+void b0_store_ent_3e0_and_get_grapple_target(M6 *m);
+void b0_store_mine_palette_flash_flags(M6 *m);
+void b0_sub_2_from_tethered_pod_y(M6 *m);
 void b0_sub_8071(M6 *m);
 void b0_sub_836b(M6 *m);
-void b0_sub_8373(M6 *m);
 void b0_sub_8378(M6 *m);
-void b0_sub_83eb(M6 *m);
-void b0_sub_84a6(M6 *m);
 void b0_sub_84c0(M6 *m);
 void b0_sub_8624(M6 *m);
-void b0_sub_8638(M6 *m);
-void b0_sub_8681(M6 *m);
 void b0_sub_8688(M6 *m);
 void b0_sub_89ad(M6 *m);
 void b0_sub_8a22(M6 *m);
@@ -683,15 +873,18 @@ void b0_sub_8aac(M6 *m);
 void b0_sub_8b5f(M6 *m);
 void b0_sub_8bb0(M6 *m);
 void b0_sub_8cf6(M6 *m);
+void b0_sub_8e1b(M6 *m);
 void b0_sub_8e1f(M6 *m);
 void b0_sub_8e26(M6 *m);
 void b0_sub_8ea3(M6 *m);
+void b0_sub_8f68(M6 *m);
 void b0_sub_8f6a(M6 *m);
+void b0_sub_9157(M6 *m);
 void b0_sub_9160(M6 *m);
 void b0_sub_91a9(M6 *m);
 void b0_sub_91c8(M6 *m);
 void b0_sub_9280(M6 *m);
-void b0_sub_92de(M6 *m);
+void b0_sub_92d3(M6 *m);
 void b0_sub_937e(M6 *m);
 void b0_sub_9389(M6 *m);
 void b0_sub_938a(M6 *m);
@@ -702,20 +895,17 @@ void b0_sub_9470(M6 *m);
 void b0_sub_9718(M6 *m);
 void b0_sub_9726(M6 *m);
 void b0_sub_97a3(M6 *m);
-void b0_sub_97f9(M6 *m);
-void b0_sub_9c4d(M6 *m);
+void b0_sub_9c3c(M6 *m);
 void b0_sub_9c89(M6 *m);
 void b0_sub_9d6a(M6 *m);
 void b0_sub_9de4(M6 *m);
 void b0_sub_9e0b(M6 *m);
-void b0_sub_9e3b(M6 *m);
 void b0_sub_9e52(M6 *m);
 void b0_sub_9e76(M6 *m);
 void b0_sub_9ef1(M6 *m);
 void b0_sub_9f6a(M6 *m);
 void b0_sub_9fa5(M6 *m);
 void b0_sub_a04b(M6 *m);
-void b0_sub_a056(M6 *m);
 void b0_sub_a1ad(M6 *m);
 void b0_sub_a3bf(M6 *m);
 void b0_sub_a3e8(M6 *m);
@@ -732,8 +922,6 @@ void b0_sub_a702(M6 *m);
 void b0_sub_a7d9(M6 *m);
 void b0_sub_a8a0(M6 *m);
 void b0_sub_aa0e(M6 *m);
-void b0_sub_abb2(M6 *m);
-void b0_sub_ac92(M6 *m);
 void b0_sub_ad7c(M6 *m);
 void b0_sub_ad90(M6 *m);
 void b0_sub_ae24(M6 *m);
@@ -749,6 +937,7 @@ void b0_sub_b272(M6 *m);
 void b0_sub_b28c(M6 *m);
 void b0_sub_b305(M6 *m);
 void b0_sub_b332(M6 *m);
+void b0_sub_b335(M6 *m);
 void b0_sub_b375(M6 *m);
 void b0_sub_b465(M6 *m);
 void b0_sub_b483(M6 *m);
@@ -760,7 +949,6 @@ void b0_sub_b7b9(M6 *m);
 void b0_sub_b962(M6 *m);
 void b0_sub_b9ce(M6 *m);
 void b0_sub_b9d1(M6 *m);
-void b0_sub_ba43(M6 *m);
 void b0_sub_ba50(M6 *m);
 void b0_sub_ba70(M6 *m);
 void b0_sub_ba9c(M6 *m);
@@ -768,13 +956,13 @@ void b0_sub_baf5(M6 *m);
 void b0_sub_bb29(M6 *m);
 void b0_sub_bbe9(M6 *m);
 void b0_sub_bbed(M6 *m);
-void b0_sub_bbfb(M6 *m);
 void b0_sub_bc14(M6 *m);
 void b0_sub_bc19(M6 *m);
 void b0_sub_bda0(M6 *m);
 void b0_sub_bf3b(M6 *m);
 void b0_sub_bf41(M6 *m);
 void b0_sub_bfbf(M6 *m);
+void b0_sub_bfc6(M6 *m);
 void b0_sub_bfc8(M6 *m);
 void b0_sub_c078(M6 *m);
 void b0_sub_c0cd(M6 *m);
@@ -785,43 +973,35 @@ void b0_sub_c35c(M6 *m);
 void b0_sub_c35f(M6 *m);
 void b0_sub_c3d4(M6 *m);
 void b0_sub_c40a(M6 *m);
+void b0_sub_c426(M6 *m);
 void b0_sub_c429(M6 *m);
 void b0_sub_c435(M6 *m);
 void b0_sub_c464(M6 *m);
 void b0_sub_c479(M6 *m);
 void b0_sub_c4c7(M6 *m);
 void b0_sub_c593(M6 *m);
-void b0_sub_c5a1(M6 *m);
-void b0_sub_c640(M6 *m);
 void b0_sub_c646(M6 *m);
 void b0_sub_c7e7(M6 *m);
 void b0_sub_c7f7(M6 *m);
 void b0_sub_c8e6(M6 *m);
 void b0_sub_c941(M6 *m);
-void b0_sub_cad4(M6 *m);
+void b0_sub_caad(M6 *m);
+void b0_sub_cba9(M6 *m);
 void b0_sub_cbe6(M6 *m);
 void b0_sub_cc83(M6 *m);
 void b0_sub_cca1(M6 *m);
 void b0_sub_ccfc(M6 *m);
-void b0_sub_cd8d(M6 *m);
 void b0_sub_ced1(M6 *m);
 void b0_sub_cee9(M6 *m);
 void b0_sub_cef0(M6 *m);
 void b0_sub_cf5d(M6 *m);
-void b0_sub_d037(M6 *m);
+void b0_sub_d19b(M6 *m);
 void b0_sub_d1a4(M6 *m);
 void b0_sub_d1cd(M6 *m);
-void b0_sub_d20f(M6 *m);
 void b0_sub_d266(M6 *m);
 void b0_sub_d282(M6 *m);
-void b0_sub_d333(M6 *m);
-void b0_sub_d35c(M6 *m);
-void b0_sub_d371(M6 *m);
 void b0_sub_d376(M6 *m);
-void b0_sub_d37a(M6 *m);
-void b0_sub_d388(M6 *m);
 void b0_sub_d394(M6 *m);
-void b0_sub_d39c(M6 *m);
 void b0_sub_d46c(M6 *m);
 void b0_sub_d4a0(M6 *m);
 void b0_sub_d4a9(M6 *m);
@@ -830,20 +1010,20 @@ void b0_sub_d6a8(M6 *m);
 void b0_sub_d6ab(M6 *m);
 void b0_sub_d73d(M6 *m);
 void b0_sub_d746(M6 *m);
-void b0_sub_d75f(M6 *m);
-void b0_sub_d76a(M6 *m);
 void b0_sub_d7e4(M6 *m);
-void b0_sub_d7ea(M6 *m);
-void b0_sub_d907(M6 *m);
 void b0_sub_da76(M6 *m);
 void b0_sub_dabe(M6 *m);
 void b0_sub_daf6(M6 *m);
 void b0_sub_db09(M6 *m);
 void b0_sub_db49(M6 *m);
 void b0_sub_dc11(M6 *m);
+void b0_sub_dc66(M6 *m);
 void b0_sub_dc6e(M6 *m);
 void b0_sub_dc7a(M6 *m);
+void b0_sub_dc81(M6 *m);
 void b0_sub_dfcf(M6 *m);
+void b0_sub_e07f(M6 *m);
+void b0_sub_e082(M6 *m);
 void b0_sub_e092(M6 *m);
 void b0_sub_e10d(M6 *m);
 void b0_sub_e148(M6 *m);
@@ -851,29 +1031,35 @@ void b0_sub_e17f(M6 *m);
 void b0_sub_e1ef(M6 *m);
 void b0_sub_e239(M6 *m);
 void b0_sub_e30e(M6 *m);
+void b0_sub_e373(M6 *m);
 void b0_sub_e375(M6 *m);
 void b0_sub_e4c5(M6 *m);
+void b0_sub_e4dd(M6 *m);
+void b0_sub_e536(M6 *m);
 void b0_sub_e569(M6 *m);
-void b0_sub_e617(M6 *m);
 void b0_sub_e62e(M6 *m);
-void b0_sub_e639(M6 *m);
+void b0_sub_e722(M6 *m);
 void b0_sub_e724(M6 *m);
 void b0_sub_e7e1(M6 *m);
+void b0_sub_e82b(M6 *m);
+void b0_sub_e867(M6 *m);
 void b0_sub_e877(M6 *m);
 void b0_sub_e91f(M6 *m);
 void b0_sub_e97b(M6 *m);
-void b0_sub_e981(M6 *m);
 void b0_sub_ea26(M6 *m);
 void b0_sub_ea2c(M6 *m);
 void b0_sub_eb44(M6 *m);
-void b0_sub_eb56(M6 *m);
-void b0_sub_eb85(M6 *m);
+void b0_sub_eb53(M6 *m);
+void b0_sub_ec3d(M6 *m);
 void b0_sub_ec40(M6 *m);
 void b0_sub_ec51(M6 *m);
+void b0_sub_ecb4(M6 *m);
 void b0_sub_ecb6(M6 *m);
+void b0_sub_ecc2(M6 *m);
 void b0_sub_ecc5(M6 *m);
 void b0_sub_ecd3(M6 *m);
 void b0_sub_ed19(M6 *m);
+void b0_sub_ed3e(M6 *m);
 void b0_sub_ed40(M6 *m);
 void b0_sub_ee2d(M6 *m);
 void b0_sub_ee43(M6 *m);
@@ -890,7 +1076,6 @@ void b0_sub_f0da(M6 *m);
 void b0_sub_f0e7(M6 *m);
 void b0_sub_f0f7(M6 *m);
 void b0_sub_f1d8(M6 *m);
-void b0_sub_f204(M6 *m);
 void b0_sub_f314(M6 *m);
 void b0_sub_f3dd(M6 *m);
 void b0_sub_f4a3(M6 *m);
@@ -901,13 +1086,10 @@ void b0_sub_f593(M6 *m);
 void b0_sub_f5ce(M6 *m);
 void b0_sub_f6b9(M6 *m);
 void b0_sub_f6ef(M6 *m);
-void b0_sub_f7aa(M6 *m);
-void b0_sub_f838(M6 *m);
 void b0_sub_fa57(M6 *m);
 void b0_sub_fac4(M6 *m);
 void b0_sub_fac7(M6 *m);
 void b0_sub_faec(M6 *m);
-void b0_sub_fb13(M6 *m);
 void b0_sub_fd1e(M6 *m);
 void b0_sub_fd44(M6 *m);
 void b0_sub_fd6c(M6 *m);
@@ -925,14 +1107,33 @@ void b0_sub_ffcb(M6 *m);
 void b0_sub_ffeb(M6 *m);
 void b0_swap_camera_x_and_y(M6 *m);
 void b0_swap_entity_fields_between_players(M6 *m);
+void b0_sync_attached_boss_part_with_parent(M6 *m);
+void b0_sync_entity_5a2_with_target_climb_flag(M6 *m);
+void b0_tick_dark_queen_reappear_timer_50c(M6 *m);
+void b0_tick_stage4_mine_countdown_timer(M6 *m);
 void b0_toggle_entity_move_dir_and_set_flags(M6 *m);
+void b0_toggle_hazard_flag_and_set_frame_39(M6 *m);
+void b0_trigger_boss_lunge_after_charge_50(M6 *m);
 void b0_unknown_bc19(M6 *m);
-void b0_unknown_d7b3(M6 *m);
 void b0_unknown_f580(M6 *m);
+void b0_update_1up_or_bonus_pickup_float_e639(M6 *m);
+void b0_update_abobo_or_big_blag_boss_ai(M6 *m);
 void b0_update_all_entities(M6 *m);
+void b0_update_arena_boss_walk_and_script(M6 *m);
 void b0_update_attack_id_and_timer_bits(M6 *m);
 void b0_update_beatemup_enemy_ai(M6 *m);
+void b0_update_big_blag_boss_entry_and_ai_f204(M6 *m);
+void b0_update_boss_arena_lock_and_hp_phase(M6 *m);
+void b0_update_boss_dash_and_transition_anim(M6 *m);
+void b0_update_boss_explosion_overlay_fa03(M6 *m);
+void b0_update_boss_low_hp_enrage_state(M6 *m);
+void b0_update_bouncing_hazard_vel_and_hit(M6 *m);
 void b0_update_camera_scroll_and_check_flag(M6 *m);
+void b0_update_dark_queen_fireball_eb56(M6 *m);
+void b0_update_dark_queen_main_ai_ea2c(M6 *m);
+void b0_update_dark_queen_teleport_and_reappear(M6 *m);
+void b0_update_dark_queen_whirlwind_attack(M6 *m);
+void b0_update_dark_queen_z_and_gravity(M6 *m);
 void b0_update_enemy_ai_approach_or_attack(M6 *m);
 void b0_update_enemy_death_or_stun_timer(M6 *m);
 void b0_update_enemy_knockback_frame(M6 *m);
@@ -970,7 +1171,12 @@ void b0_update_entity_z_and_decrement_state(M6 *m);
 void b0_update_entity_z_and_decrement_state_timer(M6 *m);
 void b0_update_entity_z_and_flags_from_action(M6 *m);
 void b0_update_entity_z_threshold(M6 *m);
+void b0_update_exploding_mine_frame_5c(M6 *m);
+void b0_update_falling_hazard_and_anim_30(M6 *m);
+void b0_update_hanging_hazard_timer_and_frame(M6 *m);
+void b0_update_homing_hazard_or_spark_c3a1(M6 *m);
 void b0_update_player_1_input_timer(M6 *m);
+void b0_update_player_accel_decel_and_turn(M6 *m);
 void b0_update_player_action_and_platform_router(M6 *m);
 void b0_update_player_airborne_and_landing(M6 *m);
 void b0_update_player_airborne_physics_and_fall(M6 *m);
@@ -979,9 +1185,14 @@ void b0_update_player_entity_main(M6 *m);
 void b0_update_player_ground_combat_dispatch(M6 *m);
 void b0_update_player_hurt_or_knockback(M6 *m);
 void b0_update_player_movement_and_jump(M6 *m);
+void b0_update_player_riding_platform_or_vehicle(M6 *m);
 void b0_update_player_z_and_stage_router(M6 *m);
+void b0_update_robo_manus_boss_ai_e23c(M6 *m);
+void b0_update_roper_or_shadow_boss_ai_d97e(M6 *m);
 void b0_update_scroll_gate_and_entity_collision(M6 *m);
+void b0_update_shadow_boss_or_rat_ship_ai_f838(M6 *m);
 void b0_update_ship_entity_state_and_input(M6 *m);
+void b0_update_stage1_boss_fade_and_script_f561(M6 *m);
 void b0_update_stage1_ship_entity_flags_and_handlers(M6 *m);
 void b0_update_stage1_ship_entity_position_and_collision(M6 *m);
 void b0_update_stage1_ship_entity_state(M6 *m);
@@ -989,6 +1200,9 @@ void b0_update_stage1_ship_entity_state_and_flags(M6 *m);
 void b0_update_stage1_ship_entity_timer_and_flags(M6 *m);
 void b0_update_stage1_ship_entity_z_and_flags(M6 *m);
 void b0_update_stage1_ship_entity_z_and_vel_y(M6 *m);
+void b0_update_stage2_and_stage6_boss_ai_fb13(M6 *m);
+void b0_update_stage2_or_stage5_boss_ai_e37b(M6 *m);
+void b0_update_stage2_or_stage5_moving_platform(M6 *m);
 void b0_update_stage2_ship_camera_and_attack_offset(M6 *m);
 void b0_update_stage2_ship_entity_logic(M6 *m);
 void b0_update_stage2_ship_entity_offsets(M6 *m);
@@ -997,6 +1211,10 @@ void b0_update_stage2_ship_entity_state_and_flags(M6 *m);
 void b0_update_stage2_ship_entity_timer_and_state(M6 *m);
 void b0_update_stage2_ship_entity_z_and_timer(M6 *m);
 void b0_update_stage2_timer_and_x_frac(M6 *m);
+void b0_update_stage3_barrier_hazard_f7aa(M6 *m);
+void b0_update_stage3_hoverbike_enemy_ai(M6 *m);
+void b0_update_stage3_mine_or_spark_dfdf(M6 *m);
+void b0_update_stage3_or_stage4_projectile(M6 *m);
 void b0_update_stage3_shaft_boss_and_hazard_flags(M6 *m);
 void b0_update_stage3_shaft_camera_check(M6 *m);
 void b0_update_stage3_shaft_entity_direction_and_state(M6 *m);
@@ -1014,7 +1232,15 @@ void b0_update_stage3_shaft_entity_z_and_move_dir(M6 *m);
 void b0_update_stage3_shaft_entity_z_and_speed(M6 *m);
 void b0_update_stage3_shaft_entity_z_x_diff_and_move_dir(M6 *m);
 void b0_update_stage3_shaft_z_threshold(M6 *m);
+void b0_update_stage3_tunnel_or_palette_flash(M6 *m);
+void b0_update_stage4_asteroid_or_drone_ai(M6 *m);
+void b0_update_stage4_boss_attack_pattern(M6 *m);
+void b0_update_stage4_boss_core_attack_ai(M6 *m);
+void b0_update_stage4_boss_pod_and_laser_ai(M6 *m);
+void b0_update_stage4_boss_random_strafe(M6 *m);
+void b0_update_stage4_boss_y_and_hp_phase(M6 *m);
 void b0_update_stage4_entity_position_from_table(M6 *m);
+void b0_update_stage4_or_stage5_boss_ai(M6 *m);
 void b0_update_stage4_space_enemy_and_laser_hit(M6 *m);
 void b0_update_stage4_space_entity_collision_buffer(M6 *m);
 void b0_update_stage4_space_entity_flag_and_call_handler(M6 *m);
@@ -1027,64 +1253,82 @@ void b0_update_stage4_space_entity_state_and_flags(M6 *m);
 void b0_update_stage4_space_entity_state_and_scroll_gate(M6 *m);
 void b0_update_stage4_space_entity_z_and_call_handler(M6 *m);
 void b0_update_stage4_space_player_ship(M6 *m);
+void b0_update_stage4_spinner_frame_and_dir(M6 *m);
+void b0_update_stage5_boss_phase_and_timer_fa6d(M6 *m);
+void b0_update_stage5_boss_projectile_ai_f950(M6 *m);
 void b0_update_stage5_entity_attack_id_and_state(M6 *m);
 void b0_update_stage5_entity_behavior(M6 *m);
 void b0_update_stage5_entity_facing_dir_and_x(M6 *m);
 void b0_update_stage5_entity_speed_and_flags(M6 *m);
 void b0_update_stage5_entity_speed_and_z(M6 *m);
 void b0_update_stage5_entity_state_and_flags(M6 *m);
+void b0_update_stage5_laser_beam_hazard_eb85(M6 *m);
+void b0_update_stage5_or_stage6_boss_ai_de3d(M6 *m);
+void b0_update_stage5_turret_or_hazard_f0ff(M6 *m);
 void b0_update_stage6_entity_state_and_call_handlers(M6 *m);
 void b0_update_stage6_red_hall_entity_state_and_flags(M6 *m);
 void b0_update_stage6_red_hall_entity_y_and_timer(M6 *m);
+void b0_update_stage6_walker_or_boss_ai_f32d(M6 *m);
+void b0_update_stage7_boss_dive_and_laser(M6 *m);
 void b0_update_stage7_entity_movement_and_call_handler(M6 *m);
 void b0_update_stage7_entity_timer(M6 *m);
 void b0_update_stage7_entity_x_alignment_and_flag(M6 *m);
+void b0_update_stage_door_or_warp_trigger_ent(M6 *m);
+void b0_update_stage_warp_or_door_entity_cad4(M6 *m);
+void b0_update_walker_air_velocity_f48c(M6 *m);
+void b0_update_walker_or_abobo_charge_f3e3(M6 *m);
 void b0_wait_sprite0_and_set_split_scroll(M6 *m);
+void b0_write_ppumask_and_tick_sound(M6 *m);
 
 void b0_e_8d08(M6 *m);
 void b0_loc_8ce4(M6 *m);
 void b0_loc_a5a5(M6 *m);
+void b0_loc_b171(M6 *m);
+void b0_loc_b20a(M6 *m);
 void b0_sub_8c35(M6 *m);
 void b0_sub_8c38(M6 *m);
 void b0_sub_8ce1(M6 *m);
+void b0_sub_92de(M6 *m);
+void b0_sub_9c4d(M6 *m);
+void b0_sub_ba43(M6 *m);
 
-void b0_code_8cee(M6 *m) { b0_loc_8cee(m); }
-void b0_code_8f68(M6 *m) { m6_call(m, 0x8F68u); }
-void b0_code_9e5c(M6 *m) { b0_loc_9e5c(m); }
-void b0_code_a029(M6 *m) { b0_loc_a029(m); }
+void b0_code_8cee(M6 *m) { b0_check_defender_frame_27_for_hit(m); }
+void b0_code_8f68(M6 *m) { b0_sub_8f68(m); }
+void b0_code_9e5c(M6 *m) { b0_spawn_stage4_missile_burst_entity(m); }
+void b0_code_a029(M6 *m) { b0_init_stage4_projectile_type24(m); }
 void b0_code_a2dc(M6 *m) { m6_call(m, 0xA2DCu); }
-void b0_code_a3c9(M6 *m) { m6_call(m, 0xA3C9u); }
+void b0_code_a3c9(M6 *m) { b0_loc_a3c9(m); }
 void b0_code_adad(M6 *m) { b0_select_player_boss_hurt_anim_speed(m); }
-void b0_code_b1da(M6 *m) { b0_loc_b1da(m); }
-void b0_code_b335(M6 *m) { m6_call(m, 0xB335u); }
-void b0_code_b372(M6 *m) { m6_call(m, 0xB372u); }
+void b0_code_b1da(M6 *m) { b0_apply_grapple_damage_and_pick_anim(m); }
+void b0_code_b335(M6 *m) { b0_sub_b335(m); }
+void b0_code_b372(M6 *m) { b0_loc_b372(m); }
 void b0_code_b48b(M6 *m) { b0_start_player_grapple_knee_hit(m); }
-void b0_code_ba82(M6 *m) { b0_loc_ba82(m); }
-void b0_code_c318(M6 *m) { b0_loc_c318(m); }
-void b0_code_c382(M6 *m) { m6_call(m, 0xC382u); }
-void b0_code_c408(M6 *m) { m6_call(m, 0xC408u); }
-void b0_code_c426(M6 *m) { m6_call(m, 0xC426u); }
-void b0_code_c45f(M6 *m) { b0_loc_c45f(m); }
-void b0_code_c4b3(M6 *m) { b0_loc_c4b3(m); }
-void b0_code_c82f(M6 *m) { m6_call(m, 0xC82Fu); }
-void b0_code_caad(M6 *m) { m6_call(m, 0xCAADu); }
-void b0_code_cc80(M6 *m) { m6_call(m, 0xCC80u); }
-void b0_code_da74(M6 *m) { m6_call(m, 0xDA74u); }
-void b0_code_da85(M6 *m) { b0_loc_da85(m); }
-void b0_code_dad6(M6 *m) { b0_loc_dad6(m); }
-void b0_code_db43(M6 *m) { b0_loc_db43(m); }
+void b0_code_ba82(M6 *m) { b0_attach_hazard_to_target_entity(m); }
+void b0_code_c318(M6 *m) { b0_apply_hazard_hit_damage_20(m); }
+void b0_code_c382(M6 *m) { b0_loc_c382(m); }
+void b0_code_c408(M6 *m) { b0_loc_c408(m); }
+void b0_code_c426(M6 *m) { b0_sub_c426(m); }
+void b0_code_c45f(M6 *m) { b0_store_mine_palette_flash_flags(m); }
+void b0_code_c4b3(M6 *m) { b0_check_stage4_entity_in_bounds_or_despawn(m); }
+void b0_code_c82f(M6 *m) { b0_loc_c82f(m); }
+void b0_code_caad(M6 *m) { b0_sub_caad(m); }
+void b0_code_cc80(M6 *m) { b0_loc_cc80(m); }
+void b0_code_da74(M6 *m) { b0_loc_da74(m); }
+void b0_code_da85(M6 *m) { b0_update_stage7_boss_dive_and_laser(m); }
+void b0_code_dad6(M6 *m) { b0_pick_random_boss_special_attack_4c_3a(m); }
+void b0_code_db43(M6 *m) { b0_store_counter_4df_and_flip_flags(m); }
 void b0_code_dc6c(M6 *m) { m6_call(m, 0xDC6Cu); }
-void b0_code_e105(M6 *m) { b0_loc_e105(m); }
-void b0_code_e15c(M6 *m) { m6_call(m, 0xE15Cu); }
-void b0_code_e7d6(M6 *m) { b0_loc_e7d6(m); }
-void b0_code_e82b(M6 *m) { m6_call(m, 0xE82Bu); }
-void b0_code_e90d(M6 *m) { b0_loc_e90d(m); }
-void b0_code_e929(M6 *m) { b0_loc_e929(m); }
+void b0_code_e105(M6 *m) { b0_check_hazard_slot_matches_593(m); }
+void b0_code_e15c(M6 *m) { b0_loc_e15c(m); }
+void b0_code_e7d6(M6 *m) { b0_reset_stage6_hazard_state_and_hp_08(m); }
+void b0_code_e82b(M6 *m) { b0_sub_e82b(m); }
+void b0_code_e90d(M6 *m) { b0_start_dark_queen_teleport_charge(m); }
+void b0_code_e929(M6 *m) { b0_update_dark_queen_whirlwind_attack(m); }
 void b0_code_f078(M6 *m) { m6_call(m, 0xF078u); }
 void b0_code_f312(M6 *m) { m6_call(m, 0xF312u); }
-void b0_code_f3cb(M6 *m) { m6_call(m, 0xF3CBu); }
+void b0_code_f3cb(M6 *m) { b0_loc_f3cb(m); }
 void b0_code_f3e0(M6 *m) { m6_call(m, 0xF3E0u); }
-void b0_code_f5cb(M6 *m) { m6_call(m, 0xF5CBu); }
+void b0_code_f5cb(M6 *m) { b0_loc_f5cb(m); }
 void b0_e_8109(M6 *m) { m6_call(m, 0x8109u); }
 void b0_e_820b(M6 *m) { m6_call(m, 0x820Bu); }
 void b0_e_837a(M6 *m) { m6_call(m, 0x837Au); }
@@ -1270,37 +1514,97 @@ void b0_e_f90f(M6 *m) { m6_call(m, 0xF90Fu); }
 void b0_e_fa31(M6 *m) { m6_call(m, 0xFA31u); }
 void b0_e_fd43(M6 *m) { (void)m; }
 void b0_e_fdd8(M6 *m) { m6_call(m, 0xFDD8u); }
+void b0_loc_8bb3(M6 *m) { b0_check_attack_flags_and_upgrade_hit_id(m); }
 void b0_loc_8c3b(M6 *m) { b0_check_entity_state_and_call_attack_handler(m); }
 void b0_loc_8ce4(M6 *m) { b0_check_enemy_attack_range_fallback(m); }
+void b0_loc_8e20(M6 *m) { b0_check_player_y_threshold_94(m); }
 void b0_loc_903a(M6 *m) { b0_update_entity_position_and_decrement_timers(m); }
+void b0_loc_93d9(M6 *m) { b0_calc_mounted_entity_z_offset_from_frame(m); }
 void b0_loc_9491(M6 *m) { b0_spawn_stage4_space_laser_or_spark(m); }
 void b0_loc_9a5e(M6 *m) { m6_call(m, 0x9A5Eu); }
 void b0_loc_9c70(M6 *m) { b0_check_stage3_shaft_entity_x_range(m); }
+void b0_loc_9e57(M6 *m) { b0_check_ent_counter_4df_nonzero(m); }
+void b0_loc_9ef4(M6 *m) { b0_update_stage4_boss_y_and_hp_phase(m); }
+void b0_loc_9f15(M6 *m) { b0_dec_stage4_boss_state_and_hp(m); }
+void b0_loc_9f72(M6 *m) { b0_update_stage4_boss_attack_pattern(m); }
+void b0_loc_a016(M6 *m) { b0_prepare_stage4_spread_shot_spawn(m); }
+void b0_loc_a1b0(M6 *m) { b0_jump_stage4_boss_chase_a345(m); }
+void b0_loc_a1b3(M6 *m) { b0_update_stage4_boss_core_attack_ai(m); }
+void b0_loc_a377(M6 *m) { b0_update_stage4_boss_random_strafe(m); }
+void b0_loc_a3c2(M6 *m) { b0_check_stage4_boss_min_x_b0(m); }
 void b0_loc_a3f8(M6 *m) { b0_update_enemy_death_or_stun_timer(m); }
 void b0_loc_a5a5(M6 *m) { b0_update_enemy_knockback_frame(m); }
 void b0_loc_adba(M6 *m) { b0_update_player_boss_platform_hurt_state(m); }
+void b0_loc_ae15(M6 *m) { b0_select_player_boss_hurt_blink_frame(m); }
 void b0_loc_ae29(M6 *m) { b0_apply_player_floor_and_speed_after_hurt(m); }
 void b0_loc_ae32(M6 *m) { b0_update_player_airborne_physics_and_fall(m); }
+void b0_loc_b171(M6 *m) { b0_lift_grappled_enemy_and_start_throw(m); }
+void b0_loc_b1c2(M6 *m) { b0_select_grapple_knee_or_throw_action(m); }
+void b0_loc_b1da(M6 *m) { b0_apply_grapple_damage_and_pick_anim(m); }
+void b0_loc_b20a(M6 *m) { b0_execute_grapple_strike_or_finisher(m); }
+void b0_loc_b237(M6 *m) { b0_select_grapple_action_18_or_16(m); }
 void b0_loc_b242(M6 *m) { b0_dispatch_player_grapple_action(m); }
 void b0_loc_b308(M6 *m) { b0_init_stage3_shaft_entity_state_and_flags(m); }
 void b0_loc_b398(M6 *m) { b0_update_stage3_shaft_entity_move_dir_and_state(m); }
+void b0_loc_b3e9(M6 *m) { b0_scan_nearby_enemy_for_player_grapple(m); }
+void b0_loc_b448(M6 *m) { b0_check_grapple_x_alignment_and_table(m); }
 void b0_loc_b486(M6 *m) { b0_select_player_type57_grapple_or_knee(m); }
 void b0_loc_b4a2(M6 *m) { b0_check_player_combo_chain_frame(m); }
 void b0_loc_b4be(M6 *m) { b0_start_player_random_combo_hit(m); }
 void b0_loc_b52c(M6 *m) { b0_check_entity_state_and_handle_player_1_input(m); }
 void b0_loc_b566(M6 *m) { b0_select_player_pickup_or_melee_attack(m); }
+void b0_loc_b5d5(M6 *m) { b0_check_player_grounded_for_jump_or_run(m); }
 void b0_loc_b5e0(M6 *m) { b0_update_player_movement_and_jump(m); }
 void b0_loc_b7cf(M6 *m) { b0_update_player_airborne_and_landing(m); }
 void b0_loc_b8f8(M6 *m) { b0_select_player_action_sprite_frame(m); }
 void b0_loc_b976(M6 *m) { b0_select_player_jump_or_crouch_frame(m); }
 void b0_loc_b9d4(M6 *m) { b0_select_player_walk_cycle_frame(m); }
+void b0_loc_ba78(M6 *m) { b0_check_hazard_speed_ff_trigger(m); }
 void b0_loc_ba9d(M6 *m) { b0_check_stage3_shaft_entity_flag_and_call_handler(m); }
 void b0_loc_baa7(M6 *m) { b0_update_stage3_shaft_camera_check(m); }
+void b0_loc_bb45(M6 *m) { b0_trigger_boss_lunge_after_charge_50(m); }
+void b0_loc_bb86(M6 *m) { b0_set_boss_lunge_anim_script_03(m); }
+void b0_loc_bdb3(M6 *m) { b0_flip_entity_flags_from_table_bd5a(m); }
+void b0_loc_bdc9(M6 *m) { b0_shake_and_elevate_carried_target_z(m); }
 void b0_loc_beae(M6 *m) { b0_handle_player_action_state_and_entity_logic(m); }
+void b0_loc_c25e(M6 *m) { b0_play_sfx_9b_and_despawn_entity(m); }
+void b0_loc_c313(M6 *m) { b0_check_hazard_hit_on_player_c313(m); }
+void b0_loc_c385(M6 *m) { b0_spawn_falling_bomb_type21(m); }
+void b0_loc_c3c4(M6 *m) { b0_apply_upward_bounce_fc_and_move(m); }
+void b0_loc_c3ee(M6 *m) { b0_update_exploding_mine_frame_5c(m); }
+void b0_loc_c7ab(M6 *m) { b0_release_or_fire_stage4_tethered_pod(m); }
+void b0_loc_c919(M6 *m) { b0_count_active_stage4_pod_and_branch(m); }
+void b0_loc_c925(M6 *m) { b0_cap_stage4_pod_speed_and_drift_y(m); }
+void b0_loc_cbd6(M6 *m) { b0_set_hazard_flag_40_and_prep_hit(m); }
 void b0_loc_cc3e(M6 *m) { b0_load_entity_speed_and_flags_from_table(m); }
+void b0_loc_cc86(M6 *m) { b0_check_hazard_xy_overlap_with_player(m); }
+void b0_loc_d08f(M6 *m) { b0_dispatch_boss_phase_52a_action(m); }
+void b0_loc_d975(M6 *m) { b0_set_boss_palette_shift_from_timer(m); }
+void b0_loc_d97e(M6 *m) { b0_update_roper_or_shadow_boss_ai_d97e(m); }
+void b0_loc_da79(M6 *m) { b0_set_boss_jump_frame_52_and_check_z(m); }
+void b0_loc_dacf(M6 *m) { b0_check_boss_timer_ge_20_for_special(m); }
+void b0_loc_df33(M6 *m) { b0_shake_boss_x_and_clear_height_df33(m); }
+void b0_loc_e0f8(M6 *m) { b0_check_hazard_type_08_and_52a_bit7(m); }
+void b0_loc_e14b(M6 *m) { b0_check_hazard_vel_y_and_z_overlap(m); }
+void b0_loc_e15e(M6 *m) { b0_dispatch_hazard_collision_by_type(m); }
+void b0_loc_e176(M6 *m) { b0_check_hazard_vel_y_fc_skip_hit(m); }
+void b0_loc_e197(M6 *m) { b0_check_stomp_or_knockdown_hit_e197(m); }
+void b0_loc_e1b3(M6 *m) { b0_bounce_player_off_hazard_and_score_hit(m); }
 void b0_loc_e4a9(M6 *m) { b0_update_stage2_ship_entity_logic(m); }
+void b0_loc_e576(M6 *m) { b0_sync_attached_boss_part_with_parent(m); }
+void b0_loc_e5b8(M6 *m) { b0_jump_sync_attached_boss_part_e576(m); }
+void b0_loc_e906(M6 *m) { b0_check_dark_queen_random_teleport(m); }
+void b0_loc_e920(M6 *m) { b0_check_dark_queen_script_51_active(m); }
+void b0_loc_efd5(M6 *m) { b0_jump_stage3_bike_hazard_f07d(m); }
+void b0_loc_f2b0(M6 *m) { b0_despawn_entity_f2b0(m); }
+void b0_loc_f3e3(M6 *m) { b0_update_walker_or_abobo_charge_f3e3(m); }
+void b0_loc_f48c(M6 *m) { b0_update_walker_air_velocity_f48c(m); }
+void b0_loc_f561(M6 *m) { b0_update_stage1_boss_fade_and_script_f561(m); }
 void b0_loc_f6c2(M6 *m) { b0_update_entity_hp_and_call_handlers(m); }
+void b0_loc_faa7(M6 *m) { b0_step_boss_charge_speed_f0_and_sfx_e8(m); }
+void b0_loc_fd13(M6 *m) { b0_play_sfx_dc_if_boss_aligned_x(m); }
 void b0_sub_8071(M6 *m) { m6_call(m, 0x8071u); }
+void b0_sub_836b(M6 *m) { b0_play_music_track_and_select_bank2(m); }
 void b0_sub_8378(M6 *m) { b0_play_music_track(m); }
 void b0_sub_84c0(M6 *m) { b0_far_call_bank3_sfx(m); }
 void b0_sub_8624(M6 *m) { b0_advance_rng_state(m); }
@@ -1309,22 +1613,41 @@ void b0_sub_89ad(M6 *m) { b0_far_call_bank5_floor_check(m); }
 void b0_sub_8a22(M6 *m) { b0_update_entity_facing_from_move_dir(m); }
 void b0_sub_8aac(M6 *m) { b0_check_attack_z_hitbox_overlap(m); }
 void b0_sub_8b5f(M6 *m) { b0_update_attack_id_and_timer_bits(m); }
+void b0_sub_8bb0(M6 *m) { b0_jump_next_attack_target_slot(m); }
 void b0_sub_8c35(M6 *m) { b0_jmp_attack_hitbox_body_check(m); }
 void b0_sub_8c38(M6 *m) { b0_jmp_attack_scan_next_slot_a(m); }
 void b0_sub_8ce1(M6 *m) { b0_jmp_attack_scan_next_slot_b(m); }
+void b0_sub_8e1f(M6 *m) { b0_stage_clear_flag_noop_rts(m); }
+void b0_sub_8e26(M6 *m) { b0_apply_vel_y_from_zp3f_slot2(m); }
 void b0_sub_8ea3(M6 *m) { b0_update_entity_gravity_and_z(m); }
 void b0_sub_8f6a(M6 *m) { b0_apply_entity_speed_and_direction(m); }
 void b0_sub_9160(M6 *m) { b0_award_points_and_spawn_popup(m); }
 void b0_sub_91a9(M6 *m) { b0_update_entity_z_and_decrement_state(m); }
 void b0_sub_9280(M6 *m) { b0_update_stage1_ship_entity_z_and_vel_y(m); }
+void b0_sub_92de(M6 *m) { b0_update_player_riding_platform_or_vehicle(m); }
+void b0_sub_937e(M6 *m) { b0_apply_jump_impulse_fe_and_move(m); }
+void b0_sub_9389(M6 *m) { b0_entity_z_action_noop_rts(m); }
 void b0_sub_938a(M6 *m) { b0_update_entity_z_and_flags_from_action(m); }
 void b0_sub_944d(M6 *m) { b0_get_entity_flag_from_game_timer_bit(m); }
 void b0_sub_945f(M6 *m) { b0_init_stage2_ship_entity_attack_timer(m); }
 void b0_sub_9468(M6 *m) { b0_play_sfx_ch3_preserve_x(m); }
 void b0_sub_9470(M6 *m) { b0_load_player_action_data_and_decrement_timer(m); }
+void b0_sub_9718(M6 *m) { b0_arm_entity_5a2_and_flag_4b2_bit5(m); }
 void b0_sub_9726(M6 *m) { b0_process_entity_movement(m); }
+void b0_sub_97a3(M6 *m) { b0_check_boss_melee_range_and_trigger_atk(m); }
+void b0_sub_9c4d(M6 *m) { b0_clamp_entity_screen_x_18_to_e7(m); }
 void b0_sub_9c89(M6 *m) { b0_update_entity_speed_from_x_diff_and_level_load(m); }
+void b0_sub_9d6a(M6 *m) { b0_queue_dual_sfx_a1(m); }
+void b0_sub_9de4(M6 *m) { b0_randomize_flash_palette_color(m); }
 void b0_sub_9e0b(M6 *m) { b0_load_stage4_entity_xy_from_table(m); }
+void b0_sub_9e52(M6 *m) { b0_queue_sfx_49(m); }
+void b0_sub_9e76(M6 *m) { b0_stage4_burst_noop_rts(m); }
+void b0_sub_9ef1(M6 *m) { b0_jump_spawn_stage4_laser_9fa5(m); }
+void b0_sub_9f6a(M6 *m) { b0_far_call_b5_and_restore_cur_slot_x(m); }
+void b0_sub_9fa5(M6 *m) { b0_spawn_stage4_homing_or_spread_shot(m); }
+void b0_sub_a04b(M6 *m) { b0_stage4_projectile_noop_rts(m); }
+void b0_sub_a1ad(M6 *m) { b0_jump_stage4_boss_retreat_a32d(m); }
+void b0_sub_a3bf(M6 *m) { b0_jump_stage4_boss_update_a128(m); }
 void b0_sub_a3e8(M6 *m) { b0_increment_stage_timer_and_wrap(m); }
 void b0_sub_a410(M6 *m) { b0_increment_entity_collision_buffer(m); }
 void b0_sub_a423(M6 *m) { b0_check_enemy_hit_sound_trigger(m); }
@@ -1339,16 +1662,21 @@ void b0_sub_a702(M6 *m) { b0_set_entity_sprite_frame(m); }
 void b0_sub_a7d9(M6 *m) { b0_calc_entity_target_dx_dy_and_heading(m); }
 void b0_sub_a8a0(M6 *m) { b0_clear_entity_flag_and_calc_x_distance(m); }
 void b0_sub_aa0e(M6 *m) { b0_calc_entity_z_height_and_apply_offset(m); }
+void b0_sub_ad7c(M6 *m) { b0_apply_player_jump_vel_from_flag_4b2(m); }
 void b0_sub_ad90(M6 *m) { b0_jmp_player_air_or_hurt_handler(m); }
+void b0_sub_ae24(M6 *m) { b0_jump_player_combat_finish_b003(m); }
 void b0_sub_b009(M6 *m) { b0_jmp_player_attack_and_jump_input(m); }
 void b0_sub_b00c(M6 *m) { b0_init_ship_entity_state(m); }
 void b0_sub_b080(M6 *m) { b0_handle_player_hit_response(m); }
+void b0_sub_b166(M6 *m) { b0_store_ent_3e0_and_get_grapple_target(m); }
 void b0_sub_b1a1(M6 *m) { b0_start_player_grapple_type1d_enemy(m); }
 void b0_sub_b1b4(M6 *m) { b0_start_player_grapple_type57_enemy(m); }
 void b0_sub_b1f9(M6 *m) { b0_start_player_grapple_move(m); }
+void b0_sub_b23f(M6 *m) { b0_jump_select_grapple_knee_or_throw(m); }
 void b0_sub_b272(M6 *m) { b0_init_stage1_ship_entity(m); }
 void b0_sub_b28c(M6 *m) { b0_start_player_throw_e8_anim(m); }
 void b0_sub_b305(M6 *m) { b0_jmp_player_check_grapple_or_attack(m); }
+void b0_sub_b332(M6 *m) { b0_jump_dispatch_player_grapple_action(m); }
 void b0_sub_b375(M6 *m) { b0_select_player_weapon_or_melee_frame(m); }
 void b0_sub_b465(M6 *m) { b0_select_player_type50_or_ground_attack(m); }
 void b0_sub_b483(M6 *m) { b0_jmp_start_player_grapple_type57(m); }
@@ -1358,62 +1686,134 @@ void b0_sub_b4d2(M6 *m) { b0_jmp_player_default_melee_attack(m); }
 void b0_sub_b554(M6 *m) { b0_start_player_pickup_or_throw_anim(m); }
 void b0_sub_b7b9(M6 *m) { b0_init_player_jump_velocity(m); }
 void b0_sub_b962(M6 *m) { b0_select_player_walk_frame_from_x(m); }
+void b0_sub_b9ce(M6 *m) { b0_jump_player_idle_anim_eeda(m); }
+void b0_sub_b9d1(M6 *m) { b0_jump_player_walk_anim_eec6(m); }
+void b0_sub_ba43(M6 *m) { b0_play_footstep_sfx_e6_if_moving(m); }
+void b0_sub_ba50(M6 *m) { b0_despawn_entity_ba50(m); }
+void b0_sub_ba70(M6 *m) { b0_toggle_hazard_flag_and_set_frame_39(m); }
+void b0_sub_ba9c(M6 *m) { b0_hazard_attach_noop_rts(m); }
 void b0_sub_baf5(M6 *m) { b0_set_entity_left_hit_flag_and_call_handler(m); }
 void b0_sub_bb29(M6 *m) { b0_update_stage3_shaft_entity_y_velocity_and_speed(m); }
 void b0_sub_bbe9(M6 *m) { b0_check_stage3_shaft_z_flag_and_call_handler(m); }
 void b0_sub_bbed(M6 *m) { b0_decrement_entity_z_and_fall_threshold(m); }
 void b0_sub_bc14(M6 *m) { b0_check_stage2_ship_entity_flag_and_call_handler(m); }
-void b0_sub_bc19(M6 *m) { b0_unknown_bc19(m); }
+void b0_sub_bc19(M6 *m) { b0_apply_vertical_vel_dc_or_24_by_carry(m); }
 void b0_sub_bda0(M6 *m) { b0_handle_player_action_state(m); }
+void b0_sub_bf3b(M6 *m) { b0_clear_entity_height(m); }
+void b0_sub_bf41(M6 *m) { b0_update_boss_dash_and_transition_anim(m); }
+void b0_sub_bfbf(M6 *m) { b0_play_sfx_57_slot12(m); }
 void b0_sub_bfc8(M6 *m) { b0_set_entity_state_and_facing(m); }
 void b0_sub_c078(M6 *m) { b0_init_player_1_state_and_fields(m); }
 void b0_sub_c0cd(M6 *m) { b0_update_entity_state_575_and_call_handler(m); }
 void b0_sub_c0fd(M6 *m) { b0_check_entity_movement_direction_and_speed_sign(m); }
 void b0_sub_c106(M6 *m) { b0_move_ent_x_by_a_dir_y(m); }
+void b0_sub_c329(M6 *m) { b0_hazard_hit_noop_rts(m); }
+void b0_sub_c35c(M6 *m) { b0_despawn_projectile_c35c(m); }
+void b0_sub_c35f(M6 *m) { b0_check_entity_offscreen_or_frame_zero(m); }
+void b0_sub_c3d4(M6 *m) { b0_reflect_entity_move_dir_on_wall(m); }
+void b0_sub_c40a(M6 *m) { b0_spawn_4way_mine_shrapnel_and_despawn(m); }
+void b0_sub_c429(M6 *m) { b0_init_explosion_state_30(m); }
+void b0_sub_c435(M6 *m) { b0_reflect_dir_and_continue_c4cf(m); }
+void b0_sub_c464(M6 *m) { b0_check_mine_detonate_or_move(m); }
+void b0_sub_c479(M6 *m) { b0_lock_scroll_32_and_move_entity(m); }
 void b0_sub_c4c7(M6 *m) { b0_update_stage4_space_enemy_and_laser_hit(m); }
+void b0_sub_c593(M6 *m) { b0_init_stage4_boss_tail_segment(m); }
 void b0_sub_c646(M6 *m) { b0_set_stage4_space_entity_speed_and_call_handler(m); }
+void b0_sub_c7e7(M6 *m) { b0_spawn_explosion_and_kill_entity(m); }
+void b0_sub_c7f7(M6 *m) { b0_despawn_entity_c7f7(m); }
+void b0_sub_c8e6(M6 *m) { b0_sign_of_a_to_plus_or_minus_1(m); }
+void b0_sub_c941(M6 *m) { b0_update_stage4_boss_pod_and_laser_ai(m); }
 void b0_sub_cbe6(M6 *m) { b0_clear_entity_status_and_call_handler(m); }
+void b0_sub_cc83(M6 *m) { b0_despawn_entity_cc83(m); }
+void b0_sub_cca1(M6 *m) { b0_check_hazard_z_overlap_with_player(m); }
 void b0_sub_ccfc(M6 *m) { b0_decrement_entity_timer_and_handle_attack(m); }
 void b0_sub_ced1(M6 *m) { b0_calc_entity_x_diff_and_set_dir(m); }
+void b0_sub_cee9(M6 *m) { b0_check_boss_speed_zero_for_turn(m); }
 void b0_sub_cef0(M6 *m) { b0_update_entity_move_dir_and_state_from_facing(m); }
+void b0_sub_cf5d(M6 *m) { b0_update_stage2_or_stage5_moving_platform(m); }
+void b0_sub_d1a4(M6 *m) { b0_sync_entity_5a2_with_target_climb_flag(m); }
 void b0_sub_d1cd(M6 *m) { b0_calc_hp_level_from_entity_hp(m); }
 void b0_sub_d266(M6 *m) { b0_clear_entity_flag_bit5_and_reset_fields(m); }
 void b0_sub_d282(M6 *m) { b0_step_entity_anim_script(m); }
+void b0_sub_d376(M6 *m) { b0_anim_op_skip_1_byte_and_continue(m); }
+void b0_sub_d394(M6 *m) { b0_anim_op_set_speed_from_arg(m); }
+void b0_sub_d46c(M6 *m) { b0_anim_op_skip_hitbox_and_continue(m); }
+void b0_sub_d4a0(M6 *m) { b0_set_entity_hit_connected_bit7(m); }
+void b0_sub_d4a9(M6 *m) { b0_resolve_entity_attack_hit_and_score(m); }
+void b0_sub_d55e(M6 *m) { b0_restore_cur_slot_x_return_ff(m); }
+void b0_sub_d6a8(M6 *m) { b0_jump_anim_script_continue_d746(m); }
 void b0_sub_d6ab(M6 *m) { b0_update_entity_move_dir_from_state_and_joystick(m); }
 void b0_sub_d73d(M6 *m) { b0_clear_grapple_pair_flags(m); }
 void b0_sub_d746(M6 *m) { b0_set_entity_move_dir_speed_vel_y(m); }
 void b0_sub_d7e4(M6 *m) { b0_increment_player_1_input_timer_and_call_handler(m); }
+void b0_sub_da76(M6 *m) { b0_jump_start_entity_anim_script_d266(m); }
 void b0_sub_dabe(M6 *m) { b0_update_stage7_entity_timer(m); }
+void b0_sub_daf6(M6 *m) { b0_set_boss_cooldown_5a2_60(m); }
 void b0_sub_db09(M6 *m) { b0_set_entity_speed_and_clear_action(m); }
 void b0_sub_db49(M6 *m) { b0_update_stage3_shaft_entity_state(m); }
 void b0_sub_dc11(M6 *m) { b0_update_stage6_red_hall_entity_state_and_flags(m); }
+void b0_sub_dc6e(M6 *m) { b0_shake_entity_x_by_y_every_4_frames(m); }
+void b0_sub_dc7a(M6 *m) { b0_shake_entity_x_by_1_on_game_timer(m); }
 void b0_sub_dfcf(M6 *m) { m6_call(m, 0xDFCFu); }
 void b0_sub_e092(M6 *m) { b0_update_stage5_entity_attack_id_and_state(m); }
 void b0_sub_e10d(M6 *m) { b0_set_entity_speed_and_call_handler(m); }
+void b0_sub_e148(M6 *m) { b0_jump_next_hazard_collision_e0e3(m); }
+void b0_sub_e17f(M6 *m) { b0_apply_hazard_hit_e1_to_player(m); }
+void b0_sub_e1ef(M6 *m) { b0_set_player_knockback_dir_and_state_18(m); }
+void b0_sub_e239(M6 *m) { b0_jump_stage7_boss_handler_d97e(m); }
 void b0_sub_e30e(M6 *m) { b0_init_entity_state_and_call_input_handler(m); }
+void b0_sub_e375(M6 *m) { b0_play_music_track_and_restore_slot_x(m); }
+void b0_sub_e4c5(M6 *m) { b0_set_entity_frame_9f_plus_carry(m); }
+void b0_sub_e569(M6 *m) { b0_launch_detached_boss_part_left(m); }
 void b0_sub_e62e(M6 *m) { b0_update_ent_z_threshold(m); }
+void b0_sub_e724(M6 *m) { b0_check_thrown_weapon_entity_hits(m); }
 void b0_sub_e7e1(M6 *m) { b0_init_stage6_red_hall_entity_state_and_flags(m); }
+void b0_sub_e877(M6 *m) { b0_jump_dark_queen_action_check_e920(m); }
+void b0_sub_e91f(M6 *m) { b0_dark_queen_teleport_noop_rts(m); }
+void b0_sub_e97b(M6 *m) { b0_clamp_dark_queen_x_and_run_a473(m); }
+void b0_sub_ea26(M6 *m) { b0_update_dark_queen_z_and_gravity(m); }
+void b0_sub_ea2c(M6 *m) { b0_update_dark_queen_main_ai_ea2c(m); }
 void b0_sub_eb44(M6 *m) { b0_toggle_entity_move_dir_and_set_flags(m); }
 void b0_sub_ec40(M6 *m) { b0_update_entity_facing_direction(m); }
 void b0_sub_ec51(M6 *m) { b0_check_entity_x_alignment_and_set_flag(m); }
 void b0_sub_ecb6(M6 *m) { b0_queue_dual_channel_sfx(m); }
 void b0_sub_ecc5(M6 *m) { b0_check_game_timer_bit_and_toggle_entity_flag(m); }
+void b0_sub_ecd3(M6 *m) { b0_drop_held_weapon_entity_on_hit(m); }
+void b0_sub_ed19(M6 *m) { b0_spawn_bouncing_debris_type2d(m); }
 void b0_sub_ed40(M6 *m) { b0_init_stage5_entity_and_call_handler(m); }
 void b0_sub_ee2d(M6 *m) { b0_update_entity_speed(m); }
 void b0_sub_ee43(M6 *m) { b0_clear_entity_collision_buffer(m); }
+void b0_sub_eec3(M6 *m) { b0_select_player_walk_or_idle_sprite_eec3(m); }
 void b0_sub_ef4a(M6 *m) { b0_bounce_ent_vel_y_half(m); }
+void b0_sub_ef72(M6 *m) { b0_play_hit_sfx_06_or_08_by_zp87(m); }
+void b0_sub_ef7d(M6 *m) { b0_play_sfx_1c_and_queue_1e(m); }
+void b0_sub_ef87(M6 *m) { b0_apply_grapple_slam_hit_if_flag_bit2(m); }
 void b0_sub_efa7(M6 *m) { b0_copy_entity_dir_and_coords_y_to_x(m); }
 void b0_sub_efad(M6 *m) { b0_swap_entity_fields_between_players(m); }
+void b0_sub_efd2(M6 *m) { b0_jump_kill_entity_a410_efd2(m); }
 void b0_sub_f07d(M6 *m) { b0_update_stage2_ship_entity_z_and_timer(m); }
 void b0_sub_f0da(M6 *m) { b0_update_stage2_timer_and_x_frac(m); }
 void b0_sub_f0e7(M6 *m) { b0_check_entity_speed_and_call_handler(m); }
 void b0_sub_f0f7(M6 *m) { b0_rotate_entity_z_threshold_bits(m); }
 void b0_sub_f1d8(M6 *m) { b0_handle_player_1_input_for_state(m); }
 void b0_sub_f314(M6 *m) { m6_call(m, 0xF314u); }
+void b0_sub_f3dd(M6 *m) { b0_jump_walker_fall_check_f48c(m); }
+void b0_sub_f4a3(M6 *m) { b0_play_sfx_5b_and_04(m); }
 void b0_sub_f4ad(M6 *m) { b0_calc_entity_z_offset_and_clear_if_low(m); }
 void b0_sub_f4c0(M6 *m) { b0_drop_held_weapon_preserve_slot(m); }
-void b0_sub_f580(M6 *m) { b0_unknown_f580(m); }
+void b0_sub_f580(M6 *m) { b0_set_boss_active_flag_c7_and_sfx_cf(m); }
+void b0_sub_f593(M6 *m) { b0_queue_boss_hit_sfx_51_and_53(m); }
 void b0_sub_f5ce(M6 *m) { b0_update_stage1_ship_entity_state(m); }
+void b0_sub_f6b9(M6 *m) { b0_face_target_and_step_boss_anim_f6b9(m); }
+void b0_sub_f6ef(M6 *m) { b0_offset_boss_frame_plus_21(m); }
+void b0_sub_fa57(M6 *m) { b0_set_boss_frame_and_push_if_timer_lt_f0(m); }
+void b0_sub_fac4(M6 *m) { b0_jump_boss_anim_step_a473(m); }
+void b0_sub_fac7(M6 *m) { b0_calc_boss_target_angle_and_move(m); }
+void b0_sub_faec(M6 *m) { b0_select_boss_frame_from_subarea_ea(m); }
+void b0_sub_fd1e(M6 *m) { b0_clamp_boss_height_from_floor_z_fd1e(m); }
+void b0_sub_fd44(M6 *m) { b0_check_player_in_boss_grab_zone_fd44(m); }
+void b0_sub_fd6c(M6 *m) { b0_find_boss_partner_entity_type0a(m); }
+void b0_sub_fd85(M6 *m) { b0_despawn_entity_fd85(m); }
 void b0_sub_fd9c(M6 *m) { b0_far_call_bank3_spawn_wave(m); }
 void b0_sub_fdb8(M6 *m) { b0_scan_entity_flags_and_set_x_threshold_result(m); }
 void b0_sub_fdc3(M6 *m) { b0_scan_entity_flags(m); }
@@ -1423,15 +1823,17 @@ void b0_sub_ff63(M6 *m) { b0_clear_ppu_ctrl_and_wait_for_vblank(m); }
 void b0_sub_ff84(M6 *m) { m6_call(m, 0xFF84u); }
 void b0_sub_ffcb(M6 *m) { m6_call(m, 0xFFCBu); }
 void b0_sub_ffeb(M6 *m) { b0_delay_xy_busy_wait(m); }
+void b0_unknown_bc19(M6 *m) { b0_apply_vertical_vel_dc_or_24_by_carry(m); }
+void b0_unknown_f580(M6 *m) { b0_set_boss_active_flag_c7_and_sfx_cf(m); }
 
 /* sub_8003 (bank 0 $8003-$8005) */
-void b0_sub_8003(M6 *m)
+void b0_dispatch_b0_slot03_set_ent_x_from_cam(M6 *m)
 {
     b0_set_ent_x_from_camera_plus_a(m);
 }
 
 /* sub_8009 (bank 0 $8009-$800B) */
-void b0_sub_8009(M6 *m)
+void b0_dispatch_b0_slot09_set_ent_x_from_cam(M6 *m)
 {
     b0_set_ent_x_from_camera_plus_a(m);
 }
@@ -1449,61 +1851,61 @@ void b0_dispatch_b0_slot0f_clear_col(M6 *m)
 }
 
 /* sub_8015 (bank 0 $8015-$8017) */
-void b0_sub_8015(M6 *m)
+void b0_dispatch_b0_slot15_set_ent_x_from_cam(M6 *m)
 {
     b0_set_ent_x_from_camera_plus_a(m);
 }
 
 /* sub_8018 (bank 0 $8018-$801A) */
-void b0_sub_8018(M6 *m)
+void b0_dispatch_b0_slot18_set_ent_x_from_cam(M6 *m)
 {
     b0_set_ent_x_from_camera_plus_a(m);
 }
 
 /* sub_801b (bank 0 $801B-$801D) */
-void b0_sub_801b(M6 *m)
+void b0_dispatch_b0_slot1b_set_ent_x_from_cam(M6 *m)
 {
     b0_set_ent_x_from_camera_plus_a(m);
 }
 
 /* sub_801e (bank 0 $801E-$8020) */
-void b0_sub_801e(M6 *m)
+void b0_dispatch_b0_slot1e_set_ent_x_from_cam(M6 *m)
 {
     b0_set_ent_x_from_camera_plus_a(m);
 }
 
 /* sub_8021 (bank 0 $8021-$8023) */
-void b0_sub_8021(M6 *m)
+void b0_dispatch_b0_slot21_apply_cur_ent_speed(M6 *m)
 {
     b0_code_8f68(m);
 }
 
 /* sub_8024 (bank 0 $8024-$8026) */
-void b0_sub_8024(M6 *m)
+void b0_dispatch_b0_slot24_set_ent_x_from_cam(M6 *m)
 {
     b0_set_ent_x_from_camera_plus_a(m);
 }
 
 /* sub_8027 (bank 0 $8027-$8029) */
-void b0_sub_8027(M6 *m)
+void b0_dispatch_b0_slot27_play_music_and_bank2(M6 *m)
 {
     b0_sub_836b(m);
 }
 
 /* sub_802a (bank 0 $802A-$802C) */
-void b0_sub_802a(M6 *m)
+void b0_dispatch_b0_slot2a_set_ent_x_from_cam(M6 *m)
 {
     b0_set_ent_x_from_camera_plus_a(m);
 }
 
 /* sub_802d (bank 0 $802D-$802F) */
-void b0_sub_802d(M6 *m)
+void b0_dispatch_b0_slot2d_set_ent_x_from_cam(M6 *m)
 {
     b0_set_ent_x_from_camera_plus_a(m);
 }
 
 /* loc_80a7 (bank 0 $80A7-$80AC) */
-void b0_loc_80a7(M6 *m) {
+void b0_clear_chr_bytes_and_stream_player_tiles(M6 *m) {
     // Call subroutine at $8071
     b0_sub_8071(m);
     // Jump to entry point at $8109 (does not return)
@@ -1577,7 +1979,7 @@ void b0_load_stage_chr_and_palettes(M6 *m) {
 }
 
 /* sub_836b (bank 0 $836B-$8372) */
-void b0_sub_836b(M6 *m) {
+void b0_play_music_track_and_select_bank2(M6 *m) {
     b0_e_837a(m);
     m->a = 2;
     m->z = (m->a == 0);
@@ -1586,7 +1988,7 @@ void b0_sub_836b(M6 *m) {
 }
 
 /* sub_8373 (bank 0 $8373-$8377) */
-void b0_sub_8373(M6 *m) {
+void b0_load_area_music_track_id(M6 *m) {
     uint8_t area_index = RAM(area_id);
     uint8_t rom_value = bus_read(m, 0x8388 + area_index);
 
@@ -1615,7 +2017,7 @@ void b0_play_music_track(M6 *m) {
 }
 
 /* sub_83eb (bank 0 $83EB-$83F9) */
-void b0_sub_83eb(M6 *m) {
+void b0_increment_24bit_playtime_counter(M6 *m) {
     RAM(0x18)++;
     if (RAM(0x18) != 0) return;
     RAM(0x19)++;
@@ -1626,7 +2028,7 @@ void b0_sub_83eb(M6 *m) {
 }
 
 /* sub_84a6 (bank 0 $84A6-$84BF) */
-void b0_sub_84a6(M6 *m)
+void b0_step_bg_palette_fade_timer_b0(M6 *m)
 {
     uint8_t a, c = m->c, z = 0, tmp;
     unsigned sum;
@@ -1886,7 +2288,7 @@ void b0_advance_rng_state(M6 *m)
 }
 
 /* sub_8638 (bank 0 $8638-$8643) */
-void b0_sub_8638(M6 *m) {
+void b0_far_call_b5_prep_nametable_scroll_strip(M6 *m) {
     m->x = 3;
     m->y = 5;
     b0_sub_ffcb(m);
@@ -1895,7 +2297,7 @@ void b0_sub_8638(M6 *m) {
 }
 
 /* sub_8681 (bank 0 $8681-$8687) */
-void b0_sub_8681(M6 *m) {
+void b0_far_call_b4_update_stage_camera(M6 *m) {
     // Prepare registers for the called routine
     m->x = 0x0F;
     m->y = 0x04;
@@ -2157,7 +2559,7 @@ void b0_update_stage4_space_entity_flag_and_call_handler(M6 *m) {
 }
 
 /* loc_89d9 (bank 0 $89D9-$8A21) */
-void b0_loc_89d9(M6 *m) {
+void b0_check_stage_end_timer_and_player_pos(M6 *m) {
     RAM(tmp_84 + m->x)--;
     if (RAM(tmp_84 + m->x) != 0) return;
 
@@ -2384,13 +2786,13 @@ L_8BAD:
 }
 
 /* sub_8bb0 (bank 0 $8BB0-$8BB2) */
-void b0_sub_8bb0(M6 *m)
+void b0_jump_next_attack_target_slot(M6 *m)
 {
     b0_update_entity_speed_and_move_dir(m);
 }
 
 /* loc_8bb3 (bank 0 $8BB3-$8BD5) */
-void b0_loc_8bb3(M6 *m)
+void b0_check_attack_flags_and_upgrade_hit_id(M6 *m)
 {
     uint8_t a = m->a, c = m->c, z = 0, n = 0, tmp;
     RAM(ptr_26_hi) = a;
@@ -2576,7 +2978,7 @@ void b0_check_enemy_attack_range_fallback(M6 *m) {
 }
 
 /* loc_8cee (bank 0 $8CEE-$8CF5) */
-void b0_loc_8cee(M6 *m)
+void b0_check_defender_frame_27_for_hit(M6 *m)
 {
     uint8_t a, y = m->y, c = 0, z = 0, n = 0, tmp;
     a = RAM(ent_sprite_frame + y);
@@ -2750,12 +3152,12 @@ void b0_calc_entity_z_diff_and_set_sign(M6 *m)
 }
 
 /* sub_8e1f (bank 0 $8E1F-$8E1F) */
-void b0_sub_8e1f(M6 *m) {
+void b0_stage_clear_flag_noop_rts(M6 *m) {
     return; /* rts */
 }
 
 /* loc_8e20 (bank 0 $8E20-$8E23) */
-void b0_loc_8e20(M6 *m)
+void b0_check_player_y_threshold_94(M6 *m)
 {
     uint8_t y = m->y, c = 0, z = 0, n = 0, tmp;
     tmp = 0x94;
@@ -2772,7 +3174,7 @@ void b0_loc_8e20(M6 *m)
 }
 
 /* sub_8e26 (bank 0 $8E26-$8E2C) */
-void b0_sub_8e26(M6 *m) {
+void b0_apply_vel_y_from_zp3f_slot2(M6 *m) {
     m->a = RAM(0x3F);
     m->z = (m->a == 0);
     m->n = (m->a & 0x80);
@@ -3305,7 +3707,7 @@ void b0_update_entity_z_and_decrement_state(M6 *m) {
 }
 
 /* loc_91ba (bank 0 $91BA-$91C5) */
-void b0_loc_91ba(M6 *m) {
+void b0_check_entity_offscreen_or_adjust_z(M6 *m) {
     m->a = RAM(ent_flags_4a3 + m->x);
     if (m->a & 0x80) {
         b0_e_91b7(m);
@@ -3409,7 +3811,7 @@ L_929B:
 }
 
 /* sub_92de (bank 0 $92DE-$937D) */
-void b0_sub_92de(M6 *m)
+void b0_update_player_riding_platform_or_vehicle(M6 *m)
 {
     uint8_t a, x = m->x, y, c = 0, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -3541,7 +3943,7 @@ L_9367:
 }
 
 /* sub_937e (bank 0 $937E-$9388) */
-void b0_sub_937e(M6 *m) {
+void b0_apply_jump_impulse_fe_and_move(M6 *m) {
     m->a = 0xFE;
     b0_sub_ee2d(m);
     b0_sub_8f6a(m);
@@ -3549,7 +3951,7 @@ void b0_sub_937e(M6 *m) {
 }
 
 /* sub_9389 (bank 0 $9389-$9389) */
-void b0_sub_9389(M6 *m) {
+void b0_entity_z_action_noop_rts(M6 *m) {
     // $9389: rts
 }
 
@@ -3627,7 +4029,7 @@ void b0_update_entity_z_and_flags_from_action(M6 *m)
 }
 
 /* loc_93d9 (bank 0 $93D9-$941C) */
-void b0_loc_93d9(M6 *m)
+void b0_calc_mounted_entity_z_offset_from_frame(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -3985,7 +4387,7 @@ L9715:
 }
 
 /* sub_9718 (bank 0 $9718-$9725) */
-void b0_sub_9718(M6 *m) {
+void b0_arm_entity_5a2_and_flag_4b2_bit5(M6 *m) {
     // Set the facing direction for the current entity to 0x10
     RAM(ent_facing_dir + m->x) = 0x10;
 
@@ -4138,7 +4540,7 @@ L97A0:
 }
 
 /* sub_97a3 (bank 0 $97A3-$97EF) */
-void b0_sub_97a3(M6 *m)
+void b0_check_boss_melee_range_and_trigger_atk(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = m->z, n = 0, v = 0, tmp;
     unsigned sum;
@@ -4218,7 +4620,7 @@ void b0_sub_97a3(M6 *m)
 }
 
 /* sub_97f9 (bank 0 $97F9-$989C) */
-void b0_sub_97f9(M6 *m)
+void b0_update_stage_door_or_warp_trigger_ent(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -4406,7 +4808,7 @@ void b0_update_stage4_space_entity_movement_and_state(M6 *m) {
 }
 
 /* sub_9c4d (bank 0 $9C4D-$9C6F) */
-void b0_sub_9c4d(M6 *m)
+void b0_clamp_entity_screen_x_18_to_e7(M6 *m)
 {
 }
 
@@ -4611,7 +5013,7 @@ L_9D4F:
 }
 
 /* sub_9d6a (bank 0 $9D6A-$9D6E) */
-void b0_sub_9d6a(M6 *m) {
+void b0_queue_dual_sfx_a1(M6 *m) {
     m->a = 0xA1;
     b0_sub_ecb6(m);
     return;
@@ -4632,7 +5034,7 @@ void b0_clear_entity_flag_and_set_speed(M6 *m) {
 }
 
 /* loc_9d96 (bank 0 $9D96-$9DE3) */
-void b0_loc_9d96(M6 *m)
+void b0_update_stage3_tunnel_or_palette_flash(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     a = RAM(level_load_step);
@@ -4705,7 +5107,7 @@ L_9DB0:
 }
 
 /* sub_9de4 (bank 0 $9DE4-$9DF2) */
-void b0_sub_9de4(M6 *m) {
+void b0_randomize_flash_palette_color(M6 *m) {
     b0_sub_8624(m);
     m->a &= 0x07;
     m->y = m->a;
@@ -4729,7 +5131,7 @@ void b0_load_stage4_entity_xy_from_table(M6 *m) {
 }
 
 /* sub_9e3b (bank 0 $9E3B-$9E43) */
-void b0_sub_9e3b(M6 *m) {
+void b0_reset_entity_frame_and_run_9e0b(M6 *m) {
     // Set accumulator to 0
     m->a = 0;
     // Store the zero value into the unknown_03d1 array at index X
@@ -4742,7 +5144,7 @@ void b0_sub_9e3b(M6 *m) {
 }
 
 /* sub_9e52 (bank 0 $9E52-$9E56) */
-void b0_sub_9e52(M6 *m) {
+void b0_queue_sfx_49(M6 *m) {
     // Set accumulator to 0x49 before transferring control
     m->a = 0x49;
     b0_e_9476(m);
@@ -4750,7 +5152,7 @@ void b0_sub_9e52(M6 *m) {
 }
 
 /* loc_9e57 (bank 0 $9E57-$9E5B) */
-void b0_loc_9e57(M6 *m) {
+void b0_check_ent_counter_4df_nonzero(M6 *m) {
     uint8_t val = RAM(0x04DF + m->x);
     m->a = val;
     m->z = (val == 0);
@@ -4764,7 +5166,7 @@ void b0_loc_9e57(M6 *m) {
 }
 
 /* loc_9e5c (bank 0 $9E5C-$9E75) */
-void b0_loc_9e5c(M6 *m)
+void b0_spawn_stage4_missile_burst_entity(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
     tmp = (uint8_t)(RAM(ent_counter_4df + x) - 1);
@@ -4796,7 +5198,7 @@ void b0_loc_9e5c(M6 *m)
 }
 
 /* sub_9e76 (bank 0 $9E76-$9E76) */
-void b0_sub_9e76(M6 *m) {
+void b0_stage4_burst_noop_rts(M6 *m) {
     return;
 }
 
@@ -4913,13 +5315,13 @@ L_9EC9:
 }
 
 /* sub_9ef1 (bank 0 $9EF1-$9EF3) */
-void b0_sub_9ef1(M6 *m) {
+void b0_jump_spawn_stage4_laser_9fa5(M6 *m) {
     b0_sub_9fa5(m);
     return;
 }
 
 /* loc_9ef4 (bank 0 $9EF4-$9F14) */
-void b0_loc_9ef4(M6 *m)
+void b0_update_stage4_boss_y_and_hp_phase(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = 0, tmp;
     unsigned sum;
@@ -4957,7 +5359,7 @@ void b0_loc_9ef4(M6 *m)
 }
 
 /* loc_9f15 (bank 0 $9F15-$9F27) */
-void b0_loc_9f15(M6 *m)
+void b0_dec_stage4_boss_state_and_hp(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y, c = 0, v = 0, tmp;
     unsigned sum;
@@ -5036,7 +5438,7 @@ void b0_update_stage4_space_entity_hp_and_call_handlers(M6 *m) {
 }
 
 /* sub_9f6a (bank 0 $9F6A-$9F71) */
-void b0_sub_9f6a(M6 *m) {
+void b0_far_call_b5_and_restore_cur_slot_x(M6 *m) {
     // Set bank index for the far call
     m->y = 0x05;
     
@@ -5048,7 +5450,7 @@ void b0_sub_9f6a(M6 *m) {
 }
 
 /* loc_9f72 (bank 0 $9F72-$9FA4) */
-void b0_loc_9f72(M6 *m) {
+void b0_update_stage4_boss_attack_pattern(M6 *m) {
     // Load stage index and fetch table value
     m->y = RAM(unknown_00dd);
     m->a = bus_read(m, 0xA04C + m->y);
@@ -5104,12 +5506,12 @@ void b0_loc_9f72(M6 *m) {
 }
 
 /* sub_9fa5 (bank 0 $9FA5-$A015) */
-void b0_sub_9fa5(M6 *m)
+void b0_spawn_stage4_homing_or_spread_shot(M6 *m)
 {
 }
 
 /* loc_a016 (bank 0 $A016-$A028) */
-void b0_loc_a016(M6 *m) {
+void b0_prepare_stage4_spread_shot_spawn(M6 *m) {
     // $A016: cpy #$06
     uint8_t cmp_res = m->y - 0x06;
     m->c = (m->y >= 0x06);
@@ -5150,7 +5552,7 @@ void b0_loc_a016(M6 *m) {
 }
 
 /* loc_a029 (bank 0 $A029-$A04A) */
-void b0_loc_a029(M6 *m)
+void b0_init_stage4_projectile_type24(M6 *m)
 {
     uint8_t a, x = m->x, y, c = m->c, z = 0, n = 0, v = 0, tmp;
     unsigned sum;
@@ -5184,12 +5586,12 @@ void b0_loc_a029(M6 *m)
 }
 
 /* sub_a04b (bank 0 $A04B-$A04B) */
-void b0_sub_a04b(M6 *m) {
+void b0_stage4_projectile_noop_rts(M6 *m) {
     return;
 }
 
 /* sub_a056 (bank 0 $A056-$A1AC) */
-void b0_sub_a056(M6 *m)
+void b0_update_stage4_or_stage5_boss_ai(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -5431,17 +5833,17 @@ L_A1A2:
 }
 
 /* sub_a1ad (bank 0 $A1AD-$A1AF) */
-void b0_sub_a1ad(M6 *m) {
+void b0_jump_stage4_boss_retreat_a32d(M6 *m) {
     b0_e_a32d(m);
 }
 
 /* loc_a1b0 (bank 0 $A1B0-$A1B2) */
-void b0_loc_a1b0(M6 *m) {
+void b0_jump_stage4_boss_chase_a345(M6 *m) {
     b0_e_a345(m);
 }
 
 /* loc_a1b3 (bank 0 $A1B3-$A2DB) */
-void b0_loc_a1b3(M6 *m)
+void b0_update_stage4_boss_core_attack_ai(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -5801,7 +6203,7 @@ void b0_shake_entity_x_stage4(M6 *m) {
 }
 
 /* loc_a377 (bank 0 $A377-$A3BB) */
-void b0_loc_a377(M6 *m)
+void b0_update_stage4_boss_random_strafe(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
     RAM(ent_stage_2_timer + 8) = x;
@@ -5875,16 +6277,16 @@ L_A39D:
         return;
     }
     m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-    jump_to(m, 0xA3BC);
+    b0_store_clamped_stage4_boss_x(m);
 }
 
 /* sub_a3bf (bank 0 $A3BF-$A3C1) */
-void b0_sub_a3bf(M6 *m) {
+void b0_jump_stage4_boss_update_a128(M6 *m) {
     b0_e_a128(m);
 }
 
 /* loc_a3c2 (bank 0 $A3C2-$A3C8) */
-void b0_loc_a3c2(M6 *m)
+void b0_check_stage4_boss_min_x_b0(M6 *m)
 {
     uint8_t a, x = m->x, c = 0, z = 0, n = 0, tmp;
     a = 0xB0;
@@ -6988,14 +7390,14 @@ LABAF:
 }
 
 /* sub_abb2 (bank 0 $ABB2-$ABB9) */
-void b0_sub_abb2(M6 *m) {
+void b0_clear_player_flag_bit4_and_step_abfa(M6 *m) {
     m->a = 0xEF;
     b0_e_9d63(m);
     b0_e_abfa(m);
 }
 
 /* sub_ac92 (bank 0 $AC92-$AD6E) */
-void b0_sub_ac92(M6 *m)
+void b0_update_player_accel_decel_and_turn(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -7181,7 +7583,7 @@ L_AD6C:
 }
 
 /* sub_ad7c (bank 0 $AD7C-$AD8F) */
-void b0_sub_ad7c(M6 *m) {
+void b0_apply_player_jump_vel_from_flag_4b2(M6 *m) {
     uint8_t y = 0xB0;
     uint8_t a = RAM(tmp_b2 + m->x);
     a &= 0x04;
@@ -7349,7 +7751,7 @@ L_AE12:
 }
 
 /* loc_ae15 (bank 0 $AE15-$AE23) */
-void b0_loc_ae15(M6 *m)
+void b0_select_player_boss_hurt_blink_frame(M6 *m)
 {
     uint8_t a = m->a, x = m->x, c = 0, z = 0, n = 0, tmp;
     tmp = 0x20;
@@ -7378,7 +7780,7 @@ void b0_loc_ae15(M6 *m)
 }
 
 /* sub_ae24 (bank 0 $AE24-$AE26) */
-void b0_sub_ae24(M6 *m) {
+void b0_jump_player_combat_finish_b003(M6 *m) {
     // Unconditional jump to $B003 (e_b003)
     b0_e_b003(m);
     return;
@@ -8041,7 +8443,7 @@ L_B151:
 }
 
 /* sub_b166 (bank 0 $B166-$B170) */
-void b0_sub_b166(M6 *m) {
+void b0_store_ent_3e0_and_get_grapple_target(M6 *m) {
     RAM(ent_facing_dir_2 + m->x) = m->a;
     m->a = RAM(unknown_0539 + m->x);
     m->a &= 0x1F;
@@ -8050,7 +8452,7 @@ void b0_sub_b166(M6 *m) {
 }
 
 /* loc_b171 (bank 0 $B171-$B1A0) */
-void b0_loc_b171(M6 *m)
+void b0_lift_grappled_enemy_and_start_throw(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = 0, tmp;
     unsigned sum;
@@ -8109,7 +8511,7 @@ void b0_start_player_grapple_type57_enemy(M6 *m) {
 }
 
 /* loc_b1c2 (bank 0 $B1C2-$B1D9) */
-void b0_loc_b1c2(M6 *m) {
+void b0_select_grapple_knee_or_throw_action(M6 *m) {
     b0_e_b169(m);
     
     m->a = RAM(ent_hp + m->y);
@@ -8154,7 +8556,7 @@ void b0_loc_b1c2(M6 *m) {
 }
 
 /* loc_b1da (bank 0 $B1DA-$B1F8) */
-void b0_loc_b1da(M6 *m)
+void b0_apply_grapple_damage_and_pick_anim(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, tmp;
     RAM(zp_temp_1b) = 0x21;
@@ -8199,7 +8601,7 @@ void b0_start_player_grapple_move(M6 *m) {
 }
 
 /* loc_b20a (bank 0 $B20A-$B236) */
-void b0_loc_b20a(M6 *m)
+void b0_execute_grapple_strike_or_finisher(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     RAM(ent_facing_dir_2 + x) = 0x0F;
@@ -8246,7 +8648,7 @@ L_B226:
 }
 
 /* loc_b237 (bank 0 $B237-$B23E) */
-void b0_loc_b237(M6 *m)
+void b0_select_grapple_action_18_or_16(M6 *m)
 {
     uint8_t a, z = 0, n = 0;
     a = 0x18;
@@ -8270,7 +8672,7 @@ void b0_loc_b237(M6 *m)
 }
 
 /* sub_b23f (bank 0 $B23F-$B241) */
-void b0_sub_b23f(M6 *m) {
+void b0_jump_select_grapple_knee_or_throw(M6 *m) {
     b0_loc_b1c2(m);
 }
 
@@ -8419,14 +8821,14 @@ void b0_init_stage3_shaft_entity_state_and_flags(M6 *m) {
 #define ent_x 0x03FEu
 
 /* sub_b332 (bank 0 $B332-$B334) */
-void b0_sub_b332(M6 *m) {
+void b0_jump_dispatch_player_grapple_action(M6 *m) {
     // Tail jump to the state handler at $B242
     b0_loc_b242(m);
     return;
 }
 
 /* loc_b338 (bank 0 $B338-$B371) */
-void b0_loc_b338(M6 *m) {
+void b0_check_player_grapple_or_pickup_target(M6 *m) {
     m->a = RAM(unknown_0539 + m->x);
     m->a &= 0x20;
     if (m->a != 0) { b0_sub_b332(m); return; }
@@ -8555,7 +8957,7 @@ void b0_update_stage3_shaft_entity_move_dir_and_state(M6 *m) {
 }
 
 /* loc_b3e9 (bank 0 $B3E9-$B447) */
-void b0_loc_b3e9(M6 *m)
+void b0_scan_nearby_enemy_for_player_grapple(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
     a = 0x43;
@@ -8647,7 +9049,7 @@ L_B445:
 }
 
 /* loc_b448 (bank 0 $B448-$B45E) */
-void b0_loc_b448(M6 *m)
+void b0_check_grapple_x_alignment_and_table(M6 *m)
 {
     uint8_t a, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -9132,7 +9534,7 @@ L_B5AB:
 }
 
 /* loc_b5d5 (bank 0 $B5D5-$B5DF) */
-void b0_loc_b5d5(M6 *m)
+void b0_check_player_grounded_for_jump_or_run(M6 *m)
 {
     uint8_t a, x = m->x, z = 0, n = 0;
     a = RAM(unknown_00e5 + 5);
@@ -10055,12 +10457,12 @@ LB9B6:
 }
 
 /* sub_b9ce (bank 0 $B9CE-$B9D0) */
-void b0_sub_b9ce(M6 *m) {
+void b0_jump_player_idle_anim_eeda(M6 *m) {
     b0_e_eeda(m);
 }
 
 /* sub_b9d1 (bank 0 $B9D1-$B9D3) */
-void b0_sub_b9d1(M6 *m) {
+void b0_jump_player_walk_anim_eec6(M6 *m) {
     b0_e_eec6(m);
 }
 
@@ -10170,7 +10572,7 @@ L_BA3F:
 }
 
 /* sub_ba43 (bank 0 $BA43-$BA4F) */
-void b0_sub_ba43(M6 *m)
+void b0_play_footstep_sfx_e6_if_moving(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = m->c, v = m->v;
     uint8_t stk[16];
@@ -10187,14 +10589,14 @@ void b0_sub_ba43(M6 *m)
 }
 
 /* sub_ba50 (bank 0 $BA50-$BA52) */
-void b0_sub_ba50(M6 *m) {
+void b0_despawn_entity_ba50(M6 *m) {
     // Tail jump to sub_ee43
     b0_sub_ee43(m);
     return;
 }
 
 /* loc_ba53 (bank 0 $BA53-$BA6F) */
-void b0_loc_ba53(M6 *m) {
+void b0_update_falling_hazard_and_anim_30(M6 *m) {
     b0_loc_ba9d(m);
 
     // Decrement entity HP; if it reaches zero, jump to sub_ba50 and return.
@@ -10223,14 +10625,14 @@ void b0_loc_ba53(M6 *m) {
 }
 
 /* sub_ba70 (bank 0 $BA70-$BA77) */
-void b0_sub_ba70(M6 *m) {
+void b0_toggle_hazard_flag_and_set_frame_39(M6 *m) {
     b0_sub_ecc5(m);
     m->a = 0x39;
     b0_sub_a702(m); return;
 }
 
 /* loc_ba78 (bank 0 $BA78-$BA81) */
-void b0_loc_ba78(M6 *m) {
+void b0_check_hazard_speed_ff_trigger(M6 *m) {
     b0_sub_ba70(m);
     
     uint8_t speed = RAM(ent_speed + m->x);
@@ -10250,7 +10652,7 @@ void b0_loc_ba78(M6 *m) {
 }
 
 /* loc_ba82 (bank 0 $BA82-$BA9B) */
-void b0_loc_ba82(M6 *m)
+void b0_attach_hazard_to_target_entity(M6 *m)
 {
     uint8_t a, x = m->x, y, c = 0, z = 0, n = 0, v = m->v, tmp;
     a = 0x0B;
@@ -10280,7 +10682,7 @@ L_BA99:
 }
 
 /* sub_ba9c (bank 0 $BA9C-$BA9C) */
-void b0_sub_ba9c(M6 *m) {
+void b0_hazard_attach_noop_rts(M6 *m) {
     return;
 }
 
@@ -10331,7 +10733,7 @@ void b0_update_stage3_shaft_camera_check(M6 *m) {
 }
 
 /* loc_bacb (bank 0 $BACB-$BAF4) */
-void b0_loc_bacb(M6 *m)
+void b0_update_hanging_hazard_timer_and_frame(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, v = m->v, tmp;
     unsigned sum;
@@ -10469,7 +10871,7 @@ void b0_update_stage3_shaft_entity_y_velocity_and_speed(M6 *m) {
 }
 
 /* loc_bb45 (bank 0 $BB45-$BB85) */
-void b0_loc_bb45(M6 *m)
+void b0_trigger_boss_lunge_after_charge_50(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
     a = RAM(zp_temp_1b);
@@ -10537,7 +10939,7 @@ void b0_loc_bb45(M6 *m)
 }
 
 /* loc_bb86 (bank 0 $BB86-$BB8D) */
-void b0_loc_bb86(M6 *m)
+void b0_set_boss_lunge_anim_script_03(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = m->z, n = m->n, v = m->v;
     m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
@@ -10650,7 +11052,7 @@ void b0_decrement_entity_z_and_fall_threshold(M6 *m) {
 }
 
 /* sub_bbfb (bank 0 $BBFB-$BC13) */
-void b0_sub_bbfb(M6 *m) {
+void b0_oscillate_entity_vel_y_wave(M6 *m) {
     m->y = 0x10;
     RAM(zp_temp_1b) = m->a;
     
@@ -10689,7 +11091,7 @@ void b0_check_stage2_ship_entity_flag_and_call_handler(M6 *m) {
 }
 
 /* unknown_bc19 (bank 0 $BC19-$BC25) */
-void b0_unknown_bc19(M6 *m) {
+void b0_apply_vertical_vel_dc_or_24_by_carry(M6 *m) {
     m->a = 0x01;
     m->y = 0xDC;
 
@@ -10782,7 +11184,7 @@ L_BC81:
 }
 
 /* loc_bcf5 (bank 0 $BCF5-$BD39) */
-void b0_loc_bcf5(M6 *m) {
+void b0_update_arena_boss_walk_and_script(M6 *m) {
     m->a = 0x1E;
     RAM(scroll_gate) = m->a;
 
@@ -10842,7 +11244,7 @@ void b0_handle_player_action_state(M6 *m) {
 }
 
 /* loc_bdb3 (bank 0 $BDB3-$BDC8) */
-void b0_loc_bdb3(M6 *m)
+void b0_flip_entity_flags_from_table_bd5a(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, v = m->v, tmp;
     a = RAM(ent_player_action + x);
@@ -10866,7 +11268,7 @@ void b0_loc_bdb3(M6 *m)
 }
 
 /* loc_bdc9 (bank 0 $BDC9-$BDF5) */
-void b0_loc_bdc9(M6 *m)
+void b0_shake_and_elevate_carried_target_z(M6 *m)
 {
     uint8_t a, x = m->x, y, c = 0, v = 0, tmp;
     unsigned sum;
@@ -11137,7 +11539,7 @@ L_BF0D:
 }
 
 /* sub_bf3b (bank 0 $BF3B-$BF40) */
-void b0_sub_bf3b(M6 *m)
+void b0_clear_entity_height(M6 *m)
 {
     uint8_t a, x = m->x, z = 0;
     a = 0x00;
@@ -11147,7 +11549,7 @@ void b0_sub_bf3b(M6 *m)
 }
 
 /* sub_bf41 (bank 0 $BF41-$BF6C) */
-void b0_sub_bf41(M6 *m)
+void b0_update_boss_dash_and_transition_anim(M6 *m)
 {
     uint8_t a, x = m->x, y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     RAM(ent_counter_4df + x) = 0xE0;
@@ -11265,7 +11667,7 @@ void b0_update_entity_xy_and_call_handler(M6 *m)
 }
 
 /* sub_bfbf (bank 0 $BFBF-$BFC5) */
-void b0_sub_bfbf(M6 *m) {
+void b0_play_sfx_57_slot12(M6 *m) {
     m->a = 0x57;
     m->x = 0x12;
     b0_e_946a(m);
@@ -11789,7 +12191,7 @@ L_C22A:
 }
 
 /* loc_c25e (bank 0 $C25E-$C265) */
-void b0_loc_c25e(M6 *m) {
+void b0_play_sfx_9b_and_despawn_entity(M6 *m) {
     // Load the initial value into the accumulator
     m->a = 0x9B;
     
@@ -11958,7 +12360,7 @@ L_C30D:
 }
 
 /* loc_c313 (bank 0 $C313-$C317) */
-void b0_loc_c313(M6 *m) {
+void b0_check_hazard_hit_on_player_c313(M6 *m) {
     b0_loc_cc86(m);
     if (m->c) {
         b0_sub_c329(m);
@@ -11969,7 +12371,7 @@ void b0_loc_c313(M6 *m) {
 }
 
 /* loc_c318 (bank 0 $C318-$C328) */
-void b0_loc_c318(M6 *m)
+void b0_apply_hazard_hit_damage_20(M6 *m)
 {
     uint8_t a, x, y = m->y, c = m->c, v = m->v;
     x = 0xE6;
@@ -11990,12 +12392,12 @@ void b0_loc_c318(M6 *m)
 }
 
 /* sub_c329 (bank 0 $C329-$C329) */
-void b0_sub_c329(M6 *m) {
+void b0_hazard_hit_noop_rts(M6 *m) {
     return;
 }
 
 /* loc_c32a (bank 0 $C32A-$C35B) */
-void b0_loc_c32a(M6 *m)
+void b0_update_stage3_or_stage4_projectile(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v;
     uint8_t stk[16];
@@ -12048,13 +12450,13 @@ void b0_loc_c32a(M6 *m)
 }
 
 /* sub_c35c (bank 0 $C35C-$C35E) */
-void b0_sub_c35c(M6 *m) {
+void b0_despawn_projectile_c35c(M6 *m) {
     b0_sub_ee43(m);
     return;
 }
 
 /* sub_c35f (bank 0 $C35F-$C36D) */
-void b0_sub_c35f(M6 *m) {
+void b0_check_entity_offscreen_or_frame_zero(M6 *m) {
     // Load entity flags into the accumulator
     m->a = RAM(ent_flags_4a3 + m->x);
 
@@ -12071,7 +12473,7 @@ void b0_sub_c35f(M6 *m) {
 }
 
 /* loc_c36e (bank 0 $C36E-$C381) */
-void b0_loc_c36e(M6 *m) {
+void b0_check_spawner_counter_48_68_b0(M6 *m) {
     uint8_t val = RAM(ent_state + m->x);
     val++;
     RAM(ent_state + m->x) = val;
@@ -12100,7 +12502,7 @@ void b0_loc_c36e(M6 *m) {
 }
 
 /* loc_c385 (bank 0 $C385-$C3A0) */
-void b0_loc_c385(M6 *m)
+void b0_spawn_falling_bomb_type21(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c;
     a = RAM(ent_flags_4a3 + x);
@@ -12123,7 +12525,7 @@ void b0_loc_c385(M6 *m)
 }
 
 /* loc_c3a1 (bank 0 $C3A1-$C3C3) */
-void b0_loc_c3a1(M6 *m)
+void b0_update_homing_hazard_or_spark_c3a1(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v;
     m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
@@ -12167,7 +12569,7 @@ void b0_loc_c3a1(M6 *m)
 }
 
 /* loc_c3c4 (bank 0 $C3C4-$C3CE) */
-void b0_loc_c3c4(M6 *m)
+void b0_apply_upward_bounce_fc_and_move(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v;
     a = 0xFC;
@@ -12184,7 +12586,7 @@ void b0_loc_c3c4(M6 *m)
 }
 
 /* sub_c3d4 (bank 0 $C3D4-$C3ED) */
-void b0_sub_c3d4(M6 *m)
+void b0_reflect_entity_move_dir_on_wall(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = 0, n = 0, tmp;
     unsigned sum;
@@ -12214,7 +12616,7 @@ void b0_sub_c3d4(M6 *m)
 }
 
 /* loc_c3ee (bank 0 $C3EE-$C407) */
-void b0_loc_c3ee(M6 *m) {
+void b0_update_exploding_mine_frame_5c(M6 *m) {
     uint8_t val = RAM(0x03D1 + m->x);
     m->a = val;
     
@@ -12254,7 +12656,7 @@ void b0_loc_c3ee(M6 *m) {
 }
 
 /* sub_c40a (bank 0 $C40A-$C425) */
-void b0_sub_c40a(M6 *m)
+void b0_spawn_4way_mine_shrapnel_and_despawn(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -12284,7 +12686,7 @@ void b0_sub_c40a(M6 *m)
 }
 
 /* sub_c429 (bank 0 $C429-$C434) */
-void b0_sub_c429(M6 *m) {
+void b0_init_explosion_state_30(M6 *m) {
     m->a = 0x05;
     RAM(ent_facing_dir + m->x) = m->a;
     m->y = 0x01;
@@ -12294,13 +12696,13 @@ void b0_sub_c429(M6 *m) {
 }
 
 /* sub_c435 (bank 0 $C435-$C43A) */
-void b0_sub_c435(M6 *m) {
+void b0_reflect_dir_and_continue_c4cf(M6 *m) {
     b0_sub_c3d4(m);
     b0_e_c4cf(m);
 }
 
 /* loc_c43b (bank 0 $C43B-$C45E) */
-void b0_loc_c43b(M6 *m) {
+void b0_tick_stage4_mine_countdown_timer(M6 *m) {
     uint8_t val;
 
     m->y = RAM(unknown_03d1 + m->x);
@@ -12339,7 +12741,7 @@ void b0_loc_c43b(M6 *m) {
 }
 
 /* loc_c45f (bank 0 $C45F-$C463) */
-void b0_loc_c45f(M6 *m)
+void b0_store_mine_palette_flash_flags(M6 *m)
 {
     uint8_t a = m->a, x = m->x;
     a &= 0x03;
@@ -12349,7 +12751,7 @@ void b0_loc_c45f(M6 *m)
 }
 
 /* sub_c464 (bank 0 $C464-$C478) */
-void b0_sub_c464(M6 *m) {
+void b0_check_mine_detonate_or_move(M6 *m) {
     m->a = RAM(ent_field_548 + m->x);
     if (m->a == 0xFF) {
         b0_e_bea7(m);
@@ -12364,7 +12766,7 @@ void b0_sub_c464(M6 *m) {
 }
 
 /* sub_c479 (bank 0 $C479-$C487) */
-void b0_sub_c479(M6 *m) {
+void b0_lock_scroll_32_and_move_entity(M6 *m) {
     m->a = 0x32;
     RAM(scroll_gate) = m->a;
     m->a = 0x20;
@@ -12375,7 +12777,7 @@ void b0_sub_c479(M6 *m) {
 }
 
 /* loc_c488 (bank 0 $C488-$C4B2) */
-void b0_loc_c488(M6 *m) {
+void b0_update_stage4_spinner_frame_and_dir(M6 *m) {
     m->a = RAM(ent_move_dir + m->x);
     m->a &= 0x3C;
     if (m->a != 0) goto LC492;
@@ -12414,7 +12816,7 @@ LC492:
 }
 
 /* loc_c4b3 (bank 0 $C4B3-$C4C6) */
-void b0_loc_c4b3(M6 *m)
+void b0_check_stage4_entity_in_bounds_or_despawn(M6 *m)
 {
     uint8_t a, x = m->x, z = 0, n = 0;
     a = RAM(ent_x_hi + x);
@@ -12626,7 +13028,7 @@ L_C583:
 }
 
 /* sub_c593 (bank 0 $C593-$C5A0) */
-void b0_sub_c593(M6 *m) {
+void b0_init_stage4_boss_tail_segment(M6 *m) {
     uint8_t y = RAM(player_1_input);
     m->y = y;
     RAM(ent_facing_dir_5 + m->x) = 0x60;
@@ -12635,7 +13037,7 @@ void b0_sub_c593(M6 *m) {
 }
 
 /* sub_c5a1 (bank 0 $C5A1-$C63F) */
-void b0_sub_c5a1(M6 *m) {
+void b0_update_stage4_asteroid_or_drone_ai(M6 *m) {
     m->a = 0x65;
     RAM(unknown_03d1 + m->x) = m->a;
     b0_sub_c3d4(m);
@@ -12647,7 +13049,7 @@ void b0_sub_c5a1(M6 *m) {
 }
 
 /* sub_c640 (bank 0 $C640-$C645) */
-void b0_sub_c640(M6 *m) {
+void b0_prep_stage4_shot_speed_f0(M6 *m) {
     m->a = 0x2E;
     RAM(tmp_87) = m->a;
     m->a = 0xF0;
@@ -12904,7 +13306,7 @@ L_C798:
 }
 
 /* loc_c7ab (bank 0 $C7AB-$C7E6) */
-void b0_loc_c7ab(M6 *m) {
+void b0_release_or_fire_stage4_tethered_pod(M6 *m) {
     // Increment the entity's state counter
     RAM(ent_state_575 + m->x)++;
 
@@ -12953,7 +13355,7 @@ void b0_loc_c7ab(M6 *m) {
 }
 
 /* sub_c7e7 (bank 0 $C7E7-$C7F6) */
-void b0_sub_c7e7(M6 *m) {
+void b0_spawn_explosion_and_kill_entity(M6 *m) {
     b0_sub_fda3(m);
     if (m->z) {
         m->y = RAM(player_1_input);
@@ -12964,12 +13366,12 @@ void b0_sub_c7e7(M6 *m) {
 }
 
 /* sub_c7f7 (bank 0 $C7F7-$C7F9) */
-void b0_sub_c7f7(M6 *m) {
+void b0_despawn_entity_c7f7(M6 *m) {
     b0_sub_ee43(m);
 }
 
 /* loc_c7fa (bank 0 $C7FA-$C82E) */
-void b0_loc_c7fa(M6 *m)
+void b0_steer_stage4_tethered_pod_by_joy(M6 *m)
 {
     uint8_t a, x = m->x, y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -13204,7 +13606,7 @@ L_C8E3:
 }
 
 /* sub_c8e6 (bank 0 $C8E6-$C8EF) */
-void b0_sub_c8e6(M6 *m) {
+void b0_sign_of_a_to_plus_or_minus_1(M6 *m) {
     // Exit immediately if the zero flag is set.
     if (m->z) return;
 
@@ -13264,7 +13666,7 @@ L_C916:
 }
 
 /* loc_c919 (bank 0 $C919-$C924) */
-void b0_loc_c919(M6 *m)
+void b0_count_active_stage4_pod_and_branch(M6 *m)
 {
     uint8_t a, x = m->x;
     if ((RAM(ent_flags_4a3 + x) & 0x80) == 0)
@@ -13280,7 +13682,7 @@ void b0_loc_c919(M6 *m)
 }
 
 /* loc_c925 (bank 0 $C925-$C940) */
-void b0_loc_c925(M6 *m)
+void b0_cap_stage4_pod_speed_and_drift_y(M6 *m)
 {
     uint8_t a = m->a, x = m->x, c = 0, z = 0, n = 0, tmp;
     if (a < RAM(ent_speed + x))
@@ -13307,7 +13709,7 @@ void b0_loc_c925(M6 *m)
 }
 
 /* sub_c941 (bank 0 $C941-$CAAC) */
-void b0_sub_c941(M6 *m)
+void b0_update_stage4_boss_pod_and_laser_ai(M6 *m)
 {
     uint8_t a, x = m->x, y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -13588,7 +13990,7 @@ L_CA83:
 }
 
 /* sub_cad4 (bank 0 $CAD4-$CBA8) */
-void b0_sub_cad4(M6 *m)
+void b0_update_stage_warp_or_door_entity_cad4(M6 *m)
 {
     uint8_t a, x = m->x, y, c = m->c, z = 0, n = 0, v = m->v;
     y = 0x00;
@@ -13606,7 +14008,7 @@ void b0_sub_cad4(M6 *m)
 }
 
 /* loc_cbac (bank 0 $CBAC-$CBD5) */
-void b0_loc_cbac(M6 *m)
+void b0_check_scroll_lock_and_player_trigger(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -13663,7 +14065,7 @@ void b0_loc_cbac(M6 *m)
 }
 
 /* loc_cbd6 (bank 0 $CBD6-$CBE5) */
-void b0_loc_cbd6(M6 *m)
+void b0_set_hazard_flag_40_and_prep_hit(M6 *m)
 {
     uint8_t a, x = m->x, c = 0, z = 0, tmp;
     a = RAM(ent_field_3c2 + x);
@@ -13770,7 +14172,7 @@ void b0_load_entity_speed_and_flags_from_table(M6 *m) {
 }
 
 /* loc_cc5c (bank 0 $CC5C-$CC7F) */
-void b0_loc_cc5c(M6 *m)
+void b0_update_bouncing_hazard_vel_and_hit(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     a = 0x40;
@@ -13820,14 +14222,14 @@ void b0_loc_cc5c(M6 *m)
 }
 
 /* sub_cc83 (bank 0 $CC83-$CC85) */
-void b0_sub_cc83(M6 *m) {
+void b0_despawn_entity_cc83(M6 *m) {
     // Tail jump to sub_ee43
     b0_sub_ee43(m);
     return;
 }
 
 /* loc_cc86 (bank 0 $CC86-$CCA0) */
-void b0_loc_cc86(M6 *m)
+void b0_check_hazard_xy_overlap_with_player(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = m->z, n = m->n, v = m->v, tmp;
     m->a = a; m->y = y; m->z = z; m->n = n;
@@ -13862,7 +14264,7 @@ void b0_loc_cc86(M6 *m)
 }
 
 /* sub_cca1 (bank 0 $CCA1-$CCCF) */
-void b0_sub_cca1(M6 *m)
+void b0_check_hazard_z_overlap_with_player(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = 0, z = m->z, tmp;
     unsigned sum;
@@ -14112,7 +14514,7 @@ LCD80:
 }
 
 /* sub_cd8d (bank 0 $CD8D-$CEBC) */
-void b0_sub_cd8d(M6 *m)
+void b0_update_abobo_or_big_blag_boss_ai(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -14399,7 +14801,7 @@ void b0_calc_entity_x_diff_and_set_dir(M6 *m) {
 }
 
 /* sub_cee9 (bank 0 $CEE9-$CEEF) */
-void b0_sub_cee9(M6 *m) {
+void b0_check_boss_speed_zero_for_turn(M6 *m) {
     // Save the accumulator to the zero-page temporary variable.
     RAM(zp_temp_1b) = m->a;
 
@@ -14518,13 +14920,13 @@ void b0_check_entity_state_and_call_handler(M6 *m) {
 }
 
 /* sub_cf5d (bank 0 $CF5D-$D016) */
-void b0_sub_cf5d(M6 *m)
+void b0_update_stage2_or_stage5_moving_platform(M6 *m)
 {
     b0_clear_entity_collision_buffer(m);
 }
 
 /* sub_d037 (bank 0 $D037-$D086) */
-void b0_sub_d037(M6 *m)
+void b0_check_player_standing_on_platform_d037(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     RAM(ent_field_0098) = y;
@@ -14599,7 +15001,7 @@ void b0_decrement_entity_state_timer_and_handle_zero(M6 *m) {
 }
 
 /* loc_d08f (bank 0 $D08F-$D09D) */
-void b0_loc_d08f(M6 *m) {
+void b0_dispatch_boss_phase_52a_action(M6 *m) {
     // Mask A to bit 5; if the result is non-zero, branch to loc_bdb3
     m->a &= 0x20;
     if (m->a != 0) {
@@ -14614,7 +15016,7 @@ void b0_loc_d08f(M6 *m) {
 }
 
 /* loc_d09e (bank 0 $D09E-$D0F2) */
-void b0_loc_d09e(M6 *m)
+void b0_update_boss_arena_lock_and_hp_phase(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -14706,7 +15108,7 @@ void b0_loc_d09e(M6 *m)
         return;
     }
     m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
-    jump_to(m, 0xD0F3);
+    b0_inc_boss_phase_counter_548(m);
 }
 
 /* update_stage3_shaft_entity_state_and_z (bank 0 $D0F6-$D19A) */
@@ -14778,7 +15180,7 @@ void b0_update_stage3_shaft_entity_state_and_z(M6 *m) {
 }
 
 /* sub_d1a4 (bank 0 $D1A4-$D1C7) */
-void b0_sub_d1a4(M6 *m) {
+void b0_sync_entity_5a2_with_target_climb_flag(M6 *m) {
     uint8_t x = m->x;
 
     /* If this bit of tmp_b2 is set, skip the facing update entirely. */
@@ -14835,7 +15237,7 @@ void b0_calc_hp_level_from_entity_hp(M6 *m) {
 }
 
 /* sub_d20f (bank 0 $D20F-$D216) */
-void b0_sub_d20f(M6 *m) {
+void b0_write_ppumask_and_tick_sound(M6 *m) {
     // Set video display options via PPUMASK ($2001)
     bus_write(m, 0x2001, m->a);
     
@@ -14917,7 +15319,7 @@ void b0_decrement_entity_timer_and_toggle_move_dir(M6 *m) {
 }
 
 /* sub_d333 (bank 0 $D333-$D33A) */
-void b0_sub_d333(M6 *m)
+void b0_set_anim_dir_from_ent_x_bit7(M6 *m)
 {
     uint8_t a, x = m->x, z = 0, n = 0;
     a = RAM(ent_x + x);
@@ -14955,7 +15357,7 @@ void b0_update_entity_z_threshold(M6 *m)
 }
 
 /* loc_d352 (bank 0 $D352-$D35B) */
-void b0_loc_d352(M6 *m)
+void b0_reset_anim_script_if_539_positive(M6 *m)
 {
     uint8_t a, x = m->x, z = 0, n = 0;
     a = RAM(unknown_0539 + x);
@@ -14972,7 +15374,7 @@ void b0_loc_d352(M6 *m)
 }
 
 /* sub_d35c (bank 0 $D35C-$D370) */
-void b0_sub_d35c(M6 *m)
+void b0_anim_op_loop_if_scroll_gate_clear(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, tmp;
     a = RAM(ent_field_3c2 + x);
@@ -15002,7 +15404,7 @@ L_D36C:
 }
 
 /* sub_d371 (bank 0 $D371-$D375) */
-void b0_sub_d371(M6 *m) {
+void b0_anim_op_set_field_3e0_from_arg(M6 *m) {
     // Fetch the global state byte.
     uint8_t state = RAM(unknown_007f);
     m->a = state;
@@ -15014,7 +15416,7 @@ void b0_sub_d371(M6 *m) {
 }
 
 /* sub_d376 (bank 0 $D376-$D379) */
-void b0_sub_d376(M6 *m) {
+void b0_anim_op_skip_1_byte_and_continue(M6 *m) {
     // Increment Y register (8-bit wraparound)
     m->y++;
     // Jump to the routine at $D290
@@ -15022,7 +15424,7 @@ void b0_sub_d376(M6 *m) {
 }
 
 /* sub_d37a (bank 0 $D37A-$D387) */
-void b0_sub_d37a(M6 *m) {
+void b0_anim_op_set_flags_4a3_bits56(M6 *m) {
     // Increment Y register (8-bit wraparound)
     m->y = (m->y + 1) & 0xFF;
 
@@ -15041,7 +15443,7 @@ void b0_sub_d37a(M6 *m) {
 }
 
 /* sub_d388 (bank 0 $D388-$D393) */
-void b0_sub_d388(M6 *m)
+void b0_anim_op_add_speed_clamped_f0(M6 *m)
 {
     uint8_t a, x = m->x, c = 0, z = 0, n = 0, v = 0, tmp;
     unsigned sum;
@@ -15071,7 +15473,7 @@ void b0_sub_d388(M6 *m)
 }
 
 /* sub_d394 (bank 0 $D394-$D39B) */
-void b0_sub_d394(M6 *m) {
+void b0_anim_op_set_speed_from_arg(M6 *m) {
     // Load the byte at $007F into the accumulator
     m->a = RAM(unknown_007f);
     // Store it into the entity speed array at index X
@@ -15082,7 +15484,7 @@ void b0_sub_d394(M6 *m) {
 }
 
 /* sub_d39c (bank 0 $D39C-$D3A1) */
-void b0_sub_d39c(M6 *m)
+void b0_anim_op_flip_facing_and_continue(M6 *m)
 {
     uint8_t a = m->a, c = m->c, z = m->z, n = m->n, v = m->v;
     m->a = a; m->c = c; m->z = z; m->n = n; m->v = v;
@@ -15117,7 +15519,7 @@ void b0_update_entity_y_velocity_and_field(M6 *m) {
 }
 
 /* loc_d3c0 (bank 0 $D3C0-$D40E) */
-void b0_loc_d3c0(M6 *m)
+void b0_anim_op_check_stage_facing_and_bounds(M6 *m)
 {
     uint8_t a, x = m->x, y, c = 0, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -15208,7 +15610,7 @@ L_D3FF:
 }
 
 /* loc_d40f (bank 0 $D40F-$D446) */
-void b0_loc_d40f(M6 *m)
+void b0_anim_op_land_entity_and_clear_vel_y(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v;
     RAM(ent_y + x)--;
@@ -15246,7 +15648,7 @@ void b0_loc_d40f(M6 *m)
 }
 
 /* loc_d447 (bank 0 $D447-$D46B) */
-void b0_loc_d447(M6 *m)
+void b0_anim_op_decode_hitbox_and_attack(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, v = m->v, tmp;
     unsigned sum;
@@ -15292,7 +15694,7 @@ void b0_loc_d447(M6 *m)
 }
 
 /* sub_d46c (bank 0 $D46C-$D471) */
-void b0_sub_d46c(M6 *m)
+void b0_anim_op_skip_hitbox_and_continue(M6 *m)
 {
     uint8_t y, z = 0, n = 0;
     y = RAM(tmp_29);
@@ -15342,7 +15744,7 @@ void b0_check_entity_action_and_call_attack_handler(M6 *m) {
 }
 
 /* sub_d4a0 (bank 0 $D4A0-$D4A8) */
-void b0_sub_d4a0(M6 *m) {
+void b0_set_entity_hit_connected_bit7(M6 *m) {
     // Load the byte at tmp_b2 + X, set its high bit, and store it back.
     uint8_t val = RAM(tmp_b2 + m->x);
     val |= 0x80;
@@ -15351,7 +15753,7 @@ void b0_sub_d4a0(M6 *m) {
 }
 
 /* sub_d4a9 (bank 0 $D4A9-$D55D) */
-void b0_sub_d4a9(M6 *m)
+void b0_resolve_entity_attack_hit_and_score(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = 0, z = 0, tmp;
     unsigned sum;
@@ -15471,7 +15873,7 @@ L_D54D:
 }
 
 /* sub_d55e (bank 0 $D55E-$D562) */
-void b0_sub_d55e(M6 *m)
+void b0_restore_cur_slot_x_return_ff(M6 *m)
 {
     uint8_t a, x;
     x = RAM(cur_ent_slot);
@@ -15685,7 +16087,7 @@ void b0_update_entity_z_and_call_attack_handler(M6 *m) {
 }
 
 /* loc_d69b (bank 0 $D69B-$D6A7) */
-void b0_loc_d69b(M6 *m) {
+void b0_confirm_attack_hit_and_clear_sfx_cf(M6 *m) {
     // Process entity data for the current player
     b0_sub_d4a0(m);
     
@@ -15702,7 +16104,7 @@ void b0_loc_d69b(M6 *m) {
 }
 
 /* sub_d6a8 (bank 0 $D6A8-$D6AA) */
-void b0_sub_d6a8(M6 *m) {
+void b0_jump_anim_script_continue_d746(M6 *m) {
     b0_sub_d746(m);
 }
 
@@ -15864,7 +16266,7 @@ void b0_set_entity_move_dir_speed_vel_y(M6 *m)
 }
 
 /* sub_d75f (bank 0 $D75F-$D769) */
-void b0_sub_d75f(M6 *m)
+void b0_anim_op_set_flags_4a3_bit2(M6 *m)
 {
     uint8_t a, x = m->x, z = 0, n = 0;
     a = RAM(ent_flags_4a3 + x);
@@ -15877,7 +16279,7 @@ void b0_sub_d75f(M6 *m)
 }
 
 /* sub_d76a (bank 0 $D76A-$D788) */
-void b0_sub_d76a(M6 *m)
+void b0_anim_op_trigger_knockback_if_hit_bit7(M6 *m)
 {
     uint8_t a, x = m->x, y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     a = RAM(ent_flags_4b2 + x);
@@ -15953,7 +16355,7 @@ void b0_update_player_1_input_timer(M6 *m) {
 }
 
 /* unknown_d7b3 (bank 0 $D7B3-$D7CE) */
-void b0_unknown_d7b3(M6 *m) {
+void b0_anim_op_play_sfx_or_dual_sfx(M6 *m) {
     m->x = RAM(unknown_007f);
     m->y = (m->y + 1) & 0xFF;
     m->a = RAM(unknown_0080);
@@ -16013,12 +16415,12 @@ void b0_increment_player_1_input_timer_and_call_handler(M6 *m) {
 }
 
 /* sub_d7ea (bank 0 $D7EA-$D906) */
-void b0_sub_d7ea(M6 *m)
+void b0_anim_op_spawn_projectile_or_weapon(M6 *m)
 {
 }
 
 /* sub_d907 (bank 0 $D907-$D90F) */
-void b0_sub_d907(M6 *m) {
+void b0_clear_hit_bit7_and_spawn_d824(M6 *m) {
     uint8_t val = RAM(tmp_b2 + m->x);
 
     /* Arithmetic shift left: shifts bits left, LSB becomes 0 */
@@ -16140,7 +16542,7 @@ void b0_update_stage5_entity_speed_and_flags(M6 *m) {
 }
 
 /* loc_d975 (bank 0 $D975-$D97D) */
-void b0_loc_d975(M6 *m) {
+void b0_set_boss_palette_shift_from_timer(M6 *m) {
     // Load byte from tmp_84 using X as index
     uint8_t val = RAM(tmp_84 + m->x);
     
@@ -16155,7 +16557,7 @@ void b0_loc_d975(M6 *m) {
 }
 
 /* loc_d97e (bank 0 $D97E-$DA73) */
-void b0_loc_d97e(M6 *m)
+void b0_update_roper_or_shadow_boss_ai_d97e(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -16372,13 +16774,13 @@ L_DA51:
 }
 
 /* sub_da76 (bank 0 $DA76-$DA78) */
-void b0_sub_da76(M6 *m) {
+void b0_jump_start_entity_anim_script_d266(M6 *m) {
     b0_sub_d266(m);
     return;
 }
 
 /* loc_da79 (bank 0 $DA79-$DA84) */
-void b0_loc_da79(M6 *m) {
+void b0_set_boss_jump_frame_52_and_check_z(M6 *m) {
     m->a = 0x52;
     RAM(unknown_03d1 + m->x) = m->a;
     m->a = 0x14;
@@ -16394,7 +16796,7 @@ void b0_loc_da79(M6 *m) {
 }
 
 /* loc_da85 (bank 0 $DA85-$DAB4) */
-void b0_loc_da85(M6 *m)
+void b0_update_stage7_boss_dive_and_laser(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -16484,7 +16886,7 @@ void b0_update_stage7_entity_timer(M6 *m) {
 }
 
 /* loc_dacf (bank 0 $DACF-$DAD5) */
-void b0_loc_dacf(M6 *m) {
+void b0_check_boss_timer_ge_20_for_special(M6 *m) {
     m->a = RAM(tmp_84 + m->x);
     m->c = (m->a >= 0x20);
     m->z = (m->a == 0x20);
@@ -16498,7 +16900,7 @@ void b0_loc_dacf(M6 *m) {
 }
 
 /* loc_dad6 (bank 0 $DAD6-$DAF5) */
-void b0_loc_dad6(M6 *m)
+void b0_pick_random_boss_special_attack_4c_3a(M6 *m)
 {
     uint8_t a = m->a, y, c = 0, z = 0, n = 0, v = m->v, tmp;
     a >>= 1;
@@ -16555,7 +16957,7 @@ void b0_loc_dad6(M6 *m)
 }
 
 /* sub_daf6 (bank 0 $DAF6-$DAFB) */
-void b0_sub_daf6(M6 *m) {
+void b0_set_boss_cooldown_5a2_60(M6 *m) {
     // Set the entity's facing direction to 0x60
     m->a = 0x60;
     RAM(ent_facing_dir + m->x) = m->a;
@@ -16585,7 +16987,7 @@ void b0_set_entity_speed_and_clear_action(M6 *m) {
 }
 
 /* loc_db1f (bank 0 $DB1F-$DB42) */
-void b0_loc_db1f(M6 *m) {
+void b0_update_boss_low_hp_enrage_state(M6 *m) {
     m->a = 0x1E;
     m->n = 0; m->z = 0;
     RAM(scroll_gate) = m->a;
@@ -16628,7 +17030,7 @@ void b0_loc_db1f(M6 *m) {
 }
 
 /* loc_db43 (bank 0 $DB43-$DB48) */
-void b0_loc_db43(M6 *m)
+void b0_store_counter_4df_and_flip_flags(M6 *m)
 {
     uint8_t a = m->a, x = m->x;
     RAM(ent_counter_4df + x) = a;
@@ -16735,7 +17137,7 @@ void b0_update_stage6_red_hall_entity_state_and_flags(M6 *m)
 }
 
 /* sub_dc6e (bank 0 $DC6E-$DC79) */
-void b0_sub_dc6e(M6 *m) {
+void b0_shake_entity_x_by_y_every_4_frames(M6 *m) {
     // Mask A to 2 bits; if non-zero, skip the rest
     m->a &= 0x03;
     if (m->a != 0) return;
@@ -16747,7 +17149,7 @@ void b0_sub_dc6e(M6 *m) {
 }
 
 /* sub_dc7a (bank 0 $DC7A-$DC80) */
-void b0_sub_dc7a(M6 *m) {
+void b0_shake_entity_x_by_1_on_game_timer(M6 *m) {
     // Set Y register to 1
     m->y = 1;
     // Load the current game timer value into the accumulator
@@ -16922,7 +17324,7 @@ void b0_init_stage5_entity_action_from_state(M6 *m) {
 }
 
 /* loc_de3d (bank 0 $DE3D-$DEDE) */
-void b0_loc_de3d(M6 *m)
+void b0_update_stage5_or_stage6_boss_ai_de3d(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -17065,7 +17467,7 @@ L_DED7:
 }
 
 /* loc_dedf (bank 0 $DEDF-$DF32) */
-void b0_loc_dedf(M6 *m)
+void b0_handle_boss_hurt_timer_and_reset_dedf(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     uint8_t stk[16];
@@ -17149,7 +17551,7 @@ L_DF2E:
 }
 
 /* loc_df33 (bank 0 $DF33-$DF40) */
-void b0_loc_df33(M6 *m)
+void b0_shake_boss_x_and_clear_height_df33(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = m->z, n = m->n, v = m->v;
     m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
@@ -17267,7 +17669,7 @@ L_DFAB:
 }
 
 /* loc_dfdf (bank 0 $DFDF-$E00E) */
-void b0_loc_dfdf(M6 *m)
+void b0_update_stage3_mine_or_spark_dfdf(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
     a = RAM(ent_sprite_frame + x);
@@ -17560,7 +17962,7 @@ L_E0F6:
 }
 
 /* loc_e0f8 (bank 0 $E0F8-$E104) */
-void b0_loc_e0f8(M6 *m) {
+void b0_check_hazard_type_08_and_52a_bit7(M6 *m) {
     RAM(ent_field_0098) = m->a;
     m->a = RAM(tmp_97);
     
@@ -17588,7 +17990,7 @@ void b0_loc_e0f8(M6 *m) {
 }
 
 /* loc_e105 (bank 0 $E105-$E10C) */
-void b0_loc_e105(M6 *m)
+void b0_check_hazard_slot_matches_593(M6 *m)
 {
     uint8_t a = m->a, x = m->x, c = 0, z = 0, n = 0, v = 0, tmp;
     unsigned sum;
@@ -17636,14 +18038,14 @@ void b0_set_entity_speed_and_call_handler(M6 *m) {
 }
 
 /* sub_e148 (bank 0 $E148-$E14A) */
-void b0_sub_e148(M6 *m) {
+void b0_jump_next_hazard_collision_e0e3(M6 *m) {
     // Direct jump to the routine at $E0E3
     b0_e_e0e3(m);
     return;
 }
 
 /* loc_e14b (bank 0 $E14B-$E15B) */
-void b0_loc_e14b(M6 *m) {
+void b0_check_hazard_vel_y_and_z_overlap(M6 *m) {
     // lda ent_vel_y,x
     m->a = RAM(ent_vel_y + m->x);
     
@@ -17687,7 +18089,7 @@ void b0_loc_e14b(M6 *m) {
 }
 
 /* loc_e15e (bank 0 $E15E-$E175) */
-void b0_loc_e15e(M6 *m)
+void b0_dispatch_hazard_collision_by_type(M6 *m)
 {
     uint8_t a = m->a, c = 0, z = 0, n = 0, tmp;
     tmp = 0x0C;
@@ -17744,7 +18146,7 @@ void b0_loc_e15e(M6 *m)
 }
 
 /* loc_e176 (bank 0 $E176-$E17E) */
-void b0_loc_e176(M6 *m)
+void b0_check_hazard_vel_y_fc_skip_hit(M6 *m)
 {
     uint8_t a, x = m->x, c = 0, z = 0, n = 0, tmp;
     a = RAM(ent_vel_y + x);
@@ -17767,7 +18169,7 @@ void b0_loc_e176(M6 *m)
 }
 
 /* sub_e17f (bank 0 $E17F-$E196) */
-void b0_sub_e17f(M6 *m) {
+void b0_apply_hazard_hit_e1_to_player(M6 *m) {
     // Load entity state for the current X index
     m->a = RAM(ent_state_575 + m->x);
 
@@ -17790,7 +18192,7 @@ void b0_sub_e17f(M6 *m) {
 }
 
 /* loc_e197 (bank 0 $E197-$E1B2) */
-void b0_loc_e197(M6 *m)
+void b0_check_stomp_or_knockdown_hit_e197(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -17841,7 +18243,7 @@ void b0_loc_e197(M6 *m)
 }
 
 /* loc_e1b3 (bank 0 $E1B3-$E1DA) */
-void b0_loc_e1b3(M6 *m)
+void b0_bounce_player_off_hazard_and_score_hit(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y;
     RAM(ent_facing_dir_5 + 10 + y) = 0x56;
@@ -17884,7 +18286,7 @@ void b0_set_entity_state_and_toggle_level_load_step(M6 *m) {
 }
 
 /* sub_e1ef (bank 0 $E1EF-$E1FB) */
-void b0_sub_e1ef(M6 *m) {
+void b0_set_player_knockback_dir_and_state_18(M6 *m) {
     // Pass the high bit of unknown_0095 to the helper routine
     m->a = RAM(unknown_0095) & 0x80;
     b0_e_eb47(m);
@@ -17963,13 +18365,13 @@ void b0_clear_entity_speed_bit_and_init_state(M6 *m) {
 }
 
 /* sub_e239 (bank 0 $E239-$E23B) */
-void b0_sub_e239(M6 *m) {
+void b0_jump_stage7_boss_handler_d97e(M6 *m) {
     b0_loc_d97e(m);
     return;
 }
 
 /* loc_e23c (bank 0 $E23C-$E2FE) */
-void b0_loc_e23c(M6 *m)
+void b0_update_robo_manus_boss_ai_e23c(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -18232,7 +18634,7 @@ void b0_init_stage5_entity_state_and_move(M6 *m) {
 }
 
 /* sub_e375 (bank 0 $E375-$E37A) */
-void b0_sub_e375(M6 *m) {
+void b0_play_music_track_and_restore_slot_x(M6 *m) {
     // Execute the subroutine at $8378
     b0_sub_8378(m);
 
@@ -18241,7 +18643,7 @@ void b0_sub_e375(M6 *m) {
 }
 
 /* loc_e37b (bank 0 $E37B-$E485) */
-void b0_loc_e37b(M6 *m)
+void b0_update_stage2_or_stage5_boss_ai_e37b(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     m->c = c;
@@ -18532,7 +18934,7 @@ void b0_update_stage2_ship_entity_logic(M6 *m) {
 }
 
 /* sub_e4c5 (bank 0 $E4C5-$E4CB) */
-void b0_sub_e4c5(M6 *m) {
+void b0_set_entity_frame_9f_plus_carry(M6 *m) {
     // Prepare value $9F (or $A0 if carry is set) for the next stage
     m->a = 0x9F + m->c;
     
@@ -18626,7 +19028,7 @@ void b0_update_stage2_ship_entity_offsets(M6 *m) {
 }
 
 /* sub_e569 (bank 0 $E569-$E575) */
-void b0_sub_e569(M6 *m) {
+void b0_launch_detached_boss_part_left(M6 *m) {
     m->a = 0x80;
     RAM(ent_move_dir + m->x) = m->a;
     m->a = 0xD0;
@@ -18635,7 +19037,7 @@ void b0_sub_e569(M6 *m) {
 }
 
 /* loc_e576 (bank 0 $E576-$E5B7) */
-void b0_loc_e576(M6 *m)
+void b0_sync_attached_boss_part_with_parent(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y, c = m->c, z = 0, n = 0, v = m->v;
     a &= 0x1F;
@@ -18683,7 +19085,7 @@ void b0_loc_e576(M6 *m)
 }
 
 /* loc_e5b8 (bank 0 $E5B8-$E5BA) */
-void b0_loc_e5b8(M6 *m) {
+void b0_jump_sync_attached_boss_part_e576(M6 *m) {
     // Tail jump to the entity movement/state update routine
     b0_loc_e576(m);
     return;
@@ -18759,7 +19161,7 @@ L_E5DF:
 }
 
 /* sub_e617 (bank 0 $E617-$E62D) */
-void b0_sub_e617(M6 *m)
+void b0_animate_rising_explosion_smoke_e617(M6 *m)
 {
     uint8_t x = m->x;
 
@@ -18808,7 +19210,7 @@ void b0_update_ent_z_threshold(M6 *m) {
 }
 
 /* sub_e639 (bank 0 $E639-$E691) */
-void b0_sub_e639(M6 *m)
+void b0_update_1up_or_bonus_pickup_float_e639(M6 *m)
 {
     b0_increment_entity_collision_buffer(m);
 }
@@ -18898,7 +19300,7 @@ LE710:
 }
 
 /* sub_e724 (bank 0 $E724-$E7B9) */
-void b0_sub_e724(M6 *m)
+void b0_check_thrown_weapon_entity_hits(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
     RAM(ent_stage_2_timer + 8) = a;
@@ -18994,7 +19396,7 @@ L_E7AE:
 }
 
 /* loc_e7ba (bank 0 $E7BA-$E7D5) */
-void b0_loc_e7ba(M6 *m) {
+void b0_check_stage6_red_hall_hazard_spawn(M6 *m) {
     m->a = RAM(ent_pos_x + m->x);
     m->c = (m->a >= 0xE0);
     m->z = (m->a == 0xE0);
@@ -19035,7 +19437,7 @@ void b0_loc_e7ba(M6 *m) {
 }
 
 /* loc_e7d6 (bank 0 $E7D6-$E7E0) */
-void b0_loc_e7d6(M6 *m)
+void b0_reset_stage6_hazard_state_and_hp_08(M6 *m)
 {
     uint8_t a, x, tmp;
     x = RAM(player_1_input);
@@ -19153,7 +19555,7 @@ void b0_update_entity_x_and_call_handlers(M6 *m)
 }
 
 /* sub_e877 (bank 0 $E877-$E879) */
-void b0_sub_e877(M6 *m) {
+void b0_jump_dark_queen_action_check_e920(M6 *m) {
     // Tail jump to loc_e920
     b0_loc_e920(m);
     return;
@@ -19359,7 +19761,7 @@ void b0_decrement_entity_state_bit_and_call_handler(M6 *m) {
 }
 
 /* loc_e906 (bank 0 $E906-$E90C) */
-void b0_loc_e906(M6 *m) {
+void b0_check_dark_queen_random_teleport(M6 *m) {
     b0_sub_8624(m);
     m->a &= 0x24;
     m->z = (m->a == 0);
@@ -19374,7 +19776,7 @@ void b0_loc_e906(M6 *m) {
 }
 
 /* loc_e90d (bank 0 $E90D-$E91E) */
-void b0_loc_e90d(M6 *m)
+void b0_start_dark_queen_teleport_charge(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v;
     a = 0x02;
@@ -19392,12 +19794,12 @@ void b0_loc_e90d(M6 *m)
 }
 
 /* sub_e91f (bank 0 $E91F-$E91F) */
-void b0_sub_e91f(M6 *m) {
+void b0_dark_queen_teleport_noop_rts(M6 *m) {
     return;
 }
 
 /* loc_e920 (bank 0 $E920-$E928) */
-void b0_loc_e920(M6 *m) {
+void b0_check_dark_queen_script_51_active(M6 *m) {
     uint8_t val = RAM(0x04FD + m->x);
     m->a = val;
     m->z = (val == 0);
@@ -19421,7 +19823,7 @@ void b0_loc_e920(M6 *m) {
 }
 
 /* loc_e929 (bank 0 $E929-$E97A) */
-void b0_loc_e929(M6 *m)
+void b0_update_dark_queen_whirlwind_attack(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
     tmp = (uint8_t)(RAM(ent_field_50c + x) + 1);
@@ -19498,19 +19900,19 @@ void b0_loc_e929(M6 *m)
 }
 
 /* sub_e97b (bank 0 $E97B-$E980) */
-void b0_sub_e97b(M6 *m) {
+void b0_clamp_dark_queen_x_and_run_a473(M6 *m) {
     b0_e_9c4e(m);
     b0_sub_a473(m);
 }
 
 /* sub_e981 (bank 0 $E981-$EA16) */
-void b0_sub_e981(M6 *m)
+void b0_update_dark_queen_teleport_and_reappear(M6 *m)
 {
     b0_sub_ea2c(m);
 }
 
 /* loc_ea17 (bank 0 $EA17-$EA25) */
-void b0_loc_ea17(M6 *m)
+void b0_tick_dark_queen_reappear_timer_50c(M6 *m)
 {
     uint8_t a = m->a, x = m->x, c = 0, z = 0, tmp;
     tmp = (uint8_t)(RAM(ent_field_50c + x) + 1);
@@ -19538,14 +19940,14 @@ void b0_loc_ea17(M6 *m)
 }
 
 /* sub_ea26 (bank 0 $EA26-$EA2B) */
-void b0_sub_ea26(M6 *m) {
+void b0_update_dark_queen_z_and_gravity(M6 *m) {
     b0_sub_8ea3(m);
     b0_sub_f4ad(m);
     return;
 }
 
 /* sub_ea2c (bank 0 $EA2C-$EB36) */
-void b0_sub_ea2c(M6 *m)
+void b0_update_dark_queen_main_ai_ea2c(M6 *m)
 {
     uint8_t a, x = m->x, y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -19790,7 +20192,7 @@ void b0_toggle_entity_move_dir_and_set_flags(M6 *m)
 }
 
 /* sub_eb56 (bank 0 $EB56-$EB84) */
-void b0_sub_eb56(M6 *m)
+void b0_update_dark_queen_fireball_eb56(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -19850,7 +20252,7 @@ L_EB6E:
 }
 
 /* sub_eb85 (bank 0 $EB85-$EC08) */
-void b0_sub_eb85(M6 *m)
+void b0_update_stage5_laser_beam_hazard_eb85(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = 0, tmp;
     unsigned sum;
@@ -19979,7 +20381,7 @@ void b0_load_stage25_entity_action_data(M6 *m) {
 }
 
 /* loc_ec23 (bank 0 $EC23-$EC2E) */
-void b0_loc_ec23(M6 *m) {
+void b0_far_call_b4_slot18_if_entity_alive(M6 *m) {
     // Load the state byte for the current entity/player index.
     m->a = RAM(ent_state_575 + m->x);
 
@@ -20149,7 +20551,7 @@ void b0_check_game_timer_bit_and_toggle_entity_flag(M6 *m) {
 }
 
 /* sub_ecd3 (bank 0 $ECD3-$ED00) */
-void b0_sub_ecd3(M6 *m)
+void b0_drop_held_weapon_entity_on_hit(M6 *m)
 {
 }
 
@@ -20179,7 +20581,7 @@ void b0_update_entity_status_and_decrement_speed(M6 *m)
 }
 
 /* sub_ed19 (bank 0 $ED19-$ED3D) */
-void b0_sub_ed19(M6 *m) {
+void b0_spawn_bouncing_debris_type2d(M6 *m) {
     b0_sub_fdc3(m);
     m->a = 0x2D;
     RAM(ent_field_3c2 + m->x) = m->a;
@@ -20358,7 +20760,7 @@ L_EEA4:
 }
 
 /* sub_eec3 (bank 0 $EEC3-$EF10) */
-void b0_sub_eec3(M6 *m) {
+void b0_select_player_walk_or_idle_sprite_eec3(M6 *m) {
     b0_e_ba3f(m);
 }
 
@@ -20451,7 +20853,7 @@ void b0_bounce_ent_vel_y_half(M6 *m) {
 }
 
 /* sub_ef72 (bank 0 $EF72-$EF7C) */
-void b0_sub_ef72(M6 *m) {
+void b0_play_hit_sfx_06_or_08_by_zp87(M6 *m) {
     m->a = 6;
     m->y = RAM(tmp_87);
     if ((m->y & 0x80) != 0) {
@@ -20461,7 +20863,7 @@ void b0_sub_ef72(M6 *m) {
 }
 
 /* sub_ef7d (bank 0 $EF7D-$EF86) */
-void b0_sub_ef7d(M6 *m) {
+void b0_play_sfx_1c_and_queue_1e(M6 *m) {
     m->a = 0x1C;
     b0_e_ef7a(m);
     m->a = 0x1E;
@@ -20469,7 +20871,7 @@ void b0_sub_ef7d(M6 *m) {
 }
 
 /* sub_ef87 (bank 0 $EF87-$EFA6) */
-void b0_sub_ef87(M6 *m)
+void b0_apply_grapple_slam_hit_if_flag_bit2(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, v = m->v, tmp;
     a = RAM(ent_flags_4b2 + x);
@@ -20523,19 +20925,19 @@ void b0_swap_entity_fields_between_players(M6 *m)
 }
 
 /* sub_efd2 (bank 0 $EFD2-$EFD4) */
-void b0_sub_efd2(M6 *m) {
+void b0_jump_kill_entity_a410_efd2(M6 *m) {
     b0_sub_a410(m);
     return;
 }
 
 /* loc_efd5 (bank 0 $EFD5-$EFD7) */
-void b0_loc_efd5(M6 *m) {
+void b0_jump_stage3_bike_hazard_f07d(M6 *m) {
     b0_sub_f07d(m);
     return;
 }
 
 /* loc_efd8 (bank 0 $EFD8-$F077) */
-void b0_loc_efd8(M6 *m)
+void b0_update_stage3_hoverbike_enemy_ai(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     m->x = x; m->y = y; m->c = c; m->v = v;
@@ -20786,7 +21188,7 @@ void b0_rotate_entity_z_threshold_bits(M6 *m) {
 }
 
 /* loc_f0ff (bank 0 $F0FF-$F1D7) */
-void b0_loc_f0ff(M6 *m)
+void b0_update_stage5_turret_or_hazard_f0ff(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     if (RAM(ent_timer_584 + x) != 0) {
@@ -20994,7 +21396,7 @@ void b0_init_stage2_ship_entity_state(M6 *m) {
 }
 
 /* sub_f204 (bank 0 $F204-$F2AF) */
-void b0_sub_f204(M6 *m)
+void b0_update_big_blag_boss_entry_and_ai_f204(M6 *m)
 {
     uint8_t a, x = m->x, y, c = 0, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -21134,7 +21536,7 @@ L_F27A:
 }
 
 /* loc_f2b0 (bank 0 $F2B0-$F2B2) */
-void b0_loc_f2b0(M6 *m)
+void b0_despawn_entity_f2b0(M6 *m)
 {
     b0_clear_entity_collision_buffer(m);
 }
@@ -21171,7 +21573,7 @@ void b0_update_stage2_ship_entity_timer_and_state(M6 *m)
 }
 
 /* loc_f2cf (bank 0 $F2CF-$F311) */
-void b0_loc_f2cf(M6 *m)
+void b0_check_stage2_pickup_or_hazard_hit_f2cf(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -21278,7 +21680,7 @@ void b0_update_stage6_entity_state_and_call_handlers(M6 *m) {
 }
 
 /* loc_f32d (bank 0 $F32D-$F3CA) */
-void b0_loc_f32d(M6 *m)
+void b0_update_stage6_walker_or_boss_ai_f32d(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = m->z, n = m->n, v = m->v, tmp;
     unsigned sum;
@@ -21430,13 +21832,13 @@ void b0_update_entity_speed_and_decrement_cooldown(M6 *m) {
 }
 
 /* sub_f3dd (bank 0 $F3DD-$F3DF) */
-void b0_sub_f3dd(M6 *m)
+void b0_jump_walker_fall_check_f48c(M6 *m)
 {
     b0_loc_f48c(m);
 }
 
 /* loc_f3e3 (bank 0 $F3E3-$F48B) */
-void b0_loc_f3e3(M6 *m)
+void b0_update_walker_or_abobo_charge_f3e3(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     a = RAM(ent_player_dir + x);
@@ -21601,7 +22003,7 @@ L_F481:
 }
 
 /* loc_f48c (bank 0 $F48C-$F49C) */
-void b0_loc_f48c(M6 *m) {
+void b0_update_walker_air_velocity_f48c(M6 *m) {
     b0_sub_a4eb(m);
     b0_sub_bf3b(m);
 
@@ -21619,7 +22021,7 @@ void b0_loc_f48c(M6 *m) {
 }
 
 /* sub_f4a3 (bank 0 $F4A3-$F4AC) */
-void b0_sub_f4a3(M6 *m) {
+void b0_play_sfx_5b_and_04(M6 *m) {
     m->a = 0x5B;
     b0_e_9476(m);
     m->a = 0x04;
@@ -21724,7 +22126,7 @@ L_F559:
 }
 
 /* loc_f561 (bank 0 $F561-$F57F) */
-void b0_loc_f561(M6 *m)
+void b0_update_stage1_boss_fade_and_script_f561(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     if (RAM(unknown_04fd + x) == 0) {
@@ -21773,7 +22175,7 @@ void b0_loc_f561(M6 *m)
 }
 
 /* unknown_f580 (bank 0 $F580-$F592) */
-void b0_unknown_f580(M6 *m) {
+void b0_set_boss_active_flag_c7_and_sfx_cf(M6 *m) {
     // Always initialize the temporary counter.
     RAM(tmp_c7) = 1;
 
@@ -21786,7 +22188,7 @@ void b0_unknown_f580(M6 *m) {
 }
 
 /* sub_f593 (bank 0 $F593-$F59C) */
-void b0_sub_f593(M6 *m) {
+void b0_queue_boss_hit_sfx_51_and_53(M6 *m) {
     // Pass 0x51 to the callback routine
     m->a = 0x51;
     b0_sub_ecb6(m);
@@ -21798,7 +22200,7 @@ void b0_sub_f593(M6 *m) {
 }
 
 /* loc_f59d (bank 0 $F59D-$F5CA) */
-void b0_loc_f59d(M6 *m) {
+void b0_init_or_tick_abobo_boss_entry_f59d(M6 *m) {
     b0_sub_f580(m);
     
     m->a = RAM(unknown_03d1 + m->x);
@@ -22054,7 +22456,7 @@ void b0_update_entity_hp_and_call_handler(M6 *m) {
 }
 
 /* sub_f6b9 (bank 0 $F6B9-$F6C1) */
-void b0_sub_f6b9(M6 *m)
+void b0_face_target_and_step_boss_anim_f6b9(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = m->z, n = m->n, v = m->v;
     m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
@@ -22130,7 +22532,7 @@ void b0_update_entity_hp_and_call_handlers(M6 *m)
 }
 
 /* sub_f6ef (bank 0 $F6EF-$F6F7) */
-void b0_sub_f6ef(M6 *m)
+void b0_offset_boss_frame_plus_21(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = m->c, v = m->v, tmp;
     unsigned sum;
@@ -22183,7 +22585,7 @@ void b0_check_stage1_ship_entity_speed(M6 *m)
 }
 
 /* loc_f719 (bank 0 $F719-$F784) */
-void b0_loc_f719(M6 *m)
+void b0_spawn_stage3_falling_rock_f719(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -22336,7 +22738,7 @@ L_IN_F789_DFDE:
 }
 
 /* sub_f7aa (bank 0 $F7AA-$F820) */
-void b0_sub_f7aa(M6 *m)
+void b0_update_stage3_barrier_hazard_f7aa(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -22453,7 +22855,7 @@ L_F814:
 }
 
 /* loc_f821 (bank 0 $F821-$F833) */
-void b0_loc_f821(M6 *m)
+void b0_animate_spark_palette_flash_f821(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0;
     a = RAM(ent_sprite_frame + x);
@@ -22481,7 +22883,7 @@ L_IN_F821_DFDE:
 }
 
 /* sub_f838 (bank 0 $F838-$F94F) */
-void b0_sub_f838(M6 *m)
+void b0_update_shadow_boss_or_rat_ship_ai_f838(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -22744,7 +23146,7 @@ L_F8EF:
 }
 
 /* loc_f950 (bank 0 $F950-$FA02) */
-void b0_loc_f950(M6 *m)
+void b0_update_stage5_boss_projectile_ai_f950(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = 0, tmp;
     unsigned sum;
@@ -22880,7 +23282,7 @@ L_IN_F950_DFDE:
 }
 
 /* loc_fa03 (bank 0 $FA03-$FA2A) */
-void b0_loc_fa03(M6 *m)
+void b0_update_boss_explosion_overlay_fa03(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -22961,7 +23363,7 @@ void b0_update_stage4_space_entity_state_and_flags(M6 *m) {
 }
 
 /* sub_fa57 (bank 0 $FA57-$FA6C) */
-void b0_sub_fa57(M6 *m) {
+void b0_set_boss_frame_and_push_if_timer_lt_f0(M6 *m) {
     b0_sub_a702(m);
     
     uint8_t val = RAM(tmp_84 + m->x);
@@ -22978,7 +23380,7 @@ void b0_sub_fa57(M6 *m) {
 }
 
 /* loc_fa6d (bank 0 $FA6D-$FAA6) */
-void b0_loc_fa6d(M6 *m)
+void b0_update_stage5_boss_phase_and_timer_fa6d(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     m->x = x; m->y = y; m->c = c; m->v = v;
@@ -23040,7 +23442,7 @@ void b0_loc_fa6d(M6 *m)
 }
 
 /* loc_faa7 (bank 0 $FAA7-$FAC3) */
-void b0_loc_faa7(M6 *m)
+void b0_step_boss_charge_speed_f0_and_sfx_e8(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     RAM(ent_speed + x) = 0xF0;
@@ -23070,12 +23472,12 @@ void b0_loc_faa7(M6 *m)
 }
 
 /* sub_fac4 (bank 0 $FAC4-$FAC6) */
-void b0_sub_fac4(M6 *m) {
+void b0_jump_boss_anim_step_a473(M6 *m) {
     b0_sub_a473(m);
 }
 
 /* sub_fac7 (bank 0 $FAC7-$FAD4) */
-void b0_sub_fac7(M6 *m)
+void b0_calc_boss_target_angle_and_move(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     m->x = x; m->y = y; m->c = c; m->v = v;
@@ -23121,7 +23523,7 @@ void b0_update_stage5_entity_behavior(M6 *m)
 }
 
 /* sub_faec (bank 0 $FAEC-$FAF9) */
-void b0_sub_faec(M6 *m) {
+void b0_select_boss_frame_from_subarea_ea(M6 *m) {
     m->y = RAM(0xEA);
     m->a = bus_read(m, 0xFB0C + m->y);
     b0_e_ec42(m);
@@ -23143,7 +23545,7 @@ void b0_check_entity_y_threshold_call_handler(M6 *m) {
 }
 
 /* sub_fb13 (bank 0 $FB13-$FD12) */
-void b0_sub_fb13(M6 *m)
+void b0_update_stage2_and_stage6_boss_ai_fb13(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -23526,7 +23928,7 @@ L_FCEE:
 }
 
 /* loc_fd13 (bank 0 $FD13-$FD1D) */
-void b0_loc_fd13(M6 *m) {
+void b0_play_sfx_dc_if_boss_aligned_x(M6 *m) {
     m->a ^= RAM(tmp_93);
     m->a &= 0xF8;
     if (m->a == 0) {
@@ -23538,7 +23940,7 @@ void b0_loc_fd13(M6 *m) {
 }
 
 /* sub_fd1e (bank 0 $FD1E-$FD43) */
-void b0_sub_fd1e(M6 *m)
+void b0_clamp_boss_height_from_floor_z_fd1e(M6 *m)
 {
     uint8_t a, x = m->x, c = 0, z = 0, v = m->v, tmp;
     unsigned sum;
@@ -23573,7 +23975,7 @@ void b0_sub_fd1e(M6 *m)
 }
 
 /* sub_fd44 (bank 0 $FD44-$FD6B) */
-void b0_sub_fd44(M6 *m)
+void b0_check_player_in_boss_grab_zone_fd44(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, z = 0, n = 0;
     a = RAM(ent_player_action + x);
@@ -23610,7 +24012,7 @@ L_FD69:
 }
 
 /* sub_fd6c (bank 0 $FD6C-$FD84) */
-void b0_sub_fd6c(M6 *m) {
+void b0_find_boss_partner_entity_type0a(M6 *m) {
     uint8_t action = RAM(ent_player_action + m->x);
     m->y = action;
     m->z = (action == 0);
@@ -23642,7 +24044,7 @@ void b0_sub_fd6c(M6 *m) {
 }
 
 /* sub_fd85 (bank 0 $FD85-$FD87) */
-void b0_sub_fd85(M6 *m) {
+void b0_despawn_entity_fd85(M6 *m) {
     b0_sub_ee43(m);
     return;
 }
@@ -25569,6 +25971,361 @@ L_9997:
     m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
     m6_call(m, 0x9A07u);
     m6_call(m, 0xBA3Fu);
+}
+
+/* ---- Native C hardware shell (b0_wave16_pure.c) ---- */
+/* M15_SHELL: bank 0 GAMEPLAY $8E1B $8F68 $9157 $91C6 $92D3 $9C3C $A422 $B335 $B372 $B8F7 $BFC6 $C382 $C426 $CAAD $CBA9 $CC80 $D19B $DA74 $DC66 $DC81 $E07F $E4DD $E82B $E867 $EB53 $EC3D $ECA7 $ECB4 $ECC2 $F3CB $FDB6 */
+/* Wave 16 (Bank 0 gameplay-safe): +31 Bank 0 gameplay stubs, fallthroughs & pure helpers. */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+void b0_sub_8e1b(M6 *m)
+{
+    RAM(0x00DAu) = 0x01u;
+    m->a = 0x01u; m->z = 0; m->n = 0;
+    b0_sub_8e1f(m);
+}
+
+void b0_sub_8f68(M6 *m)
+{
+    uint8_t x = RAM(0x0088u);
+    m->x = x; m->z = (x == 0); m->n = (x >> 7) & 1u;
+    b0_apply_entity_speed_and_direction(m);
+}
+
+void b0_sub_9157(M6 *m)
+{
+    uint8_t v = (uint8_t)(RAM(ent_counter_4df + m->x) - 1u);
+    RAM(ent_counter_4df + m->x) = v;
+    m->z = (v == 0); m->n = (v >> 7) & 1u;
+    if (v == 0)
+        b0_clear_entity_collision_buffer(m);
+}
+
+void b0_loc_91c6(M6 *m)
+{
+    uint8_t y = RAM(0x0088u);
+    m->y = y; m->z = (y == 0); m->n = (y >> 7) & 1u;
+    b0_sub_91c8(m);
+}
+
+void b0_sub_92d3(M6 *m)
+{
+    m->a = 0xE8u; m->z = 0; m->n = 1;
+    b0_e_8ec7(m);
+}
+
+void b0_sub_9c3c(M6 *m)
+{
+    uint8_t a = RAM(0x0485u + m->x);
+    unsigned diff = (unsigned)a - 0x18u;
+    m->a = a;
+    m->c = (diff < 0x100u) ? 1u : 0u;
+    m->z = ((uint8_t)diff == 0);
+    m->n = ((uint8_t)diff >> 7) & 1u;
+    if (!m->c) {
+        m->a = 0x18u; m->z = 0; m->n = 0;
+        b0_set_ent_x_from_camera_plus_a(m);
+        RAM(0x0557u + m->x) = 0x00u;
+        m->a = 0x00u; m->z = 1; m->n = 0;
+    }
+    b0_sub_9c4d(m);
+}
+
+void b0_rts_enemy_death_done(M6 *m)
+{
+    (void)m;
+}
+
+void b0_sub_b335(M6 *m)
+{
+    b0_e_b38c(m);
+}
+
+void b0_loc_b372(M6 *m)
+{
+    b0_loc_b171(m);
+}
+
+void b0_loc_b8f7(M6 *m)
+{
+    (void)m;
+}
+
+void b0_sub_bfc6(M6 *m)
+{
+    m->a = 0xF0u; m->z = 0; m->n = 1;
+    b0_set_entity_state_and_facing(m);
+}
+
+void b0_loc_c382(M6 *m)
+{
+    RAM(ent_counter_4df + m->x) = m->a;
+    b0_loc_c385(m);
+}
+
+void b0_sub_c426(M6 *m)
+{
+    b0_e_c7f1(m);
+}
+
+void b0_sub_caad(M6 *m)
+{
+    b0_apply_entity_speed_and_direction(m);
+}
+
+void b0_sub_cba9(M6 *m)
+{
+    b0_clear_entity_collision_buffer(m);
+}
+
+void b0_loc_cc80(M6 *m)
+{
+    b0_loc_cbd6(m);
+}
+
+void b0_sub_d19b(M6 *m)
+{
+    uint8_t y = RAM(ent_field_548 + m->x);
+    m->y = y; m->z = (y == 0); m->n = (y >> 7) & 1u;
+    if (y == 0)
+        b0_clear_entity_flag_bit5_and_reset_fields(m);
+}
+
+void b0_loc_da74(M6 *m)
+{
+    m->a = 0x39u; m->z = 0; m->n = 0;
+    b0_sub_da76(m);
+}
+
+void b0_sub_dc66(M6 *m)
+{
+    RAM(ent_field_548 + m->x) = (uint8_t)(RAM(ent_field_548 + m->x) - 2u);
+    m->y = 0x04u; m->z = 0; m->n = 0;
+    b0_sub_dc6e(m);
+}
+
+void b0_sub_dc81(M6 *m)
+{
+    b0_clear_entity_collision_buffer(m);
+}
+
+void b0_sub_e07f(M6 *m)
+{
+    b0_clear_entity_collision_buffer(m);
+}
+
+void b0_sub_e4dd(M6 *m)
+{
+    uint8_t a = (uint8_t)(m->a & 0x1Fu);
+    uint8_t y = (uint8_t)(a - 1u);
+    m->a = a; m->y = y; m->z = (y == 0); m->n = (y >> 7) & 1u;
+    b0_update_stage2_ship_entity_state_and_flags(m);
+}
+
+void b0_sub_e82b(M6 *m)
+{
+    b0_clear_entity_collision_buffer(m);
+}
+
+void b0_sub_e867(M6 *m)
+{
+    b0_clear_entity_collision_buffer(m);
+}
+
+void b0_sub_eb53(M6 *m)
+{
+    b0_clear_entity_collision_buffer(m);
+}
+
+void b0_sub_ec3d(M6 *m)
+{
+    uint8_t a = RAM(0x0566u + m->x);
+    m->a = a; m->z = (a == 0); m->n = (a >> 7) & 1u;
+    b0_update_entity_facing_direction(m);
+}
+
+void b0_check_entity_y_vs_cam_eca7(M6 *m)
+{
+    uint8_t y_lo = RAM(0x041Cu + m->x);
+    uint8_t z_lo = RAM(0x043Au + m->x);
+    uint8_t a1 = (uint8_t)(y_lo - z_lo);
+    uint8_t cam = RAM(0x008Fu);
+    uint8_t a2 = (uint8_t)(a1 - cam);
+    uint8_t v = (((a1 ^ cam) & (a1 ^ a2)) & 0x80u) ? 1u : 0u;
+    unsigned cmp = (unsigned)a2 - 0xE8u;
+    m->a = a2;
+    m->v = v;
+    m->c = (cmp < 0x100u) ? 1u : 0u;
+    m->z = ((uint8_t)cmp == 0);
+    m->n = ((uint8_t)cmp >> 7) & 1u;
+}
+
+void b0_sub_ecb4(M6 *m)
+{
+    m->a = 0x56u; m->z = 0; m->n = 0;
+    b0_queue_dual_channel_sfx(m);
+}
+
+void b0_sub_ecc2(M6 *m)
+{
+    b0_far_call_bank5_floor_check(m);
+    b0_check_game_timer_bit_and_toggle_entity_flag(m);
+}
+
+void b0_loc_f3cb(M6 *m)
+{
+    m->a = 0x80u; m->z = 0; m->n = 1;
+    b0_update_entity_speed_and_decrement_cooldown(m);
+}
+
+void b0_loc_fdb6(M6 *m)
+{
+    if (m->z) {
+        /* beq $FDBB: cpx #$0E; lda #$00; bcc rts; txa; rts */
+        uint8_t c = (m->x >= 0x0Eu) ? 1u : 0u;
+        uint8_t a = c ? m->x : 0x00u;
+        m->a = a; m->c = c; m->z = (a == 0); m->n = (a >> 7) & 1u;
+        return;
+    }
+    b0_scan_entity_flags_and_set_x_threshold_result(m);
+}
+
+/* ---- Native C hardware shell (b0_wave16_shell.c) ---- */
+/* M15_SHELL: bank 0 $A3BC $A3C9 $A5AD $C408 $C82F $D0F3 $E082 $E15C $E373 $E536 $E722 $ED3E $F5CB $FF18 */
+/* Wave 16 (Bank 0 shell): +14 Bank 0 fallthroughs & dispatch stubs calling non-live-safe Bank 0 targets. */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+void b0_store_clamped_stage4_boss_x(M6 *m)
+{
+    RAM(ent_x + m->x) = m->a;
+    b0_sub_a3bf(m);
+}
+
+void b0_loc_a3c9(M6 *m)
+{
+    if (m->c) {
+        b0_store_clamped_stage4_boss_x(m);
+        return;
+    }
+    b0_update_entity_move_dir_and_increment_direction(m);
+}
+
+void b0_jmp_update_grabbed_enemy_pos(M6 *m)
+{
+    b0_update_stage1_ship_entity_z_and_flags(m);
+}
+
+void b0_loc_c408(M6 *m)
+{
+    m->a = 0x20u; m->z = 0; m->n = 0;
+    b0_sub_c40a(m);
+}
+
+void b0_loc_c82f(M6 *m)
+{
+    uint8_t old_a = m->a;
+    unsigned diff = (unsigned)old_a - 0x02u - (1u - (m->c & 1u));
+    uint8_t a = (uint8_t)diff;
+    m->a = a;
+    m->c = (diff < 0x100u) ? 1u : 0u;
+    m->v = (((old_a ^ 0x02u) & (old_a ^ a)) & 0x80u) ? 1u : 0u;
+    m->z = (a == 0);
+    m->n = (a >> 7) & 1u;
+    b0_update_stage4_space_entity_collision_buffer(m);
+}
+
+void b0_inc_boss_phase_counter_548(M6 *m)
+{
+    uint8_t v = (uint8_t)(RAM(ent_field_548 + m->x) + 1u);
+    RAM(ent_field_548 + m->x) = v;
+    m->z = (v == 0); m->n = (v >> 7) & 1u;
+    b0_update_stage3_shaft_entity_state_and_z(m);
+}
+
+void b0_sub_e082(M6 *m)
+{
+    b0_loc_c313(m);
+}
+
+void b0_loc_e15c(M6 *m)
+{
+    if (m->c) {
+        b0_sub_e17f(m);
+        return;
+    }
+    b0_loc_e15e(m);
+}
+
+void b0_sub_e373(M6 *m)
+{
+    m->a = 0x12u; m->z = 0; m->n = 0;
+    b0_sub_e375(m);
+}
+
+void b0_sub_e536(M6 *m)
+{
+    m->a = 0x02u; m->z = 0; m->n = 0;
+    b0_update_stage2_ship_entity_offsets(m);
+}
+
+void b0_sub_e722(M6 *m)
+{
+    m->y = 0x01u; m->z = 0; m->n = 0;
+    b0_sub_e724(m);
+}
+
+void b0_sub_ed3e(M6 *m)
+{
+    m->a = 0x02u; m->z = 0; m->n = 0;
+    b0_init_stage5_entity_and_call_handler(m);
+}
+
+void b0_loc_f5cb(M6 *m)
+{
+    uint8_t v = (uint8_t)(RAM(ent_timer_584 + m->x) - 1u);
+    RAM(ent_timer_584 + m->x) = v;
+    m->z = (v == 0); m->n = (v >> 7) & 1u;
+    b0_update_stage1_ship_entity_state(m);
+}
+
+void b0_init_ff18_entry(M6 *m)
+{
+    m->y = 0x00u; m->x = 0x05u; m->z = 0; m->n = 0;
+    b0_fill_chr_tiles_11a0_from_0700(m);
 }
 
 /* ---- Native C hardware shell (b0_wave5_helpers.c) ---- */

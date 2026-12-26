@@ -2,48 +2,48 @@
 #include "m15_api.h"
 #include <stddef.h>
 
-void b0_sub_8003(M6 *m);
-void b0_sub_8009(M6 *m);
+void b0_dispatch_b0_slot03_set_ent_x_from_cam(M6 *m);
+void b0_dispatch_b0_slot09_set_ent_x_from_cam(M6 *m);
 void b0_dispatch_b0_slot0c_gravity(M6 *m);
 void b0_dispatch_b0_slot0f_clear_col(M6 *m);
-void b0_sub_8015(M6 *m);
-void b0_sub_8018(M6 *m);
-void b0_sub_801b(M6 *m);
-void b0_sub_801e(M6 *m);
-void b0_sub_8021(M6 *m);
-void b0_sub_8024(M6 *m);
-void b0_sub_8027(M6 *m);
-void b0_sub_802a(M6 *m);
-void b0_sub_802d(M6 *m);
-void b0_loc_80a7(M6 *m);
+void b0_dispatch_b0_slot15_set_ent_x_from_cam(M6 *m);
+void b0_dispatch_b0_slot18_set_ent_x_from_cam(M6 *m);
+void b0_dispatch_b0_slot1b_set_ent_x_from_cam(M6 *m);
+void b0_dispatch_b0_slot1e_set_ent_x_from_cam(M6 *m);
+void b0_dispatch_b0_slot21_apply_cur_ent_speed(M6 *m);
+void b0_dispatch_b0_slot24_set_ent_x_from_cam(M6 *m);
+void b0_dispatch_b0_slot27_play_music_and_bank2(M6 *m);
+void b0_dispatch_b0_slot2a_set_ent_x_from_cam(M6 *m);
+void b0_dispatch_b0_slot2d_set_ent_x_from_cam(M6 *m);
+void b0_clear_chr_bytes_and_stream_player_tiles(M6 *m);
 void b0_init_entity_position_and_call_handler(M6 *m);
 void b0_update_camera_scroll_and_check_flag(M6 *m);
 void b0_load_stage_chr_and_palettes(M6 *m);
-void b0_sub_836b(M6 *m);
-void b0_sub_8373(M6 *m);
+void b0_play_music_track_and_select_bank2(M6 *m);
+void b0_load_area_music_track_id(M6 *m);
 void b0_play_music_track(M6 *m);
-void b0_sub_83eb(M6 *m);
-void b0_sub_84a6(M6 *m);
+void b0_increment_24bit_playtime_counter(M6 *m);
+void b0_step_bg_palette_fade_timer_b0(M6 *m);
 void b0_far_call_bank3_sfx(M6 *m);
 void b0_swap_camera_x_and_y(M6 *m);
 void b0_wait_sprite0_and_set_split_scroll(M6 *m);
 void b0_check_level_load_step_and_swap_ram(M6 *m);
 void b0_stir_random_seed(M6 *m);
 void b0_advance_rng_state(M6 *m);
-void b0_sub_8638(M6 *m);
-void b0_sub_8681(M6 *m);
+void b0_far_call_b5_prep_nametable_scroll_strip(M6 *m);
+void b0_far_call_b4_update_stage_camera(M6 *m);
 void b0_update_all_entities(M6 *m);
 void b0_dispatch_entity_type_handler(M6 *m);
 void b0_update_stage7_entity_movement_and_call_handler(M6 *m);
 void b0_handle_entity_hit(M6 *m);
 void b0_far_call_bank5_floor_check(M6 *m);
 void b0_update_stage4_space_entity_flag_and_call_handler(M6 *m);
-void b0_loc_89d9(M6 *m);
+void b0_check_stage_end_timer_and_player_pos(M6 *m);
 void b0_update_entity_facing_from_move_dir(M6 *m);
 void b0_check_attack_z_hitbox_overlap(M6 *m);
 void b0_update_attack_id_and_timer_bits(M6 *m);
-void b0_sub_8bb0(M6 *m);
-void b0_loc_8bb3(M6 *m);
+void b0_jump_next_attack_target_slot(M6 *m);
+void b0_check_attack_flags_and_upgrade_hit_id(M6 *m);
 void b0_check_entity_flags_and_init_player_2(M6 *m);
 void b0_check_entity_attack_id_and_increment_timer(M6 *m);
 void b0_jmp_attack_hitbox_body_check(M6 *m);
@@ -51,7 +51,7 @@ void b0_jmp_attack_scan_next_slot_a(M6 *m);
 void b0_check_entity_state_and_call_attack_handler(M6 *m);
 void b0_jmp_attack_scan_next_slot_b(M6 *m);
 void b0_check_enemy_attack_range_fallback(M6 *m);
-void b0_loc_8cee(M6 *m);
+void b0_check_defender_frame_27_for_hit(M6 *m);
 void b0_sub_8cf6(M6 *m);
 void b0_update_entity_speed_and_move_dir(M6 *m);
 void b0_init_player_2_state_and_flags(M6 *m);
@@ -59,24 +59,29 @@ void b0_calc_entity_xy_diff_and_check_lives(M6 *m);
 void b0_calc_entity_vertical_distance_and_call_handler(M6 *m);
 void b0_calc_entity_z_diff_and_set_sign(M6 *m);
 void b0_read_controllers(M6 *m);
-void b0_sub_8e1f(M6 *m);
-void b0_loc_8e20(M6 *m);
-void b0_sub_8e26(M6 *m);
+void b0_sub_8e1b(M6 *m);
+void b0_stage_clear_flag_noop_rts(M6 *m);
+void b0_check_player_y_threshold_94(M6 *m);
+void b0_apply_vel_y_from_zp3f_slot2(M6 *m);
 void b0_update_entity_vel_y_from_joystick_and_y_diff(M6 *m);
 void b0_update_entity_gravity_and_z(M6 *m);
+void b0_sub_8f68(M6 *m);
 void b0_apply_entity_speed_and_direction(M6 *m);
 void b0_update_entity_position_and_decrement_timers(M6 *m);
+void b0_sub_9157(M6 *m);
 void b0_award_points_and_spawn_popup(M6 *m);
 void b0_update_entity_z_and_decrement_state(M6 *m);
-void b0_loc_91ba(M6 *m);
+void b0_check_entity_offscreen_or_adjust_z(M6 *m);
+void b0_loc_91c6(M6 *m);
 void b0_sub_91c8(M6 *m);
 void b0_check_level_load_step_and_set_entity_flag(M6 *m);
 void b0_update_stage1_ship_entity_z_and_vel_y(M6 *m);
-void b0_sub_92de(M6 *m);
-void b0_sub_937e(M6 *m);
-void b0_sub_9389(M6 *m);
+void b0_sub_92d3(M6 *m);
+void b0_update_player_riding_platform_or_vehicle(M6 *m);
+void b0_apply_jump_impulse_fe_and_move(M6 *m);
+void b0_entity_z_action_noop_rts(M6 *m);
 void b0_update_entity_z_and_flags_from_action(M6 *m);
-void b0_loc_93d9(M6 *m);
+void b0_calc_mounted_entity_z_offset_from_frame(M6 *m);
 void b0_set_ent_z_from_slot_y_plus_a(M6 *m);
 void b0_calc_entity_state_index_and_handle_collision(M6 *m);
 void b0_get_entity_flag_from_game_timer_bit(M6 *m);
@@ -86,53 +91,57 @@ void b0_load_player_action_data_and_decrement_timer(M6 *m);
 void b0_spawn_stage4_space_laser_or_spark(M6 *m);
 void b0_spawn_type50_entities_on_timer(M6 *m);
 void b0_update_stage3_shaft_z_threshold(M6 *m);
-void b0_sub_9718(M6 *m);
+void b0_arm_entity_5a2_and_flag_4b2_bit5(M6 *m);
 void b0_process_entity_movement(M6 *m);
-void b0_sub_97a3(M6 *m);
-void b0_sub_97f9(M6 *m);
+void b0_check_boss_melee_range_and_trigger_atk(M6 *m);
+void b0_update_stage_door_or_warp_trigger_ent(M6 *m);
 void b0_update_stage4_space_player_ship(M6 *m);
 void b0_update_stage4_space_entity_flag_from_table(M6 *m);
 void b0_update_stage4_space_entity_movement_and_state(M6 *m);
-void b0_sub_9c4d(M6 *m);
+void b0_sub_9c3c(M6 *m);
+void b0_clamp_entity_screen_x_18_to_e7(M6 *m);
 void b0_check_stage3_shaft_entity_x_range(M6 *m);
 void b0_update_entity_speed_from_x_diff_and_level_load(M6 *m);
 void b0_clamp_stage4_entity_position(M6 *m);
 void b0_process_entity_state_and_handle_death(M6 *m);
-void b0_sub_9d6a(M6 *m);
+void b0_queue_dual_sfx_a1(M6 *m);
 void b0_clear_entity_flag_and_set_speed(M6 *m);
-void b0_loc_9d96(M6 *m);
-void b0_sub_9de4(M6 *m);
+void b0_update_stage3_tunnel_or_palette_flash(M6 *m);
+void b0_randomize_flash_palette_color(M6 *m);
 void b0_load_stage4_entity_xy_from_table(M6 *m);
-void b0_sub_9e3b(M6 *m);
-void b0_sub_9e52(M6 *m);
-void b0_loc_9e57(M6 *m);
-void b0_loc_9e5c(M6 *m);
-void b0_sub_9e76(M6 *m);
+void b0_reset_entity_frame_and_run_9e0b(M6 *m);
+void b0_queue_sfx_49(M6 *m);
+void b0_check_ent_counter_4df_nonzero(M6 *m);
+void b0_spawn_stage4_missile_burst_entity(M6 *m);
+void b0_stage4_burst_noop_rts(M6 *m);
 void b0_update_stage4_entity_position_from_table(M6 *m);
 void b0_update_stage4_space_entity_hp_and_position(M6 *m);
-void b0_sub_9ef1(M6 *m);
-void b0_loc_9ef4(M6 *m);
-void b0_loc_9f15(M6 *m);
+void b0_jump_spawn_stage4_laser_9fa5(M6 *m);
+void b0_update_stage4_boss_y_and_hp_phase(M6 *m);
+void b0_dec_stage4_boss_state_and_hp(M6 *m);
 void b0_update_stage4_space_entity_hp_and_call_handlers(M6 *m);
-void b0_sub_9f6a(M6 *m);
-void b0_loc_9f72(M6 *m);
-void b0_sub_9fa5(M6 *m);
-void b0_loc_a016(M6 *m);
-void b0_loc_a029(M6 *m);
-void b0_sub_a04b(M6 *m);
-void b0_sub_a056(M6 *m);
-void b0_sub_a1ad(M6 *m);
-void b0_loc_a1b0(M6 *m);
-void b0_loc_a1b3(M6 *m);
+void b0_far_call_b5_and_restore_cur_slot_x(M6 *m);
+void b0_update_stage4_boss_attack_pattern(M6 *m);
+void b0_spawn_stage4_homing_or_spread_shot(M6 *m);
+void b0_prepare_stage4_spread_shot_spawn(M6 *m);
+void b0_init_stage4_projectile_type24(M6 *m);
+void b0_stage4_projectile_noop_rts(M6 *m);
+void b0_update_stage4_or_stage5_boss_ai(M6 *m);
+void b0_jump_stage4_boss_retreat_a32d(M6 *m);
+void b0_jump_stage4_boss_chase_a345(M6 *m);
+void b0_update_stage4_boss_core_attack_ai(M6 *m);
 void b0_update_stage4_space_entity_state_and_scroll_gate(M6 *m);
 void b0_shake_entity_x_stage4(M6 *m);
-void b0_loc_a377(M6 *m);
-void b0_sub_a3bf(M6 *m);
-void b0_loc_a3c2(M6 *m);
+void b0_update_stage4_boss_random_strafe(M6 *m);
+void b0_store_clamped_stage4_boss_x(M6 *m);
+void b0_jump_stage4_boss_update_a128(M6 *m);
+void b0_check_stage4_boss_min_x_b0(M6 *m);
+void b0_loc_a3c9(M6 *m);
 void b0_update_entity_move_dir_and_increment_direction(M6 *m);
 void b0_increment_stage_timer_and_wrap(M6 *m);
 void b0_update_enemy_death_or_stun_timer(M6 *m);
 void b0_increment_entity_collision_buffer(M6 *m);
+void b0_rts_enemy_death_done(M6 *m);
 void b0_check_enemy_hit_sound_trigger(M6 *m);
 void b0_update_entity_speed_and_call_hit_death(M6 *m);
 void b0_load_entity_speed_from_table_and_call_handler(M6 *m);
@@ -143,6 +152,7 @@ void b0_set_entity_speed_to_max(M6 *m);
 void b0_update_entity_move_dir_and_speed(M6 *m);
 void b0_update_stage1_ship_entity_z_and_flags(M6 *m);
 void b0_update_enemy_knockback_frame(M6 *m);
+void b0_jmp_update_grabbed_enemy_pos(M6 *m);
 void b0_check_enemy_target_player_switch(M6 *m);
 void b0_loc_a5ee(M6 *m);
 void b0_update_entity_move_dir_and_call_facing(M6 *m);
@@ -159,17 +169,17 @@ void b0_loc_a9cb(M6 *m);
 void b0_calc_entity_z_height_and_apply_offset(M6 *m);
 void b0_loc_aa2b(M6 *m);
 void b0_update_ship_entity_state_and_input(M6 *m);
-void b0_sub_abb2(M6 *m);
+void b0_clear_player_flag_bit4_and_step_abfa(M6 *m);
 void b0_loc_abba(M6 *m);
-void b0_sub_ac92(M6 *m);
+void b0_update_player_accel_decel_and_turn(M6 *m);
 void b0_loc_ad6f(M6 *m);
-void b0_sub_ad7c(M6 *m);
+void b0_apply_player_jump_vel_from_flag_4b2(M6 *m);
 void b0_jmp_player_air_or_hurt_handler(M6 *m);
 void b0_update_player_hurt_or_knockback(M6 *m);
 void b0_select_player_boss_hurt_anim_speed(M6 *m);
 void b0_update_player_boss_platform_hurt_state(M6 *m);
-void b0_loc_ae15(M6 *m);
-void b0_sub_ae24(M6 *m);
+void b0_select_player_boss_hurt_blink_frame(M6 *m);
+void b0_jump_player_combat_finish_b003(M6 *m);
 void b0_apply_player_floor_and_speed_after_hurt(M6 *m);
 void b0_update_player_airborne_physics_and_fall(M6 *m);
 void b0_update_entity_state_and_movement(M6 *m);
@@ -177,28 +187,30 @@ void b0_jmp_player_attack_and_jump_input(M6 *m);
 void b0_init_ship_entity_state(M6 *m);
 void b0_check_entity_state_and_call_hit_response(M6 *m);
 void b0_handle_player_hit_response(M6 *m);
-void b0_sub_b166(M6 *m);
-void b0_loc_b171(M6 *m);
+void b0_store_ent_3e0_and_get_grapple_target(M6 *m);
+void b0_lift_grappled_enemy_and_start_throw(M6 *m);
 void b0_start_player_grapple_type1d_enemy(M6 *m);
 void b0_start_player_grapple_type57_enemy(M6 *m);
-void b0_loc_b1c2(M6 *m);
-void b0_loc_b1da(M6 *m);
+void b0_select_grapple_knee_or_throw_action(M6 *m);
+void b0_apply_grapple_damage_and_pick_anim(M6 *m);
 void b0_start_player_grapple_move(M6 *m);
-void b0_loc_b20a(M6 *m);
-void b0_loc_b237(M6 *m);
-void b0_sub_b23f(M6 *m);
+void b0_execute_grapple_strike_or_finisher(M6 *m);
+void b0_select_grapple_action_18_or_16(M6 *m);
+void b0_jump_select_grapple_knee_or_throw(M6 *m);
 void b0_dispatch_player_grapple_action(M6 *m);
 void b0_init_stage1_ship_entity(M6 *m);
 void b0_start_player_throw_e8_anim(M6 *m);
 void b0_loc_b291(M6 *m);
 void b0_jmp_player_check_grapple_or_attack(M6 *m);
 void b0_init_stage3_shaft_entity_state_and_flags(M6 *m);
-void b0_sub_b332(M6 *m);
-void b0_loc_b338(M6 *m);
+void b0_jump_dispatch_player_grapple_action(M6 *m);
+void b0_sub_b335(M6 *m);
+void b0_check_player_grapple_or_pickup_target(M6 *m);
+void b0_loc_b372(M6 *m);
 void b0_select_player_weapon_or_melee_frame(M6 *m);
 void b0_update_stage3_shaft_entity_move_dir_and_state(M6 *m);
-void b0_loc_b3e9(M6 *m);
-void b0_loc_b448(M6 *m);
+void b0_scan_nearby_enemy_for_player_grapple(M6 *m);
+void b0_check_grapple_x_alignment_and_table(M6 *m);
 void b0_select_player_type50_or_ground_attack(M6 *m);
 void b0_jmp_start_player_grapple_type57(M6 *m);
 void b0_select_player_type57_grapple_or_knee(M6 *m);
@@ -213,50 +225,52 @@ void b0_check_entity_state_and_hp(M6 *m);
 void b0_check_entity_state_and_handle_player_1_input(M6 *m);
 void b0_start_player_pickup_or_throw_anim(M6 *m);
 void b0_select_player_pickup_or_melee_attack(M6 *m);
-void b0_loc_b5d5(M6 *m);
+void b0_check_player_grounded_for_jump_or_run(M6 *m);
 void b0_update_player_movement_and_jump(M6 *m);
 void b0_init_player_jump_velocity(M6 *m);
 void b0_update_player_airborne_and_landing(M6 *m);
+void b0_loc_b8f7(M6 *m);
 void b0_select_player_action_sprite_frame(M6 *m);
 void b0_select_player_walk_frame_from_x(M6 *m);
 void b0_select_player_jump_or_crouch_frame(M6 *m);
-void b0_sub_b9ce(M6 *m);
-void b0_sub_b9d1(M6 *m);
+void b0_jump_player_idle_anim_eeda(M6 *m);
+void b0_jump_player_walk_anim_eec6(M6 *m);
 void b0_select_player_walk_cycle_frame(M6 *m);
-void b0_sub_ba43(M6 *m);
-void b0_sub_ba50(M6 *m);
-void b0_loc_ba53(M6 *m);
-void b0_sub_ba70(M6 *m);
-void b0_loc_ba78(M6 *m);
-void b0_loc_ba82(M6 *m);
-void b0_sub_ba9c(M6 *m);
+void b0_play_footstep_sfx_e6_if_moving(M6 *m);
+void b0_despawn_entity_ba50(M6 *m);
+void b0_update_falling_hazard_and_anim_30(M6 *m);
+void b0_toggle_hazard_flag_and_set_frame_39(M6 *m);
+void b0_check_hazard_speed_ff_trigger(M6 *m);
+void b0_attach_hazard_to_target_entity(M6 *m);
+void b0_hazard_attach_noop_rts(M6 *m);
 void b0_check_stage3_shaft_entity_flag_and_call_handler(M6 *m);
 void b0_update_stage3_shaft_camera_check(M6 *m);
-void b0_loc_bacb(M6 *m);
+void b0_update_hanging_hazard_timer_and_frame(M6 *m);
 void b0_set_entity_left_hit_flag_and_call_handler(M6 *m);
 void b0_update_stage3_shaft_entity_speed_and_state(M6 *m);
 void b0_update_stage3_shaft_entity_y_velocity_and_speed(M6 *m);
-void b0_loc_bb45(M6 *m);
-void b0_loc_bb86(M6 *m);
+void b0_trigger_boss_lunge_after_charge_50(M6 *m);
+void b0_set_boss_lunge_anim_script_03(M6 *m);
 void b0_update_stage3_shaft_entity_z_and_speed(M6 *m);
 void b0_check_stage3_shaft_z_flag_and_call_handler(M6 *m);
 void b0_decrement_entity_z_and_fall_threshold(M6 *m);
-void b0_sub_bbfb(M6 *m);
+void b0_oscillate_entity_vel_y_wave(M6 *m);
 void b0_check_stage2_ship_entity_flag_and_call_handler(M6 *m);
-void b0_unknown_bc19(M6 *m);
+void b0_apply_vertical_vel_dc_or_24_by_carry(M6 *m);
 void b0_update_stage1_ship_entity_flags_and_handlers(M6 *m);
-void b0_loc_bcf5(M6 *m);
+void b0_update_arena_boss_walk_and_script(M6 *m);
 void b0_handle_player_action_state(M6 *m);
-void b0_loc_bdb3(M6 *m);
-void b0_loc_bdc9(M6 *m);
+void b0_flip_entity_flags_from_table_bd5a(M6 *m);
+void b0_shake_and_elevate_carried_target_z(M6 *m);
 void b0_update_stage1_ship_entity_state_and_flags(M6 *m);
 void b0_loc_be71(M6 *m);
 void b0_set_entity_facing_dir_and_call_handler(M6 *m);
 void b0_handle_player_action_state_and_entity_logic(M6 *m);
-void b0_sub_bf3b(M6 *m);
-void b0_sub_bf41(M6 *m);
+void b0_clear_entity_height(M6 *m);
+void b0_update_boss_dash_and_transition_anim(M6 *m);
 void b0_update_entity_xy_and_call_handler(M6 *m);
-void b0_sub_bfbf(M6 *m);
+void b0_play_sfx_57_slot12(M6 *m);
+void b0_sub_bfc6(M6 *m);
 void b0_set_entity_state_and_facing(M6 *m);
 void b0_calc_entity_z_diff_and_set_vel_y(M6 *m);
 void b0_mul8_ya_hi_to_1b(M6 *m);
@@ -270,293 +284,324 @@ void b0_update_stage1_ship_entity_position_and_collision(M6 *m);
 void b0_decrement_entity_x_and_call_state_handler(M6 *m);
 void b0_handle_stage3_shaft_entity_state(M6 *m);
 void b0_update_stage3_shaft_entity_z_x_diff_and_move_dir(M6 *m);
-void b0_loc_c25e(M6 *m);
+void b0_play_sfx_9b_and_despawn_entity(M6 *m);
 void b0_update_stage3_shaft_entity_state_and_timer(M6 *m);
 void b0_increment_stage3_shaft_entity_x_threshold(M6 *m);
 void b0_update_stage3_shaft_entity_x_and_flags(M6 *m);
-void b0_loc_c313(M6 *m);
-void b0_loc_c318(M6 *m);
-void b0_sub_c329(M6 *m);
-void b0_loc_c32a(M6 *m);
-void b0_sub_c35c(M6 *m);
-void b0_sub_c35f(M6 *m);
-void b0_loc_c36e(M6 *m);
-void b0_loc_c385(M6 *m);
-void b0_loc_c3a1(M6 *m);
-void b0_loc_c3c4(M6 *m);
-void b0_sub_c3d4(M6 *m);
-void b0_loc_c3ee(M6 *m);
-void b0_sub_c40a(M6 *m);
-void b0_sub_c429(M6 *m);
-void b0_sub_c435(M6 *m);
-void b0_loc_c43b(M6 *m);
-void b0_loc_c45f(M6 *m);
-void b0_sub_c464(M6 *m);
-void b0_sub_c479(M6 *m);
-void b0_loc_c488(M6 *m);
-void b0_loc_c4b3(M6 *m);
+void b0_check_hazard_hit_on_player_c313(M6 *m);
+void b0_apply_hazard_hit_damage_20(M6 *m);
+void b0_hazard_hit_noop_rts(M6 *m);
+void b0_update_stage3_or_stage4_projectile(M6 *m);
+void b0_despawn_projectile_c35c(M6 *m);
+void b0_check_entity_offscreen_or_frame_zero(M6 *m);
+void b0_check_spawner_counter_48_68_b0(M6 *m);
+void b0_loc_c382(M6 *m);
+void b0_spawn_falling_bomb_type21(M6 *m);
+void b0_update_homing_hazard_or_spark_c3a1(M6 *m);
+void b0_apply_upward_bounce_fc_and_move(M6 *m);
+void b0_reflect_entity_move_dir_on_wall(M6 *m);
+void b0_update_exploding_mine_frame_5c(M6 *m);
+void b0_loc_c408(M6 *m);
+void b0_spawn_4way_mine_shrapnel_and_despawn(M6 *m);
+void b0_sub_c426(M6 *m);
+void b0_init_explosion_state_30(M6 *m);
+void b0_reflect_dir_and_continue_c4cf(M6 *m);
+void b0_tick_stage4_mine_countdown_timer(M6 *m);
+void b0_store_mine_palette_flash_flags(M6 *m);
+void b0_check_mine_detonate_or_move(M6 *m);
+void b0_lock_scroll_32_and_move_entity(M6 *m);
+void b0_update_stage4_spinner_frame_and_dir(M6 *m);
+void b0_check_stage4_entity_in_bounds_or_despawn(M6 *m);
 void b0_update_stage4_space_enemy_and_laser_hit(M6 *m);
-void b0_sub_c593(M6 *m);
-void b0_sub_c5a1(M6 *m);
-void b0_sub_c640(M6 *m);
+void b0_init_stage4_boss_tail_segment(M6 *m);
+void b0_update_stage4_asteroid_or_drone_ai(M6 *m);
+void b0_prep_stage4_shot_speed_f0(M6 *m);
 void b0_set_stage4_space_entity_speed_and_call_handler(M6 *m);
 void b0_check_stage4_space_laser_hits(M6 *m);
-void b0_loc_c7ab(M6 *m);
-void b0_sub_c7e7(M6 *m);
-void b0_sub_c7f7(M6 *m);
-void b0_loc_c7fa(M6 *m);
+void b0_release_or_fire_stage4_tethered_pod(M6 *m);
+void b0_spawn_explosion_and_kill_entity(M6 *m);
+void b0_despawn_entity_c7f7(M6 *m);
+void b0_steer_stage4_tethered_pod_by_joy(M6 *m);
+void b0_loc_c82f(M6 *m);
 void b0_update_stage4_space_entity_collision_buffer(M6 *m);
-void b0_sub_c8e6(M6 *m);
+void b0_sign_of_a_to_plus_or_minus_1(M6 *m);
 void b0_update_stage4_space_entity_z_and_call_handler(M6 *m);
-void b0_loc_c919(M6 *m);
-void b0_loc_c925(M6 *m);
-void b0_sub_c941(M6 *m);
-void b0_sub_cad4(M6 *m);
-void b0_loc_cbac(M6 *m);
-void b0_loc_cbd6(M6 *m);
+void b0_count_active_stage4_pod_and_branch(M6 *m);
+void b0_cap_stage4_pod_speed_and_drift_y(M6 *m);
+void b0_update_stage4_boss_pod_and_laser_ai(M6 *m);
+void b0_sub_caad(M6 *m);
+void b0_update_stage_warp_or_door_entity_cad4(M6 *m);
+void b0_sub_cba9(M6 *m);
+void b0_check_scroll_lock_and_player_trigger(M6 *m);
+void b0_set_hazard_flag_40_and_prep_hit(M6 *m);
 void b0_clear_entity_status_and_call_handler(M6 *m);
 void b0_update_stage3_shaft_entity_direction_and_state(M6 *m);
 void b0_load_entity_speed_and_flags_from_table(M6 *m);
-void b0_loc_cc5c(M6 *m);
-void b0_sub_cc83(M6 *m);
-void b0_loc_cc86(M6 *m);
-void b0_sub_cca1(M6 *m);
+void b0_update_bouncing_hazard_vel_and_hit(M6 *m);
+void b0_loc_cc80(M6 *m);
+void b0_despawn_entity_cc83(M6 *m);
+void b0_check_hazard_xy_overlap_with_player(M6 *m);
+void b0_check_hazard_z_overlap_with_player(M6 *m);
 void b0_update_stage3_shaft_entity_timer_and_state(M6 *m);
 void b0_decrement_entity_timer_and_handle_attack(M6 *m);
 void b0_update_entity_state_and_z_from_hit_response(M6 *m);
-void b0_sub_cd8d(M6 *m);
+void b0_update_abobo_or_big_blag_boss_ai(M6 *m);
 void b0_update_entity_x_diff_and_set_dir(M6 *m);
 void b0_calc_entity_x_diff_and_set_dir(M6 *m);
-void b0_sub_cee9(M6 *m);
+void b0_check_boss_speed_zero_for_turn(M6 *m);
 void b0_update_entity_move_dir_and_state_from_facing(M6 *m);
 void b0_check_entity_state_and_call_handler(M6 *m);
-void b0_sub_cf5d(M6 *m);
-void b0_sub_d037(M6 *m);
+void b0_update_stage2_or_stage5_moving_platform(M6 *m);
+void b0_check_player_standing_on_platform_d037(M6 *m);
 void b0_decrement_entity_state_timer_and_handle_zero(M6 *m);
-void b0_loc_d08f(M6 *m);
-void b0_loc_d09e(M6 *m);
+void b0_dispatch_boss_phase_52a_action(M6 *m);
+void b0_update_boss_arena_lock_and_hp_phase(M6 *m);
+void b0_inc_boss_phase_counter_548(M6 *m);
 void b0_update_stage3_shaft_entity_state_and_z(M6 *m);
-void b0_sub_d1a4(M6 *m);
+void b0_sub_d19b(M6 *m);
+void b0_sync_entity_5a2_with_target_climb_flag(M6 *m);
 void b0_calc_hp_level_from_entity_hp(M6 *m);
-void b0_sub_d20f(M6 *m);
+void b0_write_ppumask_and_tick_sound(M6 *m);
 void b0_clear_entity_flag_bit5_and_reset_fields(M6 *m);
 void b0_step_entity_anim_script(M6 *m);
 void b0_update_entity_speed_and_flags(M6 *m);
 void b0_decrement_entity_timer_and_toggle_move_dir(M6 *m);
-void b0_sub_d333(M6 *m);
+void b0_set_anim_dir_from_ent_x_bit7(M6 *m);
 void b0_update_entity_z_threshold(M6 *m);
-void b0_loc_d352(M6 *m);
-void b0_sub_d35c(M6 *m);
-void b0_sub_d371(M6 *m);
-void b0_sub_d376(M6 *m);
-void b0_sub_d37a(M6 *m);
-void b0_sub_d388(M6 *m);
-void b0_sub_d394(M6 *m);
-void b0_sub_d39c(M6 *m);
+void b0_reset_anim_script_if_539_positive(M6 *m);
+void b0_anim_op_loop_if_scroll_gate_clear(M6 *m);
+void b0_anim_op_set_field_3e0_from_arg(M6 *m);
+void b0_anim_op_skip_1_byte_and_continue(M6 *m);
+void b0_anim_op_set_flags_4a3_bits56(M6 *m);
+void b0_anim_op_add_speed_clamped_f0(M6 *m);
+void b0_anim_op_set_speed_from_arg(M6 *m);
+void b0_anim_op_flip_facing_and_continue(M6 *m);
 void b0_update_entity_y_velocity_and_field(M6 *m);
-void b0_loc_d3c0(M6 *m);
-void b0_loc_d40f(M6 *m);
-void b0_loc_d447(M6 *m);
-void b0_sub_d46c(M6 *m);
+void b0_anim_op_check_stage_facing_and_bounds(M6 *m);
+void b0_anim_op_land_entity_and_clear_vel_y(M6 *m);
+void b0_anim_op_decode_hitbox_and_attack(M6 *m);
+void b0_anim_op_skip_hitbox_and_continue(M6 *m);
 void b0_check_entity_action_and_call_attack_handler(M6 *m);
-void b0_sub_d4a0(M6 *m);
-void b0_sub_d4a9(M6 *m);
-void b0_sub_d55e(M6 *m);
+void b0_set_entity_hit_connected_bit7(M6 *m);
+void b0_resolve_entity_attack_hit_and_score(M6 *m);
+void b0_restore_cur_slot_x_return_ff(M6 *m);
 void b0_update_entity_x_and_call_scan_flags(M6 *m);
 void b0_init_player_state_and_direction(M6 *m);
 void b0_init_entity_vel_y_and_move_dir(M6 *m);
 void b0_update_entity_z_and_call_attack_handler(M6 *m);
-void b0_loc_d69b(M6 *m);
-void b0_sub_d6a8(M6 *m);
+void b0_confirm_attack_hit_and_clear_sfx_cf(M6 *m);
+void b0_jump_anim_script_continue_d746(M6 *m);
 void b0_update_entity_move_dir_from_state_and_joystick(M6 *m);
 void b0_handle_entity_hit_and_toggle_move_dir(M6 *m);
 void b0_clear_grapple_pair_flags(M6 *m);
 void b0_set_entity_move_dir_speed_vel_y(M6 *m);
-void b0_sub_d75f(M6 *m);
-void b0_sub_d76a(M6 *m);
+void b0_anim_op_set_flags_4a3_bit2(M6 *m);
+void b0_anim_op_trigger_knockback_if_hit_bit7(M6 *m);
 void b0_init_entity_from_player_1_input(M6 *m);
 void b0_update_player_1_input_timer(M6 *m);
-void b0_unknown_d7b3(M6 *m);
+void b0_anim_op_play_sfx_or_dual_sfx(M6 *m);
 void b0_set_entity_vel_y_or_speed_from_attack_id(M6 *m);
 void b0_increment_player_1_input_timer_and_call_handler(M6 *m);
-void b0_sub_d7ea(M6 *m);
-void b0_sub_d907(M6 *m);
+void b0_anim_op_spawn_projectile_or_weapon(M6 *m);
+void b0_clear_hit_bit7_and_spawn_d824(M6 *m);
 void b0_set_entity_y_velocity_if_no_input(M6 *m);
 void b0_check_stage3_shaft_entity_state(M6 *m);
 void b0_update_stage5_entity_speed_and_flags(M6 *m);
-void b0_loc_d975(M6 *m);
-void b0_loc_d97e(M6 *m);
-void b0_sub_da76(M6 *m);
-void b0_loc_da79(M6 *m);
-void b0_loc_da85(M6 *m);
+void b0_set_boss_palette_shift_from_timer(M6 *m);
+void b0_update_roper_or_shadow_boss_ai_d97e(M6 *m);
+void b0_loc_da74(M6 *m);
+void b0_jump_start_entity_anim_script_d266(M6 *m);
+void b0_set_boss_jump_frame_52_and_check_z(M6 *m);
+void b0_update_stage7_boss_dive_and_laser(M6 *m);
 void b0_update_stage7_entity_x_alignment_and_flag(M6 *m);
 void b0_update_stage7_entity_timer(M6 *m);
-void b0_loc_dacf(M6 *m);
-void b0_loc_dad6(M6 *m);
-void b0_sub_daf6(M6 *m);
+void b0_check_boss_timer_ge_20_for_special(M6 *m);
+void b0_pick_random_boss_special_attack_4c_3a(M6 *m);
+void b0_set_boss_cooldown_5a2_60(M6 *m);
 void b0_set_entity_speed_and_clear_action(M6 *m);
-void b0_loc_db1f(M6 *m);
-void b0_loc_db43(M6 *m);
+void b0_update_boss_low_hp_enrage_state(M6 *m);
+void b0_store_counter_4df_and_flip_flags(M6 *m);
 void b0_update_stage3_shaft_entity_state(M6 *m);
 void b0_update_stage6_red_hall_entity_state_and_flags(M6 *m);
-void b0_sub_dc6e(M6 *m);
-void b0_sub_dc7a(M6 *m);
+void b0_sub_dc66(M6 *m);
+void b0_shake_entity_x_by_y_every_4_frames(M6 *m);
+void b0_shake_entity_x_by_1_on_game_timer(M6 *m);
+void b0_sub_dc81(M6 *m);
 void b0_update_stage3_shaft_entity_z_and_move_dir(M6 *m);
 void b0_handle_entity_landing(M6 *m);
 void b0_init_stage5_entity_action_from_state(M6 *m);
-void b0_loc_de3d(M6 *m);
-void b0_loc_dedf(M6 *m);
-void b0_loc_df33(M6 *m);
+void b0_update_stage5_or_stage6_boss_ai_de3d(M6 *m);
+void b0_handle_boss_hurt_timer_and_reset_dedf(M6 *m);
+void b0_shake_boss_x_and_clear_height_df33(M6 *m);
 void b0_update_stage5_entity_state_and_flags(M6 *m);
-void b0_loc_dfdf(M6 *m);
+void b0_update_stage3_mine_or_spark_dfdf(M6 *m);
 void b0_update_stage5_entity_speed_and_z(M6 *m);
 void b0_rotate_game_timer_and_call_subroutine(M6 *m);
+void b0_sub_e07f(M6 *m);
+void b0_sub_e082(M6 *m);
 void b0_check_stage3_entity_flag_and_call_handler(M6 *m);
 void b0_update_stage5_entity_attack_id_and_state(M6 *m);
-void b0_loc_e0f8(M6 *m);
-void b0_loc_e105(M6 *m);
+void b0_check_hazard_type_08_and_52a_bit7(M6 *m);
+void b0_check_hazard_slot_matches_593(M6 *m);
 void b0_set_entity_speed_and_call_handler(M6 *m);
-void b0_sub_e148(M6 *m);
-void b0_loc_e14b(M6 *m);
-void b0_loc_e15e(M6 *m);
-void b0_loc_e176(M6 *m);
-void b0_sub_e17f(M6 *m);
-void b0_loc_e197(M6 *m);
-void b0_loc_e1b3(M6 *m);
+void b0_jump_next_hazard_collision_e0e3(M6 *m);
+void b0_check_hazard_vel_y_and_z_overlap(M6 *m);
+void b0_loc_e15c(M6 *m);
+void b0_dispatch_hazard_collision_by_type(M6 *m);
+void b0_check_hazard_vel_y_fc_skip_hit(M6 *m);
+void b0_apply_hazard_hit_e1_to_player(M6 *m);
+void b0_check_stomp_or_knockdown_hit_e197(M6 *m);
+void b0_bounce_player_off_hazard_and_score_hit(M6 *m);
 void b0_set_entity_state_and_toggle_level_load_step(M6 *m);
-void b0_sub_e1ef(M6 *m);
+void b0_set_player_knockback_dir_and_state_18(M6 *m);
 void b0_update_scroll_gate_and_entity_collision(M6 *m);
 void b0_clear_entity_speed_bit_and_init_state(M6 *m);
-void b0_sub_e239(M6 *m);
-void b0_loc_e23c(M6 *m);
+void b0_jump_stage7_boss_handler_d97e(M6 *m);
+void b0_update_robo_manus_boss_ai_e23c(M6 *m);
 void b0_update_stage5_entity_facing_dir_and_x(M6 *m);
 void b0_init_entity_state_and_call_input_handler(M6 *m);
 void b0_init_stage5_entity_state_and_move(M6 *m);
-void b0_sub_e375(M6 *m);
-void b0_loc_e37b(M6 *m);
+void b0_sub_e373(M6 *m);
+void b0_play_music_track_and_restore_slot_x(M6 *m);
+void b0_update_stage2_or_stage5_boss_ai_e37b(M6 *m);
 void b0_check_stage2_ship_entity_speed_and_call_handler(M6 *m);
 void b0_update_stage2_ship_entity_logic(M6 *m);
-void b0_sub_e4c5(M6 *m);
+void b0_set_entity_frame_9f_plus_carry(M6 *m);
+void b0_sub_e4dd(M6 *m);
 void b0_update_stage2_ship_entity_state_and_flags(M6 *m);
+void b0_sub_e536(M6 *m);
 void b0_update_stage2_ship_entity_offsets(M6 *m);
-void b0_sub_e569(M6 *m);
-void b0_loc_e576(M6 *m);
-void b0_loc_e5b8(M6 *m);
+void b0_launch_detached_boss_part_left(M6 *m);
+void b0_sync_attached_boss_part_with_parent(M6 *m);
+void b0_jump_sync_attached_boss_part_e576(M6 *m);
 void b0_update_stage2_ship_entity_state_and_call_handler(M6 *m);
-void b0_sub_e617(M6 *m);
+void b0_animate_rising_explosion_smoke_e617(M6 *m);
 void b0_update_ent_z_threshold(M6 *m);
-void b0_sub_e639(M6 *m);
+void b0_update_1up_or_bonus_pickup_float_e639(M6 *m);
 void b0_update_stage3_shaft_entity_state_and_flags(M6 *m);
-void b0_sub_e724(M6 *m);
-void b0_loc_e7ba(M6 *m);
-void b0_loc_e7d6(M6 *m);
+void b0_sub_e722(M6 *m);
+void b0_check_thrown_weapon_entity_hits(M6 *m);
+void b0_check_stage6_red_hall_hazard_spawn(M6 *m);
+void b0_reset_stage6_hazard_state_and_hp_08(M6 *m);
 void b0_init_stage6_red_hall_entity_state_and_flags(M6 *m);
+void b0_sub_e82b(M6 *m);
 void b0_update_entity_x_and_call_handlers(M6 *m);
-void b0_sub_e877(M6 *m);
+void b0_sub_e867(M6 *m);
+void b0_jump_dark_queen_action_check_e920(M6 *m);
 void b0_update_stage6_red_hall_entity_y_and_timer(M6 *m);
 void b0_decrement_entity_state_bit_and_call_handler(M6 *m);
-void b0_loc_e906(M6 *m);
-void b0_loc_e90d(M6 *m);
-void b0_sub_e91f(M6 *m);
-void b0_loc_e920(M6 *m);
-void b0_loc_e929(M6 *m);
-void b0_sub_e97b(M6 *m);
-void b0_sub_e981(M6 *m);
-void b0_loc_ea17(M6 *m);
-void b0_sub_ea26(M6 *m);
-void b0_sub_ea2c(M6 *m);
+void b0_check_dark_queen_random_teleport(M6 *m);
+void b0_start_dark_queen_teleport_charge(M6 *m);
+void b0_dark_queen_teleport_noop_rts(M6 *m);
+void b0_check_dark_queen_script_51_active(M6 *m);
+void b0_update_dark_queen_whirlwind_attack(M6 *m);
+void b0_clamp_dark_queen_x_and_run_a473(M6 *m);
+void b0_update_dark_queen_teleport_and_reappear(M6 *m);
+void b0_tick_dark_queen_reappear_timer_50c(M6 *m);
+void b0_update_dark_queen_z_and_gravity(M6 *m);
+void b0_update_dark_queen_main_ai_ea2c(M6 *m);
 void b0_toggle_entity_move_dir_and_set_flags(M6 *m);
-void b0_sub_eb56(M6 *m);
-void b0_sub_eb85(M6 *m);
+void b0_sub_eb53(M6 *m);
+void b0_update_dark_queen_fireball_eb56(M6 *m);
+void b0_update_stage5_laser_beam_hazard_eb85(M6 *m);
 void b0_load_stage25_entity_action_data(M6 *m);
-void b0_loc_ec23(M6 *m);
+void b0_far_call_b4_slot18_if_entity_alive(M6 *m);
 void b0_set_ent_x_from_camera_plus_a(M6 *m);
+void b0_sub_ec3d(M6 *m);
 void b0_update_entity_facing_direction(M6 *m);
 void b0_check_entity_x_alignment_and_set_flag(M6 *m);
+void b0_check_entity_y_vs_cam_eca7(M6 *m);
+void b0_sub_ecb4(M6 *m);
 void b0_queue_dual_channel_sfx(M6 *m);
+void b0_sub_ecc2(M6 *m);
 void b0_check_game_timer_bit_and_toggle_entity_flag(M6 *m);
-void b0_sub_ecd3(M6 *m);
+void b0_drop_held_weapon_entity_on_hit(M6 *m);
 void b0_update_entity_status_and_decrement_speed(M6 *m);
-void b0_sub_ed19(M6 *m);
+void b0_spawn_bouncing_debris_type2d(M6 *m);
+void b0_sub_ed3e(M6 *m);
 void b0_init_stage5_entity_and_call_handler(M6 *m);
 void b0_update_stage4_space_entity_hit_response(M6 *m);
 void b0_update_entity_speed(M6 *m);
 void b0_clear_entity_collision_buffer(M6 *m);
 void b0_update_entity_z_and_decrement_state_timer(M6 *m);
-void b0_sub_eec3(M6 *m);
+void b0_select_player_walk_or_idle_sprite_eec3(M6 *m);
 void b0_update_entity_move_dir_and_flags_from_joystick(M6 *m);
 void b0_update_stage3_shaft_boss_and_hazard_flags(M6 *m);
 void b0_bounce_ent_vel_y_half(M6 *m);
-void b0_sub_ef72(M6 *m);
-void b0_sub_ef7d(M6 *m);
-void b0_sub_ef87(M6 *m);
+void b0_play_hit_sfx_06_or_08_by_zp87(M6 *m);
+void b0_play_sfx_1c_and_queue_1e(M6 *m);
+void b0_apply_grapple_slam_hit_if_flag_bit2(M6 *m);
 void b0_copy_entity_dir_and_coords_y_to_x(M6 *m);
 void b0_swap_entity_fields_between_players(M6 *m);
-void b0_sub_efd2(M6 *m);
-void b0_loc_efd5(M6 *m);
-void b0_loc_efd8(M6 *m);
+void b0_jump_kill_entity_a410_efd2(M6 *m);
+void b0_jump_stage3_bike_hazard_f07d(M6 *m);
+void b0_update_stage3_hoverbike_enemy_ai(M6 *m);
 void b0_update_stage2_ship_entity_z_and_timer(M6 *m);
 void b0_update_stage2_timer_and_x_frac(M6 *m);
 void b0_check_entity_speed_and_call_handler(M6 *m);
 void b0_rotate_entity_z_threshold_bits(M6 *m);
-void b0_loc_f0ff(M6 *m);
+void b0_update_stage5_turret_or_hazard_f0ff(M6 *m);
 void b0_handle_player_1_input_for_state(M6 *m);
 void b0_init_stage2_ship_entity_state(M6 *m);
-void b0_sub_f204(M6 *m);
-void b0_loc_f2b0(M6 *m);
+void b0_update_big_blag_boss_entry_and_ai_f204(M6 *m);
+void b0_despawn_entity_f2b0(M6 *m);
 void b0_update_stage2_ship_entity_timer_and_state(M6 *m);
-void b0_loc_f2cf(M6 *m);
+void b0_check_stage2_pickup_or_hazard_hit_f2cf(M6 *m);
 void b0_update_stage6_entity_state_and_call_handlers(M6 *m);
-void b0_loc_f32d(M6 *m);
+void b0_update_stage6_walker_or_boss_ai_f32d(M6 *m);
+void b0_loc_f3cb(M6 *m);
 void b0_update_entity_speed_and_decrement_cooldown(M6 *m);
-void b0_sub_f3dd(M6 *m);
-void b0_loc_f3e3(M6 *m);
-void b0_loc_f48c(M6 *m);
-void b0_sub_f4a3(M6 *m);
+void b0_jump_walker_fall_check_f48c(M6 *m);
+void b0_update_walker_or_abobo_charge_f3e3(M6 *m);
+void b0_update_walker_air_velocity_f48c(M6 *m);
+void b0_play_sfx_5b_and_04(M6 *m);
 void b0_calc_entity_z_offset_and_clear_if_low(M6 *m);
 void b0_drop_held_weapon_preserve_slot(M6 *m);
 void b0_reset_players_links_and_anim(M6 *m);
 void b0_update_stage1_ship_entity_timer_and_flags(M6 *m);
-void b0_loc_f561(M6 *m);
-void b0_unknown_f580(M6 *m);
-void b0_sub_f593(M6 *m);
-void b0_loc_f59d(M6 *m);
+void b0_update_stage1_boss_fade_and_script_f561(M6 *m);
+void b0_set_boss_active_flag_c7_and_sfx_cf(M6 *m);
+void b0_queue_boss_hit_sfx_51_and_53(M6 *m);
+void b0_init_or_tick_abobo_boss_entry_f59d(M6 *m);
+void b0_loc_f5cb(M6 *m);
 void b0_update_stage1_ship_entity_state(M6 *m);
 void b0_update_entity_hp_and_call_handler(M6 *m);
-void b0_sub_f6b9(M6 *m);
+void b0_face_target_and_step_boss_anim_f6b9(M6 *m);
 void b0_update_entity_hp_and_call_handlers(M6 *m);
-void b0_sub_f6ef(M6 *m);
+void b0_offset_boss_frame_plus_21(M6 *m);
 void b0_check_stage1_ship_entity_speed(M6 *m);
-void b0_loc_f719(M6 *m);
+void b0_spawn_stage3_falling_rock_f719(M6 *m);
 void b0_update_stage3_shaft_entity_flag_and_call_handler(M6 *m);
-void b0_sub_f7aa(M6 *m);
-void b0_loc_f821(M6 *m);
-void b0_sub_f838(M6 *m);
-void b0_loc_f950(M6 *m);
-void b0_loc_fa03(M6 *m);
+void b0_update_stage3_barrier_hazard_f7aa(M6 *m);
+void b0_animate_spark_palette_flash_f821(M6 *m);
+void b0_update_shadow_boss_or_rat_ship_ai_f838(M6 *m);
+void b0_update_stage5_boss_projectile_ai_f950(M6 *m);
+void b0_update_boss_explosion_overlay_fa03(M6 *m);
 void b0_increment_title_screen_stage_and_clear_collision(M6 *m);
 void b0_update_stage4_space_entity_state_and_flags(M6 *m);
-void b0_sub_fa57(M6 *m);
-void b0_loc_fa6d(M6 *m);
-void b0_loc_faa7(M6 *m);
-void b0_sub_fac4(M6 *m);
-void b0_sub_fac7(M6 *m);
+void b0_set_boss_frame_and_push_if_timer_lt_f0(M6 *m);
+void b0_update_stage5_boss_phase_and_timer_fa6d(M6 *m);
+void b0_step_boss_charge_speed_f0_and_sfx_e8(M6 *m);
+void b0_jump_boss_anim_step_a473(M6 *m);
+void b0_calc_boss_target_angle_and_move(M6 *m);
 void b0_update_stage5_entity_behavior(M6 *m);
-void b0_sub_faec(M6 *m);
+void b0_select_boss_frame_from_subarea_ea(M6 *m);
 void b0_check_entity_y_threshold_call_handler(M6 *m);
-void b0_sub_fb13(M6 *m);
-void b0_loc_fd13(M6 *m);
-void b0_sub_fd1e(M6 *m);
-void b0_sub_fd44(M6 *m);
-void b0_sub_fd6c(M6 *m);
-void b0_sub_fd85(M6 *m);
+void b0_update_stage2_and_stage6_boss_ai_fb13(M6 *m);
+void b0_play_sfx_dc_if_boss_aligned_x(M6 *m);
+void b0_clamp_boss_height_from_floor_z_fd1e(M6 *m);
+void b0_check_player_in_boss_grab_zone_fd44(M6 *m);
+void b0_find_boss_partner_entity_type0a(M6 *m);
+void b0_despawn_entity_fd85(M6 *m);
 void b0_init_ship_entity_flags_and_scroll(M6 *m);
 void b0_far_call_bank3_spawn_wave(M6 *m);
 void b0_sub_fda3(M6 *m);
+void b0_loc_fdb6(M6 *m);
 void b0_scan_entity_flags_and_set_x_threshold_result(M6 *m);
 void b0_scan_entity_flags(M6 *m);
 void b0_check_entity_data_block_for_zero(M6 *m);
 void b0_update_stage2_ship_camera_and_attack_offset(M6 *m);
+void b0_init_ff18_entry(M6 *m);
 void b0_fill_chr_tiles_11a0_from_0700(M6 *m);
 void b0_clear_ppu_ctrl_and_wait_for_vblank(M6 *m);
 void b0_sub_ff6e(M6 *m);
@@ -1137,66 +1182,66 @@ void b5_e_ba99(M6 *m);
 
 const M15RoutInfo m15_routs[] = {
     { 0, 0x8000u, 0x8002u, 0x00u, 6, "bank_entry_dispatch", NULL },
-    { 0, 0x8003u, 0x8005u, 0x33u, 6, "sub_8003", b0_sub_8003 },
-    { 0, 0x8006u, 0x8008u, 0x00u, 6, "sub_8006", NULL },
-    { 0, 0x8009u, 0x800Bu, 0x33u, 6, "sub_8009", b0_sub_8009 },
+    { 0, 0x8003u, 0x8005u, 0x33u, 6, "dispatch_b0_slot03_set_ent_x_from_cam", b0_dispatch_b0_slot03_set_ent_x_from_cam },
+    { 0, 0x8006u, 0x8008u, 0x00u, 6, "dispatch_b0_slot06_copy_player_lives", NULL },
+    { 0, 0x8009u, 0x800Bu, 0x33u, 6, "dispatch_b0_slot09_set_ent_x_from_cam", b0_dispatch_b0_slot09_set_ent_x_from_cam },
     { 0, 0x800Cu, 0x800Eu, 0x31u, 6, "dispatch_b0_slot0c_gravity", b0_dispatch_b0_slot0c_gravity },
     { 0, 0x800Fu, 0x8011u, 0x21u, 6, "dispatch_b0_slot0f_clear_col", b0_dispatch_b0_slot0f_clear_col },
-    { 0, 0x8012u, 0x8014u, 0x00u, 6, "sub_8012", NULL },
-    { 0, 0x8015u, 0x8017u, 0x33u, 6, "sub_8015", b0_sub_8015 },
-    { 0, 0x8018u, 0x801Au, 0x33u, 6, "sub_8018", b0_sub_8018 },
-    { 0, 0x801Bu, 0x801Du, 0x33u, 6, "sub_801b", b0_sub_801b },
-    { 0, 0x801Eu, 0x8020u, 0x33u, 6, "sub_801e", b0_sub_801e },
-    { 0, 0x8021u, 0x8023u, 0x01u, 6, "sub_8021", b0_sub_8021 },
-    { 0, 0x8024u, 0x8026u, 0x33u, 6, "sub_8024", b0_sub_8024 },
-    { 0, 0x8027u, 0x8029u, 0x01u, 6, "sub_8027", b0_sub_8027 },
-    { 0, 0x802Au, 0x802Cu, 0x33u, 6, "sub_802a", b0_sub_802a },
-    { 0, 0x802Du, 0x802Fu, 0x33u, 6, "sub_802d", b0_sub_802d },
-    { 0, 0x8033u, 0x8070u, 0x00u, 102, "sub_8033", NULL },
+    { 0, 0x8012u, 0x8014u, 0x00u, 6, "dispatch_b0_slot12_fill_initial_nametable", NULL },
+    { 0, 0x8015u, 0x8017u, 0x33u, 6, "dispatch_b0_slot15_set_ent_x_from_cam", b0_dispatch_b0_slot15_set_ent_x_from_cam },
+    { 0, 0x8018u, 0x801Au, 0x33u, 6, "dispatch_b0_slot18_set_ent_x_from_cam", b0_dispatch_b0_slot18_set_ent_x_from_cam },
+    { 0, 0x801Bu, 0x801Du, 0x33u, 6, "dispatch_b0_slot1b_set_ent_x_from_cam", b0_dispatch_b0_slot1b_set_ent_x_from_cam },
+    { 0, 0x801Eu, 0x8020u, 0x33u, 6, "dispatch_b0_slot1e_set_ent_x_from_cam", b0_dispatch_b0_slot1e_set_ent_x_from_cam },
+    { 0, 0x8021u, 0x8023u, 0x21u, 6, "dispatch_b0_slot21_apply_cur_ent_speed", b0_dispatch_b0_slot21_apply_cur_ent_speed },
+    { 0, 0x8024u, 0x8026u, 0x33u, 6, "dispatch_b0_slot24_set_ent_x_from_cam", b0_dispatch_b0_slot24_set_ent_x_from_cam },
+    { 0, 0x8027u, 0x8029u, 0x01u, 6, "dispatch_b0_slot27_play_music_and_bank2", b0_dispatch_b0_slot27_play_music_and_bank2 },
+    { 0, 0x802Au, 0x802Cu, 0x33u, 6, "dispatch_b0_slot2a_set_ent_x_from_cam", b0_dispatch_b0_slot2a_set_ent_x_from_cam },
+    { 0, 0x802Du, 0x802Fu, 0x33u, 6, "dispatch_b0_slot2d_set_ent_x_from_cam", b0_dispatch_b0_slot2d_set_ent_x_from_cam },
+    { 0, 0x8033u, 0x8070u, 0x00u, 102, "fill_initial_nametable_scroll_strips", NULL },
     { 0, 0x8071u, 0x80A6u, 0x00u, 71, "clear_chr_bytes_11xx_from_f6", NULL },
-    { 0, 0x80A7u, 0x80ACu, 0x01u, 9, "loc_80a7", b0_loc_80a7 },
+    { 0, 0x80A7u, 0x80ACu, 0x01u, 9, "clear_chr_bytes_and_stream_player_tiles", b0_clear_chr_bytes_and_stream_player_tiles },
     { 0, 0x80ADu, 0x822Au, 0x00u, 524, "vblank_sprite0_split_handler", NULL },
     { 0, 0x822Bu, 0x8243u, 0x00u, 39, "wait_and_set_ppuscroll_822b", NULL },
-    { 0, 0x8244u, 0x8248u, 0x00u, 6, "sub_8244", NULL },
+    { 0, 0x8244u, 0x8248u, 0x00u, 6, "call_sound_driver_from_bank0", NULL },
     { 0, 0x8249u, 0x8252u, 0x01u, 13, "init_entity_position_and_call_handler", b0_init_entity_position_and_call_handler },
     { 0, 0x8261u, 0x8290u, 0x01u, 72, "update_camera_scroll_and_check_flag", b0_update_camera_scroll_and_check_flag },
     { 0, 0x8291u, 0x82F4u, 0x00u, 135, "game_start", NULL },
     { 0, 0x82F5u, 0x8311u, 0x00u, 35, "init_demo_or_player_defaults_82f5", NULL },
-    { 0, 0x8312u, 0x8318u, 0x00u, 9, "sub_8312", NULL },
+    { 0, 0x8312u, 0x8318u, 0x00u, 9, "store_stage_ids_and_enter_stage", NULL },
     { 0, 0x8319u, 0x8324u, 0x00u, 16, "copy_active_player_lives_8319", NULL },
-    { 0, 0x8325u, 0x835Cu, 0x00u, 85, "sub_8325", NULL },
+    { 0, 0x8325u, 0x835Cu, 0x00u, 85, "init_stage_ram_nametable_and_start_loop", NULL },
     { 0, 0x835Du, 0x836Au, 0x01u, 17, "load_stage_chr_and_palettes", b0_load_stage_chr_and_palettes },
-    { 0, 0x836Bu, 0x8372u, 0x01u, 17, "sub_836b", b0_sub_836b },
-    { 0, 0x8373u, 0x8377u, 0x01u, 7, "sub_8373", b0_sub_8373 },
+    { 0, 0x836Bu, 0x8372u, 0x01u, 17, "play_music_track_and_select_bank2", b0_play_music_track_and_select_bank2 },
+    { 0, 0x8373u, 0x8377u, 0x01u, 7, "load_area_music_track_id", b0_load_area_music_track_id },
     { 0, 0x8378u, 0x8388u, 0x01u, 24, "play_music_track", b0_play_music_track },
-    { 0, 0x8397u, 0x83EAu, 0x00u, 109, "loc_8397", NULL },
-    { 0, 0x83EBu, 0x83F9u, 0x33u, 32, "sub_83eb", b0_sub_83eb },
-    { 0, 0x83FAu, 0x84A5u, 0x00u, 244, "loc_83fa", NULL },
-    { 0, 0x84A6u, 0x84BFu, 0x33u, 37, "sub_84a6", b0_sub_84a6 },
+    { 0, 0x8397u, 0x83EAu, 0x00u, 109, "main_gameplay_frame_vblank_and_pause", NULL },
+    { 0, 0x83EBu, 0x83F9u, 0x33u, 32, "increment_24bit_playtime_counter", b0_increment_24bit_playtime_counter },
+    { 0, 0x83FAu, 0x84A5u, 0x00u, 244, "main_gameplay_frame_logic_and_render", NULL },
+    { 0, 0x84A6u, 0x84BFu, 0x33u, 37, "step_bg_palette_fade_timer_b0", b0_step_bg_palette_fade_timer_b0 },
     { 0, 0x84C0u, 0x84C6u, 0x29u, 8, "far_call_bank3_sfx", b0_far_call_bank3_sfx },
-    { 0, 0x84C7u, 0x84EFu, 0x00u, 58, "sub_84c7", NULL },
+    { 0, 0x84C7u, 0x84EFu, 0x00u, 58, "trigger_pcm_drum_and_step_game_timer", NULL },
     { 0, 0x8550u, 0x855Eu, 0x33u, 25, "swap_camera_x_and_y", b0_swap_camera_x_and_y },
     { 0, 0x855Fu, 0x85B5u, 0x05u, 129, "wait_sprite0_and_set_split_scroll", b0_wait_sprite0_and_set_split_scroll },
     { 0, 0x85B6u, 0x85CEu, 0x05u, 42, "check_level_load_step_and_swap_ram", b0_check_level_load_step_and_swap_ram },
     { 0, 0x85CFu, 0x8608u, 0x00u, 90, "start_main_loop", NULL },
     { 0, 0x8609u, 0x8623u, 0x33u, 163, "stir_random_seed", b0_stir_random_seed },
     { 0, 0x8624u, 0x8637u, 0x33u, 35, "advance_rng_state", b0_advance_rng_state },
-    { 0, 0x8638u, 0x8643u, 0x01u, 21, "sub_8638", b0_sub_8638 },
-    { 0, 0x8644u, 0x8645u, 0x00u, 6, "sub_8644", NULL },
+    { 0, 0x8638u, 0x8643u, 0x01u, 21, "far_call_b5_prep_nametable_scroll_strip", b0_far_call_b5_prep_nametable_scroll_strip },
+    { 0, 0x8644u, 0x8645u, 0x00u, 6, "increment_level_load_step", NULL },
     { 0, 0x8646u, 0x8680u, 0x00u, 83, "init_hardware_and_ram", NULL },
-    { 0, 0x8681u, 0x8687u, 0x01u, 7, "sub_8681", b0_sub_8681 },
+    { 0, 0x8681u, 0x8687u, 0x01u, 7, "far_call_b4_update_stage_camera", b0_far_call_b4_update_stage_camera },
     { 0, 0x8688u, 0x8773u, 0x29u, 4500, "update_all_entities", b0_update_all_entities },
     { 0, 0x8774u, 0x8776u, 0x29u, 6, "dispatch_entity_type_handler", b0_dispatch_entity_type_handler },
     { 0, 0x8777u, 0x879Fu, 0x01u, 57, "update_stage7_entity_movement_and_call_handler", b0_update_stage7_entity_movement_and_call_handler },
     { 0, 0x87A0u, 0x88B7u, 0x33u, 373, "handle_entity_hit", b0_handle_entity_hit },
     { 0, 0x89ADu, 0x89B3u, 0x21u, 7, "far_call_bank5_floor_check", b0_far_call_bank5_floor_check },
     { 0, 0x89B4u, 0x89D8u, 0x21u, 57, "update_stage4_space_entity_flag_and_call_handler", b0_update_stage4_space_entity_flag_and_call_handler },
-    { 0, 0x89D9u, 0x8A21u, 0x01u, 102, "loc_89d9", b0_loc_89d9 },
+    { 0, 0x89D9u, 0x8A21u, 0x01u, 102, "check_stage_end_timer_and_player_pos", b0_check_stage_end_timer_and_player_pos },
     { 0, 0x8A22u, 0x8A44u, 0x33u, 50, "update_entity_facing_from_move_dir", b0_update_entity_facing_from_move_dir },
     { 0, 0x8AACu, 0x8B04u, 0x33u, 125, "check_attack_z_hitbox_overlap", b0_check_attack_z_hitbox_overlap },
     { 0, 0x8B5Fu, 0x8BAFu, 0x21u, 450, "update_attack_id_and_timer_bits", b0_update_attack_id_and_timer_bits },
-    { 0, 0x8BB0u, 0x8BB2u, 0x21u, 6, "sub_8bb0", b0_sub_8bb0 },
-    { 0, 0x8BB3u, 0x8BD5u, 0x21u, 43, "loc_8bb3", b0_loc_8bb3 },
+    { 0, 0x8BB0u, 0x8BB2u, 0x21u, 6, "jump_next_attack_target_slot", b0_jump_next_attack_target_slot },
+    { 0, 0x8BB3u, 0x8BD5u, 0x21u, 43, "check_attack_flags_and_upgrade_hit_id", b0_check_attack_flags_and_upgrade_hit_id },
     { 0, 0x8BD6u, 0x8C0Eu, 0x21u, 73, "check_entity_flags_and_init_player_2", b0_check_entity_flags_and_init_player_2 },
     { 0, 0x8C0Fu, 0x8C34u, 0x21u, 48, "check_entity_attack_id_and_increment_timer", b0_check_entity_attack_id_and_increment_timer },
     { 0, 0x8C35u, 0x8C37u, 0x31u, 6, "jmp_attack_hitbox_body_check", b0_jmp_attack_hitbox_body_check },
@@ -1204,7 +1249,7 @@ const M15RoutInfo m15_routs[] = {
     { 0, 0x8C3Bu, 0x8CDCu, 0x29u, 215, "check_entity_state_and_call_attack_handler", b0_check_entity_state_and_call_attack_handler },
     { 0, 0x8CE1u, 0x8CE3u, 0x31u, 6, "jmp_attack_scan_next_slot_b", b0_jmp_attack_scan_next_slot_b },
     { 0, 0x8CE4u, 0x8CEDu, 0x21u, 11, "check_enemy_attack_range_fallback", b0_check_enemy_attack_range_fallback },
-    { 0, 0x8CEEu, 0x8CF5u, 0x21u, 10, "loc_8cee", b0_loc_8cee },
+    { 0, 0x8CEEu, 0x8CF5u, 0x21u, 10, "check_defender_frame_27_for_hit", b0_check_defender_frame_27_for_hit },
     { 0, 0x8CF6u, 0x8D0Au, 0x29u, 29, "check_attack_hit_confirmed_or_next", b0_sub_8cf6 },
     { 0, 0x8D0Bu, 0x8D3Bu, 0x29u, 71, "update_entity_speed_and_move_dir", b0_update_entity_speed_and_move_dir },
     { 0, 0x8D3Cu, 0x8D5Au, 0x33u, 55, "init_player_2_state_and_flags", b0_init_player_2_state_and_flags },
@@ -1212,30 +1257,30 @@ const M15RoutInfo m15_routs[] = {
     { 0, 0x8D93u, 0x8DA6u, 0x31u, 27, "calc_entity_vertical_distance_and_call_handler", b0_calc_entity_vertical_distance_and_call_handler },
     { 0, 0x8DA7u, 0x8DD1u, 0x33u, 61, "calc_entity_z_diff_and_set_sign", b0_calc_entity_z_diff_and_set_sign },
     { 0, 0x8DD2u, 0x8E02u, 0x29u, 266, "read_controllers", b0_read_controllers },
-    { 0, 0x8E1Bu, 0x8E1Eu, 0x00u, 6, "sub_8e1b", NULL },
-    { 0, 0x8E1Fu, 0x8E1Fu, 0x33u, 6, "sub_8e1f", b0_sub_8e1f },
-    { 0, 0x8E20u, 0x8E23u, 0x31u, 6, "loc_8e20", b0_loc_8e20 },
-    { 0, 0x8E24u, 0x8E25u, 0x00u, 6, "loc_8e24", NULL },
-    { 0, 0x8E26u, 0x8E2Cu, 0x31u, 8, "sub_8e26", b0_sub_8e26 },
+    { 0, 0x8E1Bu, 0x8E1Eu, 0x29u, 6, "set_stage_clear_flag_da_1", b0_sub_8e1b },
+    { 0, 0x8E1Fu, 0x8E1Fu, 0x33u, 6, "stage_clear_flag_noop_rts", b0_stage_clear_flag_noop_rts },
+    { 0, 0x8E20u, 0x8E23u, 0x31u, 6, "check_player_y_threshold_94", b0_check_player_y_threshold_94 },
+    { 0, 0x8E24u, 0x8E25u, 0x00u, 6, "branch_entity_vel_y_done_8ea0", NULL },
+    { 0, 0x8E26u, 0x8E2Cu, 0x31u, 8, "apply_vel_y_from_zp3f_slot2", b0_apply_vel_y_from_zp3f_slot2 },
     { 0, 0x8E2Du, 0x8EA2u, 0x31u, 163, "update_entity_vel_y_from_joystick_and_y_diff", b0_update_entity_vel_y_from_joystick_and_y_diff },
     { 0, 0x8EA3u, 0x8F67u, 0x31u, 270, "update_entity_gravity_and_z", b0_update_entity_gravity_and_z },
-    { 0, 0x8F68u, 0x8F69u, 0x00u, 6, "sub_8f68", NULL },
+    { 0, 0x8F68u, 0x8F69u, 0x29u, 6, "apply_cur_entity_speed_and_dir", b0_sub_8f68 },
     { 0, 0x8F6Au, 0x9039u, 0x31u, 322, "apply_entity_speed_and_direction", b0_apply_entity_speed_and_direction },
     { 0, 0x903Au, 0x9066u, 0x33u, 76, "update_entity_position_and_decrement_timers", b0_update_entity_position_and_decrement_timers },
-    { 0, 0x9157u, 0x915Fu, 0x00u, 18, "sub_9157", NULL },
+    { 0, 0x9157u, 0x915Fu, 0x29u, 18, "dec_ent_counter_4df_or_despawn", b0_sub_9157 },
     { 0, 0x9160u, 0x91A8u, 0x29u, 115, "award_points_and_spawn_popup", b0_award_points_and_spawn_popup },
     { 0, 0x91A9u, 0x91B9u, 0x21u, 34, "update_entity_z_and_decrement_state", b0_update_entity_z_and_decrement_state },
-    { 0, 0x91BAu, 0x91C5u, 0x01u, 16, "loc_91ba", b0_loc_91ba },
-    { 0, 0x91C6u, 0x91C7u, 0x00u, 6, "loc_91c6", NULL },
+    { 0, 0x91BAu, 0x91C5u, 0x01u, 16, "check_entity_offscreen_or_adjust_z", b0_check_entity_offscreen_or_adjust_z },
+    { 0, 0x91C6u, 0x91C7u, 0x29u, 6, "load_cur_slot_y_and_add_score_bcd", b0_loc_91c6 },
     { 0, 0x91C8u, 0x9235u, 0x29u, 156, "add_score_bcd_and_check_1up", b0_sub_91c8 },
     { 0, 0x926Cu, 0x927Fu, 0x33u, 30, "check_level_load_step_and_set_entity_flag", b0_check_level_load_step_and_set_entity_flag },
     { 0, 0x9280u, 0x92D2u, 0x31u, 122, "update_stage1_ship_entity_z_and_vel_y", b0_update_stage1_ship_entity_z_and_vel_y },
-    { 0, 0x92D3u, 0x92D7u, 0x00u, 6, "sub_92d3", NULL },
-    { 0, 0x92DEu, 0x937Du, 0x21u, 220, "sub_92de", b0_sub_92de },
-    { 0, 0x937Eu, 0x9388u, 0x31u, 17, "sub_937e", b0_sub_937e },
-    { 0, 0x9389u, 0x9389u, 0x33u, 6, "sub_9389", b0_sub_9389 },
+    { 0, 0x92D3u, 0x92D7u, 0x29u, 6, "apply_vertical_impulse_e8", b0_sub_92d3 },
+    { 0, 0x92DEu, 0x937Du, 0x21u, 220, "update_player_riding_platform_or_vehicle", b0_update_player_riding_platform_or_vehicle },
+    { 0, 0x937Eu, 0x9388u, 0x31u, 17, "apply_jump_impulse_fe_and_move", b0_apply_jump_impulse_fe_and_move },
+    { 0, 0x9389u, 0x9389u, 0x33u, 6, "entity_z_action_noop_rts", b0_entity_z_action_noop_rts },
     { 0, 0x938Au, 0x93D8u, 0x31u, 106, "update_entity_z_and_flags_from_action", b0_update_entity_z_and_flags_from_action },
-    { 0, 0x93D9u, 0x941Cu, 0x31u, 82, "loc_93d9", b0_loc_93d9 },
+    { 0, 0x93D9u, 0x941Cu, 0x31u, 82, "calc_mounted_entity_z_offset_from_frame", b0_calc_mounted_entity_z_offset_from_frame },
     { 0, 0x941Du, 0x942Bu, 0x33u, 26, "set_ent_z_from_slot_y_plus_a", b0_set_ent_z_from_slot_y_plus_a },
     { 0, 0x942Cu, 0x944Cu, 0x21u, 44, "calc_entity_state_index_and_handle_collision", b0_calc_entity_state_index_and_handle_collision },
     { 0, 0x944Du, 0x945Eu, 0x33u, 29, "get_entity_flag_from_game_timer_bit", b0_get_entity_flag_from_game_timer_bit },
@@ -1243,62 +1288,62 @@ const M15RoutInfo m15_routs[] = {
     { 0, 0x9468u, 0x946Fu, 0x21u, 17, "play_sfx_ch3_preserve_x", b0_play_sfx_ch3_preserve_x },
     { 0, 0x9470u, 0x9490u, 0x31u, 45, "load_player_action_data_and_decrement_timer", b0_load_player_action_data_and_decrement_timer },
     { 0, 0x9491u, 0x95D8u, 0x29u, 455, "spawn_stage4_space_laser_or_spark", b0_spawn_stage4_space_laser_or_spark },
-    { 0, 0x95E1u, 0x9634u, 0x00u, 128, "sub_95e1", NULL },
+    { 0, 0x95E1u, 0x9634u, 0x00u, 128, "transition_stage_subarea_and_reload_bg", NULL },
     { 0, 0x9638u, 0x96EFu, 0x01u, 281, "spawn_type50_entities_on_timer", b0_spawn_type50_entities_on_timer },
     { 0, 0x96F8u, 0x9717u, 0x01u, 39, "update_stage3_shaft_z_threshold", b0_update_stage3_shaft_z_threshold },
-    { 0, 0x9718u, 0x9725u, 0x33u, 24, "sub_9718", b0_sub_9718 },
+    { 0, 0x9718u, 0x9725u, 0x33u, 24, "arm_entity_5a2_and_flag_4b2_bit5", b0_arm_entity_5a2_and_flag_4b2_bit5 },
     { 0, 0x9726u, 0x97A2u, 0x01u, 171, "process_entity_movement", b0_process_entity_movement },
-    { 0, 0x97A3u, 0x97EFu, 0x01u, 99, "sub_97a3", b0_sub_97a3 },
-    { 0, 0x97F9u, 0x989Cu, 0x01u, 215, "sub_97f9", b0_sub_97f9 },
-    { 0, 0x989Du, 0x98B1u, 0x00u, 31, "sub_989d", NULL },
+    { 0, 0x97A3u, 0x97EFu, 0x01u, 99, "check_boss_melee_range_and_trigger_atk", b0_check_boss_melee_range_and_trigger_atk },
+    { 0, 0x97F9u, 0x989Cu, 0x01u, 215, "update_stage_door_or_warp_trigger_ent", b0_update_stage_door_or_warp_trigger_ent },
+    { 0, 0x989Du, 0x98B1u, 0x00u, 31, "load_subarea_and_transition_stage", NULL },
     { 0, 0x98B2u, 0x9A06u, 0x29u, 502, "update_stage4_space_player_ship", b0_update_stage4_space_player_ship },
     { 0, 0x9A07u, 0x9A2Cu, 0x33u, 59, "update_stage4_space_entity_flag_from_table", b0_update_stage4_space_entity_flag_from_table },
     { 0, 0x9A2Du, 0x9A5Du, 0x01u, 71, "update_stage4_space_entity_movement_and_state", b0_update_stage4_space_entity_movement_and_state },
-    { 0, 0x9A5Eu, 0x9A70u, 0x00u, 25, "loc_9a5e", NULL },
-    { 0, 0x9C3Cu, 0x9C4Cu, 0x00u, 23, "sub_9c3c", NULL },
-    { 0, 0x9C4Du, 0x9C6Fu, 0x33u, 55, "sub_9c4d", b0_sub_9c4d },
+    { 0, 0x9A5Eu, 0x9A70u, 0x00u, 25, "set_subarea_id_and_transition_stage", NULL },
+    { 0, 0x9C3Cu, 0x9C4Cu, 0x29u, 23, "clamp_entity_min_screen_x_18", b0_sub_9c3c },
+    { 0, 0x9C4Du, 0x9C6Fu, 0x33u, 55, "clamp_entity_screen_x_18_to_e7", b0_clamp_entity_screen_x_18_to_e7 },
     { 0, 0x9C70u, 0x9C7Fu, 0x01u, 17, "check_stage3_shaft_entity_x_range", b0_check_stage3_shaft_entity_x_range },
     { 0, 0x9C89u, 0x9CD5u, 0x33u, 103, "update_entity_speed_from_x_diff_and_level_load", b0_update_entity_speed_from_x_diff_and_level_load },
     { 0, 0x9CD6u, 0x9D05u, 0x33u, 66, "clamp_stage4_entity_position", b0_clamp_stage4_entity_position },
     { 0, 0x9D11u, 0x9D69u, 0x31u, 124, "process_entity_state_and_handle_death", b0_process_entity_state_and_handle_death },
-    { 0, 0x9D6Au, 0x9D6Eu, 0x31u, 6, "sub_9d6a", b0_sub_9d6a },
+    { 0, 0x9D6Au, 0x9D6Eu, 0x31u, 6, "queue_dual_sfx_a1", b0_queue_dual_sfx_a1 },
     { 0, 0x9D6Fu, 0x9D81u, 0x33u, 30, "clear_entity_flag_and_set_speed", b0_clear_entity_flag_and_set_speed },
-    { 0, 0x9D96u, 0x9DE3u, 0x01u, 118, "loc_9d96", b0_loc_9d96 },
-    { 0, 0x9DE4u, 0x9DF2u, 0x33u, 30, "sub_9de4", b0_sub_9de4 },
+    { 0, 0x9D96u, 0x9DE3u, 0x01u, 118, "update_stage3_tunnel_or_palette_flash", b0_update_stage3_tunnel_or_palette_flash },
+    { 0, 0x9DE4u, 0x9DF2u, 0x33u, 30, "randomize_flash_palette_color", b0_randomize_flash_palette_color },
     { 0, 0x9E0Bu, 0x9E17u, 0x33u, 24, "load_stage4_entity_xy_from_table", b0_load_stage4_entity_xy_from_table },
-    { 0, 0x9E3Bu, 0x9E43u, 0x33u, 12, "sub_9e3b", b0_sub_9e3b },
-    { 0, 0x9E52u, 0x9E56u, 0x01u, 6, "sub_9e52", b0_sub_9e52 },
-    { 0, 0x9E57u, 0x9E5Bu, 0x01u, 6, "loc_9e57", b0_loc_9e57 },
-    { 0, 0x9E5Cu, 0x9E75u, 0x01u, 47, "loc_9e5c", b0_loc_9e5c },
-    { 0, 0x9E76u, 0x9E76u, 0x33u, 6, "sub_9e76", b0_sub_9e76 },
+    { 0, 0x9E3Bu, 0x9E43u, 0x33u, 12, "reset_entity_frame_and_run_9e0b", b0_reset_entity_frame_and_run_9e0b },
+    { 0, 0x9E52u, 0x9E56u, 0x01u, 6, "queue_sfx_49", b0_queue_sfx_49 },
+    { 0, 0x9E57u, 0x9E5Bu, 0x01u, 6, "check_ent_counter_4df_nonzero", b0_check_ent_counter_4df_nonzero },
+    { 0, 0x9E5Cu, 0x9E75u, 0x01u, 47, "spawn_stage4_missile_burst_entity", b0_spawn_stage4_missile_burst_entity },
+    { 0, 0x9E76u, 0x9E76u, 0x33u, 6, "stage4_burst_noop_rts", b0_stage4_burst_noop_rts },
     { 0, 0x9E77u, 0x9E89u, 0x33u, 32, "update_stage4_entity_position_from_table", b0_update_stage4_entity_position_from_table },
     { 0, 0x9E8Au, 0x9EF0u, 0x01u, 144, "update_stage4_space_entity_hp_and_position", b0_update_stage4_space_entity_hp_and_position },
-    { 0, 0x9EF1u, 0x9EF3u, 0x33u, 6, "sub_9ef1", b0_sub_9ef1 },
-    { 0, 0x9EF4u, 0x9F14u, 0x01u, 46, "loc_9ef4", b0_loc_9ef4 },
-    { 0, 0x9F15u, 0x9F27u, 0x01u, 29, "loc_9f15", b0_loc_9f15 },
+    { 0, 0x9EF1u, 0x9EF3u, 0x33u, 6, "jump_spawn_stage4_laser_9fa5", b0_jump_spawn_stage4_laser_9fa5 },
+    { 0, 0x9EF4u, 0x9F14u, 0x01u, 46, "update_stage4_boss_y_and_hp_phase", b0_update_stage4_boss_y_and_hp_phase },
+    { 0, 0x9F15u, 0x9F27u, 0x01u, 29, "dec_stage4_boss_state_and_hp", b0_dec_stage4_boss_state_and_hp },
     { 0, 0x9F28u, 0x9F69u, 0x01u, 95, "update_stage4_space_entity_hp_and_call_handlers", b0_update_stage4_space_entity_hp_and_call_handlers },
-    { 0, 0x9F6Au, 0x9F71u, 0x01u, 17, "sub_9f6a", b0_sub_9f6a },
-    { 0, 0x9F72u, 0x9FA4u, 0x01u, 64, "loc_9f72", b0_loc_9f72 },
-    { 0, 0x9FA5u, 0xA015u, 0x33u, 169, "sub_9fa5", b0_sub_9fa5 },
-    { 0, 0xA016u, 0xA028u, 0x01u, 27, "loc_a016", b0_loc_a016 },
-    { 0, 0xA029u, 0xA04Au, 0x31u, 49, "loc_a029", b0_loc_a029 },
-    { 0, 0xA04Bu, 0xA04Bu, 0x33u, 6, "sub_a04b", b0_sub_a04b },
-    { 0, 0xA056u, 0xA1ACu, 0x01u, 478, "sub_a056", b0_sub_a056 },
-    { 0, 0xA1ADu, 0xA1AFu, 0x01u, 6, "sub_a1ad", b0_sub_a1ad },
-    { 0, 0xA1B0u, 0xA1B2u, 0x01u, 6, "loc_a1b0", b0_loc_a1b0 },
-    { 0, 0xA1B3u, 0xA2DBu, 0x01u, 411, "loc_a1b3", b0_loc_a1b3 },
+    { 0, 0x9F6Au, 0x9F71u, 0x01u, 17, "far_call_b5_and_restore_cur_slot_x", b0_far_call_b5_and_restore_cur_slot_x },
+    { 0, 0x9F72u, 0x9FA4u, 0x01u, 64, "update_stage4_boss_attack_pattern", b0_update_stage4_boss_attack_pattern },
+    { 0, 0x9FA5u, 0xA015u, 0x33u, 169, "spawn_stage4_homing_or_spread_shot", b0_spawn_stage4_homing_or_spread_shot },
+    { 0, 0xA016u, 0xA028u, 0x01u, 27, "prepare_stage4_spread_shot_spawn", b0_prepare_stage4_spread_shot_spawn },
+    { 0, 0xA029u, 0xA04Au, 0x31u, 49, "init_stage4_projectile_type24", b0_init_stage4_projectile_type24 },
+    { 0, 0xA04Bu, 0xA04Bu, 0x33u, 6, "stage4_projectile_noop_rts", b0_stage4_projectile_noop_rts },
+    { 0, 0xA056u, 0xA1ACu, 0x01u, 478, "update_stage4_or_stage5_boss_ai", b0_update_stage4_or_stage5_boss_ai },
+    { 0, 0xA1ADu, 0xA1AFu, 0x01u, 6, "jump_stage4_boss_retreat_a32d", b0_jump_stage4_boss_retreat_a32d },
+    { 0, 0xA1B0u, 0xA1B2u, 0x01u, 6, "jump_stage4_boss_chase_a345", b0_jump_stage4_boss_chase_a345 },
+    { 0, 0xA1B3u, 0xA2DBu, 0x01u, 411, "update_stage4_boss_core_attack_ai", b0_update_stage4_boss_core_attack_ai },
     { 0, 0xA2E8u, 0xA368u, 0x01u, 191, "update_stage4_space_entity_state_and_scroll_gate", b0_update_stage4_space_entity_state_and_scroll_gate },
     { 0, 0xA369u, 0xA376u, 0x01u, 19, "shake_entity_x_stage4", b0_shake_entity_x_stage4 },
-    { 0, 0xA377u, 0xA3BBu, 0x01u, 100, "loc_a377", b0_loc_a377 },
-    { 0, 0xA3BCu, 0xA3BEu, 0x00u, 6, "loc_a3bc", NULL },
-    { 0, 0xA3BFu, 0xA3C1u, 0x01u, 6, "sub_a3bf", b0_sub_a3bf },
-    { 0, 0xA3C2u, 0xA3C8u, 0x01u, 8, "loc_a3c2", b0_loc_a3c2 },
-    { 0, 0xA3C9u, 0xA3CAu, 0x00u, 6, "loc_a3c9", NULL },
+    { 0, 0xA377u, 0xA3BBu, 0x01u, 100, "update_stage4_boss_random_strafe", b0_update_stage4_boss_random_strafe },
+    { 0, 0xA3BCu, 0xA3BEu, 0x09u, 6, "store_clamped_stage4_boss_x", b0_store_clamped_stage4_boss_x },
+    { 0, 0xA3BFu, 0xA3C1u, 0x01u, 6, "jump_stage4_boss_update_a128", b0_jump_stage4_boss_update_a128 },
+    { 0, 0xA3C2u, 0xA3C8u, 0x01u, 8, "check_stage4_boss_min_x_b0", b0_check_stage4_boss_min_x_b0 },
+    { 0, 0xA3C9u, 0xA3CAu, 0x09u, 6, "branch_store_clamped_stage4_boss_x", b0_loc_a3c9 },
     { 0, 0xA3CBu, 0xA3E7u, 0x31u, 46, "update_entity_move_dir_and_increment_direction", b0_update_entity_move_dir_and_increment_direction },
     { 0, 0xA3E8u, 0xA3F7u, 0x21u, 31, "increment_stage_timer_and_wrap", b0_increment_stage_timer_and_wrap },
     { 0, 0xA3F8u, 0xA40Fu, 0x21u, 40, "update_enemy_death_or_stun_timer", b0_update_enemy_death_or_stun_timer },
     { 0, 0xA410u, 0xA421u, 0x21u, 28, "increment_entity_collision_buffer", b0_increment_entity_collision_buffer },
-    { 0, 0xA422u, 0xA422u, 0x00u, 6, "rts_enemy_death_done", NULL },
+    { 0, 0xA422u, 0xA422u, 0x29u, 6, "rts_enemy_death_done", b0_rts_enemy_death_done },
     { 0, 0xA423u, 0xA42Eu, 0x21u, 26, "check_enemy_hit_sound_trigger", b0_check_enemy_hit_sound_trigger },
     { 0, 0xA42Fu, 0xA470u, 0x21u, 95, "update_entity_speed_and_call_hit_death", b0_update_entity_speed_and_call_hit_death },
     { 0, 0xA471u, 0xA472u, 0x00u, 8, "pop_caller_and_run_entity_anim", NULL },
@@ -1310,10 +1355,10 @@ const M15RoutInfo m15_routs[] = {
     { 0, 0xA4F8u, 0xA55Du, 0x31u, 131, "update_entity_move_dir_and_speed", b0_update_entity_move_dir_and_speed },
     { 0, 0xA55Eu, 0xA5A4u, 0x01u, 102, "update_stage1_ship_entity_z_and_flags", b0_update_stage1_ship_entity_z_and_flags },
     { 0, 0xA5A5u, 0xA5ACu, 0x31u, 11, "update_enemy_knockback_frame", b0_update_enemy_knockback_frame },
-    { 0, 0xA5ADu, 0xA5AFu, 0x00u, 6, "jmp_update_grabbed_enemy_pos", NULL },
+    { 0, 0xA5ADu, 0xA5AFu, 0x09u, 6, "jmp_update_grabbed_enemy_pos", b0_jmp_update_grabbed_enemy_pos },
     { 0, 0xA5B0u, 0xA5EDu, 0x33u, 91, "check_enemy_target_player_switch", b0_check_enemy_target_player_switch },
     { 0, 0xA5EEu, 0xA6CFu, 0x29u, 292, "update_beatemup_enemy_ai", b0_loc_a5ee },
-    { 0, 0xA6D0u, 0xA6D1u, 0x00u, 6, "loc_a6d0", NULL },
+    { 0, 0xA6D0u, 0xA6D1u, 0x00u, 6, "branch_skip_enemy_grapple_damage", NULL },
     { 0, 0xA6D2u, 0xA701u, 0x33u, 66, "update_entity_move_dir_and_call_facing", b0_update_entity_move_dir_and_call_facing },
     { 0, 0xA702u, 0xA705u, 0x33u, 11, "set_entity_sprite_frame", b0_set_entity_sprite_frame },
     { 0, 0xA706u, 0xA719u, 0x31u, 30, "check_enemy_target_in_attack_range", b0_check_enemy_target_in_attack_range },
@@ -1327,19 +1372,19 @@ const M15RoutInfo m15_routs[] = {
     { 0, 0xA9CBu, 0xAA04u, 0x29u, 81, "update_player_entity_main", b0_loc_a9cb },
     { 0, 0xAA0Eu, 0xAA2Au, 0x33u, 47, "calc_entity_z_height_and_apply_offset", b0_calc_entity_z_height_and_apply_offset },
     { 0, 0xAA2Bu, 0xAB01u, 0x29u, 279, "update_player_z_and_stage_router", b0_loc_aa2b },
-    { 0, 0xAB02u, 0xAB19u, 0x00u, 31, "loc_ab02", NULL },
+    { 0, 0xAB02u, 0xAB19u, 0x00u, 31, "clamp_player_z_on_ledge_ab02", NULL },
     { 0, 0xAB1Au, 0xABB1u, 0x01u, 204, "update_ship_entity_state_and_input", b0_update_ship_entity_state_and_input },
-    { 0, 0xABB2u, 0xABB9u, 0x01u, 11, "sub_abb2", b0_sub_abb2 },
+    { 0, 0xABB2u, 0xABB9u, 0x01u, 11, "clear_player_flag_bit4_and_step_abfa", b0_clear_player_flag_bit4_and_step_abfa },
     { 0, 0xABBAu, 0xAC8Fu, 0x29u, 282, "update_player_action_and_platform_router", b0_loc_abba },
-    { 0, 0xAC92u, 0xAD6Eu, 0x01u, 286, "sub_ac92", b0_sub_ac92 },
+    { 0, 0xAC92u, 0xAD6Eu, 0x01u, 286, "update_player_accel_decel_and_turn", b0_update_player_accel_decel_and_turn },
     { 0, 0xAD6Fu, 0xAD7Bu, 0x29u, 17, "update_player_ground_combat_dispatch", b0_loc_ad6f },
-    { 0, 0xAD7Cu, 0xAD8Fu, 0x31u, 22, "sub_ad7c", b0_sub_ad7c },
+    { 0, 0xAD7Cu, 0xAD8Fu, 0x31u, 22, "apply_player_jump_vel_from_flag_4b2", b0_apply_player_jump_vel_from_flag_4b2 },
     { 0, 0xAD90u, 0xAD92u, 0x01u, 6, "jmp_player_air_or_hurt_handler", b0_jmp_player_air_or_hurt_handler },
     { 0, 0xAD93u, 0xADACu, 0x01u, 35, "update_player_hurt_or_knockback", b0_update_player_hurt_or_knockback },
     { 0, 0xADADu, 0xADB9u, 0x01u, 14, "select_player_boss_hurt_anim_speed", b0_select_player_boss_hurt_anim_speed },
     { 0, 0xADBAu, 0xAE14u, 0x01u, 127, "update_player_boss_platform_hurt_state", b0_update_player_boss_platform_hurt_state },
-    { 0, 0xAE15u, 0xAE23u, 0x21u, 17, "loc_ae15", b0_loc_ae15 },
-    { 0, 0xAE24u, 0xAE26u, 0x31u, 6, "sub_ae24", b0_sub_ae24 },
+    { 0, 0xAE15u, 0xAE23u, 0x21u, 17, "select_player_boss_hurt_blink_frame", b0_select_player_boss_hurt_blink_frame },
+    { 0, 0xAE24u, 0xAE26u, 0x31u, 6, "jump_player_combat_finish_b003", b0_jump_player_combat_finish_b003 },
     { 0, 0xAE29u, 0xAE31u, 0x01u, 18, "apply_player_floor_and_speed_after_hurt", b0_apply_player_floor_and_speed_after_hurt },
     { 0, 0xAE32u, 0xAEEDu, 0x21u, 265, "update_player_airborne_physics_and_fall", b0_update_player_airborne_physics_and_fall },
     { 0, 0xAF02u, 0xB008u, 0x21u, 365, "update_entity_state_and_movement", b0_update_entity_state_and_movement },
@@ -1347,30 +1392,30 @@ const M15RoutInfo m15_routs[] = {
     { 0, 0xB00Cu, 0xB036u, 0x33u, 67, "init_ship_entity_state", b0_init_ship_entity_state },
     { 0, 0xB037u, 0xB07Bu, 0x01u, 95, "check_entity_state_and_call_hit_response", b0_check_entity_state_and_call_hit_response },
     { 0, 0xB080u, 0xB165u, 0x01u, 320, "handle_player_hit_response", b0_handle_player_hit_response },
-    { 0, 0xB166u, 0xB170u, 0x33u, 21, "sub_b166", b0_sub_b166 },
-    { 0, 0xB171u, 0xB1A0u, 0x31u, 63, "loc_b171", b0_loc_b171 },
+    { 0, 0xB166u, 0xB170u, 0x33u, 21, "store_ent_3e0_and_get_grapple_target", b0_store_ent_3e0_and_get_grapple_target },
+    { 0, 0xB171u, 0xB1A0u, 0x31u, 63, "lift_grappled_enemy_and_start_throw", b0_lift_grappled_enemy_and_start_throw },
     { 0, 0xB1A1u, 0xB1B3u, 0x31u, 24, "start_player_grapple_type1d_enemy", b0_start_player_grapple_type1d_enemy },
     { 0, 0xB1B4u, 0xB1C1u, 0x31u, 17, "start_player_grapple_type57_enemy", b0_start_player_grapple_type57_enemy },
-    { 0, 0xB1C2u, 0xB1D9u, 0x31u, 28, "loc_b1c2", b0_loc_b1c2 },
-    { 0, 0xB1DAu, 0xB1F8u, 0x31u, 43, "loc_b1da", b0_loc_b1da },
+    { 0, 0xB1C2u, 0xB1D9u, 0x31u, 28, "select_grapple_knee_or_throw_action", b0_select_grapple_knee_or_throw_action },
+    { 0, 0xB1DAu, 0xB1F8u, 0x31u, 43, "apply_grapple_damage_and_pick_anim", b0_apply_grapple_damage_and_pick_anim },
     { 0, 0xB1F9u, 0xB209u, 0x31u, 29, "start_player_grapple_move", b0_start_player_grapple_move },
-    { 0, 0xB20Au, 0xB236u, 0x31u, 58, "loc_b20a", b0_loc_b20a },
-    { 0, 0xB237u, 0xB23Eu, 0x31u, 8, "loc_b237", b0_loc_b237 },
-    { 0, 0xB23Fu, 0xB241u, 0x31u, 6, "sub_b23f", b0_sub_b23f },
+    { 0, 0xB20Au, 0xB236u, 0x31u, 58, "execute_grapple_strike_or_finisher", b0_execute_grapple_strike_or_finisher },
+    { 0, 0xB237u, 0xB23Eu, 0x31u, 8, "select_grapple_action_18_or_16", b0_select_grapple_action_18_or_16 },
+    { 0, 0xB23Fu, 0xB241u, 0x31u, 6, "jump_select_grapple_knee_or_throw", b0_jump_select_grapple_knee_or_throw },
     { 0, 0xB242u, 0xB271u, 0x31u, 56, "dispatch_player_grapple_action", b0_dispatch_player_grapple_action },
     { 0, 0xB272u, 0xB28Bu, 0x31u, 43, "init_stage1_ship_entity", b0_init_stage1_ship_entity },
     { 0, 0xB28Cu, 0xB290u, 0x31u, 6, "start_player_throw_e8_anim", b0_start_player_throw_e8_anim },
-    { 0, 0xB291u, 0xB304u, 0x29u, 142, "loc_b291", b0_loc_b291 },
+    { 0, 0xB291u, 0xB304u, 0x29u, 142, "handle_player_attack_button_b_press", b0_loc_b291 },
     { 0, 0xB305u, 0xB307u, 0x31u, 6, "jmp_player_check_grapple_or_attack", b0_jmp_player_check_grapple_or_attack },
     { 0, 0xB308u, 0xB331u, 0x21u, 58, "init_stage3_shaft_entity_state_and_flags", b0_init_stage3_shaft_entity_state_and_flags },
-    { 0, 0xB332u, 0xB334u, 0x31u, 6, "sub_b332", b0_sub_b332 },
-    { 0, 0xB335u, 0xB337u, 0x00u, 6, "sub_b335", NULL },
-    { 0, 0xB338u, 0xB371u, 0x01u, 71, "loc_b338", b0_loc_b338 },
-    { 0, 0xB372u, 0xB374u, 0x00u, 6, "loc_b372", NULL },
+    { 0, 0xB332u, 0xB334u, 0x31u, 6, "jump_dispatch_player_grapple_action", b0_jump_dispatch_player_grapple_action },
+    { 0, 0xB335u, 0xB337u, 0x29u, 6, "jump_player_pickup_check_b38c", b0_sub_b335 },
+    { 0, 0xB338u, 0xB371u, 0x01u, 71, "check_player_grapple_or_pickup_target", b0_check_player_grapple_or_pickup_target },
+    { 0, 0xB372u, 0xB374u, 0x29u, 6, "jump_lift_grappled_enemy_b171", b0_loc_b372 },
     { 0, 0xB375u, 0xB397u, 0x31u, 44, "select_player_weapon_or_melee_frame", b0_select_player_weapon_or_melee_frame },
     { 0, 0xB398u, 0xB3E6u, 0x01u, 93, "update_stage3_shaft_entity_move_dir_and_state", b0_update_stage3_shaft_entity_move_dir_and_state },
-    { 0, 0xB3E9u, 0xB447u, 0x21u, 114, "loc_b3e9", b0_loc_b3e9 },
-    { 0, 0xB448u, 0xB45Eu, 0x31u, 29, "loc_b448", b0_loc_b448 },
+    { 0, 0xB3E9u, 0xB447u, 0x21u, 114, "scan_nearby_enemy_for_player_grapple", b0_scan_nearby_enemy_for_player_grapple },
+    { 0, 0xB448u, 0xB45Eu, 0x31u, 29, "check_grapple_x_alignment_and_table", b0_check_grapple_x_alignment_and_table },
     { 0, 0xB465u, 0xB482u, 0x31u, 34, "select_player_type50_or_ground_attack", b0_select_player_type50_or_ground_attack },
     { 0, 0xB483u, 0xB485u, 0x31u, 6, "jmp_start_player_grapple_type57", b0_jmp_start_player_grapple_type57 },
     { 0, 0xB486u, 0xB48Au, 0x31u, 6, "select_player_type57_grapple_or_knee", b0_select_player_type57_grapple_or_knee },
@@ -1385,52 +1430,52 @@ const M15RoutInfo m15_routs[] = {
     { 0, 0xB52Cu, 0xB553u, 0x21u, 60, "check_entity_state_and_handle_player_1_input", b0_check_entity_state_and_handle_player_1_input },
     { 0, 0xB554u, 0xB565u, 0x31u, 19, "start_player_pickup_or_throw_anim", b0_start_player_pickup_or_throw_anim },
     { 0, 0xB566u, 0xB5D4u, 0x21u, 131, "select_player_pickup_or_melee_attack", b0_select_player_pickup_or_melee_attack },
-    { 0, 0xB5D5u, 0xB5DFu, 0x21u, 13, "loc_b5d5", b0_loc_b5d5 },
+    { 0, 0xB5D5u, 0xB5DFu, 0x21u, 13, "check_player_grounded_for_jump_or_run", b0_check_player_grounded_for_jump_or_run },
     { 0, 0xB5E0u, 0xB7B8u, 0x21u, 619, "update_player_movement_and_jump", b0_update_player_movement_and_jump },
     { 0, 0xB7B9u, 0xB7CEu, 0x33u, 36, "init_player_jump_velocity", b0_init_player_jump_velocity },
     { 0, 0xB7CFu, 0xB8F6u, 0x21u, 412, "update_player_airborne_and_landing", b0_update_player_airborne_and_landing },
-    { 0, 0xB8F7u, 0xB8F7u, 0x00u, 6, "loc_b8f7", NULL },
+    { 0, 0xB8F7u, 0xB8F7u, 0x29u, 6, "player_airborne_noop_rts", b0_loc_b8f7 },
     { 0, 0xB8F8u, 0xB961u, 0x21u, 132, "select_player_action_sprite_frame", b0_select_player_action_sprite_frame },
     { 0, 0xB962u, 0xB975u, 0x31u, 25, "select_player_walk_frame_from_x", b0_select_player_walk_frame_from_x },
     { 0, 0xB976u, 0xB9CBu, 0x31u, 102, "select_player_jump_or_crouch_frame", b0_select_player_jump_or_crouch_frame },
-    { 0, 0xB9CEu, 0xB9D0u, 0x31u, 6, "sub_b9ce", b0_sub_b9ce },
-    { 0, 0xB9D1u, 0xB9D3u, 0x31u, 6, "sub_b9d1", b0_sub_b9d1 },
+    { 0, 0xB9CEu, 0xB9D0u, 0x31u, 6, "jump_player_idle_anim_eeda", b0_jump_player_idle_anim_eeda },
+    { 0, 0xB9D1u, 0xB9D3u, 0x31u, 6, "jump_player_walk_anim_eec6", b0_jump_player_walk_anim_eec6 },
     { 0, 0xB9D4u, 0xBA42u, 0x31u, 154, "select_player_walk_cycle_frame", b0_select_player_walk_cycle_frame },
-    { 0, 0xBA43u, 0xBA4Fu, 0x21u, 27, "sub_ba43", b0_sub_ba43 },
-    { 0, 0xBA50u, 0xBA52u, 0x21u, 6, "sub_ba50", b0_sub_ba50 },
-    { 0, 0xBA53u, 0xBA6Fu, 0x01u, 46, "loc_ba53", b0_loc_ba53 },
-    { 0, 0xBA70u, 0xBA77u, 0x33u, 11, "sub_ba70", b0_sub_ba70 },
-    { 0, 0xBA78u, 0xBA81u, 0x01u, 14, "loc_ba78", b0_loc_ba78 },
-    { 0, 0xBA82u, 0xBA9Bu, 0x01u, 37, "loc_ba82", b0_loc_ba82 },
-    { 0, 0xBA9Cu, 0xBA9Cu, 0x33u, 6, "sub_ba9c", b0_sub_ba9c },
+    { 0, 0xBA43u, 0xBA4Fu, 0x21u, 27, "play_footstep_sfx_e6_if_moving", b0_play_footstep_sfx_e6_if_moving },
+    { 0, 0xBA50u, 0xBA52u, 0x21u, 6, "despawn_entity_ba50", b0_despawn_entity_ba50 },
+    { 0, 0xBA53u, 0xBA6Fu, 0x01u, 46, "update_falling_hazard_and_anim_30", b0_update_falling_hazard_and_anim_30 },
+    { 0, 0xBA70u, 0xBA77u, 0x33u, 11, "toggle_hazard_flag_and_set_frame_39", b0_toggle_hazard_flag_and_set_frame_39 },
+    { 0, 0xBA78u, 0xBA81u, 0x01u, 14, "check_hazard_speed_ff_trigger", b0_check_hazard_speed_ff_trigger },
+    { 0, 0xBA82u, 0xBA9Bu, 0x01u, 37, "attach_hazard_to_target_entity", b0_attach_hazard_to_target_entity },
+    { 0, 0xBA9Cu, 0xBA9Cu, 0x33u, 6, "hazard_attach_noop_rts", b0_hazard_attach_noop_rts },
     { 0, 0xBA9Du, 0xBAA6u, 0x31u, 11, "check_stage3_shaft_entity_flag_and_call_handler", b0_check_stage3_shaft_entity_flag_and_call_handler },
     { 0, 0xBAA7u, 0xBACAu, 0x01u, 55, "update_stage3_shaft_camera_check", b0_update_stage3_shaft_camera_check },
-    { 0, 0xBACBu, 0xBAF4u, 0x01u, 55, "loc_bacb", b0_loc_bacb },
+    { 0, 0xBACBu, 0xBAF4u, 0x01u, 55, "update_hanging_hazard_timer_and_frame", b0_update_hanging_hazard_timer_and_frame },
     { 0, 0xBAF5u, 0xBB04u, 0x33u, 23, "set_entity_left_hit_flag_and_call_handler", b0_set_entity_left_hit_flag_and_call_handler },
     { 0, 0xBB05u, 0xBB28u, 0x01u, 62, "update_stage3_shaft_entity_speed_and_state", b0_update_stage3_shaft_entity_speed_and_state },
     { 0, 0xBB29u, 0xBB40u, 0x01u, 39, "update_stage3_shaft_entity_y_velocity_and_speed", b0_update_stage3_shaft_entity_y_velocity_and_speed },
-    { 0, 0xBB45u, 0xBB85u, 0x01u, 98, "loc_bb45", b0_loc_bb45 },
-    { 0, 0xBB86u, 0xBB8Du, 0x21u, 11, "loc_bb86", b0_loc_bb86 },
+    { 0, 0xBB45u, 0xBB85u, 0x01u, 98, "trigger_boss_lunge_after_charge_50", b0_trigger_boss_lunge_after_charge_50 },
+    { 0, 0xBB86u, 0xBB8Du, 0x21u, 11, "set_boss_lunge_anim_script_03", b0_set_boss_lunge_anim_script_03 },
     { 0, 0xBB8Eu, 0xBBE8u, 0x01u, 132, "update_stage3_shaft_entity_z_and_speed", b0_update_stage3_shaft_entity_z_and_speed },
     { 0, 0xBBE9u, 0xBBECu, 0x31u, 6, "check_stage3_shaft_z_flag_and_call_handler", b0_check_stage3_shaft_z_flag_and_call_handler },
     { 0, 0xBBEDu, 0xBBFAu, 0x33u, 28, "decrement_entity_z_and_fall_threshold", b0_decrement_entity_z_and_fall_threshold },
-    { 0, 0xBBFBu, 0xBC13u, 0x31u, 39, "sub_bbfb", b0_sub_bbfb },
+    { 0, 0xBBFBu, 0xBC13u, 0x31u, 39, "oscillate_entity_vel_y_wave", b0_oscillate_entity_vel_y_wave },
     { 0, 0xBC14u, 0xBC18u, 0x31u, 6, "check_stage2_ship_entity_flag_and_call_handler", b0_check_stage2_ship_entity_flag_and_call_handler },
-    { 0, 0xBC19u, 0xBC25u, 0x31u, 14, "unknown_bc19", b0_unknown_bc19 },
+    { 0, 0xBC19u, 0xBC25u, 0x31u, 14, "apply_vertical_vel_dc_or_24_by_carry", b0_apply_vertical_vel_dc_or_24_by_carry },
     { 0, 0xBC26u, 0xBC8Cu, 0x31u, 159, "update_stage1_ship_entity_flags_and_handlers", b0_update_stage1_ship_entity_flags_and_handlers },
-    { 0, 0xBCF5u, 0xBD39u, 0x01u, 108, "loc_bcf5", b0_loc_bcf5 },
+    { 0, 0xBCF5u, 0xBD39u, 0x01u, 108, "update_arena_boss_walk_and_script", b0_update_arena_boss_walk_and_script },
     { 0, 0xBDA0u, 0xBDB2u, 0x01u, 26, "handle_player_action_state", b0_handle_player_action_state },
-    { 0, 0xBDB3u, 0xBDC8u, 0x21u, 31, "loc_bdb3", b0_loc_bdb3 },
-    { 0, 0xBDC9u, 0xBDF5u, 0x21u, 65, "loc_bdc9", b0_loc_bdc9 },
+    { 0, 0xBDB3u, 0xBDC8u, 0x21u, 31, "flip_entity_flags_from_table_bd5a", b0_flip_entity_flags_from_table_bd5a },
+    { 0, 0xBDC9u, 0xBDF5u, 0x21u, 65, "shake_and_elevate_carried_target_z", b0_shake_and_elevate_carried_target_z },
     { 0, 0xBDF6u, 0xBE70u, 0x21u, 175, "update_stage1_ship_entity_state_and_flags", b0_update_stage1_ship_entity_state_and_flags },
     { 0, 0xBE71u, 0xBE7Fu, 0x29u, 22, "reset_stage1_ship_entity_timer_and_state", b0_loc_be71 },
     { 0, 0xBE9Bu, 0xBEADu, 0x21u, 24, "set_entity_facing_dir_and_call_handler", b0_set_entity_facing_dir_and_call_handler },
     { 0, 0xBEAEu, 0xBF3Au, 0x01u, 207, "handle_player_action_state_and_entity_logic", b0_handle_player_action_state_and_entity_logic },
-    { 0, 0xBF3Bu, 0xBF40u, 0x33u, 13, "sub_bf3b", b0_sub_bf3b },
-    { 0, 0xBF41u, 0xBF6Cu, 0x01u, 68, "sub_bf41", b0_sub_bf41 },
+    { 0, 0xBF3Bu, 0xBF40u, 0x33u, 13, "clear_entity_height", b0_clear_entity_height },
+    { 0, 0xBF41u, 0xBF6Cu, 0x01u, 68, "update_boss_dash_and_transition_anim", b0_update_boss_dash_and_transition_anim },
     { 0, 0xBF6Du, 0xBFBEu, 0x01u, 123, "update_entity_xy_and_call_handler", b0_update_entity_xy_and_call_handler },
-    { 0, 0xBFBFu, 0xBFC5u, 0x01u, 7, "sub_bfbf", b0_sub_bfbf },
-    { 0, 0xBFC6u, 0xBFC7u, 0x00u, 6, "sub_bfc6", NULL },
+    { 0, 0xBFBFu, 0xBFC5u, 0x01u, 7, "play_sfx_57_slot12", b0_play_sfx_57_slot12 },
+    { 0, 0xBFC6u, 0xBFC7u, 0x29u, 6, "set_entity_state_facing_f0", b0_sub_bfc6 },
     { 0, 0xBFC8u, 0xBFDAu, 0x33u, 35, "set_entity_state_and_facing", b0_set_entity_state_and_facing },
     { 0, 0xBFDBu, 0xC040u, 0x33u, 159, "calc_entity_z_diff_and_set_vel_y", b0_calc_entity_z_diff_and_set_vel_y },
     { 0, 0xC041u, 0xC04Cu, 0x33u, 30, "mul8_ya_hi_to_1b", b0_mul8_ya_hi_to_1b },
@@ -1444,330 +1489,330 @@ const M15RoutInfo m15_routs[] = {
     { 0, 0xC1ABu, 0xC1C2u, 0x21u, 39, "decrement_entity_x_and_call_state_handler", b0_decrement_entity_x_and_call_state_handler },
     { 0, 0xC1C3u, 0xC1D3u, 0x01u, 21, "handle_stage3_shaft_entity_state", b0_handle_stage3_shaft_entity_state },
     { 0, 0xC1D4u, 0xC25Du, 0x01u, 208, "update_stage3_shaft_entity_z_x_diff_and_move_dir", b0_update_stage3_shaft_entity_z_x_diff_and_move_dir },
-    { 0, 0xC25Eu, 0xC265u, 0x21u, 11, "loc_c25e", b0_loc_c25e },
+    { 0, 0xC25Eu, 0xC265u, 0x21u, 11, "play_sfx_9b_and_despawn_entity", b0_play_sfx_9b_and_despawn_entity },
     { 0, 0xC266u, 0xC2C2u, 0x21u, 140, "update_stage3_shaft_entity_state_and_timer", b0_update_stage3_shaft_entity_state_and_timer },
     { 0, 0xC2C3u, 0xC2D4u, 0x21u, 31, "increment_stage3_shaft_entity_x_threshold", b0_increment_stage3_shaft_entity_x_threshold },
     { 0, 0xC2D5u, 0xC312u, 0x01u, 94, "update_stage3_shaft_entity_x_and_flags", b0_update_stage3_shaft_entity_x_and_flags },
-    { 0, 0xC313u, 0xC317u, 0x01u, 8, "loc_c313", b0_loc_c313 },
-    { 0, 0xC318u, 0xC328u, 0x31u, 23, "loc_c318", b0_loc_c318 },
-    { 0, 0xC329u, 0xC329u, 0x33u, 6, "sub_c329", b0_sub_c329 },
-    { 0, 0xC32Au, 0xC35Bu, 0x01u, 77, "loc_c32a", b0_loc_c32a },
-    { 0, 0xC35Cu, 0xC35Eu, 0x21u, 6, "sub_c35c", b0_sub_c35c },
-    { 0, 0xC35Fu, 0xC36Du, 0x33u, 26, "sub_c35f", b0_sub_c35f },
-    { 0, 0xC36Eu, 0xC381u, 0x01u, 25, "loc_c36e", b0_loc_c36e },
-    { 0, 0xC382u, 0xC384u, 0x00u, 6, "loc_c382", NULL },
-    { 0, 0xC385u, 0xC3A0u, 0x21u, 40, "loc_c385", b0_loc_c385 },
-    { 0, 0xC3A1u, 0xC3C3u, 0x01u, 55, "loc_c3a1", b0_loc_c3a1 },
-    { 0, 0xC3C4u, 0xC3CEu, 0x31u, 17, "loc_c3c4", b0_loc_c3c4 },
-    { 0, 0xC3D4u, 0xC3EDu, 0x33u, 41, "sub_c3d4", b0_sub_c3d4 },
-    { 0, 0xC3EEu, 0xC407u, 0x01u, 34, "loc_c3ee", b0_loc_c3ee },
-    { 0, 0xC408u, 0xC409u, 0x00u, 6, "loc_c408", NULL },
-    { 0, 0xC40Au, 0xC425u, 0x01u, 39, "sub_c40a", b0_sub_c40a },
-    { 0, 0xC426u, 0xC428u, 0x00u, 6, "sub_c426", NULL },
-    { 0, 0xC429u, 0xC434u, 0x33u, 14, "sub_c429", b0_sub_c429 },
-    { 0, 0xC435u, 0xC43Au, 0x01u, 9, "sub_c435", b0_sub_c435 },
-    { 0, 0xC43Bu, 0xC45Eu, 0x01u, 45, "loc_c43b", b0_loc_c43b },
-    { 0, 0xC45Fu, 0xC463u, 0x01u, 7, "loc_c45f", b0_loc_c45f },
-    { 0, 0xC464u, 0xC478u, 0x01u, 29, "sub_c464", b0_sub_c464 },
-    { 0, 0xC479u, 0xC487u, 0x31u, 19, "sub_c479", b0_sub_c479 },
-    { 0, 0xC488u, 0xC4B2u, 0x01u, 64, "loc_c488", b0_loc_c488 },
-    { 0, 0xC4B3u, 0xC4C6u, 0x01u, 24, "loc_c4b3", b0_loc_c4b3 },
+    { 0, 0xC313u, 0xC317u, 0x01u, 8, "check_hazard_hit_on_player_c313", b0_check_hazard_hit_on_player_c313 },
+    { 0, 0xC318u, 0xC328u, 0x31u, 23, "apply_hazard_hit_damage_20", b0_apply_hazard_hit_damage_20 },
+    { 0, 0xC329u, 0xC329u, 0x33u, 6, "hazard_hit_noop_rts", b0_hazard_hit_noop_rts },
+    { 0, 0xC32Au, 0xC35Bu, 0x01u, 77, "update_stage3_or_stage4_projectile", b0_update_stage3_or_stage4_projectile },
+    { 0, 0xC35Cu, 0xC35Eu, 0x21u, 6, "despawn_projectile_c35c", b0_despawn_projectile_c35c },
+    { 0, 0xC35Fu, 0xC36Du, 0x33u, 26, "check_entity_offscreen_or_frame_zero", b0_check_entity_offscreen_or_frame_zero },
+    { 0, 0xC36Eu, 0xC381u, 0x21u, 25, "check_spawner_counter_48_68_b0", b0_check_spawner_counter_48_68_b0 },
+    { 0, 0xC382u, 0xC384u, 0x29u, 6, "reset_spawner_counter_4df", b0_loc_c382 },
+    { 0, 0xC385u, 0xC3A0u, 0x21u, 40, "spawn_falling_bomb_type21", b0_spawn_falling_bomb_type21 },
+    { 0, 0xC3A1u, 0xC3C3u, 0x01u, 55, "update_homing_hazard_or_spark_c3a1", b0_update_homing_hazard_or_spark_c3a1 },
+    { 0, 0xC3C4u, 0xC3CEu, 0x31u, 17, "apply_upward_bounce_fc_and_move", b0_apply_upward_bounce_fc_and_move },
+    { 0, 0xC3D4u, 0xC3EDu, 0x33u, 41, "reflect_entity_move_dir_on_wall", b0_reflect_entity_move_dir_on_wall },
+    { 0, 0xC3EEu, 0xC407u, 0x01u, 34, "update_exploding_mine_frame_5c", b0_update_exploding_mine_frame_5c },
+    { 0, 0xC408u, 0xC409u, 0x09u, 6, "set_mine_burst_start_angle_20", b0_loc_c408 },
+    { 0, 0xC40Au, 0xC425u, 0x01u, 39, "spawn_4way_mine_shrapnel_and_despawn", b0_spawn_4way_mine_shrapnel_and_despawn },
+    { 0, 0xC426u, 0xC428u, 0x29u, 6, "jump_spawn_explosion_c7f1", b0_sub_c426 },
+    { 0, 0xC429u, 0xC434u, 0x33u, 14, "init_explosion_state_30", b0_init_explosion_state_30 },
+    { 0, 0xC435u, 0xC43Au, 0x01u, 9, "reflect_dir_and_continue_c4cf", b0_reflect_dir_and_continue_c4cf },
+    { 0, 0xC43Bu, 0xC45Eu, 0x01u, 45, "tick_stage4_mine_countdown_timer", b0_tick_stage4_mine_countdown_timer },
+    { 0, 0xC45Fu, 0xC463u, 0x01u, 7, "store_mine_palette_flash_flags", b0_store_mine_palette_flash_flags },
+    { 0, 0xC464u, 0xC478u, 0x01u, 29, "check_mine_detonate_or_move", b0_check_mine_detonate_or_move },
+    { 0, 0xC479u, 0xC487u, 0x31u, 19, "lock_scroll_32_and_move_entity", b0_lock_scroll_32_and_move_entity },
+    { 0, 0xC488u, 0xC4B2u, 0x01u, 64, "update_stage4_spinner_frame_and_dir", b0_update_stage4_spinner_frame_and_dir },
+    { 0, 0xC4B3u, 0xC4C6u, 0x01u, 24, "check_stage4_entity_in_bounds_or_despawn", b0_check_stage4_entity_in_bounds_or_despawn },
     { 0, 0xC4C7u, 0xC592u, 0x01u, 293, "update_stage4_space_enemy_and_laser_hit", b0_update_stage4_space_enemy_and_laser_hit },
-    { 0, 0xC593u, 0xC5A0u, 0x33u, 25, "sub_c593", b0_sub_c593 },
-    { 0, 0xC5A1u, 0xC63Fu, 0x01u, 240, "sub_c5a1", b0_sub_c5a1 },
-    { 0, 0xC640u, 0xC645u, 0x31u, 7, "sub_c640", b0_sub_c640 },
+    { 0, 0xC593u, 0xC5A0u, 0x33u, 25, "init_stage4_boss_tail_segment", b0_init_stage4_boss_tail_segment },
+    { 0, 0xC5A1u, 0xC63Fu, 0x01u, 240, "update_stage4_asteroid_or_drone_ai", b0_update_stage4_asteroid_or_drone_ai },
+    { 0, 0xC640u, 0xC645u, 0x31u, 7, "prep_stage4_shot_speed_f0", b0_prep_stage4_shot_speed_f0 },
     { 0, 0xC646u, 0xC676u, 0x31u, 72, "set_stage4_space_entity_speed_and_call_handler", b0_set_stage4_space_entity_speed_and_call_handler },
     { 0, 0xC687u, 0xC7AAu, 0x01u, 418, "check_stage4_space_laser_hits", b0_check_stage4_space_laser_hits },
-    { 0, 0xC7ABu, 0xC7E6u, 0x01u, 89, "loc_c7ab", b0_loc_c7ab },
-    { 0, 0xC7E7u, 0xC7F6u, 0x21u, 26, "sub_c7e7", b0_sub_c7e7 },
-    { 0, 0xC7F7u, 0xC7F9u, 0x21u, 6, "sub_c7f7", b0_sub_c7f7 },
-    { 0, 0xC7FAu, 0xC82Eu, 0x01u, 76, "loc_c7fa", b0_loc_c7fa },
-    { 0, 0xC82Fu, 0xC830u, 0x00u, 6, "loc_c82f", NULL },
+    { 0, 0xC7ABu, 0xC7E6u, 0x01u, 89, "release_or_fire_stage4_tethered_pod", b0_release_or_fire_stage4_tethered_pod },
+    { 0, 0xC7E7u, 0xC7F6u, 0x21u, 26, "spawn_explosion_and_kill_entity", b0_spawn_explosion_and_kill_entity },
+    { 0, 0xC7F7u, 0xC7F9u, 0x21u, 6, "despawn_entity_c7f7", b0_despawn_entity_c7f7 },
+    { 0, 0xC7FAu, 0xC82Eu, 0x01u, 76, "steer_stage4_tethered_pod_by_joy", b0_steer_stage4_tethered_pod_by_joy },
+    { 0, 0xC82Fu, 0xC830u, 0x09u, 6, "sub_2_from_tethered_pod_y", b0_loc_c82f },
     { 0, 0xC831u, 0xC8E5u, 0x01u, 268, "update_stage4_space_entity_collision_buffer", b0_update_stage4_space_entity_collision_buffer },
-    { 0, 0xC8E6u, 0xC8EFu, 0x33u, 16, "sub_c8e6", b0_sub_c8e6 },
+    { 0, 0xC8E6u, 0xC8EFu, 0x33u, 16, "sign_of_a_to_plus_or_minus_1", b0_sign_of_a_to_plus_or_minus_1 },
     { 0, 0xC8F0u, 0xC918u, 0x31u, 60, "update_stage4_space_entity_z_and_call_handler", b0_update_stage4_space_entity_z_and_call_handler },
-    { 0, 0xC919u, 0xC924u, 0x01u, 17, "loc_c919", b0_loc_c919 },
-    { 0, 0xC925u, 0xC940u, 0x01u, 38, "loc_c925", b0_loc_c925 },
-    { 0, 0xC941u, 0xCAACu, 0x01u, 506, "sub_c941", b0_sub_c941 },
-    { 0, 0xCAADu, 0xCAAFu, 0x00u, 6, "sub_caad", NULL },
-    { 0, 0xCAD4u, 0xCBA8u, 0x01u, 280, "sub_cad4", b0_sub_cad4 },
-    { 0, 0xCBA9u, 0xCBABu, 0x00u, 6, "sub_cba9", NULL },
-    { 0, 0xCBACu, 0xCBD5u, 0x01u, 56, "loc_cbac", b0_loc_cbac },
-    { 0, 0xCBD6u, 0xCBE5u, 0x31u, 19, "loc_cbd6", b0_loc_cbd6 },
+    { 0, 0xC919u, 0xC924u, 0x01u, 17, "count_active_stage4_pod_and_branch", b0_count_active_stage4_pod_and_branch },
+    { 0, 0xC925u, 0xC940u, 0x01u, 38, "cap_stage4_pod_speed_and_drift_y", b0_cap_stage4_pod_speed_and_drift_y },
+    { 0, 0xC941u, 0xCAACu, 0x01u, 506, "update_stage4_boss_pod_and_laser_ai", b0_update_stage4_boss_pod_and_laser_ai },
+    { 0, 0xCAADu, 0xCAAFu, 0x29u, 6, "jump_apply_entity_speed_and_dir", b0_sub_caad },
+    { 0, 0xCAD4u, 0xCBA8u, 0x01u, 280, "update_stage_warp_or_door_entity_cad4", b0_update_stage_warp_or_door_entity_cad4 },
+    { 0, 0xCBA9u, 0xCBABu, 0x29u, 6, "despawn_entity_cba9", b0_sub_cba9 },
+    { 0, 0xCBACu, 0xCBD5u, 0x01u, 56, "check_scroll_lock_and_player_trigger", b0_check_scroll_lock_and_player_trigger },
+    { 0, 0xCBD6u, 0xCBE5u, 0x31u, 19, "set_hazard_flag_40_and_prep_hit", b0_set_hazard_flag_40_and_prep_hit },
     { 0, 0xCBE6u, 0xCBF7u, 0x31u, 25, "clear_entity_status_and_call_handler", b0_clear_entity_status_and_call_handler },
     { 0, 0xCBF8u, 0xCC3Du, 0x01u, 99, "update_stage3_shaft_entity_direction_and_state", b0_update_stage3_shaft_entity_direction_and_state },
     { 0, 0xCC3Eu, 0xCC53u, 0x01u, 33, "load_entity_speed_and_flags_from_table", b0_load_entity_speed_and_flags_from_table },
-    { 0, 0xCC5Cu, 0xCC7Fu, 0x01u, 61, "loc_cc5c", b0_loc_cc5c },
-    { 0, 0xCC80u, 0xCC82u, 0x00u, 6, "loc_cc80", NULL },
-    { 0, 0xCC83u, 0xCC85u, 0x21u, 6, "sub_cc83", b0_sub_cc83 },
-    { 0, 0xCC86u, 0xCCA0u, 0x01u, 39, "loc_cc86", b0_loc_cc86 },
-    { 0, 0xCCA1u, 0xCCCFu, 0x33u, 63, "sub_cca1", b0_sub_cca1 },
+    { 0, 0xCC5Cu, 0xCC7Fu, 0x01u, 61, "update_bouncing_hazard_vel_and_hit", b0_update_bouncing_hazard_vel_and_hit },
+    { 0, 0xCC80u, 0xCC82u, 0x29u, 6, "jump_set_hazard_flag_and_hit_cbd6", b0_loc_cc80 },
+    { 0, 0xCC83u, 0xCC85u, 0x21u, 6, "despawn_entity_cc83", b0_despawn_entity_cc83 },
+    { 0, 0xCC86u, 0xCCA0u, 0x01u, 39, "check_hazard_xy_overlap_with_player", b0_check_hazard_xy_overlap_with_player },
+    { 0, 0xCCA1u, 0xCCCFu, 0x33u, 63, "check_hazard_z_overlap_with_player", b0_check_hazard_z_overlap_with_player },
     { 0, 0xCCD6u, 0xCCF2u, 0x21u, 48, "update_stage3_shaft_entity_timer_and_state", b0_update_stage3_shaft_entity_timer_and_state },
     { 0, 0xCCFCu, 0xCD29u, 0x01u, 67, "decrement_entity_timer_and_handle_attack", b0_decrement_entity_timer_and_handle_attack },
     { 0, 0xCD2Au, 0xCD8Cu, 0x01u, 153, "update_entity_state_and_z_from_hit_response", b0_update_entity_state_and_z_from_hit_response },
-    { 0, 0xCD8Du, 0xCEBCu, 0x01u, 429, "sub_cd8d", b0_sub_cd8d },
+    { 0, 0xCD8Du, 0xCEBCu, 0x01u, 429, "update_abobo_or_big_blag_boss_ai", b0_update_abobo_or_big_blag_boss_ai },
     { 0, 0xCEBDu, 0xCED0u, 0x33u, 27, "update_entity_x_diff_and_set_dir", b0_update_entity_x_diff_and_set_dir },
     { 0, 0xCED1u, 0xCEE8u, 0x33u, 41, "calc_entity_x_diff_and_set_dir", b0_calc_entity_x_diff_and_set_dir },
-    { 0, 0xCEE9u, 0xCEEFu, 0x31u, 9, "sub_cee9", b0_sub_cee9 },
+    { 0, 0xCEE9u, 0xCEEFu, 0x31u, 9, "check_boss_speed_zero_for_turn", b0_check_boss_speed_zero_for_turn },
     { 0, 0xCEF0u, 0xCF46u, 0x33u, 123, "update_entity_move_dir_and_state_from_facing", b0_update_entity_move_dir_and_state_from_facing },
     { 0, 0xCF47u, 0xCF5Cu, 0x01u, 26, "check_entity_state_and_call_handler", b0_check_entity_state_and_call_handler },
-    { 0, 0xCF5Du, 0xD016u, 0x21u, 270, "sub_cf5d", b0_sub_cf5d },
-    { 0, 0xD037u, 0xD086u, 0x01u, 115, "sub_d037", b0_sub_d037 },
+    { 0, 0xCF5Du, 0xD016u, 0x21u, 270, "update_stage2_or_stage5_moving_platform", b0_update_stage2_or_stage5_moving_platform },
+    { 0, 0xD037u, 0xD086u, 0x01u, 115, "check_player_standing_on_platform_d037", b0_check_player_standing_on_platform_d037 },
     { 0, 0xD087u, 0xD08Eu, 0x21u, 12, "decrement_entity_state_timer_and_handle_zero", b0_decrement_entity_state_timer_and_handle_zero },
-    { 0, 0xD08Fu, 0xD09Du, 0x21u, 18, "loc_d08f", b0_loc_d08f },
-    { 0, 0xD09Eu, 0xD0F2u, 0x01u, 120, "loc_d09e", b0_loc_d09e },
-    { 0, 0xD0F3u, 0xD0F5u, 0x00u, 7, "loc_d0f3", NULL },
+    { 0, 0xD08Fu, 0xD09Du, 0x21u, 18, "dispatch_boss_phase_52a_action", b0_dispatch_boss_phase_52a_action },
+    { 0, 0xD09Eu, 0xD0F2u, 0x01u, 120, "update_boss_arena_lock_and_hp_phase", b0_update_boss_arena_lock_and_hp_phase },
+    { 0, 0xD0F3u, 0xD0F5u, 0x09u, 7, "inc_boss_phase_counter_548", b0_inc_boss_phase_counter_548 },
     { 0, 0xD0F6u, 0xD19Au, 0x01u, 231, "update_stage3_shaft_entity_state_and_z", b0_update_stage3_shaft_entity_state_and_z },
-    { 0, 0xD19Bu, 0xD1A3u, 0x00u, 15, "sub_d19b", NULL },
-    { 0, 0xD1A4u, 0xD1C7u, 0x01u, 49, "sub_d1a4", b0_sub_d1a4 },
+    { 0, 0xD19Bu, 0xD1A3u, 0x29u, 15, "reset_entity_script_if_548_zero", b0_sub_d19b },
+    { 0, 0xD1A4u, 0xD1C7u, 0x01u, 49, "sync_entity_5a2_with_target_climb_flag", b0_sync_entity_5a2_with_target_climb_flag },
     { 0, 0xD1CDu, 0xD1D7u, 0x33u, 22, "calc_hp_level_from_entity_hp", b0_calc_hp_level_from_entity_hp },
     { 0, 0xD1D8u, 0xD1E1u, 0x00u, 16, "read_pads_and_delay_d1d8", NULL },
-    { 0, 0xD1E2u, 0xD1FAu, 0x00u, 32, "sub_d1e2", NULL },
+    { 0, 0xD1E2u, 0xD1FAu, 0x00u, 32, "trigger_pcm_during_screen_and_wait_nmi", NULL },
     { 0, 0xD1FBu, 0xD20Eu, 0x00u, 25, "init_ppu_scroll_and_mask", NULL },
-    { 0, 0xD20Fu, 0xD216u, 0x01u, 9, "sub_d20f", b0_sub_d20f },
-    { 0, 0xD217u, 0xD21Cu, 0x00u, 6, "loc_d217", NULL },
-    { 0, 0xD21Du, 0xD25Fu, 0x00u, 90, "sub_d21d", NULL },
+    { 0, 0xD20Fu, 0xD216u, 0x01u, 9, "write_ppumask_and_tick_sound", b0_write_ppumask_and_tick_sound },
+    { 0, 0xD217u, 0xD21Cu, 0x00u, 6, "select_stage_clear_or_gameover_screen", NULL },
+    { 0, 0xD21Du, 0xD25Fu, 0x00u, 90, "run_bank6_screen_state_machine_loop", NULL },
     { 0, 0xD260u, 0xD265u, 0x00u, 12, "wait_vblank_b0", NULL },
     { 0, 0xD266u, 0xD281u, 0x33u, 49, "clear_entity_flag_bit5_and_reset_fields", b0_clear_entity_flag_bit5_and_reset_fields },
     { 0, 0xD282u, 0xD2C5u, 0x29u, 103, "step_entity_anim_script", b0_step_entity_anim_script },
     { 0, 0xD304u, 0xD325u, 0x31u, 44, "update_entity_speed_and_flags", b0_update_entity_speed_and_flags },
     { 0, 0xD326u, 0xD332u, 0x01u, 16, "decrement_entity_timer_and_toggle_move_dir", b0_decrement_entity_timer_and_toggle_move_dir },
-    { 0, 0xD333u, 0xD33Au, 0x01u, 9, "sub_d333", b0_sub_d333 },
+    { 0, 0xD333u, 0xD33Au, 0x01u, 9, "set_anim_dir_from_ent_x_bit7", b0_set_anim_dir_from_ent_x_bit7 },
     { 0, 0xD33Bu, 0xD351u, 0x21u, 38, "update_entity_z_threshold", b0_update_entity_z_threshold },
-    { 0, 0xD352u, 0xD35Bu, 0x01u, 11, "loc_d352", b0_loc_d352 },
-    { 0, 0xD35Cu, 0xD370u, 0x31u, 26, "sub_d35c", b0_sub_d35c },
-    { 0, 0xD371u, 0xD375u, 0x31u, 8, "sub_d371", b0_sub_d371 },
-    { 0, 0xD376u, 0xD379u, 0x31u, 6, "sub_d376", b0_sub_d376 },
-    { 0, 0xD37Au, 0xD387u, 0x31u, 19, "sub_d37a", b0_sub_d37a },
-    { 0, 0xD388u, 0xD393u, 0x01u, 15, "sub_d388", b0_sub_d388 },
-    { 0, 0xD394u, 0xD39Bu, 0x31u, 11, "sub_d394", b0_sub_d394 },
-    { 0, 0xD39Cu, 0xD3A1u, 0x01u, 9, "sub_d39c", b0_sub_d39c },
+    { 0, 0xD352u, 0xD35Bu, 0x01u, 11, "reset_anim_script_if_539_positive", b0_reset_anim_script_if_539_positive },
+    { 0, 0xD35Cu, 0xD370u, 0x31u, 26, "anim_op_loop_if_scroll_gate_clear", b0_anim_op_loop_if_scroll_gate_clear },
+    { 0, 0xD371u, 0xD375u, 0x31u, 8, "anim_op_set_field_3e0_from_arg", b0_anim_op_set_field_3e0_from_arg },
+    { 0, 0xD376u, 0xD379u, 0x31u, 6, "anim_op_skip_1_byte_and_continue", b0_anim_op_skip_1_byte_and_continue },
+    { 0, 0xD37Au, 0xD387u, 0x31u, 19, "anim_op_set_flags_4a3_bits56", b0_anim_op_set_flags_4a3_bits56 },
+    { 0, 0xD388u, 0xD393u, 0x01u, 15, "anim_op_add_speed_clamped_f0", b0_anim_op_add_speed_clamped_f0 },
+    { 0, 0xD394u, 0xD39Bu, 0x31u, 11, "anim_op_set_speed_from_arg", b0_anim_op_set_speed_from_arg },
+    { 0, 0xD39Cu, 0xD3A1u, 0x01u, 9, "anim_op_flip_facing_and_continue", b0_anim_op_flip_facing_and_continue },
     { 0, 0xD3A2u, 0xD3BFu, 0x31u, 38, "update_entity_y_velocity_and_field", b0_update_entity_y_velocity_and_field },
-    { 0, 0xD3C0u, 0xD40Eu, 0x01u, 93, "loc_d3c0", b0_loc_d3c0 },
-    { 0, 0xD40Fu, 0xD446u, 0x01u, 86, "loc_d40f", b0_loc_d40f },
-    { 0, 0xD447u, 0xD46Bu, 0x01u, 56, "loc_d447", b0_loc_d447 },
-    { 0, 0xD46Cu, 0xD471u, 0x31u, 8, "sub_d46c", b0_sub_d46c },
+    { 0, 0xD3C0u, 0xD40Eu, 0x01u, 93, "anim_op_check_stage_facing_and_bounds", b0_anim_op_check_stage_facing_and_bounds },
+    { 0, 0xD40Fu, 0xD446u, 0x01u, 86, "anim_op_land_entity_and_clear_vel_y", b0_anim_op_land_entity_and_clear_vel_y },
+    { 0, 0xD447u, 0xD46Bu, 0x01u, 56, "anim_op_decode_hitbox_and_attack", b0_anim_op_decode_hitbox_and_attack },
+    { 0, 0xD46Cu, 0xD471u, 0x31u, 8, "anim_op_skip_hitbox_and_continue", b0_anim_op_skip_hitbox_and_continue },
     { 0, 0xD472u, 0xD49Fu, 0x01u, 64, "check_entity_action_and_call_attack_handler", b0_check_entity_action_and_call_attack_handler },
-    { 0, 0xD4A0u, 0xD4A8u, 0x33u, 17, "sub_d4a0", b0_sub_d4a0 },
-    { 0, 0xD4A9u, 0xD55Du, 0x01u, 245, "sub_d4a9", b0_sub_d4a9 },
-    { 0, 0xD55Eu, 0xD562u, 0x33u, 11, "sub_d55e", b0_sub_d55e },
+    { 0, 0xD4A0u, 0xD4A8u, 0x33u, 17, "set_entity_hit_connected_bit7", b0_set_entity_hit_connected_bit7 },
+    { 0, 0xD4A9u, 0xD55Du, 0x01u, 245, "resolve_entity_attack_hit_and_score", b0_resolve_entity_attack_hit_and_score },
+    { 0, 0xD55Eu, 0xD562u, 0x33u, 11, "restore_cur_slot_x_return_ff", b0_restore_cur_slot_x_return_ff },
     { 0, 0xD563u, 0xD5BDu, 0x01u, 127, "update_entity_x_and_call_scan_flags", b0_update_entity_x_and_call_scan_flags },
     { 0, 0xD5BEu, 0xD5DEu, 0x33u, 51, "init_player_state_and_direction", b0_init_player_state_and_direction },
     { 0, 0xD61Au, 0xD671u, 0x21u, 121, "init_entity_vel_y_and_move_dir", b0_init_entity_vel_y_and_move_dir },
     { 0, 0xD672u, 0xD69Au, 0x01u, 56, "update_entity_z_and_call_attack_handler", b0_update_entity_z_and_call_attack_handler },
-    { 0, 0xD69Bu, 0xD6A7u, 0x31u, 20, "loc_d69b", b0_loc_d69b },
-    { 0, 0xD6A8u, 0xD6AAu, 0x31u, 6, "sub_d6a8", b0_sub_d6a8 },
+    { 0, 0xD69Bu, 0xD6A7u, 0x31u, 20, "confirm_attack_hit_and_clear_sfx_cf", b0_confirm_attack_hit_and_clear_sfx_cf },
+    { 0, 0xD6A8u, 0xD6AAu, 0x31u, 6, "jump_anim_script_continue_d746", b0_jump_anim_script_continue_d746 },
     { 0, 0xD6ABu, 0xD6E6u, 0x31u, 77, "update_entity_move_dir_from_state_and_joystick", b0_update_entity_move_dir_from_state_and_joystick },
     { 0, 0xD6E7u, 0xD73Cu, 0x31u, 111, "handle_entity_hit_and_toggle_move_dir", b0_handle_entity_hit_and_toggle_move_dir },
     { 0, 0xD73Du, 0xD745u, 0x33u, 18, "clear_grapple_pair_flags", b0_clear_grapple_pair_flags },
     { 0, 0xD746u, 0xD75Eu, 0x31u, 36, "set_entity_move_dir_speed_vel_y", b0_set_entity_move_dir_speed_vel_y },
-    { 0, 0xD75Fu, 0xD769u, 0x31u, 14, "sub_d75f", b0_sub_d75f },
-    { 0, 0xD76Au, 0xD788u, 0x01u, 45, "sub_d76a", b0_sub_d76a },
+    { 0, 0xD75Fu, 0xD769u, 0x31u, 14, "anim_op_set_flags_4a3_bit2", b0_anim_op_set_flags_4a3_bit2 },
+    { 0, 0xD76Au, 0xD788u, 0x01u, 45, "anim_op_trigger_knockback_if_hit_bit7", b0_anim_op_trigger_knockback_if_hit_bit7 },
     { 0, 0xD789u, 0xD7AAu, 0x21u, 52, "init_entity_from_player_1_input", b0_init_entity_from_player_1_input },
     { 0, 0xD7ABu, 0xD7B2u, 0x31u, 11, "update_player_1_input_timer", b0_update_player_1_input_timer },
-    { 0, 0xD7B3u, 0xD7CEu, 0x21u, 42, "unknown_d7b3", b0_unknown_d7b3 },
+    { 0, 0xD7B3u, 0xD7CEu, 0x21u, 42, "anim_op_play_sfx_or_dual_sfx", b0_anim_op_play_sfx_or_dual_sfx },
     { 0, 0xD7CFu, 0xD7E3u, 0x01u, 28, "set_entity_vel_y_or_speed_from_attack_id", b0_set_entity_vel_y_or_speed_from_attack_id },
     { 0, 0xD7E4u, 0xD7E9u, 0x31u, 8, "increment_player_1_input_timer_and_call_handler", b0_increment_player_1_input_timer_and_call_handler },
-    { 0, 0xD7EAu, 0xD906u, 0x33u, 397, "sub_d7ea", b0_sub_d7ea },
-    { 0, 0xD907u, 0xD90Fu, 0x01u, 17, "sub_d907", b0_sub_d907 },
+    { 0, 0xD7EAu, 0xD906u, 0x33u, 397, "anim_op_spawn_projectile_or_weapon", b0_anim_op_spawn_projectile_or_weapon },
+    { 0, 0xD907u, 0xD90Fu, 0x01u, 17, "clear_hit_bit7_and_spawn_d824", b0_clear_hit_bit7_and_spawn_d824 },
     { 0, 0xD910u, 0xD922u, 0x01u, 24, "set_entity_y_velocity_if_no_input", b0_set_entity_y_velocity_if_no_input },
     { 0, 0xD923u, 0xD937u, 0x01u, 26, "check_stage3_shaft_entity_state", b0_check_stage3_shaft_entity_state },
     { 0, 0xD938u, 0xD974u, 0x21u, 85, "update_stage5_entity_speed_and_flags", b0_update_stage5_entity_speed_and_flags },
-    { 0, 0xD975u, 0xD97Du, 0x33u, 19, "loc_d975", b0_loc_d975 },
-    { 0, 0xD97Eu, 0xDA73u, 0x01u, 353, "loc_d97e", b0_loc_d97e },
-    { 0, 0xDA74u, 0xDA75u, 0x00u, 6, "loc_da74", NULL },
-    { 0, 0xDA76u, 0xDA78u, 0x33u, 6, "sub_da76", b0_sub_da76 },
-    { 0, 0xDA79u, 0xDA84u, 0x01u, 15, "loc_da79", b0_loc_da79 },
-    { 0, 0xDA85u, 0xDAB4u, 0x01u, 73, "loc_da85", b0_loc_da85 },
+    { 0, 0xD975u, 0xD97Du, 0x33u, 19, "set_boss_palette_shift_from_timer", b0_set_boss_palette_shift_from_timer },
+    { 0, 0xD97Eu, 0xDA73u, 0x01u, 353, "update_roper_or_shadow_boss_ai_d97e", b0_update_roper_or_shadow_boss_ai_d97e },
+    { 0, 0xDA74u, 0xDA75u, 0x29u, 6, "select_boss_anim_script_39", b0_loc_da74 },
+    { 0, 0xDA76u, 0xDA78u, 0x33u, 6, "jump_start_entity_anim_script_d266", b0_jump_start_entity_anim_script_d266 },
+    { 0, 0xDA79u, 0xDA84u, 0x01u, 15, "set_boss_jump_frame_52_and_check_z", b0_set_boss_jump_frame_52_and_check_z },
+    { 0, 0xDA85u, 0xDAB4u, 0x01u, 73, "update_stage7_boss_dive_and_laser", b0_update_stage7_boss_dive_and_laser },
     { 0, 0xDAB5u, 0xDABDu, 0x01u, 14, "update_stage7_entity_x_alignment_and_flag", b0_update_stage7_entity_x_alignment_and_flag },
     { 0, 0xDABEu, 0xDACEu, 0x01u, 36, "update_stage7_entity_timer", b0_update_stage7_entity_timer },
-    { 0, 0xDACFu, 0xDAD5u, 0x01u, 8, "loc_dacf", b0_loc_dacf },
-    { 0, 0xDAD6u, 0xDAF5u, 0x01u, 48, "loc_dad6", b0_loc_dad6 },
-    { 0, 0xDAF6u, 0xDAFBu, 0x33u, 13, "sub_daf6", b0_sub_daf6 },
+    { 0, 0xDACFu, 0xDAD5u, 0x01u, 8, "check_boss_timer_ge_20_for_special", b0_check_boss_timer_ge_20_for_special },
+    { 0, 0xDAD6u, 0xDAF5u, 0x01u, 48, "pick_random_boss_special_attack_4c_3a", b0_pick_random_boss_special_attack_4c_3a },
+    { 0, 0xDAF6u, 0xDAFBu, 0x33u, 13, "set_boss_cooldown_5a2_60", b0_set_boss_cooldown_5a2_60 },
     { 0, 0xDB09u, 0xDB1Eu, 0x33u, 35, "set_entity_speed_and_clear_action", b0_set_entity_speed_and_clear_action },
-    { 0, 0xDB1Fu, 0xDB42u, 0x01u, 47, "loc_db1f", b0_loc_db1f },
-    { 0, 0xDB43u, 0xDB48u, 0x21u, 8, "loc_db43", b0_loc_db43 },
+    { 0, 0xDB1Fu, 0xDB42u, 0x01u, 47, "update_boss_low_hp_enrage_state", b0_update_boss_low_hp_enrage_state },
+    { 0, 0xDB43u, 0xDB48u, 0x21u, 8, "store_counter_4df_and_flip_flags", b0_store_counter_4df_and_flip_flags },
     { 0, 0xDB49u, 0xDC10u, 0x01u, 295, "update_stage3_shaft_entity_state", b0_update_stage3_shaft_entity_state },
     { 0, 0xDC11u, 0xDC65u, 0x33u, 125, "update_stage6_red_hall_entity_state_and_flags", b0_update_stage6_red_hall_entity_state_and_flags },
-    { 0, 0xDC66u, 0xDC6Du, 0x00u, 16, "sub_dc66", NULL },
-    { 0, 0xDC6Eu, 0xDC79u, 0x33u, 21, "sub_dc6e", b0_sub_dc6e },
-    { 0, 0xDC7Au, 0xDC80u, 0x33u, 8, "sub_dc7a", b0_sub_dc7a },
-    { 0, 0xDC81u, 0xDC83u, 0x00u, 6, "sub_dc81", NULL },
+    { 0, 0xDC66u, 0xDC6Du, 0x29u, 16, "dec_ent_548_twice_and_shake_x_4", b0_sub_dc66 },
+    { 0, 0xDC6Eu, 0xDC79u, 0x33u, 21, "shake_entity_x_by_y_every_4_frames", b0_shake_entity_x_by_y_every_4_frames },
+    { 0, 0xDC7Au, 0xDC80u, 0x33u, 8, "shake_entity_x_by_1_on_game_timer", b0_shake_entity_x_by_1_on_game_timer },
+    { 0, 0xDC81u, 0xDC83u, 0x29u, 6, "despawn_entity_dc81", b0_sub_dc81 },
     { 0, 0xDC84u, 0xDD24u, 0x01u, 247, "update_stage3_shaft_entity_z_and_move_dir", b0_update_stage3_shaft_entity_z_and_move_dir },
     { 0, 0xDD25u, 0xDE2Cu, 0x21u, 359, "handle_entity_landing", b0_handle_entity_landing },
     { 0, 0xDE2Du, 0xDE3Cu, 0x33u, 26, "init_stage5_entity_action_from_state", b0_init_stage5_entity_action_from_state },
-    { 0, 0xDE3Du, 0xDEDEu, 0x01u, 228, "loc_de3d", b0_loc_de3d },
-    { 0, 0xDEDFu, 0xDF32u, 0x01u, 121, "loc_dedf", b0_loc_dedf },
-    { 0, 0xDF33u, 0xDF40u, 0x01u, 23, "loc_df33", b0_loc_df33 },
+    { 0, 0xDE3Du, 0xDEDEu, 0x01u, 228, "update_stage5_or_stage6_boss_ai_de3d", b0_update_stage5_or_stage6_boss_ai_de3d },
+    { 0, 0xDEDFu, 0xDF32u, 0x01u, 121, "handle_boss_hurt_timer_and_reset_dedf", b0_handle_boss_hurt_timer_and_reset_dedf },
+    { 0, 0xDF33u, 0xDF40u, 0x01u, 23, "shake_boss_x_and_clear_height_df33", b0_shake_boss_x_and_clear_height_df33 },
     { 0, 0xDF41u, 0xDFCEu, 0x01u, 214, "update_stage5_entity_state_and_flags", b0_update_stage5_entity_state_and_flags },
-    { 0, 0xDFCFu, 0xDFDEu, 0x00u, 29, "sub_dfcf", NULL },
-    { 0, 0xDFDFu, 0xE00Eu, 0x01u, 69, "loc_dfdf", b0_loc_dfdf },
+    { 0, 0xDFCFu, 0xDFDEu, 0x00u, 29, "despawn_caller_if_offscreen_and_drawn", NULL },
+    { 0, 0xDFDFu, 0xE00Eu, 0x01u, 69, "update_stage3_mine_or_spark_dfdf", b0_update_stage3_mine_or_spark_dfdf },
     { 0, 0xE017u, 0xE077u, 0x01u, 138, "update_stage5_entity_speed_and_z", b0_update_stage5_entity_speed_and_z },
     { 0, 0xE078u, 0xE07Eu, 0x01u, 15, "rotate_game_timer_and_call_subroutine", b0_rotate_game_timer_and_call_subroutine },
-    { 0, 0xE07Fu, 0xE081u, 0x00u, 6, "sub_e07f", NULL },
-    { 0, 0xE082u, 0xE084u, 0x00u, 6, "sub_e082", NULL },
+    { 0, 0xE07Fu, 0xE081u, 0x29u, 6, "despawn_entity_e07f", b0_sub_e07f },
+    { 0, 0xE082u, 0xE084u, 0x09u, 6, "jump_check_hazard_hit_c313", b0_sub_e082 },
     { 0, 0xE085u, 0xE091u, 0x01u, 30, "check_stage3_entity_flag_and_call_handler", b0_check_stage3_entity_flag_and_call_handler },
     { 0, 0xE092u, 0xE0F7u, 0x01u, 135, "update_stage5_entity_attack_id_and_state", b0_update_stage5_entity_attack_id_and_state },
-    { 0, 0xE0F8u, 0xE104u, 0x01u, 16, "loc_e0f8", b0_loc_e0f8 },
-    { 0, 0xE105u, 0xE10Cu, 0x01u, 10, "loc_e105", b0_loc_e105 },
+    { 0, 0xE0F8u, 0xE104u, 0x01u, 16, "check_hazard_type_08_and_52a_bit7", b0_check_hazard_type_08_and_52a_bit7 },
+    { 0, 0xE105u, 0xE10Cu, 0x01u, 10, "check_hazard_slot_matches_593", b0_check_hazard_slot_matches_593 },
     { 0, 0xE10Du, 0xE138u, 0x01u, 57, "set_entity_speed_and_call_handler", b0_set_entity_speed_and_call_handler },
-    { 0, 0xE148u, 0xE14Au, 0x01u, 6, "sub_e148", b0_sub_e148 },
-    { 0, 0xE14Bu, 0xE15Bu, 0x01u, 20, "loc_e14b", b0_loc_e14b },
-    { 0, 0xE15Cu, 0xE15Du, 0x00u, 6, "loc_e15c", NULL },
-    { 0, 0xE15Eu, 0xE175u, 0x01u, 24, "loc_e15e", b0_loc_e15e },
-    { 0, 0xE176u, 0xE17Eu, 0x01u, 10, "loc_e176", b0_loc_e176 },
-    { 0, 0xE17Fu, 0xE196u, 0x01u, 32, "sub_e17f", b0_sub_e17f },
-    { 0, 0xE197u, 0xE1B2u, 0x01u, 35, "loc_e197", b0_loc_e197 },
-    { 0, 0xE1B3u, 0xE1DAu, 0x33u, 66, "loc_e1b3", b0_loc_e1b3 },
+    { 0, 0xE148u, 0xE14Au, 0x01u, 6, "jump_next_hazard_collision_e0e3", b0_jump_next_hazard_collision_e0e3 },
+    { 0, 0xE14Bu, 0xE15Bu, 0x01u, 20, "check_hazard_vel_y_and_z_overlap", b0_check_hazard_vel_y_and_z_overlap },
+    { 0, 0xE15Cu, 0xE15Du, 0x09u, 6, "branch_apply_hazard_hit_e17f", b0_loc_e15c },
+    { 0, 0xE15Eu, 0xE175u, 0x01u, 24, "dispatch_hazard_collision_by_type", b0_dispatch_hazard_collision_by_type },
+    { 0, 0xE176u, 0xE17Eu, 0x01u, 10, "check_hazard_vel_y_fc_skip_hit", b0_check_hazard_vel_y_fc_skip_hit },
+    { 0, 0xE17Fu, 0xE196u, 0x01u, 32, "apply_hazard_hit_e1_to_player", b0_apply_hazard_hit_e1_to_player },
+    { 0, 0xE197u, 0xE1B2u, 0x01u, 35, "check_stomp_or_knockdown_hit_e197", b0_check_stomp_or_knockdown_hit_e197 },
+    { 0, 0xE1B3u, 0xE1DAu, 0x33u, 66, "bounce_player_off_hazard_and_score_hit", b0_bounce_player_off_hazard_and_score_hit },
     { 0, 0xE1DBu, 0xE1EEu, 0x01u, 26, "set_entity_state_and_toggle_level_load_step", b0_set_entity_state_and_toggle_level_load_step },
-    { 0, 0xE1EFu, 0xE1FBu, 0x01u, 24, "sub_e1ef", b0_sub_e1ef },
+    { 0, 0xE1EFu, 0xE1FBu, 0x01u, 24, "set_player_knockback_dir_and_state_18", b0_set_player_knockback_dir_and_state_18 },
     { 0, 0xE1FCu, 0xE22Au, 0x01u, 77, "update_scroll_gate_and_entity_collision", b0_update_scroll_gate_and_entity_collision },
     { 0, 0xE22Bu, 0xE238u, 0x01u, 31, "clear_entity_speed_bit_and_init_state", b0_clear_entity_speed_bit_and_init_state },
-    { 0, 0xE239u, 0xE23Bu, 0x01u, 6, "sub_e239", b0_sub_e239 },
-    { 0, 0xE23Cu, 0xE2FEu, 0x01u, 281, "loc_e23c", b0_loc_e23c },
+    { 0, 0xE239u, 0xE23Bu, 0x01u, 6, "jump_stage7_boss_handler_d97e", b0_jump_stage7_boss_handler_d97e },
+    { 0, 0xE23Cu, 0xE2FEu, 0x01u, 281, "update_robo_manus_boss_ai_e23c", b0_update_robo_manus_boss_ai_e23c },
     { 0, 0xE2FFu, 0xE30Du, 0x33u, 27, "update_stage5_entity_facing_dir_and_x", b0_update_stage5_entity_facing_dir_and_x },
     { 0, 0xE30Eu, 0xE34Bu, 0x01u, 89, "init_entity_state_and_call_input_handler", b0_init_entity_state_and_call_input_handler },
     { 0, 0xE354u, 0xE372u, 0x31u, 46, "init_stage5_entity_state_and_move", b0_init_stage5_entity_state_and_move },
-    { 0, 0xE373u, 0xE374u, 0x00u, 6, "sub_e373", NULL },
-    { 0, 0xE375u, 0xE37Au, 0x01u, 15, "sub_e375", b0_sub_e375 },
-    { 0, 0xE37Bu, 0xE485u, 0x01u, 384, "loc_e37b", b0_loc_e37b },
+    { 0, 0xE373u, 0xE374u, 0x09u, 6, "play_boss_music_track_12", b0_sub_e373 },
+    { 0, 0xE375u, 0xE37Au, 0x01u, 15, "play_music_track_and_restore_slot_x", b0_play_music_track_and_restore_slot_x },
+    { 0, 0xE37Bu, 0xE485u, 0x01u, 384, "update_stage2_or_stage5_boss_ai_e37b", b0_update_stage2_or_stage5_boss_ai_e37b },
     { 0, 0xE486u, 0xE4A8u, 0x01u, 49, "check_stage2_ship_entity_speed_and_call_handler", b0_check_stage2_ship_entity_speed_and_call_handler },
     { 0, 0xE4A9u, 0xE4C4u, 0x01u, 48, "update_stage2_ship_entity_logic", b0_update_stage2_ship_entity_logic },
-    { 0, 0xE4C5u, 0xE4CBu, 0x33u, 7, "sub_e4c5", b0_sub_e4c5 },
-    { 0, 0xE4DDu, 0xE4E0u, 0x00u, 6, "sub_e4dd", NULL },
+    { 0, 0xE4C5u, 0xE4CBu, 0x33u, 7, "set_entity_frame_9f_plus_carry", b0_set_entity_frame_9f_plus_carry },
+    { 0, 0xE4DDu, 0xE4E0u, 0x29u, 6, "get_linked_entity_slot_y_from_a", b0_sub_e4dd },
     { 0, 0xE4E1u, 0xE521u, 0x33u, 98, "update_stage2_ship_entity_state_and_flags", b0_update_stage2_ship_entity_state_and_flags },
-    { 0, 0xE536u, 0xE537u, 0x00u, 6, "sub_e536", NULL },
+    { 0, 0xE536u, 0xE537u, 0x09u, 6, "set_stage2_ship_offset_mode_02", b0_sub_e536 },
     { 0, 0xE538u, 0xE568u, 0x01u, 72, "update_stage2_ship_entity_offsets", b0_update_stage2_ship_entity_offsets },
-    { 0, 0xE569u, 0xE575u, 0x31u, 18, "sub_e569", b0_sub_e569 },
-    { 0, 0xE576u, 0xE5B7u, 0x31u, 99, "loc_e576", b0_loc_e576 },
-    { 0, 0xE5B8u, 0xE5BAu, 0x31u, 6, "loc_e5b8", b0_loc_e5b8 },
+    { 0, 0xE569u, 0xE575u, 0x31u, 18, "launch_detached_boss_part_left", b0_launch_detached_boss_part_left },
+    { 0, 0xE576u, 0xE5B7u, 0x31u, 99, "sync_attached_boss_part_with_parent", b0_sync_attached_boss_part_with_parent },
+    { 0, 0xE5B8u, 0xE5BAu, 0x31u, 6, "jump_sync_attached_boss_part_e576", b0_jump_sync_attached_boss_part_e576 },
     { 0, 0xE5BBu, 0xE5FCu, 0x01u, 89, "update_stage2_ship_entity_state_and_call_handler", b0_update_stage2_ship_entity_state_and_call_handler },
-    { 0, 0xE617u, 0xE62Du, 0x21u, 42, "sub_e617", b0_sub_e617 },
+    { 0, 0xE617u, 0xE62Du, 0x21u, 42, "animate_rising_explosion_smoke_e617", b0_animate_rising_explosion_smoke_e617 },
     { 0, 0xE62Eu, 0xE638u, 0x33u, 21, "update_ent_z_threshold", b0_update_ent_z_threshold },
-    { 0, 0xE639u, 0xE691u, 0x21u, 116, "sub_e639", b0_sub_e639 },
+    { 0, 0xE639u, 0xE691u, 0x21u, 116, "update_1up_or_bonus_pickup_float_e639", b0_update_1up_or_bonus_pickup_float_e639 },
     { 0, 0xE692u, 0xE721u, 0x01u, 217, "update_stage3_shaft_entity_state_and_flags", b0_update_stage3_shaft_entity_state_and_flags },
-    { 0, 0xE722u, 0xE723u, 0x00u, 6, "sub_e722", NULL },
-    { 0, 0xE724u, 0xE7B9u, 0x01u, 201, "sub_e724", b0_sub_e724 },
-    { 0, 0xE7BAu, 0xE7D5u, 0x01u, 37, "loc_e7ba", b0_loc_e7ba },
-    { 0, 0xE7D6u, 0xE7E0u, 0x33u, 23, "loc_e7d6", b0_loc_e7d6 },
+    { 0, 0xE722u, 0xE723u, 0x09u, 6, "scan_weapon_hit_starting_slot_1", b0_sub_e722 },
+    { 0, 0xE724u, 0xE7B9u, 0x01u, 201, "check_thrown_weapon_entity_hits", b0_check_thrown_weapon_entity_hits },
+    { 0, 0xE7BAu, 0xE7D5u, 0x01u, 37, "check_stage6_red_hall_hazard_spawn", b0_check_stage6_red_hall_hazard_spawn },
+    { 0, 0xE7D6u, 0xE7E0u, 0x33u, 23, "reset_stage6_hazard_state_and_hp_08", b0_reset_stage6_hazard_state_and_hp_08 },
     { 0, 0xE7E1u, 0xE82Au, 0x01u, 115, "init_stage6_red_hall_entity_state_and_flags", b0_init_stage6_red_hall_entity_state_and_flags },
-    { 0, 0xE82Bu, 0xE82Du, 0x00u, 6, "sub_e82b", NULL },
+    { 0, 0xE82Bu, 0xE82Du, 0x29u, 6, "despawn_entity_e82b", b0_sub_e82b },
     { 0, 0xE842u, 0xE866u, 0x01u, 60, "update_entity_x_and_call_handlers", b0_update_entity_x_and_call_handlers },
-    { 0, 0xE867u, 0xE869u, 0x00u, 6, "sub_e867", NULL },
-    { 0, 0xE877u, 0xE879u, 0x01u, 6, "sub_e877", b0_sub_e877 },
+    { 0, 0xE867u, 0xE869u, 0x29u, 6, "despawn_entity_e867", b0_sub_e867 },
+    { 0, 0xE877u, 0xE879u, 0x01u, 6, "jump_dark_queen_action_check_e920", b0_jump_dark_queen_action_check_e920 },
     { 0, 0xE87Au, 0xE8FFu, 0x01u, 189, "update_stage6_red_hall_entity_y_and_timer", b0_update_stage6_red_hall_entity_y_and_timer },
     { 0, 0xE900u, 0xE905u, 0x33u, 10, "decrement_entity_state_bit_and_call_handler", b0_decrement_entity_state_bit_and_call_handler },
-    { 0, 0xE906u, 0xE90Cu, 0x01u, 10, "loc_e906", b0_loc_e906 },
-    { 0, 0xE90Du, 0xE91Eu, 0x01u, 27, "loc_e90d", b0_loc_e90d },
-    { 0, 0xE91Fu, 0xE91Fu, 0x33u, 6, "sub_e91f", b0_sub_e91f },
-    { 0, 0xE920u, 0xE928u, 0x01u, 10, "loc_e920", b0_loc_e920 },
-    { 0, 0xE929u, 0xE97Au, 0x01u, 122, "loc_e929", b0_loc_e929 },
-    { 0, 0xE97Bu, 0xE980u, 0x01u, 9, "sub_e97b", b0_sub_e97b },
-    { 0, 0xE981u, 0xEA16u, 0x01u, 231, "sub_e981", b0_sub_e981 },
-    { 0, 0xEA17u, 0xEA25u, 0x01u, 25, "loc_ea17", b0_loc_ea17 },
-    { 0, 0xEA26u, 0xEA2Bu, 0x31u, 9, "sub_ea26", b0_sub_ea26 },
-    { 0, 0xEA2Cu, 0xEB36u, 0x01u, 384, "sub_ea2c", b0_sub_ea2c },
+    { 0, 0xE906u, 0xE90Cu, 0x01u, 10, "check_dark_queen_random_teleport", b0_check_dark_queen_random_teleport },
+    { 0, 0xE90Du, 0xE91Eu, 0x01u, 27, "start_dark_queen_teleport_charge", b0_start_dark_queen_teleport_charge },
+    { 0, 0xE91Fu, 0xE91Fu, 0x33u, 6, "dark_queen_teleport_noop_rts", b0_dark_queen_teleport_noop_rts },
+    { 0, 0xE920u, 0xE928u, 0x01u, 10, "check_dark_queen_script_51_active", b0_check_dark_queen_script_51_active },
+    { 0, 0xE929u, 0xE97Au, 0x01u, 122, "update_dark_queen_whirlwind_attack", b0_update_dark_queen_whirlwind_attack },
+    { 0, 0xE97Bu, 0xE980u, 0x01u, 9, "clamp_dark_queen_x_and_run_a473", b0_clamp_dark_queen_x_and_run_a473 },
+    { 0, 0xE981u, 0xEA16u, 0x01u, 231, "update_dark_queen_teleport_and_reappear", b0_update_dark_queen_teleport_and_reappear },
+    { 0, 0xEA17u, 0xEA25u, 0x01u, 25, "tick_dark_queen_reappear_timer_50c", b0_tick_dark_queen_reappear_timer_50c },
+    { 0, 0xEA26u, 0xEA2Bu, 0x31u, 9, "update_dark_queen_z_and_gravity", b0_update_dark_queen_z_and_gravity },
+    { 0, 0xEA2Cu, 0xEB36u, 0x01u, 384, "update_dark_queen_main_ai_ea2c", b0_update_dark_queen_main_ai_ea2c },
     { 0, 0xEB44u, 0xEB52u, 0x33u, 26, "toggle_entity_move_dir_and_set_flags", b0_toggle_entity_move_dir_and_set_flags },
-    { 0, 0xEB53u, 0xEB55u, 0x00u, 6, "sub_eb53", NULL },
-    { 0, 0xEB56u, 0xEB84u, 0x01u, 68, "sub_eb56", b0_sub_eb56 },
-    { 0, 0xEB85u, 0xEC08u, 0x01u, 180, "sub_eb85", b0_sub_eb85 },
+    { 0, 0xEB53u, 0xEB55u, 0x29u, 6, "despawn_entity_eb53", b0_sub_eb53 },
+    { 0, 0xEB56u, 0xEB84u, 0x01u, 68, "update_dark_queen_fireball_eb56", b0_update_dark_queen_fireball_eb56 },
+    { 0, 0xEB85u, 0xEC08u, 0x01u, 180, "update_stage5_laser_beam_hazard_eb85", b0_update_stage5_laser_beam_hazard_eb85 },
     { 0, 0xEC09u, 0xEC16u, 0x33u, 24, "load_stage25_entity_action_data", b0_load_stage25_entity_action_data },
-    { 0, 0xEC23u, 0xEC2Eu, 0x01u, 13, "loc_ec23", b0_loc_ec23 },
+    { 0, 0xEC23u, 0xEC2Eu, 0x01u, 13, "far_call_b4_slot18_if_entity_alive", b0_far_call_b4_slot18_if_entity_alive },
     { 0, 0xEC2Fu, 0xEC3Cu, 0x33u, 26, "set_ent_x_from_camera_plus_a", b0_set_ent_x_from_camera_plus_a },
-    { 0, 0xEC3Du, 0xEC3Fu, 0x00u, 6, "sub_ec3d", NULL },
+    { 0, 0xEC3Du, 0xEC3Fu, 0x29u, 6, "load_ent_566_and_update_facing_dir", b0_sub_ec3d },
     { 0, 0xEC40u, 0xEC50u, 0x33u, 31, "update_entity_facing_direction", b0_update_entity_facing_direction },
     { 0, 0xEC51u, 0xECA6u, 0x33u, 124, "check_entity_x_alignment_and_set_flag", b0_check_entity_x_alignment_and_set_flag },
-    { 0, 0xECA7u, 0xECB3u, 0x00u, 23, "check_entity_y_vs_cam_eca7", NULL },
-    { 0, 0xECB4u, 0xECB5u, 0x00u, 6, "sub_ecb4", NULL },
+    { 0, 0xECA7u, 0xECB3u, 0x29u, 23, "check_entity_y_vs_cam_eca7", b0_check_entity_y_vs_cam_eca7 },
+    { 0, 0xECB4u, 0xECB5u, 0x29u, 6, "queue_dual_sfx_56", b0_sub_ecb4 },
     { 0, 0xECB6u, 0xECC1u, 0x31u, 20, "queue_dual_channel_sfx", b0_queue_dual_channel_sfx },
-    { 0, 0xECC2u, 0xECC4u, 0x00u, 6, "sub_ecc2", NULL },
+    { 0, 0xECC2u, 0xECC4u, 0x29u, 6, "check_floor_and_toggle_flag_on_timer", b0_sub_ecc2 },
     { 0, 0xECC5u, 0xECD2u, 0x33u, 18, "check_game_timer_bit_and_toggle_entity_flag", b0_check_game_timer_bit_and_toggle_entity_flag },
-    { 0, 0xECD3u, 0xED00u, 0x33u, 71, "sub_ecd3", b0_sub_ecd3 },
+    { 0, 0xECD3u, 0xED00u, 0x33u, 71, "drop_held_weapon_entity_on_hit", b0_drop_held_weapon_entity_on_hit },
     { 0, 0xED01u, 0xED18u, 0x01u, 48, "update_entity_status_and_decrement_speed", b0_update_entity_status_and_decrement_speed },
-    { 0, 0xED19u, 0xED3Du, 0x23u, 54, "sub_ed19", b0_sub_ed19 },
-    { 0, 0xED3Eu, 0xED3Fu, 0x00u, 6, "sub_ed3e", NULL },
+    { 0, 0xED19u, 0xED3Du, 0x23u, 54, "spawn_bouncing_debris_type2d", b0_spawn_bouncing_debris_type2d },
+    { 0, 0xED3Eu, 0xED3Fu, 0x09u, 6, "init_stage5_entity_mode_02", b0_sub_ed3e },
     { 0, 0xED40u, 0xED49u, 0x01u, 12, "init_stage5_entity_and_call_handler", b0_init_stage5_entity_and_call_handler },
     { 0, 0xED4Au, 0xEE2Cu, 0x29u, 312, "update_stage4_space_entity_hit_response", b0_update_stage4_space_entity_hit_response },
     { 0, 0xEE2Du, 0xEE42u, 0x31u, 32, "update_entity_speed", b0_update_entity_speed },
     { 0, 0xEE43u, 0xEE61u, 0x21u, 778, "clear_entity_collision_buffer", b0_clear_entity_collision_buffer },
     { 0, 0xEE62u, 0xEEC2u, 0x31u, 137, "update_entity_z_and_decrement_state_timer", b0_update_entity_z_and_decrement_state_timer },
-    { 0, 0xEEC3u, 0xEF10u, 0x31u, 113, "sub_eec3", b0_sub_eec3 },
+    { 0, 0xEEC3u, 0xEF10u, 0x31u, 113, "select_player_walk_or_idle_sprite_eec3", b0_select_player_walk_or_idle_sprite_eec3 },
     { 0, 0xEF11u, 0xEF2Du, 0x33u, 44, "update_entity_move_dir_and_flags_from_joystick", b0_update_entity_move_dir_and_flags_from_joystick },
     { 0, 0xEF2Eu, 0xEF49u, 0x21u, 48, "update_stage3_shaft_boss_and_hazard_flags", b0_update_stage3_shaft_boss_and_hazard_flags },
     { 0, 0xEF4Au, 0xEF71u, 0x33u, 61, "bounce_ent_vel_y_half", b0_bounce_ent_vel_y_half },
-    { 0, 0xEF72u, 0xEF7Cu, 0x21u, 12, "sub_ef72", b0_sub_ef72 },
-    { 0, 0xEF7Du, 0xEF86u, 0x31u, 13, "sub_ef7d", b0_sub_ef7d },
-    { 0, 0xEF87u, 0xEFA6u, 0x31u, 48, "sub_ef87", b0_sub_ef87 },
+    { 0, 0xEF72u, 0xEF7Cu, 0x21u, 12, "play_hit_sfx_06_or_08_by_zp87", b0_play_hit_sfx_06_or_08_by_zp87 },
+    { 0, 0xEF7Du, 0xEF86u, 0x31u, 13, "play_sfx_1c_and_queue_1e", b0_play_sfx_1c_and_queue_1e },
+    { 0, 0xEF87u, 0xEFA6u, 0x31u, 48, "apply_grapple_slam_hit_if_flag_bit2", b0_apply_grapple_slam_hit_if_flag_bit2 },
     { 0, 0xEFA7u, 0xEFACu, 0x33u, 9, "copy_entity_dir_and_coords_y_to_x", b0_copy_entity_dir_and_coords_y_to_x },
     { 0, 0xEFADu, 0xEFD1u, 0x33u, 60, "swap_entity_fields_between_players", b0_swap_entity_fields_between_players },
-    { 0, 0xEFD2u, 0xEFD4u, 0x21u, 6, "sub_efd2", b0_sub_efd2 },
-    { 0, 0xEFD5u, 0xEFD7u, 0x21u, 6, "loc_efd5", b0_loc_efd5 },
-    { 0, 0xEFD8u, 0xF077u, 0x01u, 236, "loc_efd8", b0_loc_efd8 },
+    { 0, 0xEFD2u, 0xEFD4u, 0x21u, 6, "jump_kill_entity_a410_efd2", b0_jump_kill_entity_a410_efd2 },
+    { 0, 0xEFD5u, 0xEFD7u, 0x21u, 6, "jump_stage3_bike_hazard_f07d", b0_jump_stage3_bike_hazard_f07d },
+    { 0, 0xEFD8u, 0xF077u, 0x01u, 236, "update_stage3_hoverbike_enemy_ai", b0_update_stage3_hoverbike_enemy_ai },
     { 0, 0xF07Du, 0xF0D9u, 0x21u, 143, "update_stage2_ship_entity_z_and_timer", b0_update_stage2_ship_entity_z_and_timer },
     { 0, 0xF0DAu, 0xF0E6u, 0x31u, 17, "update_stage2_timer_and_x_frac", b0_update_stage2_timer_and_x_frac },
     { 0, 0xF0E7u, 0xF0F6u, 0x31u, 27, "check_entity_speed_and_call_handler", b0_check_entity_speed_and_call_handler },
     { 0, 0xF0F7u, 0xF0FEu, 0x33u, 22, "rotate_entity_z_threshold_bits", b0_rotate_entity_z_threshold_bits },
-    { 0, 0xF0FFu, 0xF1D7u, 0x01u, 300, "loc_f0ff", b0_loc_f0ff },
+    { 0, 0xF0FFu, 0xF1D7u, 0x01u, 300, "update_stage5_turret_or_hazard_f0ff", b0_update_stage5_turret_or_hazard_f0ff },
     { 0, 0xF1D8u, 0xF1EFu, 0x29u, 42, "handle_player_1_input_for_state", b0_handle_player_1_input_for_state },
     { 0, 0xF1F0u, 0xF203u, 0x33u, 34, "init_stage2_ship_entity_state", b0_init_stage2_ship_entity_state },
-    { 0, 0xF204u, 0xF2AFu, 0x01u, 241, "sub_f204", b0_sub_f204 },
-    { 0, 0xF2B0u, 0xF2B2u, 0x21u, 6, "loc_f2b0", b0_loc_f2b0 },
+    { 0, 0xF204u, 0xF2AFu, 0x01u, 241, "update_big_blag_boss_entry_and_ai_f204", b0_update_big_blag_boss_entry_and_ai_f204 },
+    { 0, 0xF2B0u, 0xF2B2u, 0x21u, 6, "despawn_entity_f2b0", b0_despawn_entity_f2b0 },
     { 0, 0xF2B3u, 0xF2CEu, 0x01u, 38, "update_stage2_ship_entity_timer_and_state", b0_update_stage2_ship_entity_timer_and_state },
-    { 0, 0xF2CFu, 0xF311u, 0x01u, 96, "loc_f2cf", b0_loc_f2cf },
-    { 0, 0xF312u, 0xF313u, 0x00u, 6, "loc_f312", NULL },
-    { 0, 0xF314u, 0xF31Cu, 0x00u, 15, "sub_f314", NULL },
+    { 0, 0xF2CFu, 0xF311u, 0x01u, 96, "check_stage2_pickup_or_hazard_hit_f2cf", b0_check_stage2_pickup_or_hazard_hit_f2cf },
+    { 0, 0xF312u, 0xF313u, 0x00u, 6, "wrap_digit_a_to_zero_f312", NULL },
+    { 0, 0xF314u, 0xF31Cu, 0x00u, 15, "store_score_digit_and_call_f49d", NULL },
     { 0, 0xF31Du, 0xF32Cu, 0x31u, 25, "update_stage6_entity_state_and_call_handlers", b0_update_stage6_entity_state_and_call_handlers },
-    { 0, 0xF32Du, 0xF3CAu, 0x01u, 225, "loc_f32d", b0_loc_f32d },
-    { 0, 0xF3CBu, 0xF3CCu, 0x00u, 6, "loc_f3cb", NULL },
+    { 0, 0xF32Du, 0xF3CAu, 0x01u, 225, "update_stage6_walker_or_boss_ai_f32d", b0_update_stage6_walker_or_boss_ai_f32d },
+    { 0, 0xF3CBu, 0xF3CCu, 0x29u, 6, "cap_entity_speed_at_80_f3cb", b0_loc_f3cb },
     { 0, 0xF3CDu, 0xF3DCu, 0x33u, 32, "update_entity_speed_and_decrement_cooldown", b0_update_entity_speed_and_decrement_cooldown },
-    { 0, 0xF3DDu, 0xF3DFu, 0x01u, 6, "sub_f3dd", b0_sub_f3dd },
-    { 0, 0xF3E0u, 0xF3E2u, 0x00u, 6, "sub_f3e0", NULL },
-    { 0, 0xF3E3u, 0xF48Bu, 0x01u, 240, "loc_f3e3", b0_loc_f3e3 },
-    { 0, 0xF48Cu, 0xF49Cu, 0x01u, 25, "loc_f48c", b0_loc_f48c },
-    { 0, 0xF49Du, 0xF4A2u, 0x00u, 9, "sub_f49d", NULL },
-    { 0, 0xF4A3u, 0xF4ACu, 0x01u, 13, "sub_f4a3", b0_sub_f4a3 },
+    { 0, 0xF3DDu, 0xF3DFu, 0x01u, 6, "jump_walker_fall_check_f48c", b0_jump_walker_fall_check_f48c },
+    { 0, 0xF3E0u, 0xF3E2u, 0x00u, 6, "jump_walker_attack_step_f43b", NULL },
+    { 0, 0xF3E3u, 0xF48Bu, 0x01u, 240, "update_walker_or_abobo_charge_f3e3", b0_update_walker_or_abobo_charge_f3e3 },
+    { 0, 0xF48Cu, 0xF49Cu, 0x01u, 25, "update_walker_air_velocity_f48c", b0_update_walker_air_velocity_f48c },
+    { 0, 0xF49Du, 0xF4A2u, 0x00u, 9, "save_slot_y_and_award_score_9187", NULL },
+    { 0, 0xF4A3u, 0xF4ACu, 0x01u, 13, "play_sfx_5b_and_04", b0_play_sfx_5b_and_04 },
     { 0, 0xF4ADu, 0xF4BFu, 0x33u, 30, "calc_entity_z_offset_and_clear_if_low", b0_calc_entity_z_offset_and_clear_if_low },
     { 0, 0xF4C0u, 0xF4CFu, 0x31u, 30, "drop_held_weapon_preserve_slot", b0_drop_held_weapon_preserve_slot },
     { 0, 0xF4D0u, 0xF513u, 0x29u, 101, "reset_players_links_and_anim", b0_reset_players_links_and_anim },
     { 0, 0xF514u, 0xF560u, 0x01u, 123, "update_stage1_ship_entity_timer_and_flags", b0_update_stage1_ship_entity_timer_and_flags },
-    { 0, 0xF561u, 0xF57Fu, 0x01u, 42, "loc_f561", b0_loc_f561 },
-    { 0, 0xF580u, 0xF592u, 0x33u, 27, "unknown_f580", b0_unknown_f580 },
-    { 0, 0xF593u, 0xF59Cu, 0x21u, 13, "sub_f593", b0_sub_f593 },
-    { 0, 0xF59Du, 0xF5CAu, 0x01u, 64, "loc_f59d", b0_loc_f59d },
-    { 0, 0xF5CBu, 0xF5CDu, 0x00u, 7, "loc_f5cb", NULL },
+    { 0, 0xF561u, 0xF57Fu, 0x01u, 42, "update_stage1_boss_fade_and_script_f561", b0_update_stage1_boss_fade_and_script_f561 },
+    { 0, 0xF580u, 0xF592u, 0x33u, 27, "set_boss_active_flag_c7_and_sfx_cf", b0_set_boss_active_flag_c7_and_sfx_cf },
+    { 0, 0xF593u, 0xF59Cu, 0x21u, 13, "queue_boss_hit_sfx_51_and_53", b0_queue_boss_hit_sfx_51_and_53 },
+    { 0, 0xF59Du, 0xF5CAu, 0x01u, 64, "init_or_tick_abobo_boss_entry_f59d", b0_init_or_tick_abobo_boss_entry_f59d },
+    { 0, 0xF5CBu, 0xF5CDu, 0x09u, 7, "dec_abobo_entry_timer_584", b0_loc_f5cb },
     { 0, 0xF5CEu, 0xF6ABu, 0x01u, 329, "update_stage1_ship_entity_state", b0_update_stage1_ship_entity_state },
     { 0, 0xF6ACu, 0xF6B8u, 0x01u, 16, "update_entity_hp_and_call_handler", b0_update_entity_hp_and_call_handler },
-    { 0, 0xF6B9u, 0xF6C1u, 0x01u, 15, "sub_f6b9", b0_sub_f6b9 },
+    { 0, 0xF6B9u, 0xF6C1u, 0x01u, 15, "face_target_and_step_boss_anim_f6b9", b0_face_target_and_step_boss_anim_f6b9 },
     { 0, 0xF6C2u, 0xF6EEu, 0x01u, 65, "update_entity_hp_and_call_handlers", b0_update_entity_hp_and_call_handlers },
-    { 0, 0xF6EFu, 0xF6F7u, 0x01u, 13, "sub_f6ef", b0_sub_f6ef },
+    { 0, 0xF6EFu, 0xF6F7u, 0x01u, 13, "offset_boss_frame_plus_21", b0_offset_boss_frame_plus_21 },
     { 0, 0xF6F8u, 0xF718u, 0x21u, 51, "check_stage1_ship_entity_speed", b0_check_stage1_ship_entity_speed },
-    { 0, 0xF719u, 0xF784u, 0x21u, 161, "loc_f719", b0_loc_f719 },
+    { 0, 0xF719u, 0xF784u, 0x21u, 161, "spawn_stage3_falling_rock_f719", b0_spawn_stage3_falling_rock_f719 },
     { 0, 0xF789u, 0xF7A9u, 0x01u, 59, "update_stage3_shaft_entity_flag_and_call_handler", b0_update_stage3_shaft_entity_flag_and_call_handler },
-    { 0, 0xF7AAu, 0xF820u, 0x01u, 172, "sub_f7aa", b0_sub_f7aa },
-    { 0, 0xF821u, 0xF833u, 0x21u, 29, "loc_f821", b0_loc_f821 },
-    { 0, 0xF838u, 0xF94Fu, 0x01u, 423, "sub_f838", b0_sub_f838 },
-    { 0, 0xF950u, 0xFA02u, 0x01u, 258, "loc_f950", b0_loc_f950 },
-    { 0, 0xFA03u, 0xFA2Au, 0x01u, 61, "loc_fa03", b0_loc_fa03 },
+    { 0, 0xF7AAu, 0xF820u, 0x01u, 172, "update_stage3_barrier_hazard_f7aa", b0_update_stage3_barrier_hazard_f7aa },
+    { 0, 0xF821u, 0xF833u, 0x21u, 29, "animate_spark_palette_flash_f821", b0_animate_spark_palette_flash_f821 },
+    { 0, 0xF838u, 0xF94Fu, 0x01u, 423, "update_shadow_boss_or_rat_ship_ai_f838", b0_update_shadow_boss_or_rat_ship_ai_f838 },
+    { 0, 0xF950u, 0xFA02u, 0x01u, 258, "update_stage5_boss_projectile_ai_f950", b0_update_stage5_boss_projectile_ai_f950 },
+    { 0, 0xFA03u, 0xFA2Au, 0x01u, 61, "update_boss_explosion_overlay_fa03", b0_update_boss_explosion_overlay_fa03 },
     { 0, 0xFA2Bu, 0xFA33u, 0x21u, 13, "increment_title_screen_stage_and_clear_collision", b0_increment_title_screen_stage_and_clear_collision },
     { 0, 0xFA34u, 0xFA56u, 0x01u, 53, "update_stage4_space_entity_state_and_flags", b0_update_stage4_space_entity_state_and_flags },
-    { 0, 0xFA57u, 0xFA6Cu, 0x01u, 38, "sub_fa57", b0_sub_fa57 },
-    { 0, 0xFA6Du, 0xFAA6u, 0x01u, 76, "loc_fa6d", b0_loc_fa6d },
-    { 0, 0xFAA7u, 0xFAC3u, 0x01u, 43, "loc_faa7", b0_loc_faa7 },
-    { 0, 0xFAC4u, 0xFAC6u, 0x21u, 6, "sub_fac4", b0_sub_fac4 },
-    { 0, 0xFAC7u, 0xFAD4u, 0x01u, 22, "sub_fac7", b0_sub_fac7 },
+    { 0, 0xFA57u, 0xFA6Cu, 0x01u, 38, "set_boss_frame_and_push_if_timer_lt_f0", b0_set_boss_frame_and_push_if_timer_lt_f0 },
+    { 0, 0xFA6Du, 0xFAA6u, 0x01u, 76, "update_stage5_boss_phase_and_timer_fa6d", b0_update_stage5_boss_phase_and_timer_fa6d },
+    { 0, 0xFAA7u, 0xFAC3u, 0x01u, 43, "step_boss_charge_speed_f0_and_sfx_e8", b0_step_boss_charge_speed_f0_and_sfx_e8 },
+    { 0, 0xFAC4u, 0xFAC6u, 0x21u, 6, "jump_boss_anim_step_a473", b0_jump_boss_anim_step_a473 },
+    { 0, 0xFAC7u, 0xFAD4u, 0x01u, 22, "calc_boss_target_angle_and_move", b0_calc_boss_target_angle_and_move },
     { 0, 0xFAD5u, 0xFAEBu, 0x01u, 37, "update_stage5_entity_behavior", b0_update_stage5_entity_behavior },
-    { 0, 0xFAECu, 0xFAF9u, 0x01u, 20, "sub_faec", b0_sub_faec },
+    { 0, 0xFAECu, 0xFAF9u, 0x01u, 20, "select_boss_frame_from_subarea_ea", b0_select_boss_frame_from_subarea_ea },
     { 0, 0xFAFAu, 0xFB07u, 0x33u, 20, "check_entity_y_threshold_call_handler", b0_check_entity_y_threshold_call_handler },
-    { 0, 0xFB13u, 0xFD12u, 0x01u, 721, "sub_fb13", b0_sub_fb13 },
-    { 0, 0xFD13u, 0xFD1Du, 0x01u, 12, "loc_fd13", b0_loc_fd13 },
-    { 0, 0xFD1Eu, 0xFD43u, 0x21u, 55, "sub_fd1e", b0_sub_fd1e },
-    { 0, 0xFD44u, 0xFD6Bu, 0x33u, 63, "sub_fd44", b0_sub_fd44 },
-    { 0, 0xFD6Cu, 0xFD84u, 0x21u, 41, "sub_fd6c", b0_sub_fd6c },
-    { 0, 0xFD85u, 0xFD87u, 0x21u, 6, "sub_fd85", b0_sub_fd85 },
+    { 0, 0xFB13u, 0xFD12u, 0x01u, 721, "update_stage2_and_stage6_boss_ai_fb13", b0_update_stage2_and_stage6_boss_ai_fb13 },
+    { 0, 0xFD13u, 0xFD1Du, 0x01u, 12, "play_sfx_dc_if_boss_aligned_x", b0_play_sfx_dc_if_boss_aligned_x },
+    { 0, 0xFD1Eu, 0xFD43u, 0x21u, 55, "clamp_boss_height_from_floor_z_fd1e", b0_clamp_boss_height_from_floor_z_fd1e },
+    { 0, 0xFD44u, 0xFD6Bu, 0x33u, 63, "check_player_in_boss_grab_zone_fd44", b0_check_player_in_boss_grab_zone_fd44 },
+    { 0, 0xFD6Cu, 0xFD84u, 0x21u, 41, "find_boss_partner_entity_type0a", b0_find_boss_partner_entity_type0a },
+    { 0, 0xFD85u, 0xFD87u, 0x21u, 6, "despawn_entity_fd85", b0_despawn_entity_fd85 },
     { 0, 0xFD88u, 0xFD9Bu, 0x21u, 31, "init_ship_entity_flags_and_scroll", b0_init_ship_entity_flags_and_scroll },
     { 0, 0xFD9Cu, 0xFDA2u, 0x29u, 7, "far_call_bank3_spawn_wave", b0_far_call_bank3_spawn_wave },
     { 0, 0xFDA3u, 0xFDB5u, 0x29u, 24, "find_free_or_popup_entity_slot", b0_sub_fda3 },
-    { 0, 0xFDB6u, 0xFDB7u, 0x00u, 6, "loc_fdb6", NULL },
+    { 0, 0xFDB6u, 0xFDB7u, 0x29u, 6, "branch_skip_entity_scan_if_zero", b0_loc_fdb6 },
     { 0, 0xFDB8u, 0xFDC2u, 0x23u, 20, "scan_entity_flags_and_set_x_threshold_result", b0_scan_entity_flags_and_set_x_threshold_result },
     { 0, 0xFDC3u, 0xFDD0u, 0x29u, 22, "scan_entity_flags", b0_scan_entity_flags },
     { 0, 0xFDD1u, 0xFDDEu, 0x29u, 22, "check_entity_data_block_for_zero", b0_check_entity_data_block_for_zero },
@@ -1775,14 +1820,14 @@ const M15RoutInfo m15_routs[] = {
     { 0, 0xFDE0u, 0xFE04u, 0x00u, 49, "nmi", NULL },
     { 0, 0xFE05u, 0xFEC2u, 0x00u, 272, "nmi_oam_and_bank_dispatch", NULL },
     { 0, 0xFEDAu, 0xFF0Du, 0x01u, 77, "update_stage2_ship_camera_and_attack_offset", b0_update_stage2_ship_camera_and_attack_offset },
-    { 0, 0xFF18u, 0xFF1Bu, 0x00u, 6, "init_ff18_entry", NULL },
+    { 0, 0xFF18u, 0xFF1Bu, 0x09u, 6, "init_ff18_entry", b0_init_ff18_entry },
     { 0, 0xFF1Cu, 0xFF62u, 0x01u, 94, "fill_chr_tiles_11a0_from_0700", b0_fill_chr_tiles_11a0_from_0700 },
     { 0, 0xFF63u, 0xFF6Bu, 0x01u, 16, "clear_ppu_ctrl_and_wait_for_vblank", b0_clear_ppu_ctrl_and_wait_for_vblank },
-    { 0, 0xFF6Eu, 0xFF77u, 0x29u, 20, "sub_ff6e", b0_sub_ff6e },
-    { 0, 0xFF78u, 0xFF83u, 0x00u, 23, "sub_ff78", NULL },
-    { 0, 0xFF84u, 0xFF97u, 0x00u, 36, "sub_ff84", NULL },
-    { 0, 0xFF9Cu, 0xFFA5u, 0x00u, 11, "sub_ff9c", NULL },
-    { 0, 0xFFA6u, 0xFFB2u, 0x00u, 25, "sub_ffa6", NULL },
+    { 0, 0xFF6Eu, 0xFF77u, 0x29u, 20, "bank0_trampoline_bank3_ff6e", b0_sub_ff6e },
+    { 0, 0xFF78u, 0xFF83u, 0x00u, 23, "bank0_trampoline_bank_y_ff78", NULL },
+    { 0, 0xFF84u, 0xFF97u, 0x00u, 36, "bank0_call_ptr06_in_bank3_ff84", NULL },
+    { 0, 0xFF9Cu, 0xFFA5u, 0x00u, 11, "nmi_select_bank0_and_dispatch", NULL },
+    { 0, 0xFFA6u, 0xFFB2u, 0x00u, 25, "nmi_restore_bank_regs_and_rti", NULL },
     { 0, 0xFFCBu, 0xFFEAu, 0x00u, 56, "far_call_trampoline", NULL },
     { 0, 0xFFEBu, 0xFFF1u, 0x03u, 14, "delay_xy_busy_wait", b0_delay_xy_busy_wait },
     { 0, 0xFFF2u, 0xFFF9u, 0x00u, 9, "reset", NULL },
