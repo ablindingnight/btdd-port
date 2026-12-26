@@ -16275,6 +16275,8 @@ void b0_check_stage3_shaft_entity_state(M6 *m) {
 /* update_stage5_entity_speed_and_flags (bank 0 $D938-$D974) */
 void b0_update_stage5_entity_speed_and_flags(M6 *m) {
     uint8_t val;
+    if (m15_call_if_watched(m, 0xD938u))
+        return;
 
     // Check if entity is inactive
     if (RAM(ent_sprite_frame + m->x) == 0) {
@@ -17330,6 +17332,8 @@ void b0_update_stage5_entity_state_and_flags(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = m->z, n = m->n, v = m->v, tmp;
     unsigned sum;
+    if (m15_call_if_watched(m, 0xDF41u))
+        return;
     b0_e_9c4e(m);
     x = m->x; y = m->y; c = m->c; v = m->v;
     a = RAM(ent_field_4fd + x);
@@ -18824,6 +18828,8 @@ void b0_jump_sync_attached_boss_part_e576(M6 *m) {
 void b0_update_stage2_ship_entity_state_and_call_handler(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = 0, z = 0, tmp;
+    if (m15_call_if_watched(m, 0xE5BBu))
+        return;
     a = RAM(ent_state_575 + x);
     tmp = 0xA1;
     c = (a >= tmp);
@@ -20596,6 +20602,8 @@ void b0_jump_stage3_bike_hazard_f07d(M6 *m) {
 void b0_update_stage3_hoverbike_enemy_ai(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
+    if (m15_call_if_watched(m, 0xEFD8u))
+        return;
     b0_sub_a5b0(m);
     y = m->y; c = m->c; v = m->v;
     if (RAM(ent_sprite_frame + x) == 0) {
@@ -20708,6 +20716,8 @@ L_F058:
 /* update_stage2_ship_entity_z_and_timer (bank 0 $F07D-$F0D9) */
 void b0_update_stage2_ship_entity_z_and_timer(M6 *m) {
     uint8_t v;
+    if (m15_call_if_watched(m, 0xF07Du))
+        return;
 
     m->a = RAM(camera_x_hi);
 
@@ -21042,6 +21052,8 @@ void b0_update_big_blag_boss_entry_and_ai_f204(M6 *m)
 {
     uint8_t a, x = m->x, y, c = 0, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
+    if (m15_call_if_watched(m, 0xF204u))
+        return;
     RAM(unknown_00e5 + 3) = x;
     RAM(tmp_c7) = 0xF8;
     a = 0x6A;
@@ -21318,6 +21330,8 @@ void b0_update_stage6_walker_or_boss_ai_f32d(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = m->z, n = m->n, v = m->v, tmp;
     unsigned sum;
+    if (m15_call_if_watched(m, 0xF32Du))
+        return;
     do {
         m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
         b0_update_stage6_entity_state_and_call_handlers(m);

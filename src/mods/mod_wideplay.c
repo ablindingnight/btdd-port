@@ -59,7 +59,8 @@ static int wideplay_viewport(const Nes *nes, int *out_view_x, int *out_map_px)
     if (ram[RAM_MODE_14] != 0x80u || ram[RAM_TRANS_0D] == 0xFEu)
         return 0;
     idx = ram[RAM_STAGE];
-    if (idx == 0x00 || idx == 0x04) /* title/menu or Stage 4 space shooter (256px RAM map) */
+    /* Title/menu ($00), Stage 3 vertical shaft ($02), Stage 4 space ($04), Stage 2 256px-looping rooms ($05) */
+    if (idx == 0x00 || idx == 0x02 || idx == 0x04 || idx == 0x05)
         return 0;
     if (ram[RAM_ST5_SUB] && !(ram[RAM_ST5_SUB] & 0x80u))
         idx = ram[RAM_ST5_SUB] + 9;
@@ -293,11 +294,20 @@ static const ModHook hooks[] = {
     {0, 0x91BA, MOD_REPLACE, wideplay_score_popup, 18},
     {0, 0xA3F8, MOD_REPLACE, wideplay_enemy_death, 45},
     {0, 0xDFCF, MOD_REPLACE, wideplay_despawn_offscreen, 18},
+    /* Stage 1 off-screen bit-7 checks (knockback, hit-response, Walker, Abobo boss) */
     {0, 0xA627, MOD_BEFORE, wideplay_clear_offscreen_n, 0},
     {0, 0xA95D, MOD_BEFORE, wideplay_clear_offscreen_n, 0},
     {0, 0xBEC4, MOD_BEFORE, wideplay_clear_offscreen_n, 0},
     {0, 0xF5EE, MOD_BEFORE, wideplay_clear_offscreen_n, 0},
     {0, 0xF641, MOD_BEFORE, wideplay_clear_offscreen_n, 0},
+    /* Stages 2-7 off-screen bit-7 checks (Blag Alley, Big Blag boss, Stage 5 deck, Stage 6/7) */
+    {0, 0xD968, MOD_BEFORE, wideplay_clear_offscreen_n, 0},
+    {0, 0xDF91, MOD_BEFORE, wideplay_clear_offscreen_n, 0},
+    {0, 0xE5E5, MOD_BEFORE, wideplay_clear_offscreen_n, 0},
+    {0, 0xF022, MOD_BEFORE, wideplay_clear_offscreen_n, 0},
+    {0, 0xF092, MOD_BEFORE, wideplay_clear_offscreen_n, 0},
+    {0, 0xF2A6, MOD_BEFORE, wideplay_clear_offscreen_n, 0},
+    {0, 0xF33C, MOD_BEFORE, wideplay_clear_offscreen_n, 0},
 };
 
 const ModDef mod_wideplay = {

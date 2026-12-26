@@ -108,20 +108,37 @@ static int line_match(const Nes *n, const Level *L, int camx, int wy, int y, int
 static const int sample_lines[] = {40, 72, 104, 136, 168, 200, 224};
 #define SAMPLES (int)(sizeof sample_lines / sizeof sample_lines[0])
 
+static int top_k_avg(int v[SAMPLES], int k)
+{
+    int i, j, sum = 0;
+    for (i = 0; i < SAMPLES; i++)
+        for (j = i + 1; j < SAMPLES; j++)
+            if (v[j] > v[i]) {
+                int t = v[i];
+                v[i] = v[j];
+                v[j] = t;
+            }
+    for (i = 0; i < k; i++)
+        sum += v[i];
+    return sum / k;
+}
+
 static int frame_match(const Nes *n, const Level *L, int camx, int camy, int dy)
 {
-    int i, sum = 0;
+    int i, v[SAMPLES];
+    /* Average the top 5 of 7 sample lines so Stage 7's bottom parallax pipe strip (y=196..239)
+     * never blocks calibration while still requiring 5 full-width playfield rows to match >= 900. */
     for (i = 0; i < SAMPLES; i++)
-        sum += line_match(n, L, camx, camy + sample_lines[i] + dy, sample_lines[i], 8);
-    return sum / SAMPLES;
+        v[i] = line_match(n, L, camx, camy + sample_lines[i] + dy, sample_lines[i], 8);
+    return top_k_avg(v, 5);
 }
 
 static int frame_match_fine(const Nes *n, const Level *L, int camx, int camy, int dy)
 {
-    int i, sum = 0;
+    int i, v[SAMPLES];
     for (i = 0; i < SAMPLES; i++)
-        sum += line_match(n, L, camx, camy + sample_lines[i] + dy, sample_lines[i], 4);
-    return sum / SAMPLES;
+        v[i] = line_match(n, L, camx, camy + sample_lines[i] + dy, sample_lines[i], 4);
+    return top_k_avg(v, 5);
 }
 
 static int compute_viewport(const WideState *ws, const Level *L, int camx, int *out_win_x)
@@ -177,7 +194,7 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
     ws->margin_entities = 0;
     memset(widened, 0, sizeof widened);
     memset(bg_opaque, 0, sizeof bg_opaque);
-    ws->level = n->ram[0x10];
+    ws->level = (int)n->ram[0x10] | ((int)(n->ram[0xEA] & 0x7Fu) << 4);
     ws->map_cols = L.cols;
     ws->map_rows = L.rows;
     ws->win_x = WIDE_MARGIN;
@@ -191,9 +208,10 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
         ws->last_level = ws->level;
     }
 
-    /* Fast reject for title screen, cutscenes, transitions, rendering off, or 256px-wide stages (stage 3/4) */
+    /* Fast reject for title screen, cutscenes, transitions, rendering off, Stage 2 ($05: 8-col 256px-looping
+     * rooms packed side-by-side in Bank 5), or 256px-wide stages (Stage 3 vertical shaft / Stage 4 space). */
     if (!L.ok || !(n->ppu.mask & 0x08) || n->ram[0x14] != 0x80 || n->ram[0x0D] == 0xFE || L.map < 0x8000 ||
-        L.cols * 32 <= PPU_W) {
+        L.cols * 32 <= PPU_W || n->ram[0x10] == 0x05) {
         for (y = 0; y < PPU_H; y++) {
             memset(out[y], 0x0F, WIDE_MARGIN);
             memcpy(out[y] + WIDE_MARGIN, s->idx[y], PPU_W);
@@ -285,24 +303,33 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
             hud_end = y + 1;
     ws->hud_lines = hud_end;
 
-    /* Playfield is already verified (best >= 900); pre-compute per-row match and only skip rows belonging
-     * to a contiguous multi-row split/banner (>= 12 consecutive rows < 120, e.g. Stage 2 bottom split HUD
-     * or full-width banner) — never a stray 1..11px horizontal black line across the margins. */
+    /* Playfield is already verified (best >= 900); pre-compute per-row match and detect contiguous multi-row
+     * split/parallax bands (>= 12 consecutive mismatched rows) — never a stray 1..11px horizontal black line.
+     * On Stage 7 ($10 == 6), the bottom parallax pipe strip (y >= 188) scrolls independently from the Bank 5
+     * map, so tile-repeat its live 256px NES BG seamlessly across both margins. */
     {
         int rmatch[PPU_H];
         uint8_t skip_row[PPU_H];
+        uint8_t parallax_row[PPU_H];
+        int is_parallax_stage = (n->ram[0x10] == 0x06);
         memset(skip_row, 0, sizeof skip_row);
+        memset(parallax_row, 0, sizeof parallax_row);
         for (y = hud_end; y < PPU_H; y++)
             rmatch[y] = line_match(n, &L, camx, camy + y + best_dy, y, 4);
         for (y = hud_end; y < PPU_H; ) {
-            if (rmatch[y] < 120) {
+            int thresh = (is_parallax_stage && y >= 188) ? 750 : 120;
+            if (rmatch[y] < thresh) {
                 int y0 = y;
-                while (y < PPU_H && rmatch[y] < 120)
+                while (y < PPU_H && rmatch[y] < ((is_parallax_stage && y >= 188) ? 750 : 120))
                     y++;
                 if (y - y0 >= 12) {
                     int k;
-                    for (k = y0; k < y; k++)
+                    int is_p = (is_parallax_stage && y0 >= 184);
+                    for (k = y0; k < y; k++) {
                         skip_row[k] = 1;
+                        if (is_p)
+                            parallax_row[k] = 1;
+                    }
                 }
             } else {
                 y++;
@@ -310,8 +337,39 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
         }
         for (y = hud_end; y < PPU_H; y++) {
             int wy = camy + y + best_dy;
-            if (skip_row[y])
+            if (skip_row[y]) {
+                if (parallax_row[y]) {
+                    const uint8_t *bg = (n->ppu.model == PPU_MODEL_OLD) ? (n->ppu.fb + y * PPU_W) : s->idx[y];
+                    ws->lines_widened++;
+                    widened[y] = 1;
+                    for (x = 0; x < win_x; x++) {
+                        int rx = (x - win_x) & 0xFF;
+                        uint8_t px;
+                        if (hide_left8 && rx < 8)
+                            rx += 64; /* avoid PPUMASK left-8 black bar on 64px-repeating strips */
+                        px = bg[rx];
+                        out[y][x] = px & 0x3Fu;
+                        bg_opaque[y * WIDE_W + x] = (uint8_t)!(px & 0x40u);
+                    }
+                    if (hide_left8) {
+                        for (x = 0; x < 8; x++) {
+                            uint8_t px = bg[x + 64];
+                            out[y][win_x + x] = px & 0x3Fu;
+                            bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)!(px & 0x40u);
+                        }
+                    }
+                    for (x = win_x + PPU_W; x < WIDE_W; x++) {
+                        int rx = (x - win_x) & 0xFF;
+                        uint8_t px;
+                        if (hide_left8 && rx < 8)
+                            rx += 64;
+                        px = bg[rx];
+                        out[y][x] = px & 0x3Fu;
+                        bg_opaque[y * WIDE_W + x] = (uint8_t)!(px & 0x40u);
+                    }
+                }
                 continue;
+            }
             ws->lines_widened++;
             widened[y] = 1;
             /* Left margin [0, win_x) */
@@ -408,11 +466,13 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
  *   $00 = standard metasprite ($8C15), $24 = standard metasprite + diagonal clip ($80CE)
  *   $09 = radial 8-dot hit sparks / starburst / boss debris ($80B3 -> $8B37)
  *   $0C = 3-tile horizontal score popup & 1UP ($80B6 -> $8359)
- *   $12 = single tile + $DD shadow ($80BC -> $87E3) */
+ *   $12 = single tile + $DD shadow ($80BC -> $87E3)
+ *   $18 = chained/hanging entity + standard metasprite ($80C2 -> $84FC -> $80FD)
+ *   $1E = Stage 6 Shadow Boss / red hall metasprite with frame - $1C ($80C8 -> $8AFB) */
 static int is_standard_metasprite_type(const Nes *n, uint8_t ent_type)
 {
     uint8_t spec = B6(n, SPECIAL_ENT_TABLE + ent_type);
-    return spec == 0x00 || spec == 0x24;
+    return spec == 0x00 || spec == 0x24 || spec == 0x18;
 }
 
 static void draw_tile_in_margin(const Ppu *p, const uint8_t *chr16, int tile, int x, int y, uint8_t attr, int pal_sel,
@@ -893,7 +953,13 @@ static int draw_margin_sprites(WideState *ws, const Nes *n, uint8_t out[PPU_H][W
                 /* Bank 6 $80BC -> $87E3: single sprite tile + $DD shadow */
                 draw_single_tile_shadow_raw(n, slot, ox, sy_ground, sy_anchor, win_x, clip_mode, hide_left8, out,
                                             widened, bg_opaque);
-            } else if (spec == 0x00 || spec == 0x24) {
+            } else if (spec == 0x1E) {
+                /* Bank 6 $80C8 -> $8AFB: Stage 6 Shadow Boss / clones (enemy metasprite frame - $1C) */
+                uint8_t raw_id = n->ram[0x03D1 + slot];
+                if (raw_id > 0x1Cu)
+                    draw_entity_raw(n, slot, etype, (uint8_t)(raw_id - 0x1Cu), eflags, n->ram[0x05F0 + slot], ox,
+                                    sy_anchor, win_x, clip_mode, ws->clamp_edges, hide_left8, out, widened, bg_opaque);
+            } else if (spec == 0x00 || spec == 0x24 || spec == 0x18) {
                 draw_entity_shadow_raw(n, ox, sy_ground, n->ram[0x0476 + slot], eflags, win_x, clip_mode, hide_left8,
                                        out, widened, bg_opaque);
                 draw_entity_raw(n, slot, etype, n->ram[0x03D1 + slot], eflags, n->ram[0x05F0 + slot], ox, sy_anchor,

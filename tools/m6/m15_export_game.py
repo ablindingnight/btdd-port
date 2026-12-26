@@ -647,15 +647,15 @@ extern const int m15_extra_hook_count;
                 # Rename `void routine(M6 *m)` -> `void b<N>_<name>(M6 *m)`
                 clean = re.sub(r'\bvoid\s+routine\s*\(', 'void %s(' % sym, clean, count=1)
                 # Allow M7 logic mods hooking directly-called Bank 0 routines (e.g. mod_wideplay) to intercept M15 C
-                if bank == 0 and r['start'] in (0x9C89, 0x91BA, 0xA3F8, 0xA8C9, 0xBEAE, 0xF5CE) and 'm15_call_if_watched' not in clean:
-                    if r['start'] == 0x9C89:
-                        clean = re.sub(r'(unsigned sum;\s*\n)', r'\1    if (m15_call_if_watched(m, 0x9C89u))\n        return;\n', clean, count=1)
+                if bank == 0 and r['start'] in (0x9C89, 0x91BA, 0xA3F8, 0xA8C9, 0xBEAE, 0xD938, 0xDF41, 0xE5BB, 0xEFD8, 0xF07D, 0xF204, 0xF32D, 0xF5CE) and 'm15_call_if_watched' not in clean:
+                    if r['start'] in (0x9C89, 0xBEAE, 0xDF41, 0xF204, 0xF32D, 0xF5CE):
+                        clean = re.sub(r'(unsigned sum;\s*\n)', r'\1    if (m15_call_if_watched(m, 0x%04Xu))\n        return;\n' % r['start'], clean, count=1)
                     elif r['start'] in (0x91BA, 0xA8C9):
                         clean = re.sub(r'(\{\s*\n)', r'\1    if (m15_call_if_watched(m, 0x%04Xu))\n        return;\n' % r['start'], clean, count=1)
-                    elif r['start'] == 0xA3F8:
-                        clean = re.sub(r'(uint8_t a =[^\n]*;\s*\n)', r'\1    if (m15_call_if_watched(m, 0xA3F8u))\n        return;\n', clean, count=1)
-                    elif r['start'] in (0xBEAE, 0xF5CE):
-                        clean = re.sub(r'(unsigned sum;\s*\n)', r'\1    if (m15_call_if_watched(m, 0x%04Xu))\n        return;\n' % r['start'], clean, count=1)
+                    elif r['start'] in (0xD938, 0xF07D):
+                        clean = re.sub(r'(uint8_t (?:val|v);\s*\n)', r'\1    if (m15_call_if_watched(m, 0x%04Xu))\n        return;\n' % r['start'], clean, count=1)
+                    elif r['start'] in (0xA3F8, 0xE5BB, 0xEFD8):
+                        clean = re.sub(r'(uint8_t a[^\n]*;\s*\n)', r'\1    if (m15_call_if_watched(m, 0x%04Xu))\n        return;\n' % r['start'], clean, count=1)
                 # Normalize any legacy 1-arg bus_read(addr) -> bus_read(m, addr)
                 clean = re.sub(r'\bbus_read\s*\(\s*(?!m\s*,)', 'bus_read(m, ', clean)
                 # Replace constant jump_to(m, 0xXXXX) targeting a 1-byte RTS (0x60) or a compiled C routine/helper in this bank
