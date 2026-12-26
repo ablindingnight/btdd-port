@@ -1493,54 +1493,6 @@ void b4_load_stage5_entity_metasprite_data(M6 *m) {
     b4_load_metasprite_b987(m);
 }
 
-/* load_metasprite_b987 (bank 4 $B987-$B9C6) */
-void b4_load_metasprite_b987(M6 *m) {
-    RAM(0xB2)++;
-    m->a = RAM(0xB2) & 0x0F;
-    m->y = m->a;
-
-    m->a = bus_read(m, 0xB9C7 + m->y);
-    RAM(ptr_1f) = m->a;
-
-    m->a = bus_read(m, 0xB9D7 + m->y);
-    RAM(ptr_1f_hi) = m->a;
-
-    m->y = 0;
-    RAM(ptr_21) = 0;
-    RAM(ptr_21_hi) = 6;
-    m->x = 3;
-
-    uint16_t src = (uint16_t)RAM(ptr_1f_hi) << 8 | RAM(ptr_1f);
-    for (int i = 0; i < 4; i++) {
-        m->a = bus_read(m, src + i);
-        RAM(unknown_00f6 + (3 - i)) = m->a;
-    }
-    m->x = 0xFF;
-    m->y = 4;
-
-    uint8_t ptr21 = RAM(ptr_21);
-    uint8_t ptr21_hi = RAM(ptr_21_hi);
-    while (m->y != 0x26) {
-        m->a = bus_read(m, src + m->y);
-        bus_write(m, ((uint16_t)ptr21_hi << 8) + ptr21 + m->y, m->a);
-
-        if (m->y == 0x12) {
-            ptr21++;
-        }
-
-        uint8_t new_ptr21 = ptr21 + 0x0A;
-        uint8_t carry = (new_ptr21 < ptr21);
-        ptr21 = new_ptr21;
-        ptr21_hi += carry;
-        
-        RAM(ptr_21) = ptr21;
-        RAM(ptr_21_hi) = ptr21_hi;
-        m->a = ptr21_hi;
-        
-        m->y++;
-    }
-}
-
 /* process_entity_render_data (bank 4 $C4C1-$C596) */
 void b4_process_entity_render_data(M6 *m)
 {
@@ -2183,6 +2135,50 @@ L_C787:
     x = RAM(oam_write_index);
     m->a = a; m->x = x; m->y = y; m->v = v;
     b4_draw_metasprite(m);
+}
+
+/* ---- Native C hardware shell (b4_wave12_stage5.c) ---- */
+/* M15_SHELL: bank 4 GAMEPLAY $B987 */
+/* Wave 12: Stage 5 #1 hotspot — $B987 load_metasprite_b987 (fixed 38-byte RAM+ROM table copy). */
+
+void b4_load_metasprite_b987(M6 *m)
+{
+    uint8_t b2 = (uint8_t)(RAM(0x00B2u) + 1u);
+    RAM(0x00B2u) = b2;
+    uint8_t idx = b2 & 0x0Fu;
+    uint8_t src_lo = bus_read(m, (uint16_t)(0xB9C7u + idx));
+    uint8_t src_hi = bus_read(m, (uint16_t)(0xB9D7u + idx));
+    RAM(ptr_1f) = src_lo;
+    RAM(ptr_1f_hi) = src_hi;
+    uint16_t src = (uint16_t)((unsigned)src_lo | ((unsigned)src_hi << 8));
+
+    uint16_t dst = 0x0600u;
+    RAM(ptr_21) = 0x00u;
+    RAM(ptr_21_hi) = 0x06u;
+
+    uint8_t y = 0;
+    for (int x = 3; x >= 0; x--) {
+        RAM((uint16_t)(0x00F6u + (unsigned)x)) = bus_read(m, (uint16_t)(src + y));
+        y++;
+    }
+    while (y != 0x26u) {
+        uint8_t v = bus_read(m, (uint16_t)(src + y));
+        RAM((uint16_t)(dst + y)) = v;
+        if (y == 0x12u) {
+            dst = (uint16_t)((dst & 0xFF00u) | ((dst + 1u) & 0xFFu));
+        }
+        dst = (uint16_t)(dst + 0x0Au);
+        y++;
+    }
+    RAM(ptr_21) = (uint8_t)(dst & 0xFFu);
+    RAM(ptr_21_hi) = (uint8_t)(dst >> 8);
+    m->a = RAM(ptr_21_hi);
+    m->x = 0xFFu;
+    m->y = y;
+    m->c = 1u;
+    m->z = 1u;
+    m->n = 0u;
+    m15_delay_cycles(m, 950);
 }
 
 /* ---- Native C hardware shell (b4_wave9_camera.c) ---- */

@@ -67,11 +67,8 @@ void b5_e_b0ef(M6 *m);
 void b5_e_b0f0(M6 *m);
 void b5_e_b254(M6 *m);
 void b5_e_b337(M6 *m);
-void b5_e_b865(M6 *m);
 void b5_e_b875(M6 *m);
-void b5_e_b9f5(M6 *m);
 void b5_e_ba12(M6 *m);
-void b5_e_ba14(M6 *m);
 void b5_e_ba18(M6 *m);
 void b5_e_ba99(M6 *m);
 void b5_eval_stage_slope_offset(M6 *m);
@@ -145,10 +142,8 @@ void b5_sub_b2f5(M6 *m);
 void b5_sub_b412(M6 *m);
 void b5_sub_b4c3(M6 *m);
 void b5_sub_b501(M6 *m);
-void b5_sub_b77b(M6 *m);
 void b5_sub_b79f(M6 *m);
 void b5_sub_b7b8(M6 *m);
-void b5_sub_b83c(M6 *m);
 void b5_sub_ba8e(M6 *m);
 void b5_sub_fe1d(M6 *m);
 void b5_sub_fe26(M6 *m);
@@ -199,11 +194,7 @@ void b5_e_b0ef(M6 *m) { m6_call(m, 0xB0EFu); }
 void b5_e_b0f0(M6 *m) { m6_call(m, 0xB0F0u); }
 void b5_e_b254(M6 *m) { m6_call(m, 0xB254u); }
 void b5_e_b337(M6 *m) { m6_call(m, 0xB337u); }
-void b5_e_b865(M6 *m) { m6_call(m, 0xB865u); }
 void b5_e_b875(M6 *m) { m6_call(m, 0xB875u); }
-void b5_e_b9f5(M6 *m) { m6_call(m, 0xB9F5u); }
-void b5_e_ba14(M6 *m) { m6_call(m, 0xBA14u); }
-void b5_e_ba99(M6 *m) { m6_call(m, 0xBA99u); }
 void b5_sub_802d(M6 *m) { b5_update_stage4_background_data(m); }
 void b5_sub_8077(M6 *m) { b5_calc_entity_rel_speed_and_dir(m); }
 void b5_sub_80ea(M6 *m) { b5_vram_stack_blit_dispatch(m); }
@@ -212,9 +203,7 @@ void b5_sub_9f08(M6 *m) { b5_prep_nametable_scroll_strip(m); }
 void b5_sub_a452(M6 *m) { b5_init_entity_state_index_and_load_fields(m); }
 void b5_sub_b24b(M6 *m) { b5_check_stage5_entity_flag_and_call_handler(m); }
 void b5_sub_b501(M6 *m) { b5_update_stage1_floor_collision(m); }
-void b5_sub_b77b(M6 *m) { b5_update_stage6_entity_x_and_clamp_y(m); }
 void b5_sub_b79f(M6 *m) { b5_clamp_entity_y_to_table_bounds(m); }
-void b5_sub_b83c(M6 *m) { b5_check_entity_z_threshold_and_call_handler(m); }
 
 /* sub_8006 (bank 5 $8006-$8008) */
 void b5_sub_8006(M6 *m) {
@@ -3004,123 +2993,6 @@ void b5_sub_b7b8(M6 *m) {
     b5_e_ac6c(m); return;
 }
 
-/* update_stage6_red_hall_entity_x_and_move_dir (bank 5 $B7C3-$B83B) */
-void b5_update_stage6_red_hall_entity_x_and_move_dir(M6 *m) {
-    b5_sub_b77b(m);
-
-    m->y = 6;
-    if (m->y != RAM(level_load_step)) {
-        m->a = 0x40;
-        b5_sub_b83c(m);
-        return;
-    }
-
-    if (m->x < 2) {
-        b5_sub_b4c3(m);
-    }
-
-    uint8_t x_hi = RAM(ent_x_hi + m->x);
-    if (x_hi >= 0x80) {
-        RAM(ent_x_hi + m->x)++;
-        m->a = 0;
-        RAM(ent_x + m->x) = 0;
-    }
-
-    b5_sub_b79f(m);
-
-    x_hi = RAM(ent_x_hi + m->x);
-    if (x_hi == 0) {
-        m->a = 0x40;
-        b5_sub_b83c(m);
-        return;
-    }
-
-    m->a = RAM(tmp_c7);
-    if (m->a != 0 && m->x >= 2) {
-        m->a = 0x20;
-        if (m->a >= RAM(ent_x + m->x)) {
-            RAM(ent_x + m->x) = 0x20;
-            m->a = 0;
-            RAM(ent_move_dir + m->x) = 0;
-        }
-    }
-
-    m->a = RAM(ent_field_3c2 + m->x);
-    if (m->a == 0x0E) {
-        m->a = 0x40;
-        b5_sub_b83c(m);
-        return;
-    }
-
-    if (m->a == 0x0B) {
-        if (RAM(ent_x + m->x) < 0xC0) {
-            m->a = 0x40;
-            b5_sub_b83c(m);
-            return;
-        }
-        if ((RAM(ent_state_575 + m->x) & 0x80) == 0) {
-            m->a = 0x40;
-            b5_sub_b83c(m);
-            return;
-        }
-        b5_e_ba12(m);
-        return;
-    }
-
-    uint8_t y_val = RAM(ent_y + m->x);
-    uint8_t target_x = y_val + 2 + (y_val >= 0xB6);
-    m->a = target_x;
-
-    if (m->a < RAM(ent_x + m->x)) {
-        RAM(ent_x + m->x) = m->a;
-        if (m->x >= 2) {
-            m->a = 0x80;
-            RAM(ent_move_dir + m->x) = 0x80;
-        }
-    }
-
-    m->a = RAM(ent_field_3c2 + m->x);
-    if (m->a == 0x3C) {
-        return;
-    }
-
-    m->a = 0x40;
-    b5_sub_b83c(m);
-}
-
-/* check_entity_z_threshold_and_call_handler (bank 5 $B83C-$B855) */
-void b5_check_entity_z_threshold_and_call_handler(M6 *m) {
-    RAM(0x1B) = m->a;
-
-    m->a = RAM(0x042B + m->x);
-    if (m->a != 0) {
-        b5_e_b865(m);
-        return;
-    }
-
-    m->a = RAM(0x1B);
-    uint8_t ent_z_val = RAM(0x043A + m->x);
-    
-    m->c = (m->a >= ent_z_val) ? 1 : 0;
-    m->z = (m->a == ent_z_val) ? 1 : 0;
-    m->n = (m->a & 0x80) ? 1 : 0;
-
-    if (!m->c) {
-        uint8_t operand = RAM(0x1B);
-        uint8_t result = ent_z_val - operand;
-        m->a = result;
-        m->c = (ent_z_val >= operand) ? 1 : 0;
-        m->z = (result == 0) ? 1 : 0;
-        m->n = (result & 0x80) ? 1 : 0;
-        m->v = ((ent_z_val ^ operand) & (ent_z_val ^ result) & 0x80) ? 1 : 0;
-    } else {
-        b5_e_b9f5(m);
-        return;
-    }
-
-    b5_e_ba14(m);
-}
-
 /* sub_ba5a (bank 5 $BA5A-$BA8B) */
 void b5_eval_stage_slope_offset(M6 *m)
 {
@@ -4676,6 +4548,228 @@ L_821C:
     sp = 0x1Fu;
     target = 0x812Au;
     goto L_SLIDE;
+}
+
+/* ---- Native C hardware shell (b5_wave12_collision.c) ---- */
+/* M15_SHELL: bank 5 GAMEPLAY $B7C3 $B83C */
+/* M15_HOOK: bank 5 LIVE $BA99=b5_e_ba99:95 */
+/* Wave 12: Multi-stage Bank 5 collision routines — Stage 4 asteroid-wall metatile check ($BA99)
+ * and Stage 7 red-hall bounds/Z-threshold ($B7C3/$B83C). */
+
+/* $BA99-$BB48 (mid-entry of b5:$BA8E): Stage 4 space asteroid-wall metatile collision */
+void b5_e_ba99(M6 *m)
+{
+    uint8_t a, x = m->x, y = m->y, c = m->c;
+    if (RAM(0x05C1u + x) != 0) {
+        unsigned s = 0x08u + (unsigned)RAM(ent_move_dir + x);
+        c = (s > 0xFFu) ? 1u : 0u;
+        a = (uint8_t)s;
+        RAM(ent_move_dir + x) = a;
+        m->a = a; m->x = x; m->y = y; m->c = c; m->z = (a == 0); m->n = (a >> 7) & 1u;
+        return;
+    }
+    if (RAM(0x00C7u) == 0xFFu) {
+        m->a = 0xFFu; m->x = x; m->y = y; m->c = 1u; m->z = 1u; m->n = 0u;
+        return;
+    }
+    {
+        unsigned sx = (unsigned)RAM(ent_x + x) + (unsigned)RAM(0x008Du);
+        c = (sx > 0xFFu) ? 1u : 0u;
+        a = (uint8_t)sx;
+        RAM(zp_temp_1b) = a;
+        RAM(ptr_21) = a;
+        unsigned hi = (unsigned)RAM(0x008Eu) + c;
+        c = (hi > 0xFFu) ? 1u : 0u;
+        a = (uint8_t)hi;
+        for (int i = 0; i < 3; i++) {
+            uint8_t b = RAM(zp_temp_1b);
+            uint8_t nc = (b >> 7) & 1u;
+            RAM(zp_temp_1b) = (uint8_t)(b << 1);
+            uint8_t na = (uint8_t)((a << 1) | nc);
+            c = (a >> 7) & 1u;
+            a = na;
+        }
+        c = (a >= 0x09u) ? 1u : 0u;
+        if (c) {
+            m->a = a; m->x = x; m->y = y; m->c = c; m->z = (a == 0x09u); m->n = (((uint8_t)(a - 0x09u)) >> 7) & 1u;
+            return;
+        }
+        RAM(tmp_1d) = a;
+    }
+    {
+        unsigned sy1 = (unsigned)RAM(ent_y + x) + 0x08u + c;
+        unsigned sy2 = (sy1 & 0xFFu) + (unsigned)RAM(0x008Fu);
+        c = (sy2 > 0xFFu) ? 1u : 0u;
+        RAM(tmp_1c) = (uint8_t)sy2;
+        unsigned yhi = (unsigned)RAM(0x0090u) + c;
+        c = (yhi > 0xFFu) ? 1u : 0u;
+        a = (uint8_t)yhi;
+        if (a != 0) {
+            m->a = a; m->x = x; m->y = y; m->c = c; m->z = 0; m->n = (a >> 7) & 1u;
+            return;
+        }
+    }
+    {
+        uint8_t t = (RAM(tmp_1c) & 0xE0u) >> 2;
+        RAM(tmp_1e) = t;
+        uint8_t c_lsr = t & 1u;
+        unsigned idx1 = (unsigned)(t >> 1) + (unsigned)t + c_lsr;
+        c = (idx1 > 0xFFu) ? 1u : 0u;
+        unsigned idx2 = (idx1 & 0xFFu) + (unsigned)RAM(tmp_1d) + c;
+        c = (idx2 > 0xFFu) ? 1u : 0u;
+        a = (uint8_t)idx2;
+        if ((a & 0x80u) != 0) {
+            m->a = a; m->x = x; m->y = y; m->c = c; m->z = 0; m->n = 1;
+            return;
+        }
+        y = a;
+    }
+    RAM(ptr_1f_hi) = 0x00u;
+    a = RAM(0x0600u + y);
+    if (a == 0) {
+        m->a = 0; m->x = x; m->y = y; m->c = c; m->z = 1; m->n = 0;
+        return;
+    }
+    {
+        uint8_t hi = 0;
+        for (int i = 0; i < 4; i++) {
+            uint8_t nc = (a >> 7) & 1u;
+            a = (uint8_t)(a << 1);
+            uint8_t nh = (uint8_t)((hi << 1) | nc);
+            c = (hi >> 7) & 1u;
+            hi = nh;
+        }
+        unsigned lo = (unsigned)a + (unsigned)RAM(0x00BCu) + c;
+        c = (lo > 0xFFu) ? 1u : 0u;
+        RAM(ptr_1f) = (uint8_t)lo;
+        unsigned fhi = (unsigned)hi + (unsigned)RAM(0x00BDu) + c;
+        c = (fhi > 0xFFu) ? 1u : 0u;
+        RAM(ptr_1f_hi) = (uint8_t)fhi;
+    }
+    {
+        uint8_t tc = (RAM(tmp_1c) & 0x18u) >> 1;
+        RAM(tmp_1c) = tc;
+        y = ((RAM(ptr_21) >> 3) & 0x03u) | tc;
+        uint16_t ptr = (uint16_t)((unsigned)RAM(ptr_1f) | ((unsigned)RAM(ptr_1f_hi) << 8));
+        a = bus_read(m, (uint16_t)(ptr + y));
+        if (a == 0) {
+            m->a = 0; m->x = x; m->y = y; m->c = 0; m->z = 1; m->n = 0;
+            return;
+        }
+    }
+    RAM(0x00CDu)++;
+    RAM(tmp_1d) = 0x0Cu;
+    RAM(ent_speed + x) = 0x00u;
+    RAM(ent_field_5a2 + x) = 0x00u;
+    RAM(tmp_1c) = 0x00u;
+    RAM(0x05B1u + x) = 0x80u;
+    RAM(0x05C1u + x) = 0x20u;
+    a = RAM(0x03E2u) ^ 0x81u;
+    if (a == 0) {
+        y = RAM(0x04E1u);
+        if (y != 0) {
+            RAM(0x04FFu) = 0x0Au;
+            a = RAM(0x0559u) ^ 0x80u;
+            RAM(0x0559u) = a;
+        }
+    }
+    m->a = a; m->x = x; m->y = y; m->c = c; m->z = (a == 0); m->n = (a >> 7) & 1u;
+}
+
+/* $B83C-$B855: Stage 7 Z-threshold check and floor/pit dispatch */
+void b5_check_entity_z_threshold_and_call_handler(M6 *m)
+{
+    uint8_t x = m->x;
+    uint8_t thr = m->a;
+    RAM(zp_temp_1b) = thr;
+    uint8_t zhi = RAM(ent_z_hi + x);
+    if (zhi != 0) {
+        m->a = zhi; m->z = 0; m->n = (zhi >> 7) & 1u;
+        m6_call(m, 0xB865u);
+        return;
+    }
+    uint8_t ez = RAM(ent_z + x);
+    uint8_t c = (thr >= ez) ? 1u : 0u;
+    if (c) {
+        m->a = thr; m->c = c; m->z = (thr == ez); m->n = (((uint8_t)(thr - ez)) >> 7) & 1u;
+        m6_call(m, 0xB9F5u);
+        return;
+    }
+    unsigned diff = (unsigned)ez - (unsigned)thr;
+    uint8_t res = (uint8_t)diff;
+    m->a = res;
+    m->c = (diff < 0x100u) ? 1u : 0u;
+    m->z = (res == 0);
+    m->n = (res >> 7) & 1u;
+    m->v = (((ez ^ thr) & (ez ^ res)) & 0x80u) ? 1u : 0u;
+    m6_call(m, 0xBA14u);
+}
+
+/* $B7C3-$B83B: Stage 7 red-hall X/Y bounds and Z-threshold dispatcher */
+void b5_update_stage6_red_hall_entity_x_and_move_dir(M6 *m)
+{
+    b5_update_stage6_entity_x_and_clamp_y(m);
+    uint8_t x = m->x;
+    m->y = 0x06u;
+    if (RAM(level_load_step) != 0x06u) {
+        m->a = 0x40u; m->z = 0; m->n = 0;
+        b5_check_entity_z_threshold_and_call_handler(m);
+        return;
+    }
+    if (x < 0x02u) {
+        b5_sub_b4c3(m);
+        x = m->x;
+    }
+    if ((RAM(ent_x_hi + x) & 0x80u) != 0) {
+        RAM(ent_x_hi + x)++;
+        RAM(ent_x + x) = 0x00u;
+    }
+    b5_clamp_entity_y_to_table_bounds(m);
+    x = m->x;
+    if (RAM(ent_x_hi + x) == 0) {
+        m->a = 0x40u; m->z = 0; m->n = 0;
+        b5_check_entity_z_threshold_and_call_handler(m);
+        return;
+    }
+    if (RAM(0x00C7u) != 0 && x >= 0x02u) {
+        if (0x20u >= RAM(ent_x + x)) {
+            RAM(ent_x + x) = 0x20u;
+            RAM(ent_move_dir + x) = 0x00u;
+        }
+    }
+    uint8_t et = RAM(ent_field_3c2 + x);
+    if (et == 0x0Eu) {
+        m->a = 0x40u; m->z = 0; m->n = 0;
+        b5_check_entity_z_threshold_and_call_handler(m);
+        return;
+    }
+    if (et == 0x0Bu) {
+        if (RAM(ent_x + x) >= 0xC0u && (RAM(ent_state_575 + x) & 0x80u) != 0) {
+            m->a = RAM(ent_state_575 + x); m->c = 1u; m->z = 0; m->n = 1;
+            b5_e_ba12(m);
+            return;
+        }
+        m->a = 0x40u; m->z = 0; m->n = 0;
+        b5_check_entity_z_threshold_and_call_handler(m);
+        return;
+    }
+    {
+        unsigned s1 = (unsigned)RAM(ent_y + x) - 0xB6u;
+        uint8_t c1 = (s1 < 0x100u) ? 1u : 0u;
+        unsigned s2 = (s1 & 0xFFu) + 0xB8u + c1;
+        uint8_t lim = (uint8_t)s2;
+        if (lim < RAM(ent_x + x)) {
+            RAM(ent_x + x) = lim;
+            if (x >= 0x02u)
+                RAM(ent_move_dir + x) = 0x80u;
+        }
+    }
+    if (RAM(ent_field_3c2 + x) == 0x3Cu) {
+        m->a = 0x3Cu; m->c = 1u; m->z = 1u; m->n = 0;
+        return;
+    }
+    m->a = 0x40u; m->z = 0; m->n = 0;
+    b5_check_entity_z_threshold_and_call_handler(m);
 }
 
 /* ---- Native C hardware shell (b5_wave9_space.c) ---- */

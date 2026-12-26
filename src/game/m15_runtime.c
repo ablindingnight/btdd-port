@@ -251,11 +251,21 @@ static int on_m15_hook(void *ctx, Cpu *cpu)
     int est = ri->est_cycles ? (int)ri->est_cycles : 12;
     int in_gp_window = (nes->ppu.model == PPU_MODEL_OLD && nes->ram[0x14] == 0x80 &&
                         (nes->ppu.status & 0x40) && nes->ppu.scanline >= 32 && nes->ppu.scanline < 195);
+    /* Stage 2 ($10 == 5) puts its Sprite-0 scroll split near scanline 155 ($855F), AFTER nametable
+     * prep ($9F08), CHR sprite staging ($FD6C), and OAM rendering ($80D9) on scanlines 44..125. */
+    int in_s2_pre_split = (nes->ppu.model == PPU_MODEL_OLD && nes->ram[0x10] == 5 &&
+                           nes->ram[0x14] == 0x80 && !(nes->ppu.status & 0x40) &&
+                           nes->ppu.scanline >= 32 && nes->ppu.scanline < 120);
     if ((ri->flags & M15_FLAG_LIVE_SAFE) && (int32_t)(est * CPU_CYCLE_UNITS) <= cpu->budget) {
         /* Straight-line routine fits inside the current scanline budget: safe anywhere (title, HUD, New PPU). */
     } else if ((ri->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE)) && in_gp_window) {
         /* Safe post-Sprite-0 active gameplay window (scanlines 32..194, well before VBlank). */
         int32_t max_units = (int32_t)(215 - nes->ppu.scanline) * (341 * 16);
+        if ((int32_t)(est * CPU_CYCLE_UNITS) > max_units)
+            return 0;
+    } else if ((ri->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE)) && in_s2_pre_split) {
+        /* Safe Stage 2 pre-Sprite-0 window (must finish well before scanline ~155 scroll split). */
+        int32_t max_units = (int32_t)(138 - nes->ppu.scanline) * (341 * 16);
         if ((int32_t)(est * CPU_CYCLE_UNITS) > max_units)
             return 0;
     } else {
