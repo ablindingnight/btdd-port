@@ -779,10 +779,11 @@ static void draw_display(void)
         int was_wide = mods_enabled(mods_find("widescreen"));
         RY += 8;
         group("WIDESCREEN");
-        ch |= mod_toggle_row("widescreen", "Widescreen 16:9", "pure-visual 16:9 margins & shadows; authentic 4:3 combat (F10)");
+        ch |= mod_toggle_row("widescreen", "Widescreen 16:9", "native 424x240 16:9 widescreen (F10)");
         if (!was_wide && mods_enabled(mods_find("widescreen"))) {
             mods_enable(mods_find("widesprites"), 1);
             mods_enable(mods_find("widehud"), 1);
+            mods_enable(mods_find("wideplay"), 1);
         }
         ch |= mod_toggle_row("wideplay", "Playable 424px arena",
                              "remove invisible 4:3 walls and fight across the full 16:9 screen");
@@ -1239,6 +1240,7 @@ static void draw_mods(void)
                     if (want_on && !strcmp(m->id, "widescreen")) {
                         mods_enable(mods_find("widesprites"), 1);
                         mods_enable(mods_find("widehud"), 1);
+                        mods_enable(mods_find("wideplay"), 1);
                     }
                     ch = 1;
                 }
@@ -1247,6 +1249,7 @@ static void draw_mods(void)
                 if (!on && !strcmp(m->id, "widescreen")) {
                     mods_enable(mods_find("widesprites"), 1);
                     mods_enable(mods_find("widehud"), 1);
+                    mods_enable(mods_find("wideplay"), 1);
                 }
                 ch = 1;
             } else if (it.dx && m->value_min != m->value_max && on) {
@@ -1861,10 +1864,11 @@ static void draw_simple(void)
         c->fullscreen = !c->fullscreen, ch = 1;
     if (!mods_shelved(mods_find("widescreen"))) {
         int was_wide = mods_enabled(mods_find("widescreen"));
-        ch |= mod_toggle_row("widescreen", "Widescreen 16:9", "pure-visual 16:9 margins & shadows; authentic 4:3 combat (F10)");
+        ch |= mod_toggle_row("widescreen", "Widescreen 16:9", "native 424x240 16:9 widescreen (F10)");
         if (!was_wide && mods_enabled(mods_find("widescreen"))) {
             mods_enable(mods_find("widesprites"), 1);
             mods_enable(mods_find("widehud"), 1);
+            mods_enable(mods_find("wideplay"), 1);
         }
     }
     {

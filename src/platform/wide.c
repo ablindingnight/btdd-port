@@ -285,53 +285,75 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
             hud_end = y + 1;
     ws->hud_lines = hud_end;
 
-    for (y = hud_end; y < PPU_H; y++) {
-        int wy = camy + y + best_dy;
-        /* Playfield is already verified (best >= 900); only skip full-width splits/banners (< 25%),
-         * never partial animated props/hatches/doors/destructible walls that alter part of a row. */
-        if (line_match(n, &L, camx, wy, y, 4) < 250)
-            continue;
-        ws->lines_widened++;
-        widened[y] = 1;
-        /* Left margin [0, win_x) */
-        for (x = 0; x < win_x; x++) {
-            int o = 0, m = map_pixel_o(n, &L, view_x + x, wy, &o);
-            out[y][x] = (uint8_t)(m < 0 ? 0x0F : m);
-            bg_opaque[y * WIDE_W + x] = (uint8_t)(m >= 0 && o);
-        }
-        /* Record inner NES window background opacity for seamless behind-BG sprites straddling x=256 */
-        if (n->ppu.model == PPU_MODEL_OLD) {
-            const uint8_t *bg = n->ppu.fb + y * PPU_W;
-            for (x = 0; x < PPU_W; x++)
-                bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)!(bg[x] & 0x40u);
-        }
-        /* Hidden leftmost 8 pixels of NES window: fill seamlessly with no seam */
-        if (hide_left8) {
-            for (x = 0; x < 8; x++) {
-                int o = 0, m = map_pixel_o(n, &L, camx + x, wy, &o);
-                if (m >= 0)
-                    out[y][win_x + x] = (uint8_t)m;
-                bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)(m >= 0 && o);
+    /* Playfield is already verified (best >= 900); pre-compute per-row match and only skip rows belonging
+     * to a contiguous multi-row split/banner (>= 12 consecutive rows < 120, e.g. Stage 2 bottom split HUD
+     * or full-width banner) — never a stray 1..11px horizontal black line across the margins. */
+    {
+        int rmatch[PPU_H];
+        uint8_t skip_row[PPU_H];
+        memset(skip_row, 0, sizeof skip_row);
+        for (y = hud_end; y < PPU_H; y++)
+            rmatch[y] = line_match(n, &L, camx, camy + y + best_dy, y, 4);
+        for (y = hud_end; y < PPU_H; ) {
+            if (rmatch[y] < 120) {
+                int y0 = y;
+                while (y < PPU_H && rmatch[y] < 120)
+                    y++;
+                if (y - y0 >= 12) {
+                    int k;
+                    for (k = y0; k < y; k++)
+                        skip_row[k] = 1;
+                }
+            } else {
+                y++;
             }
         }
-        /* Rightmost 16 pixels of the 256px NES window (x=240..255): on single-screen AxROM mirroring the game
-         * updates the incoming column's 16x16 nametable attribute cell right before it scrolls into view, creating
-         * 16x16 colored attribute-clash squares right along the right seam. Replace pure BG pixels from the clean
-         * block map while preserving every foreground sprite pixel untouched. */
-        if (ws->clamp_edges && n->ppu.model == PPU_MODEL_OLD && win_x + PPU_W < WIDE_W) {
-            const uint8_t *bg = n->ppu.fb + y * PPU_W;
-            for (x = PPU_W - 16; x < PPU_W; x++) {
-                int o = 0, m = map_pixel_o(n, &L, camx + x, wy, &o);
-                if (m >= 0 && (s->idx[y][x] & 0x3Fu) == (bg[x] & 0x3Fu))
-                    out[y][win_x + x] = (uint8_t)m;
-                bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)(m >= 0 && o);
+        for (y = hud_end; y < PPU_H; y++) {
+            int wy = camy + y + best_dy;
+            if (skip_row[y])
+                continue;
+            ws->lines_widened++;
+            widened[y] = 1;
+            /* Left margin [0, win_x) */
+            for (x = 0; x < win_x; x++) {
+                int o = 0, m = map_pixel_o(n, &L, view_x + x, wy, &o);
+                out[y][x] = (uint8_t)(m < 0 ? 0x0F : m);
+                bg_opaque[y * WIDE_W + x] = (uint8_t)(m >= 0 && o);
             }
-        }
-        /* Right margin [win_x + PPU_W, WIDE_W) */
-        for (x = win_x + PPU_W; x < WIDE_W; x++) {
-            int o = 0, m = map_pixel_o(n, &L, view_x + x, wy, &o);
-            out[y][x] = (uint8_t)(m < 0 ? 0x0F : m);
-            bg_opaque[y * WIDE_W + x] = (uint8_t)(m >= 0 && o);
+            /* Record inner NES window background opacity for seamless behind-BG sprites straddling x=256 */
+            if (n->ppu.model == PPU_MODEL_OLD) {
+                const uint8_t *bg = n->ppu.fb + y * PPU_W;
+                for (x = 0; x < PPU_W; x++)
+                    bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)!(bg[x] & 0x40u);
+            }
+            /* Hidden leftmost 8 pixels of NES window: fill seamlessly with no seam */
+            if (hide_left8) {
+                for (x = 0; x < 8; x++) {
+                    int o = 0, m = map_pixel_o(n, &L, camx + x, wy, &o);
+                    if (m >= 0)
+                        out[y][win_x + x] = (uint8_t)m;
+                    bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)(m >= 0 && o);
+                }
+            }
+            /* Rightmost 16 pixels of the 256px NES window (x=240..255): on single-screen AxROM mirroring the game
+             * updates the incoming column's 16x16 nametable attribute cell right before it scrolls into view, creating
+             * 16x16 colored attribute-clash squares right along the right seam. Replace pure BG pixels from the clean
+             * block map while preserving every foreground sprite pixel untouched. */
+            if (ws->clamp_edges && n->ppu.model == PPU_MODEL_OLD && win_x + PPU_W < WIDE_W) {
+                const uint8_t *bg = n->ppu.fb + y * PPU_W;
+                for (x = PPU_W - 16; x < PPU_W; x++) {
+                    int o = 0, m = map_pixel_o(n, &L, camx + x, wy, &o);
+                    if (m >= 0 && (s->idx[y][x] & 0x3Fu) == (bg[x] & 0x3Fu))
+                        out[y][win_x + x] = (uint8_t)m;
+                    bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)(m >= 0 && o);
+                }
+            }
+            /* Right margin [win_x + PPU_W, WIDE_W) */
+            for (x = win_x + PPU_W; x < WIDE_W; x++) {
+                int o = 0, m = map_pixel_o(n, &L, view_x + x, wy, &o);
+                out[y][x] = (uint8_t)(m < 0 ? 0x0F : m);
+                bg_opaque[y * WIDE_W + x] = (uint8_t)(m >= 0 && o);
+            }
         }
     }
     if (ws->sprites)

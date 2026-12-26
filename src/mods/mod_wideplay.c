@@ -39,12 +39,14 @@
 #define RAM_ST5_SUB      0x00EAu
 
 #define ENT_TYPE         0x03C2u
+#define ENT_SPRITE_FRAME 0x03D1u
 #define ENT_X_HI         0x03EFu
 #define ENT_X_LO         0x03FEu
 #define ENT_POS_X        0x0485u
 #define ENT_FLAGS_4A3    0x04A3u
 #define ENT_MOVE_DIR     0x0557u
 #define ENT_SPEED        0x0566u
+#define ENT_STATE_575    0x0575u
 
 static int wideplay_viewport(const Nes *nes, int *out_view_x, int *out_map_px)
 {
@@ -85,6 +87,15 @@ static int wideplay_viewport(const Nes *nes, int *out_view_x, int *out_map_px)
     if (out_map_px)
         *out_map_px = map_px;
     return 1;
+}
+
+static int entity_in_wide_view(const Nes *nes, uint8_t slot)
+{
+    int view_x = 0, map_px = 0, wx;
+    if (slot >= 15u || !wideplay_viewport(nes, &view_x, &map_px))
+        return 0;
+    wx = (int)(int16_t)(nes->ram[ENT_X_LO + slot] | ((unsigned)nes->ram[ENT_X_HI + slot] << 8));
+    return wx >= view_x - 16 && wx < view_x + WIDEPLAY_W + 16;
 }
 
 /* MOD_REPLACE for Bank 0 $9C89 (update_entity_speed_from_x_diff_and_level_load). */
@@ -182,9 +193,89 @@ static void wideplay_saturate_pos_x(Nes *nes, Cpu *cpu, int value)
     }
 }
 
+/* MOD_REPLACE for Bank 0 $91BA (check_entity_offscreen_or_adjust_z — floating score popups):
+ * keep floating score popups ("1000", "2000", "1UP") alive inside the 16:9 margins instead of
+ * silently deleting them on frame 1 when ent_flags_4a3 bit 7 is set. */
+static void wideplay_score_popup(Nes *nes, Cpu *cpu, int value)
+{
+    uint8_t slot = cpu->x;
+    (void)value;
+    if (slot >= 15u)
+        slot = nes->ram[RAM_CUR_SLOT];
+    if (slot >= 15u)
+        return;
+    if ((nes->ram[ENT_FLAGS_4A3 + slot] & 0x80u) != 0 && !entity_in_wide_view(nes, slot)) {
+        cpu->x = slot;
+        cpu_call(cpu, 0xEE43u, 200000);
+        return;
+    }
+    cpu->x = slot;
+    cpu_call(cpu, 0xF0DAu, 200000);
+    cpu->a = 0x00u;
+    cpu->x = nes->ram[RAM_CUR_SLOT];
+    cpu_call(cpu, 0x91A9u, 200000);
+}
+
+/* MOD_REPLACE for Bank 0 $A3F8 (update_enemy_death_or_stun_timer — enemy death blink & despawn):
+ * let defeated enemies inside the 16:9 margins play their full blinking death animation before
+ * despawning instead of vanishing silently on frame 1. */
+static void wideplay_enemy_death(Nes *nes, Cpu *cpu, int value)
+{
+    uint8_t slot = cpu->x, st;
+    (void)value;
+    if (slot >= 15u)
+        slot = nes->ram[RAM_CUR_SLOT];
+    if (slot >= 15u)
+        return;
+    cpu->x = slot;
+    cpu_call(cpu, 0x8F6Au, 200000);
+    cpu->x = nes->ram[RAM_CUR_SLOT];
+    cpu_call(cpu, 0x8EABu, 200000);
+    cpu->x = nes->ram[RAM_CUR_SLOT];
+    cpu_call(cpu, 0x89ADu, 200000);
+    slot = nes->ram[RAM_CUR_SLOT];
+    nes->ram[ENT_SPEED + slot] = 0x00u;
+    if ((nes->ram[ENT_FLAGS_4A3 + slot] & 0x80u) != 0 && !entity_in_wide_view(nes, slot)) {
+        cpu->x = slot;
+        cpu_call(cpu, 0xA410u, 200000);
+        return;
+    }
+    st = (uint8_t)(nes->ram[ENT_STATE_575 + slot] - 1u);
+    nes->ram[ENT_STATE_575 + slot] = st;
+    if (st & 0x80u) {
+        cpu->x = slot;
+        return;
+    }
+    cpu->x = slot;
+    cpu_call(cpu, 0xA410u, 200000);
+}
+
+/* MOD_REPLACE for Bank 0 $DFCF (despawn_caller_if_offscreen_and_drawn):
+ * keep enemies/projectiles alive across the 424px viewport instead of silently deleting them
+ * as soon as they cross x=0 or x=256. */
+static void wideplay_despawn_offscreen(Nes *nes, Cpu *cpu, int value)
+{
+    uint8_t slot = cpu->x;
+    (void)value;
+    if (slot >= 15u)
+        slot = nes->ram[RAM_CUR_SLOT];
+    if (slot >= 15u)
+        return;
+    if (nes->ram[ENT_SPRITE_FRAME + slot] != 0 && (nes->ram[ENT_FLAGS_4A3 + slot] & 0x80u) != 0 &&
+        !entity_in_wide_view(nes, slot)) {
+        cpu->x = slot;
+        cpu_call(cpu, 0xEE43u, 200000);
+        /* Pop $DFCF's own return address so mods.c RTS returns to entity caller (matches `pla; pla; jmp $EE43`) */
+        cpu->s = (uint8_t)(cpu->s + 2u);
+    }
+}
+
 static const ModHook hooks[] = {
     {0, 0x9C89, MOD_REPLACE, wideplay_clamp_x, 42},
     {0, 0x8681, MOD_BEFORE, wideplay_saturate_pos_x, 0},
+    {0, 0x91BA, MOD_REPLACE, wideplay_score_popup, 18},
+    {0, 0xA3F8, MOD_REPLACE, wideplay_enemy_death, 45},
+    {0, 0xDFCF, MOD_REPLACE, wideplay_despawn_offscreen, 18},
 };
 
 const ModDef mod_wideplay = {

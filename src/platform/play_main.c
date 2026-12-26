@@ -354,11 +354,13 @@ static void toggle_mod(const char *id, Config *cfg, int have_cfg)
     mods_enable(i, !mods_enabled(i));
     if (!strcmp(id, "widescreen")) {
         if (mods_enabled(i)) {
-            int ispr = mods_find("widesprites"), ihud = mods_find("widehud");
+            int ispr = mods_find("widesprites"), ihud = mods_find("widehud"), iwp = mods_find("wideplay");
             if (ispr >= 0)
                 mods_enable(ispr, 1);
             if (ihud >= 0)
                 mods_enable(ihud, 1);
+            if (!net_on && iwp >= 0)
+                mods_enable(iwp, 1);
             wide_reset(&wide_state);
         }
     }
@@ -1758,11 +1760,13 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
             mods_enable(i, !mods_enabled(i));
             if (!strcmp(d->id, "widescreen")) {
                 if (mods_enabled(i)) {
-                    int ispr = mods_find("widesprites"), ihud = mods_find("widehud");
+                    int ispr = mods_find("widesprites"), ihud = mods_find("widehud"), iwp = mods_find("wideplay");
                     if (ispr >= 0)
                         mods_enable(ispr, 1);
                     if (ihud >= 0)
                         mods_enable(ihud, 1);
+                    if (!net_on && iwp >= 0)
+                        mods_enable(iwp, 1);
                     wide_reset(&wide_state);
                 }
             }

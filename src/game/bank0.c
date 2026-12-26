@@ -3714,6 +3714,8 @@ void b0_update_entity_z_and_decrement_state(M6 *m) {
 
 /* loc_91ba (bank 0 $91BA-$91C5) */
 void b0_check_entity_offscreen_or_adjust_z(M6 *m) {
+    if (m15_call_if_watched(m, 0x91BAu))
+        return;
     m->a = RAM(ent_flags_4a3 + m->x);
     if (m->a & 0x80) {
         b0_e_91b7(m);
@@ -6313,6 +6315,8 @@ void b0_increment_stage_timer_and_wrap(M6 *m) {
 void b0_update_enemy_death_or_stun_timer(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = m->z, n = m->n, v = m->v, tmp;
+    if (m15_call_if_watched(m, 0xA3F8u))
+        return;
     b0_sub_8f6a(m);
     a = m->a; x = m->x; y = m->y; z = m->z; n = m->n;
     b0_e_8eab(m);
