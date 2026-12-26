@@ -470,12 +470,12 @@ L_8EFC:
     ea = (uint16_t)((RAM(tmp_1d) | ((uint16_t)RAM(tmp_1e) << 8)) + y);
     if ((ea >> 8) != RAM(tmp_1e)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(tmp_1e) << 8) | (ea & 0xFF)));
     a = bus_read(m, ea);
-    RAM(0x0332 + x) = a;
+    RAM(sfx_apu_sweep + x) = a;
     y++;
     ea = (uint16_t)((RAM(tmp_1d) | ((uint16_t)RAM(tmp_1e) << 8)) + y);
     if ((ea >> 8) != RAM(tmp_1e)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(tmp_1e) << 8) | (ea & 0xFF)));
     a = bus_read(m, ea);
-    RAM(0x0334 + x) = a;
+    RAM(sfx_apu_hi + x) = a;
     a = y;
     c = 1;
     tmp = RAM(tmp_1d);
@@ -552,7 +552,7 @@ void b3_music_op_set_regs(M6 *m)
     ea = (uint16_t)((RAM(ptr_3d) | ((uint16_t)RAM(unknown_003e) << 8)) + y);
     if ((ea >> 8) != RAM(unknown_003e)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(unknown_003e) << 8) | (ea & 0xFF)));
     a = bus_read(m, ea);
-    RAM(0x0321 + x) = a;
+    RAM(music_apu_ctrl + x) = a;
     a &= 0x1F;
     m->a = a;
     b3_sub_910f(m);
@@ -576,7 +576,7 @@ void b3_music_op_set_regs(M6 *m)
 void b3_init_entity_state_and_load_attack_id(M6 *m) {
     // Set initial state byte and call helper
     m->a = 0x1F;
-    RAM(0x0321 + m->x) = m->a;
+    RAM(music_apu_ctrl + m->x) = m->a;
     b3_sub_910f(m);
 
     // Update entity state
@@ -614,7 +614,7 @@ void b3_music_load_instrument_and_volume(M6 *m)
     ea = (uint16_t)((RAM(ptr_3d) | ((uint16_t)RAM(unknown_003e) << 8)) + y);
     if ((ea >> 8) != RAM(unknown_003e)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(unknown_003e) << 8) | (ea & 0xFF)));
     a = bus_read(m, ea);
-    RAM(0x0321 + x) = a;
+    RAM(music_apu_ctrl + x) = a;
     a &= 0x1F;
     m->a = a;
     b3_sub_910f(m);
@@ -3207,9 +3207,9 @@ void b3_init_music_track(M6 *m)
     do {
         RAM(unknown_0301 + x) = y;
         y = RAM(tmp_3f);
-        RAM(0x0303u + x) = m15_rom_read(m, 3, (uint16_t)(0x9DA1u + y));
-        RAM(0x0304u + x) = m15_rom_read(m, 3, (uint16_t)(0x9DA2u + y));
-        RAM(0x0302u + x) = 0x01u;
+        RAM(music_ch_ptr_lo + x) = m15_rom_read(m, 3, (uint16_t)(0x9DA1u + y));
+        RAM(music_ch_ptr_hi + x) = m15_rom_read(m, 3, (uint16_t)(0x9DA2u + y));
+        RAM(music_ch_timer + x) = 0x01u;
         RAM(ent_state_counter + x) = 0xFDu;
         RAM(unknown_0351 + x) = 0x00u;
         RAM(unknown_0361 + x) = 0x00u;
@@ -3243,7 +3243,7 @@ void b3_music_write_regs_branch_or_rts(M6 *m)
     unsigned diff;
     if (!m->z)
         return;
-    a = (uint8_t)((RAM(0x0321u + m->x) & 0xE0u) | RAM(unknown_0352 + m->x));
+    a = (uint8_t)((RAM(music_apu_ctrl + m->x) & 0xE0u) | RAM(unknown_0352 + m->x));
     bus_write(m, (uint16_t)(0x4000u + m->x), a);
     a = RAM(unknown_0323 + m->x);
     bus_write(m, (uint16_t)(0x4002u + m->x), a);

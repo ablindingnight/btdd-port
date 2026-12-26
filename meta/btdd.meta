@@ -1,6 +1,6 @@
 btdd.meta 1
 rom sha1=0218a66c6ee9887ec9115213a2f5b64055d79599 prg=262144 mapper=7 banks=8
-source decomp=aa14d8ed21c5 exporter=tools/export_meta.py cdl_logs=65
+source decomp=8dae9ecd43f3 exporter=tools/export_meta.py cdl_logs=65
 conv farcall stub=$FFCB x=slot_lo y=bank_index bank_table=$FFB3 ptr=$13 slot=$8000+x
 conv xycall bank=0 stub=$85CF x=lo y=hi
 conv entity_slots count=15 slot0=player1 slot1=player2
@@ -3931,9 +3931,10 @@ ram $0034 1 prg_bank_shadow kind=var naming=reviewed
 ram $0035 1 nmi_saved_bank kind=var naming=reviewed
 ram $0036 1 saved_stack_ptr kind=var naming=reviewed
 ram $0037 1 unknown_0037 kind=var naming=proposed
-ram $0039 1 unknown_0039 kind=var naming=proposed
-ram $003A 1 unknown_003a kind=var naming=proposed
-ram $003C 1 unknown_003c kind=var naming=proposed
+ram $0039 1 music_tempo_accum kind=var naming=reviewed
+ram $003A 1 music_tempo_step kind=var naming=reviewed
+ram $003B 1 music_tempo_tick kind=var naming=reviewed
+ram $003C 1 music_swing_flag kind=var naming=reviewed
 ram $003D 2 ptr_3d kind=ptr naming=reviewed
 ram $003E 1 ptr_3d_hi kind=alias naming=reviewed of=ptr_3d part=hi
 ram $003F 1 tmp_3f kind=var naming=proposed
@@ -4063,18 +4064,27 @@ ram $01DF 1 unknown_01df kind=var naming=proposed
 ram $0200 1 oam_buffer kind=var naming=reviewed
 ram $0201 15 oam_buffer kind=array naming=proposed stride=1 index=slot
 ram $0202 15 oam_buffer kind=array naming=proposed stride=1 index=slot
-ram $0301 1 unknown_0301 kind=var naming=proposed
-ram $0311 1 unknown_0311 kind=var naming=proposed
-ram $0312 15 unknown_0312 kind=array naming=proposed stride=1 index=slot
-ram $0322 15 ent_state_0322 kind=array naming=proposed stride=1 index=slot
-ram $0323 15 unknown_0323 kind=array naming=proposed stride=1 index=slot
-ram $0324 1 unknown_0324 kind=var naming=proposed
+ram $0301 1 music_ch_active kind=var naming=reviewed
+ram $0302 1 music_ch_timer kind=var naming=reviewed
+ram $0303 1 music_ch_ptr_lo kind=var naming=reviewed
+ram $0304 1 music_ch_ptr_hi kind=var naming=reviewed
+ram $0311 1 sfx_ch_active kind=var naming=reviewed
+ram $0312 1 sfx_ch_timer kind=var naming=reviewed
+ram $0313 1 sfx_ch_ptr_lo kind=var naming=reviewed
+ram $0314 1 sfx_ch_ptr_hi kind=var naming=reviewed
+ram $0321 1 music_apu_ctrl kind=var naming=reviewed
+ram $0322 1 music_apu_sweep kind=var naming=reviewed
+ram $0323 1 music_apu_lo kind=var naming=reviewed
+ram $0324 1 music_apu_hi kind=var naming=reviewed
+ram $0331 1 sfx_apu_ctrl kind=var naming=reviewed
+ram $0332 1 sfx_apu_sweep kind=var naming=reviewed
+ram $0334 1 sfx_apu_hi kind=var naming=reviewed
 ram $0341 15 unknown_0341 kind=array naming=proposed stride=1 index=slot
 ram $0342 15 unknown_0342 kind=array naming=proposed stride=1 index=slot
 ram $0343 15 ent_state_0343 kind=array naming=proposed stride=1 index=slot
 ram $0344 15 unknown_0344 kind=array naming=proposed stride=1 index=slot
 ram $0351 15 unknown_0351 kind=array naming=proposed stride=1 index=slot
-ram $0352 15 unknown_0352 kind=array naming=proposed stride=1 index=slot
+ram $0352 1 music_ch_vol kind=var naming=reviewed
 ram $0353 1 unknown_0353 kind=var naming=proposed
 ram $0354 15 unknown_0354 kind=array naming=proposed stride=1 index=slot
 ram $0360 1 unknown_0360 kind=var naming=proposed
