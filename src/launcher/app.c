@@ -652,6 +652,10 @@ int app_launch_game(App *a, const char *what, const char *const *extra)
     }
     app_save_settings(a); /* flush current settings & mods to btdd.cfg before starting btdd_play */
     args[n++] = a->play_exe;
+    if (config_get_dir() && n + 2 < 15) {
+        args[n++] = "--config-dir";
+        args[n++] = config_get_dir();
+    }
     args[n++] = a->cfg.rom;
     while (extra && *extra && n < 15)
         args[n++] = *extra++;

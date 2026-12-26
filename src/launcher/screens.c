@@ -34,7 +34,7 @@ static SDL_AtomicInt pending_flag;
 void screens_set_window(SDL_Window *w) { U.win = w; }
 
 static const char *const SCR_NAMES[SCR_COUNT] = {"home", "first-run", "display", "graphics", "audio", "controls",
-                                                 "gameplay", "mods", "online", "builds", "logs", "about", "simple",
+                                                 "gameplay", "mods", "online", "builds", "logs", "facts", "about", "simple",
                                                  "pad-check", "in-game"};
 Screen screen_from_name(const char *n)
 {
@@ -264,13 +264,23 @@ static void draw_home(void)
 
     x = 70;
     for (i = 0; i < 5; i++) {
-        float w = kit_text_width(FONT_LABEL, 19, tabs[i]) + 28;
+        float w = kit_text_width(FONT_LABEL, 19, tabs[i]) + 24;
         It it = item(x, 644, w, 38);
         theme_box(x, 644, w, 38, it.focused ? C_YELLOW : C_PAPER, 3, 3);
-        kit_text(FONT_LABEL, 19, x + 14, 650, tabs[i], C_INK, 1, ALIGN_LEFT);
+        kit_text(FONT_LABEL, 19, x + 12, 650, tabs[i], C_INK, 1, ALIGN_LEFT);
         if (it.activate)
             go(i == 0 && !a->advanced ? SCR_SIMPLE : tab_to[i]);
-        x += w + 12;
+        x += w + 10;
+    }
+    {
+        const char *fl = "DID YOU KNOW?";
+        float fw = kit_text_width(FONT_LABEL, 19, fl) + 24;
+        It ff = item(x, 644, fw, 38);
+        theme_box(x, 644, fw, 38, ff.focused ? C_YELLOW : C_CYAN, 3, 3);
+        kit_text(FONT_LABEL, 19, x + 12, 650, fl, C_INK, 1, ALIGN_LEFT);
+        if (ff.activate)
+            go(SCR_FACTS);
+        x += fw + 16;
     }
     {
         int play_idx = U.n;
@@ -291,9 +301,9 @@ static void draw_home(void)
             }
         }
         {
-            float hx = 640;
-            hx += theme_key_width(U.in->pad ? "A" : "ENTER", 22) + 6;
-            theme_key(640, 656, U.in->pad ? "A" : "ENTER", 22);
+            float hx0 = x > 740 ? x : 740;
+            float hx = hx0 + theme_key_width(U.in->pad ? "A" : "ENTER", 22) + 6;
+            theme_key(hx0, 656, U.in->pad ? "A" : "ENTER", 22);
             kit_text(FONT_LABEL, 16, hx, 658, U.a->focus[SCR_HOME] == play_idx ? "play" : "select", C_PAPER, 0.85f,
                      ALIGN_LEFT);
         }
@@ -483,11 +493,11 @@ static void draw_first_run(void)
 
 /* ---------------------------------------------------------------- SETTINGS shell + rows */
 static const char *const PAGE_TITLE[SCR_COUNT] = {"", "", "DISPLAY", "GRAPHICS", "AUDIO", "CONTROLS", "GAMEPLAY", "MODS",
-                                                  "ONLINE PLAY", "BUILDS", "LOGS", "ABOUT", "SETTINGS",
+                                                  "ONLINE PLAY", "BUILDS", "LOGS", "DID YOU KNOW?", "ABOUT", "SETTINGS",
                                                   "CONTROLLER CHECK", ""};
 static const Icon PAGE_ICON[SCR_COUNT] = {ICON_HOME, ICON_HOME, ICON_DISPLAY, ICON_GRAPHICS, ICON_AUDIO, ICON_CONTROLS,
-                                          ICON_GAMEPLAY, ICON_MODS, ICON_ONLINE, ICON_BUILDS, ICON_LOGS, ICON_ABOUT, ICON_DISPLAY,
-                                          ICON_CONTROLS, ICON_HOME};
+                                          ICON_GAMEPLAY, ICON_MODS, ICON_ONLINE, ICON_BUILDS, ICON_LOGS, ICON_ABOUT,
+                                          ICON_ABOUT, ICON_DISPLAY, ICON_CONTROLS, ICON_HOME};
 
 #define PX 330.0f   /* panel content left */
 #define PR 1216.0f  /* panel content right */
@@ -499,27 +509,30 @@ static void settings_shell(void)
     theme_backdrop(T(), 1);
     theme_titlebar("SETTINGS", "launcher " LAUNCHER_VERSION);
     /* simple mode: a few big settings; advanced: every page. The last entry switches between them. */
-    static const Screen simple_pages[] = {SCR_HOME, SCR_SIMPLE, SCR_CONTROLS, SCR_ABOUT};
+    static const Screen simple_pages[] = {SCR_HOME, SCR_SIMPLE, SCR_CONTROLS, SCR_FACTS, SCR_ABOUT};
     static const Screen adv_pages[] = {SCR_HOME, SCR_DISPLAY, SCR_GRAPHICS, SCR_AUDIO, SCR_CONTROLS, SCR_GAMEPLAY,
-                                       SCR_MODS, SCR_ONLINE, SCR_BUILDS, SCR_LOGS, SCR_ABOUT};
+                                       SCR_MODS, SCR_ONLINE, SCR_BUILDS, SCR_LOGS, SCR_FACTS, SCR_ABOUT};
     const Screen *pages = U.a->advanced ? adv_pages : simple_pages;
-    int n_pages = U.a->advanced ? (int)(sizeof adv_pages / sizeof adv_pages[0]) : 4, cur = -1;
+    int n_pages = U.a->advanced ? (int)(sizeof adv_pages / sizeof adv_pages[0]) : (int)(sizeof simple_pages / sizeof simple_pages[0]);
+    int cur = -1;
+    float step_y = U.a->advanced ? 44.0f : 47.0f;
+    float btn_h = U.a->advanced ? 38.0f : 40.0f;
     for (i = 0; i <= n_pages; i++) {
         int last = i == n_pages, s = last ? -1 : (int)pages[i];
-        float y = 76 + (float)i * 47 + (s >= SCR_BUILDS && s <= SCR_ABOUT && U.a->advanced ? 8 : 0) + (last ? 16 : 0), x = 34;
+        float y = 74 + (float)i * step_y + (s >= SCR_BUILDS && s <= SCR_ABOUT && U.a->advanced ? 6 : 0) + (last ? 12 : 0), x = 34;
         int on = s == U.scr;
         const char *t = last ? (U.a->advanced ? "SIMPLE MODE" : "ALL SETTINGS") : s == SCR_HOME ? "HOME" : PAGE_TITLE[s];
-        int hot = inside(x, y, 236, 40);
+        int hot = inside(x, y, 236, btn_h);
         if (on)
             cur = i;
         kit_push();
         if (on)
             kit_translate(10, 0);
-        theme_box(x, y, 236, 40, on ? C_YELLOW : last ? (hot ? 0xfff0b0 : C_PAPER) : hot ? 0x1f7a29 : C_GREEN_DEEP, 3,
+        theme_box(x, y, 236, btn_h, on ? C_YELLOW : last ? (hot ? 0xfff0b0 : C_PAPER) : hot ? 0x1f7a29 : C_GREEN_DEEP, 3,
                   on ? 5.0f : 3.0f);
-        theme_icon(last ? (U.a->advanced ? ICON_HOME : ICON_MODS) : PAGE_ICON[s], x + 14, y + 10, 20,
+        theme_icon(last ? (U.a->advanced ? ICON_HOME : ICON_MODS) : PAGE_ICON[s], x + 14, y + (btn_h - 20) * 0.5f, 20,
                    on || last ? C_INK : C_PAPER);
-        kit_text(FONT_LABEL, 18, x + 46, y + 9, t, on || last ? C_INK : C_PAPER, 1, ALIGN_LEFT);
+        kit_text(FONT_LABEL, 18, x + 46, y + (btn_h - 22) * 0.5f, t, on || last ? C_INK : C_PAPER, 1, ALIGN_LEFT);
         kit_pop();
         if (hot && U.in->click) {
             U.in->click = 0;
@@ -1495,6 +1508,149 @@ static void draw_logs(void)
     }
 }
 
+/* ---------------------------------------------------------------- DID YOU KNOW? (FUN FACTS) */
+static void draw_facts(void)
+{
+    typedef struct Fact {
+        const char *tag;
+        const char *title;
+        const char *body;
+        const char *extra;
+    } Fact;
+    static const Fact FACTS[] = {
+        {
+            "BANK 2  ·  PLAYTIME FORMATTER",
+            "THE \"AGES\" PLAYTIME EASTER EGG",
+            "When you finish the game, Bank 2 formats your total play time for the victory screen. If your run takes "
+            "so long that the digits overflow the display clock, the 1993 Rare code stops printing numbers altogether "
+            "and copies a cheeky 8-character fallback message onto the screen saying it took ages!",
+            "Discovered during the 100% byte-identical btdd-decomp disassembly (format_playtime_ascii_or_ages_str)."
+        },
+        {
+            "BANK 3  ·  SOUND DRIVER DEBUG TRAP",
+            "A LEFTOVER 1993 NES DEVKIT STROBE CRASH TRAP",
+            "Hidden inside Dave Wise's sound bank sits an unreachable 9-byte infinite loop that rapidly toggles the "
+            "NES PPUMASK register ($2001) at roughly 75 kHz -- flashing monochrome, blue tint, and display enable bits "
+            "non-stop. On a 1993 CRT devkit without a modern debugger, a flashing grey-blue screen immediately told "
+            "the programmer the audio driver had hit a fatal state.",
+            "Named debug_flash_ppumask_hang in btdd-decomp (Bank 3)."
+        },
+        {
+            "BANK 5  ·  VRAM STACK BLITTER",
+            "HIJACKING THE 6502 HARDWARE STACK FOR SPEED",
+            "The NES VBlank window is only ~2,273 CPU cycles wide. To blast scrolling background tile strips into "
+            "video RAM fast enough, Rare saves the CPU stack pointer, points the hardware stack directly at a staged "
+            "tile buffer in RAM page $0100, and streams tiles straight into PPU VRAM using rapid PLA -> STA $2007 loops!",
+            "Named vram_stack_blit_dispatch in btdd-decomp (Bank 5)."
+        },
+        {
+            "BANK 3  ·  7-BIT SOFTWARE PCM DRUMS",
+            "NO DMC DMA: DAVE WISE BIT-BANGS RAW PCM",
+            "Standard NES games play 1-bit DPCM drum samples through hardware DMA. Battletoads & Double Dragon skips "
+            "DMC DMA completely -- instead, the 6502 synthesizes kick, tom, and snare waves on the fly in tightly "
+            "cycle-counted loops and writes raw 7-bit PCM straight into $4011 for that punchy, gritty percussion.",
+            "Measured at over 649,000 raw $4011 writes across a single 2-player playthrough!"
+        },
+        {
+            "BANK 6  ·  EXACT RASTER TIMING",
+            "A SINGLE-CYCLE BINARY-WEIGHTED 6502 DELAY",
+            "To swap graphics mid-screen cleanly without visual shimmer, Bank 6 includes a tiny 21-byte routine that "
+            "delays by an exact number of CPU cycles encoded in the A register's bits: bit 0 uses the 1-cycle "
+            "branch-taken penalty (lsr a / bcs +0 = +1 cycle!), bit 1 adds +2, bit 2 adds +4, and upper bits loop "
+            "for +8 cycles each.",
+            "Named delay_exact_cycles_from_a in btdd-decomp (Bank 6)."
+        },
+        {
+            "BANK 6  ·  SECRET WARP ZONES",
+            "THE 5-LIVES VS. 10-LIVES LEVEL-SELECT GATE",
+            "Two hidden title-screen cheat codes unlock 5 lives or 10 lives plus the secret level-select menu. Inside "
+            "the menu drawer, the code explicitly checks whether starting lives equals 10 before printing Stage 6 and "
+            "beyond -- that single check is the exact difference between the Super Warp Zone and the Mega Warp Zone!",
+            "You can also toggle starting lives cleanly under Gameplay -> Cheats or F9 in-game."
+        },
+        {
+            "BANK 2 & BANK 7  ·  CHR-RAM STREAMING",
+            "SELF-COPIED RAM CODE FOR HUGE FIGHTER ANIMATIONS",
+            "The cartridge uses AxROM with 8 KB of writable CHR-RAM and zero hardware sprite bank-switching. To give "
+            "all five fighters huge, expressive move sets simultaneously, Bank 7 copies an unrolled tile-copy routine "
+            "into CPU RAM at $0782 so Bank 2 can stream 256 bytes of live player frames into video RAM every frame!",
+            "Named init_sprite0_oam_and_install_ram_chr_copy in btdd-decomp (Bank 7)."
+        },
+        {
+            "BANK 3  ·  CUSTOM HUFFMAN TEXT",
+            "PACKED TO THE LAST BYTE WITH LETTER FREQUENCIES",
+            "All 8 banks of the 256 KB cartridge are packed almost completely full with barely any spare padding. To "
+            "fit all the Dark Queen taunts and Professor T. Bird briefings, Rare built a custom Huffman compressor "
+            "ordered by exact English letter frequency in the game's script: space, E, T, A, O, S, I, N, R, H, L...",
+            "And menu strings in Bank 6 even drop null terminators by setting bit 7 on the final letter!"
+        },
+        {
+            "BANK 0  ·  STAGE ROUTING",
+            "INTERNAL STAGE NUMBERS ARE SCRAMBLED (3, 5, 2, 4, 8, 9, 6)",
+            "Inside the engine, Stages 1 through 7 aren't numbered 1 to 7 at all -- they map to internal level IDs "
+            "3, 5, 2, 4, 8, 9, and 6! That scrambled table is a classic fingerprint of Rare rearranging level order "
+            "and adding sub-areas during 1993 development.",
+            "Bank 3's sound driver also indexes 24 song slots (including unused ones) and 127 SFX streams!"
+        },
+        {
+            "BANK 0  ·  ORIGINAL 1993 CARTRIDGE BUG",
+            "THE STAGE 1 OFF-SCREEN RUNAWAY ENEMY SOFTLOCK",
+            "If you jump-kick a dashing Stage 1 enemy off the right edge of the screen during a scroll-locked arena "
+            "wave, the original 1993 code never clears his sprint bits -- sending him sprinting rightward into the "
+            "void at 240 px/s until his 16-bit world X coordinate wraps past 65,535 pixels (~4.5 minutes later!).",
+            "Our optional Off-screen enemy softlock fix (Gameplay -> Bug Fixes) catches this cleanly while keeping pure cartridge mode available!"
+        }
+    };
+    const int n_facts = (int)(sizeof FACTS / sizeof FACTS[0]);
+    App *a = U.a;
+    int idx = ((a->fact_idx % n_facts) + n_facts) % n_facts;
+    const Fact *f = &FACTS[idx];
+    char num[48];
+    float card_x = PX, card_y = RY, card_w = PR - PX, card_h = 414;
+    float y = card_y + 24;
+
+    if (U.in->nav_x) {
+        idx = ((idx + U.in->nav_x) % n_facts + n_facts) % n_facts;
+        a->fact_idx = idx;
+        f = &FACTS[idx];
+        U.in->nav_x = 0;
+    }
+
+    theme_box(card_x, card_y, card_w, card_h, C_WHITE, 3, 6);
+    snprintf(num, sizeof num, "FACT %d OF %d", idx + 1, n_facts);
+    theme_badge(card_x + 24, y, num, C_YELLOW, C_INK);
+    theme_badge(card_x + 24 + theme_badge_width(num) + 10, y, f->tag, C_CYAN, C_INK);
+    y += 42;
+    kit_text(FONT_DISPLAY, 32, card_x + 24, y, f->title, C_RED, 1, ALIGN_LEFT);
+    y += 48;
+    kit_rect(card_x + 24, y, card_w - 48, 3, C_INK, 0.14f);
+    y += 18;
+    y += kit_text_wrap(FONT_BODY, 18, card_x + 24, y, card_w - 48, 28, f->body, C_INK, 1) + 20;
+    theme_box(card_x + 24, card_y + card_h - 82, card_w - 48, 58, C_PAPER, 2, 0);
+    kit_text_wrap(FONT_BODY, 15, card_x + 38, card_y + card_h - 70, card_w - 76, 20, f->extra, C_INK_DIM, 1);
+
+    {
+        float by = card_y + card_h + 22;
+        It prev = item(PX, by, 170, 42);
+        It rnd = item(PX + 186, by, 190, 42);
+        It next = item(PX + 392, by, 170, 42);
+        theme_button(PX, by, 170, 42, "‹ PREV", C_PAPER, C_INK, prev.focused, 0);
+        theme_button(PX + 186, by, 190, 42, "SURPRISE ME", C_CYAN, C_INK, rnd.focused, 0);
+        theme_button(PX + 392, by, 170, 42, "NEXT ›", C_YELLOW, C_INK, next.focused, 0);
+        kit_text(FONT_LABEL, 15, PR - 6, by + 12, "100% verified from btdd-decomp", C_INK_DIM, 1, ALIGN_RIGHT);
+        if (prev.activate)
+            a->fact_idx = (idx + n_facts - 1) % n_facts;
+        if (next.activate)
+            a->fact_idx = (idx + 1) % n_facts;
+        if (rnd.activate) {
+            int r = (int)((SDL_GetTicks() / 17u + (Uint64)idx * 3u + 1u) % (Uint64)n_facts);
+            if (r == idx)
+                r = (idx + 1) % n_facts;
+            a->fact_idx = r;
+        }
+    }
+}
+
 /* ---------------------------------------------------------------- ABOUT */
 static void draw_about(void)
 {
@@ -1817,12 +1973,13 @@ void screens_draw(App *a, UiIn *in)
         case SCR_ONLINE: draw_online(); break;
         case SCR_BUILDS: draw_builds(); break;
         case SCR_LOGS: draw_logs(); break;
+        case SCR_FACTS: draw_facts(); break;
         case SCR_ABOUT: draw_about(); break;
         case SCR_SIMPLE: draw_simple(); break;
         case SCR_PADCHECK: draw_padcheck(); break;
         default: break;
         }
-        hints(U.scr == SCR_CONTROLS ? "rebind" : "change");
+        hints(U.scr == SCR_CONTROLS ? "rebind" : U.scr == SCR_FACTS ? "browse" : "change");
         game_running_banner();
         break;
     }

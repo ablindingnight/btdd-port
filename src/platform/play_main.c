@@ -2177,8 +2177,11 @@ int main(int argc, char **argv)
 
     {   /* GUI program: print to the terminal it was started from, or a console of its own with --console */
         int want_console = 0;
-        for (i = 1; i < argc; i++)
+        for (i = 1; i < argc; i++) {
             want_console |= !strcmp(argv[i], "--console");
+            if (!strcmp(argv[i], "--config-dir") && i + 1 < argc)
+                config_set_dir(argv[++i]);
+        }
         console_setup(want_console);
     }
     memset(&rb, 0, sizeof rb);
@@ -2194,6 +2197,10 @@ int main(int argc, char **argv)
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--console"))
             ; /* handled above */
+        else if (!strcmp(argv[i], "--config-dir") && i + 1 < argc)
+            i++; /* handled above */
+        else if (!strcmp(argv[i], "--rom") && i + 1 < argc)
+            snprintf(cfg.rom, sizeof cfg.rom, "%s", argv[++i]);
         else if (!strcmp(argv[i], "--movie") && i + 1 < argc)
             movie_path = argv[++i];
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc)
@@ -2262,10 +2269,15 @@ int main(int argc, char **argv)
         else if (argv[i][0] != '-')
             snprintf(cfg.rom, sizeof cfg.rom, "%s", argv[i]);
         else
-            return fail("usage: btdd_play [ROM] [--movie X.fm2] [--frames N] [--ppu old|new] [--scale S] "
-                        "[--fullscreen] [--no-audio] [--dump-ram out.bin] [--mod ID[=N]] [--selftest-gamepad] "
+            return fail("usage: btdd_play [ROM] [--rom FILE] [--config-dir DIR] [--movie X.fm2] [--frames N] [--ppu old|new] "
+                        "[--scale S] [--fullscreen] [--no-audio] [--dump-ram out.bin] [--mod ID[=N]] [--selftest-gamepad] "
                         "[--selftest-states] [--console] | online: [--host [PORT]] [--join IP:PORT] [--join-code CODE] "
                         "[--net-delay 0-3] [--host-loopback [PORT]] [--net-loopback] [--selftest-netpad [late]] [--window-shot PNG MS]");
+    }
+    if (!cfg.rom[0]) {
+        const char *env_rom = getenv("BTDD_ROM");
+        if (env_rom && env_rom[0])
+            snprintf(cfg.rom, sizeof cfg.rom, "%s", env_rom);
     }
     if (!no_log && have_cfg)
         session_log_open(&cfg);

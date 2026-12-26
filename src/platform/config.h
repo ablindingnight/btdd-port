@@ -44,6 +44,10 @@ typedef struct Config {
 extern const char *const config_button_names[BTN_COUNT];
 
 void config_defaults(Config *c);
+/* Optional override folder for btdd.cfg, states/, logs/ and btdd.log (e.g. CLI --config-dir for Batocera /
+ * Steam Deck / handhelds). Call before config_load(). Pass NULL or "" to clear. */
+void config_set_dir(const char *dir);
+const char *config_get_dir(void);
 /* The CRT settings as the GPU path takes them. */
 void config_look(const Config *c, GpuLook *look);
 /* Reads btdd.cfg (creating it with defaults when absent). Returns 0 on success, -1 if no file could be

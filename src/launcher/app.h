@@ -14,7 +14,7 @@
 typedef enum Screen {
     SCR_HOME, SCR_FIRST_RUN,
     SCR_DISPLAY, SCR_GRAPHICS, SCR_AUDIO, SCR_CONTROLS, SCR_GAMEPLAY, SCR_MODS, SCR_ONLINE, SCR_BUILDS, SCR_LOGS,
-    SCR_ABOUT, SCR_SIMPLE, SCR_PADCHECK, SCR_INGAME, SCR_COUNT
+    SCR_FACTS, SCR_ABOUT, SCR_SIMPLE, SCR_PADCHECK, SCR_INGAME, SCR_COUNT
 } Screen;
 /* SCR_SIMPLE: the few big settings of simple mode; SCR_PADCHECK: press buttons, see them light up */
 /* SCR_INGAME is only for --ui-shot: btdd_play's in-game menu as it looks, over a placeholder picture */
@@ -75,6 +75,7 @@ typedef struct App {
     int edit;             /* text field being edited (screens.c ids), 0 = none */
     char join_code[160];
     int demo;             /* example values for screenshots */
+    int fact_idx;         /* current card on the Did You Know? / Fun Facts screen */
     int advanced;         /* show every settings page (launcher.ini advanced = 1); 0 = simple mode */
     Screen pad_return;    /* where the controller check goes back to */
     double pad_hold;      /* gamepad Start+Select held since (controller check exit) */

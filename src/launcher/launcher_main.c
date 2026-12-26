@@ -204,6 +204,13 @@ int main(int argc, char **argv)
             update_arg = "";
         else if (!strcmp(argv[i], "--rom") && i + 1 < argc)
             rom_arg = argv[++i];
+        else if (!strcmp(argv[i], "--config-dir") && i + 1 < argc)
+            config_set_dir(argv[++i]);
+    }
+    if (!rom_arg) {
+        const char *env_rom = getenv("BTDD_ROM");
+        if (env_rom && env_rom[0])
+            rom_arg = env_rom;
     }
     console_setup(want_console); /* GUI program: print to the starting terminal (or --console) */
     if (update_arg && !update_arg[0]) {

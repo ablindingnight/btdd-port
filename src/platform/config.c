@@ -246,15 +246,55 @@ static int read_file(Config *c, const char *path)
     return 0;
 }
 
+static char cfg_dir_override[960];
+
+void config_set_dir(const char *dir)
+{
+    size_t n;
+    if (!dir || !dir[0]) {
+        cfg_dir_override[0] = 0;
+        return;
+    }
+    snprintf(cfg_dir_override, sizeof cfg_dir_override, "%s", dir);
+    n = strlen(cfg_dir_override);
+    while (n > 1 && (cfg_dir_override[n - 1] == '/' || cfg_dir_override[n - 1] == '\\'))
+        cfg_dir_override[--n] = 0;
+}
+
+const char *config_get_dir(void)
+{
+    return cfg_dir_override[0] ? cfg_dir_override : NULL;
+}
+
+static int file_exists(const char *path)
+{
+    SDL_PathInfo pi;
+    return SDL_GetPathInfo(path, &pi) && pi.type == SDL_PATHTYPE_FILE;
+}
+
 int config_load(Config *c)
 {
+    const char *dir = cfg_dir_override[0] ? cfg_dir_override : getenv("BTDD_CONFIG_DIR");
     const char *base = SDL_GetBasePath();
     char *pref;
     config_defaults(c);
+    if (dir && dir[0]) {
+        size_t n = strlen(dir);
+        const char *sep = (n > 0 && (dir[n - 1] == '/' || dir[n - 1] == '\\')) ? "" : "/";
+        SDL_CreateDirectory(dir);
+        snprintf(c->path, sizeof c->path, "%s%sbtdd.cfg", dir, sep);
+        if (read_file(c, c->path) == 0)
+            return 0;
+        return write_file(c, c->path);
+    }
     if (base) {
+        char marker[1024];
         snprintf(c->path, sizeof c->path, "%sbtdd.cfg", base);
         if (read_file(c, c->path) == 0)
             return 0;
+        snprintf(marker, sizeof marker, "%sportable.txt", base);
+        if (file_exists(marker))
+            return write_file(c, c->path);
     }
     pref = SDL_GetPrefPath(NULL, "btdd");
     if (!pref)

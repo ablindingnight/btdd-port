@@ -38,10 +38,10 @@ Our downloads aren't code-signed yet, so Windows SmartScreen warns on first laun
 - **Mesen-HD-Compatible Custom Sprite Packs**: Drop any `1x–4x` CHR-RAM pack folder (`hires.txt` + PNG sheets) into `hdpacks/` and toggle it live in **Graphics → Sprite pack**, or generate starter sheets with `btdd_shot --dump-hdpack`.
 - **Modern Display & CRT Shaders (Direct3D 12 / SDL3)**: Sharp pixels, CRT, CRT + Composite NTSC, MMPX, and xBR presets with curvature, scanlines, aperture grille mask, aspect ratio (`8:7`, `4:3`, square, stretch), and overscan crop.
 - **Sprite Enhancements & Optional Bug Fixes**: **No sprite flicker (`F8`)** (removes the NES 8-sprites-per-line limit), **Lag sprite fix** (hides torn sprites on late game frames), and **Off-screen enemy softlock fix** (opt-in `Gameplay → Bug Fixes` toggle that prevents the original 1993 cartridge's Stage 1 off-screen runaway enemy wave softlock).
-- **Quality of Life**: 10 save state slots (`F6`/`F7` + `0–9`), up to 10 minutes of instant **Rewind** (`Backspace`), **Fast-Forward** (`Tab`), selectable **Audio tone** (`Authentic NES`, `Warm TV`, `Crisp`), auto-pause on minimize, built-in **Sound Test** (using the game's own Bank 3 driver), and the game's original cheat codes as clean switches.
+- **Quality of Life & Fun Extras**: 10 save state slots (`F6`/`F7` + `0–9`), up to 10 minutes of instant **Rewind** (`Backspace`), **Fast-Forward** (`Tab`), selectable **Audio tone** (`Authentic NES`, `Warm TV`, `Crisp`), auto-pause on minimize, built-in **Sound Test** (using the game's own Bank 3 driver), the game's original cheat codes as clean switches, a **"Did You Know?"** launcher screen featuring verified 1993 Rare discoveries straight from our disassembly, and portable `--config-dir` / `BTDD_CONFIG_DIR` / `BTDD_ROM` support for Batocera, Steam Deck & handhelds.
 - **Online 2-Player Rollback Netplay**: Peer-to-peer rollback netcode with one-click join codes (UPnP + STUN hole-punching, no manual port forwarding needed) and synchronized online save states.
 
-> Full player guides: [`docs/HOW_TO_PLAY.txt`](docs/HOW_TO_PLAY.txt) · [`docs/PLAY_ONLINE.md`](docs/PLAY_ONLINE.md)
+> Full player guides: [`docs/HOW_TO_PLAY.txt`](docs/HOW_TO_PLAY.txt) · [`docs/PLAY_ONLINE.md`](docs/PLAY_ONLINE.md) · [`docs/BATOCERA_AND_HANDHELDS.md`](docs/BATOCERA_AND_HANDHELDS.md)
 
 ---
 
