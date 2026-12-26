@@ -427,7 +427,7 @@ void b7_upload_raw_chr_tile_16b_b7(M6 *m)
     a = 0x10;
     z = (a == 0);
     n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->z = z; m->n = n;
+    m->a = a; m->z = z; m->n = n;
     jump_to(m, 0x8221);
 }
 
@@ -447,7 +447,7 @@ void b7_upload_1bpp_chr_tile_plane0_b7(M6 *m)
     a = 0x08;
     z = (a == 0);
     n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->z = z; m->n = n;
+    m->a = a; m->y = y; m->z = z; m->n = n;
     jump_to(m, 0x8221);
 }
 
@@ -466,7 +466,7 @@ void b7_upload_stage7_chr_plane_pair(M6 *m)
     a = 0x08;
     z = (a == 0);
     n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->z = z; m->n = n;
+    m->a = a; m->z = z; m->n = n;
     jump_to(m, 0x8221);
 }
 
@@ -507,7 +507,7 @@ void b7_upload_1bpp_chr_tile_both_planes_b7(M6 *m)
     a = (uint8_t)sum;
     RAM(ptr_03 + 1) = a;
     RAM(tmp_05)--;
-    m->a = a; m->x = x; m->y = y;
+    m->a = a;
 }
 
 /* sub_823c (bank 7 $823C-$8245) */
@@ -556,7 +556,7 @@ void b7_vram_update_tiles(M6 *m)
     x = a;
     z = (x == 0);
     n = (x >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->x = x; m->c = c; m->z = z; m->n = n; m->v = v;
     b7_e_80e4(m);
     y = RAM(zp_temp_1b);
     a = bus_read(m, (uint16_t)(0xED1A + y));

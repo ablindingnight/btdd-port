@@ -366,7 +366,7 @@ void b1_upload_raw_chr_tile_16b_b1(M6 *m)
     a = 0x10;
     z = (a == 0);
     n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->z = z; m->n = n;
+    m->a = a; m->z = z; m->n = n;
     jump_to(m, 0x8159);
 }
 
@@ -386,7 +386,7 @@ void b1_upload_1bpp_chr_tile_plane0_b1(M6 *m)
     a = 0x08;
     z = (a == 0);
     n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->z = z; m->n = n;
+    m->a = a; m->y = y; m->z = z; m->n = n;
     jump_to(m, 0x8159);
 }
 
@@ -405,7 +405,7 @@ void b1_upload_1bpp_chr_tile_plane1_b1(M6 *m)
     a = 0x08;
     z = (a == 0);
     n = (a >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->z = z; m->n = n;
+    m->a = a; m->z = z; m->n = n;
     jump_to(m, 0x8159);
 }
 
@@ -446,7 +446,7 @@ void b1_upload_1bpp_chr_tile_both_planes_b1(M6 *m)
     a = (uint8_t)sum;
     RAM(ptr_03 + 1) = a;
     RAM(tmp_05)--;
-    m->a = a; m->x = x; m->y = y;
+    m->a = a;
 }
 
 /* sub_8174 (bank 1 $8174-$817D) */
@@ -474,7 +474,6 @@ void b1_load_stage5_entity_state_and_position(M6 *m) {
     m->x = RAM(player_1_input);
     m->a = RAM(tmp_84 + m->x);
     
-    m->c = 0;
     uint8_t old_a = m->a;
     m->a = old_a + 1;
     m->c = (m->a < old_a);
@@ -486,8 +485,6 @@ void b1_load_stage5_entity_state_and_position(M6 *m) {
         RAM(tmp_84 + m->x) = m->a;
         
         m->y = m->a;
-        m->z = (m->y == 0);
-        m->n = (m->y & 0x80);
         
         m->a = bus_read(m, 0xF4AB + m->y);
         m->z = (m->a == 0);
@@ -505,13 +502,9 @@ void b1_load_stage5_entity_state_and_position(M6 *m) {
     RAM(ent_state + m->x) = m->a;
     
     m->a = bus_read(m, 0xF4C5 + m->y);
-    m->z = (m->a == 0);
-    m->n = (m->a & 0x80);
     RAM(ent_x + m->x) = m->a;
     
     m->a = bus_read(m, 0xF4DF + m->y);
-    m->z = (m->a == 0);
-    m->n = (m->a & 0x80);
     RAM(ent_z + m->x) = m->a;
     
     m->a = bus_read(m, 0xF4F9 + m->y);
@@ -640,7 +633,7 @@ void b1_update_boss_shake_and_palette_fade_b1(M6 *m) {
         val = 0x8B;
     }
 
-    RAM(unknown_03d1 + x) = val;
+    RAM(ent_sprite_frame + x) = val;
 
     m->a = val;
     m->x = x;

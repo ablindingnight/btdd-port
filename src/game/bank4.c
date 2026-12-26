@@ -378,7 +378,7 @@ void b4_update_stage5_entity_z_and_x_flags(M6 *m) {
     uint8_t saved_field_50c = RAM(ent_field_50c + 2);
     
     // Load unknown_04fd[2] into Y register
-    m->y = RAM(unknown_04fd + 2);
+    m->y = RAM(ent_field_4fd + 2);
     
     // Load ent_x[2] into A register
     m->a = RAM(ent_x + 2);
@@ -390,7 +390,7 @@ void b4_update_stage5_entity_z_and_x_flags(M6 *m) {
     RAM(ent_player_dir + 2) = m->a;
     
     // Update unknown_04fd[2] with the current Y value
-    RAM(unknown_04fd + 2) = m->y;
+    RAM(ent_field_4fd + 2) = m->y;
     
     // Restore A from the saved field_50c value, then move it to Y
     m->a = saved_field_50c;
@@ -612,14 +612,14 @@ L_AC68:
     }
     a = RAM(ent_timer_584 + y);
     a |= RAM(ent_field_548 + y);
-    a |= RAM(unknown_04fd + y);
+    a |= RAM(ent_field_4fd + y);
     if (a != 0) {
         m->a = a; m->x = x; m->y = y;
         return;
     }
     a = RAM(ent_state_575 + y);
     a |= RAM(ent_player_action + y);
-    a |= RAM(unknown_0539 + y);
+    a |= RAM(ent_field_539 + y);
     if ((a & 0x80) != 0) {
         m->a = a; m->x = x; m->y = y;
         return;
@@ -743,7 +743,7 @@ L_ADA2:
     a >>= 1;
     if (((0xF2 + x) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xAC00 | ((0xF2 + x) & 0xFF)));
     y = bus_read(m, (uint16_t)(0xACF2 + x));
-    RAM(unknown_00ac) = y;
+    RAM(ptr_ab_hi) = y;
     y = 0x04;
     RAM(ptr_a9_hi) = y;
     do {
@@ -1058,7 +1058,7 @@ void b4_update_stage2_ship_camera_x_and_call_handlers(M6 *m)
     tmp = 0x06;
     c = (y >= tmp);
     if (!c) {
-        if ((RAM(unknown_003a) & 0x80) == 0)
+        if ((RAM(music_tempo_step) & 0x80) == 0)
             goto L_B47A;
         a = RAM(camera_x_lo);
         a ^= 0x10;
@@ -1116,7 +1116,6 @@ L_B4A2:
     m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
     b4_e_b622(m);
     a = m->a; x = m->x; y = m->y; c = m->c; z = m->z; n = m->n; v = m->v;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
     jump_to(m, 0xB405);
 }
 
@@ -1204,7 +1203,7 @@ void b4_update_stage4_space_camera_scroll(M6 *m)
     uint8_t a, x, y, c = m->c, z = 0, n = 0, v = m->v;
     RAM(0xF8) = RAM(camera_x_lo);
     a = RAM(ent_player_dir + 2);
-    m->a = a; m->c = c; m->v = v;
+    m->a = a;
     b4_sub_b75d(m);
     a = m->a; c = m->c; v = m->v;
     y = 0x00;
@@ -1289,7 +1288,6 @@ L_B749:
     m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
     b4_e_b8d5(m);
     a = m->a; x = m->x; y = m->y;
-    m->a = a; m->x = x; m->y = y;
     return;
 L_B74D:
     a = x;
@@ -1769,7 +1767,7 @@ void b4_load_bg_and_sprite_palettes_from_ptr23(M6 *m)
     y = 0x00;
     z = (y == 0);
     n = (y >> 7) & 1;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->x = x; m->y = y; m->z = z; m->n = n;
     b4_e_c5a5(m);
     x = m->x;
     y = 0x02;

@@ -647,8 +647,6 @@ void b5_decompress_chr_rle_start_run(M6 *m) {
         // page crossed
     }
     m->a = bus_read(m, addr);
-    m->z = (m->a == 0);
-    m->n = (m->a >> 7) & 1;
 
     RAM(tmp_05) = m->a;
 
@@ -769,7 +767,7 @@ void b5_update_stage1_vram_tile_queue_step(M6 *m)
     a |= RAM(0x0184);
     RAM(0x0184) = a;
     RAM(ptr_a9_hi) = 0x80;
-    RAM(unknown_00ac) = 0x01;
+    RAM(ptr_ab_hi) = 0x01;
     y = RAM(ent_timer_584 + x);
     a = bus_read(m, (uint16_t)(0x850F + y));
     RAM(0x0190) = a;
@@ -795,7 +793,7 @@ void b5_update_stage1_vram_tile_queue_step(M6 *m)
         return;
     }
     a = 0x00;
-    RAM(unknown_04fd + x) = a;
+    RAM(ent_field_4fd + x) = a;
     RAM(ent_counter_4df + x) = a;
     RAM(ent_player_dir + x) = a;
     m->a = a; m->x = x; m->y = y;
@@ -1112,7 +1110,6 @@ void b5_merge_scroll_strip_attr_nibbles(M6 *m) {
             val |= 0xF0;
             val &= RAM(unknown_0120 + m->x);
             RAM(unknown_0120 + m->x) = val;
-            m->a = val;
 
             val = bus_read(m, ptr21 + m->y);
             val >>= 4;
@@ -1131,7 +1128,6 @@ void b5_merge_scroll_strip_attr_nibbles(M6 *m) {
             val |= 0x0F;
             val &= RAM(unknown_0120 + m->x);
             RAM(unknown_0120 + m->x) = val;
-            m->a = val;
 
             val = bus_read(m, ptr21 + m->y);
             val <<= 4;
@@ -1588,12 +1584,8 @@ void b5_check_stage5_entity_state_and_call_handler(M6 *m) {
 /* calc_stage2_ship_entity_z_diff (bank 5 $ACE1-$ACF9) */
 void b5_calc_stage2_ship_entity_z_diff(M6 *m) {
     m->y = RAM(ent_x_hi + m->x);
-    m->z = (m->y == 0);
-    m->n = (m->y & 0x80) ? 1 : 0;
 
     m->a = bus_read(m, 0x9E71 + m->y);
-    m->z = (m->a == 0);
-    m->n = (m->a & 0x80) ? 1 : 0;
 
     m->a &= 0x0F;
     m->z = (m->a == 0);
@@ -1602,17 +1594,12 @@ void b5_calc_stage2_ship_entity_z_diff(M6 *m) {
     b5_e_ad55(m);
 
     m->a = bus_read(m, 0xACDA + m->y);
-    m->z = (m->a == 0);
-    m->n = (m->a & 0x80) ? 1 : 0;
 
-    m->c = 1;
     uint8_t sub = RAM(ent_z + m->x);
     uint8_t old_a = m->a;
     m->a = old_a - sub;
     m->c = (old_a >= sub) ? 1 : 0;
     m->v = ((old_a ^ sub) & (old_a ^ m->a) & 0x80) ? 1 : 0;
-    m->z = (m->a == 0);
-    m->n = (m->a & 0x80) ? 1 : 0;
 
     RAM(ptr_23) = m->a;
 
@@ -1649,7 +1636,7 @@ void b5_update_stage2_ship_entity_z_state(M6 *m)
         tmp = 0x66;
         sum = (unsigned)a + tmp + c;
         a = (uint8_t)sum;
-        RAM(unknown_04fd + x) = a;
+        RAM(ent_field_4fd + x) = a;
         a = 0x00;
         RAM(ent_field_50c + x) = a;
         m->a = a; m->x = x; m->y = y;
@@ -1721,18 +1708,12 @@ void b5_clamp_player_y_on_stage2_ledge(M6 *m) {
     }
 
     m->a = 0xFA;
-    m->z = 0;
-    m->n = 1;
     RAM(ent_y + m->x) = m->a;
 
     m->a = 0x80;
-    m->z = 0;
-    m->n = 1;
     RAM(ent_y_frac + m->x) = m->a;
 
     m->a = RAM(tmp_b2 + m->x);
-    m->z = (m->a == 0);
-    m->n = (m->a & 0x80) != 0;
 
     m->a &= 0x10;
     m->z = (m->a == 0);
@@ -1775,10 +1756,9 @@ void b5_toggle_stage2_entity_climb_flag(M6 *m)
     z = (a == 0);
     n = (a >> 7) & 1;
     RAM(ent_speed + x) = a;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
+    m->a = a; m->z = z; m->n = n;
     b5_e_ad1d(m);
     a = m->a; x = m->x; y = m->y; v = m->v;
-    m->a = a; m->x = x; m->y = y; m->v = v;
     b5_sub_ada4(m);
 }
 
@@ -1862,7 +1842,7 @@ L_ADF8:
         c = (a >= tmp);
         z = (a == tmp);
         if (z) {
-            a = RAM(unknown_04fd + x);
+            a = RAM(ent_field_4fd + x);
             tmp = 0x47;
             c = (a >= tmp);
             z = (a == tmp);
@@ -1897,7 +1877,6 @@ L_AE26:
     m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
     b5_e_af97(m);
     a = m->a; x = m->x; y = m->y;
-    m->a = a; m->x = x; m->y = y;
 }
 
 /* check_stage3_shaft_entity_z_and_call_handler (bank 5 $AE2F-$AE60) */
@@ -2134,7 +2113,6 @@ L_AF42:
 void b5_clear_entity_climb_on_tether_land(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = m->z, n = m->n, v = m->v;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
     b5_e_af97(m);
     x = m->x; y = m->y;
     a = RAM(unknown_0096);
@@ -2444,7 +2422,7 @@ void b5_check_stage3_shaft_entity_flags_and_call_handler(M6 *m)
             b5_sub_b1d0(m);
             return;
         }
-        a = RAM(unknown_0539 + x);
+        a = RAM(ent_field_539 + x);
         a &= 0xE0;
         a |= RAM(ent_height + x);
         a |= RAM(ent_field_548 + x);
@@ -2487,7 +2465,7 @@ void b5_jump_check_stage_floor_drop(M6 *m) {
 
 /* loc_b1d3 (bank 5 $B1D3-$B208) */
 void b5_check_stage_climbable_tile_entry(M6 *m) {
-    uint8_t val = RAM(unknown_0539 + m->x);
+    uint8_t val = RAM(ent_field_539 + m->x);
     val &= 0xE0;
     if (val != 0) {
         b5_sub_b1cd(m);
@@ -2617,7 +2595,6 @@ void b5_toggle_climbable_tile_grab(M6 *m)
     m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
     b5_e_ad1d(m);
     a = m->a; x = m->x; y = m->y; c = m->c; v = m->v;
-    m->a = a; m->x = x; m->y = y; m->c = c; m->v = v;
     b5_check_stage5_entity_flag_and_call_handler(m);
 }
 
@@ -2671,7 +2648,7 @@ void b5_trigger_stage8_floor_drop(M6 *m)
     m->a = a;
     b5_sub_b2f5(m);
     a = m->a;
-    m->a = a; m->c = c;
+    m->c = c;
     b5_sub_b0e9(m);
 }
 
@@ -2699,7 +2676,7 @@ void b5_init_entity_z_and_x_from_camera(M6 *m)
     RAM(ent_z + x) = 0x40;
     RAM(ent_z_hi + x) = 0x00;
     RAM(ent_state_575 + x) = 0x50;
-    a = RAM(unknown_0539 + x);
+    a = RAM(ent_field_539 + x);
     c = (a >> 7) & 1;
     a = (uint8_t)(a << 1);
     n = (a >> 7) & 1;
@@ -2834,7 +2811,7 @@ void b5_nudge_stage1_entity_near_center(M6 *m) {
     uint8_t x = m->x;
     uint8_t carry_in = m->c;
 
-    if ((RAM(unknown_0539 + x) & 0x20) == 0) {
+    if ((RAM(ent_field_539 + x) & 0x20) == 0) {
         m->x = x;
         m->a = 0;
         m->z = 1;
@@ -3064,10 +3041,10 @@ void b5_update_stage4_ship_physics(M6 *m)
     uint8_t a, x, y = m->y, c = 0, z = 0, tmp;
     unsigned sum;
     x = RAM(player_1_input);
-    a = RAM(unknown_00da);
+    a = RAM(stage_end_timer);
     if (a != 0) {
         if (a == 0x02)
-            RAM(unknown_00da) = 0xFF;
+            RAM(stage_end_timer) = 0xFF;
         y = 0xF0;
         a = RAM(ent_move_dir + x);
         tmp = 0xF4;
@@ -3200,7 +3177,7 @@ L_FEB7:
         a &= 0x08;
         if (a != 0)
             goto L_FF1B;
-        y = RAM(unknown_05f0 + x);
+        y = RAM(player_char_id + x);
         a = bus_read(m, (uint16_t)(0xFF2C + y));
         y = a;
         a = 0x04;

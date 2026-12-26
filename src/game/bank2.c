@@ -462,7 +462,7 @@ L_F073:
             sum = ((unsigned)tmp << 1) | c;
             tmp = (uint8_t)sum;
             RAM(ent_state_flag + 8 + x) = tmp;
-            ea = (uint16_t)((RAM(ptr_ab) | ((uint16_t)RAM(unknown_00ac) << 8)) + y);
+            ea = (uint16_t)((RAM(ptr_ab) | ((uint16_t)RAM(ptr_ab_hi) << 8)) + y);
             a = bus_read(m, ea);
             a &= RAM(unknown_00f3);
             tmp = RAM(unknown_00f3);
@@ -498,7 +498,7 @@ L_F073:
             sum = ((unsigned)tmp << 1) | c;
             tmp = (uint8_t)sum;
             RAM(ent_state_flag + 4 + x) = tmp;
-            ea = (uint16_t)((RAM(ptr_a3) | ((uint16_t)RAM(unknown_00a4) << 8)) + y);
+            ea = (uint16_t)((RAM(ptr_a3) | ((uint16_t)RAM(ptr_a3_hi) << 8)) + y);
             a = bus_read(m, ea);
             a &= RAM(unknown_00f3);
             tmp = RAM(unknown_00f3);
@@ -683,7 +683,7 @@ L_F437:
         b2_sub_f451(m);
         x = m->x;
         a = RAM(tmp_1c);
-        m->a = a; m->x = x;
+        m->a = a;
         b2_sub_f451(m);
         x = m->x;
         y--;
@@ -716,8 +716,8 @@ void b2_write_4_seq_tiles_to_ppudata(M6 *m)
 
 /* load_stage4_space_tile_data (bank 2 $F465-$F484) */
 void b2_load_stage4_space_tile_data(M6 *m) {
-    uint8_t x = RAM(player_1_input);
-    uint8_t a = RAM(unknown_05f0 + x);
+    uint8_t x = RAM(cur_ent_slot);
+    uint8_t a = RAM(player_char_id + x);
     a = (a << 3) & 0xFF;
     x = a;
 
@@ -949,7 +949,7 @@ L_F704:
         if (a != 0)
             goto L_F6F4;
     }
-    RAM(unknown_0301) = a;
+    RAM(music_ch_active) = a;
     RAM(0x0305) = a;
     RAM(0x0309) = a;
     RAM(0x030D) = a;
