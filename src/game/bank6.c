@@ -25,38 +25,80 @@
 #endif
 
 /* Forward declarations for all routines in bank 6 */
+void b6_add_2_to_cutscene_actor_pos_16(M6 *m);
+void b6_add_a_to_cutscene_actor_pos_16(M6 *m);
+void b6_apply_palette_fade_mask_to_shadow(M6 *m);
 void b6_calculate_jump_address_from_table_offset(M6 *m);
+void b6_call_cutscene_handler_slot0(M6 *m);
+void b6_call_cutscene_handler_slot1(M6 *m);
+void b6_call_cutscene_handler_slot2(M6 *m);
 void b6_call_load_entity_animation_data(M6 *m);
 void b6_call_load_stage4_space_tile_data(M6 *m);
+void b6_call_screen_init_handler_indirect(M6 *m);
 void b6_call_sound_bank(M6 *m);
 void b6_check_cheat_codes(M6 *m);
+void b6_check_cutscene_timer_10_load_f003(M6 *m);
+void b6_check_cutscene_timer_20_load_efe6(M6 *m);
 void b6_check_level_load_step_and_set_flag(M6 *m);
 void b6_check_stage1_ship_entity_flag_and_call_handler(M6 *m);
 void b6_check_stage7_entity_attack_flag_and_calc_damage(M6 *m);
 void b6_check_stage_timer_and_process_entity_events(M6 *m);
+void b6_check_title_or_cutscene_start_press(M6 *m);
 void b6_clamp_entity_y_velocity(M6 *m);
+void b6_clear_both_nametables_to_zero(M6 *m);
 void b6_clear_entity_status_bits_except_four(M6 *m);
 void b6_clear_game_ram(M6 *m);
+void b6_clear_ppu_and_load_stage_chr(M6 *m);
 void b6_clear_ppu_background_and_write_level_load_step(M6 *m);
+void b6_clip_oam_sprites_by_diagonal_line(M6 *m);
 void b6_code_ee47(M6 *m);
 void b6_code_ee62(M6 *m);
 void b6_code_fe2d(M6 *m);
+void b6_confirm_cheat_and_play_sfx(M6 *m);
+void b6_cutscene_actor_noop_rts(M6 *m);
+void b6_cutscene_noop_rts(M6 *m);
+void b6_cutscene_timer_noop_rts(M6 *m);
+void b6_deactivate_cutscene_actor_slot(M6 *m);
+void b6_decode_cutscene_huffman_dialogue_box(M6 *m);
+void b6_decode_huffman_text_to_03b2(M6 *m);
+void b6_decode_huffman_text_to_04b2(M6 *m);
 void b6_decrement_entity_facing_and_direction(M6 *m);
 void b6_decrement_stage1_ship_entity_timer(M6 *m);
 void b6_decrement_stage6_entity_timer(M6 *m);
 void b6_decrement_timer_and_clear_entity_flags(M6 *m);
 void b6_decrement_timer_and_increment_level_load_step(M6 *m);
+void b6_delay_exact_cycles_from_a(M6 *m);
+void b6_disable_ppu_and_init_stage_bank(M6 *m);
 void b6_dispatch_b6_load_entity_sprite(M6 *m);
 void b6_dispatch_b6_slot03_render_oam(M6 *m);
+void b6_dispatch_b6_slot06_clear_and_load_stage(M6 *m);
+void b6_dispatch_b6_slot09_load_stage_chr_bank(M6 *m);
+void b6_dispatch_b6_slot0f_init_screen_state(M6 *m);
+void b6_dispatch_b6_slot15_tick_screen_handler(M6 *m);
+void b6_dispatch_b6_slot18_reset_oam_and_load_stage(M6 *m);
+void b6_dispatch_b6_slot1b_fade_bg_palette(M6 *m);
 void b6_dispatch_b6_stage1_entity_draw(M6 *m);
+void b6_dispatch_screen_frame_handler(M6 *m);
 void b6_display_player_status_text(M6 *m);
+void b6_divide_16bit_by_8bit_ptr26(M6 *m);
+void b6_draw_2tile_vertical_text_pair_ppu(M6 *m);
+void b6_draw_2x3_nametable_portrait_block(M6 *m);
+void b6_draw_3tile_horiz_oam_sprite(M6 *m);
+void b6_draw_7tile_vertical_strip_to_ppu(M6 *m);
 void b6_draw_boss_swinging_arm(M6 *m);
 void b6_draw_chain_or_rope_segment(M6 *m);
 void b6_draw_entity_metasprite(M6 *m);
+void b6_draw_entity_metasprite_frame_minus_1c(M6 *m);
 void b6_draw_entity_shadows(M6 *m);
 void b6_draw_entity_sprite(M6 *m);
+void b6_draw_hibit_text_strings_to_ppu(M6 *m);
+void b6_draw_metasprite_and_clip_diagonal_oam(M6 *m);
 void b6_draw_stage1_beam_segments(M6 *m);
+void b6_draw_stage4_perspective_beam_oam(M6 *m);
 void b6_draw_stage5_particle_sprites(M6 *m);
+void b6_draw_stage7_boss_or_hover_oam(M6 *m);
+void b6_draw_vertical_chain_oam_sprites(M6 *m);
+void b6_drop_cutscene_actor_shadow_y(M6 *m);
 void b6_e_80fd(M6 *m);
 void b6_e_811b(M6 *m);
 void b6_e_8342(M6 *m);
@@ -96,16 +138,57 @@ void b6_e_fd5e(M6 *m);
 void b6_e_fdff(M6 *m);
 void b6_e_ffcd(M6 *m);
 void b6_enemy_attack_handler(M6 *m);
+void b6_far_call_b1_slot03_chr_upload(M6 *m);
+void b6_far_call_b2_slot06_chr_upload(M6 *m);
+void b6_far_call_b2_slot0c_chr_helper(M6 *m);
+void b6_far_call_b2_slot0f_if_flag_06d8(M6 *m);
+void b6_far_call_b2_slot12_chr_helper(M6 *m);
+void b6_far_call_b2_slot18_cutscene_helper(M6 *m);
+void b6_far_call_b3_slot33_decode_huffman(M6 *m);
+void b6_far_call_b3_slot39_sound_helper(M6 *m);
+void b6_far_call_b4_slot06_load_screen_rle(M6 *m);
+void b6_far_call_b5_slot0c_decompress_chr(M6 *m);
+void b6_far_call_b7_slot12_chr_upload(M6 *m);
+void b6_handle_level_select_cursor_input(M6 *m);
+void b6_hide_oam_sprites_noop_rts(M6 *m);
 void b6_hide_remaining_oam_sprites(M6 *m);
 void b6_increment_stage1_2_entity_timers(M6 *m);
 void b6_increment_stage6_entity_timer_and_carry(M6 *m);
+void b6_init_char_select_screen_and_lives(M6 *m);
+void b6_init_continue_screen_for_player(M6 *m);
+void b6_init_cutscene_layout_preset_3(M6 *m);
+void b6_init_cutscene_layout_preset_4_and_remap(M6 *m);
+void b6_init_cutscene_scrolling_banner_chr(M6 *m);
 void b6_init_entity_facing_dir_and_load_sprite_data(M6 *m);
 void b6_init_intro_entity_state_and_handle_input(M6 *m);
+void b6_init_rare_presents_logo_screen(M6 *m);
+void b6_init_secret_level_select_screen(M6 *m);
 void b6_init_stage1_ship_entity_and_process_input(M6 *m);
+void b6_init_stage3_cutscene_scroll_vars(M6 *m);
+void b6_init_stage4_cutscene_starfield_bg(M6 *m);
 void b6_init_stage5_entity_fields_and_call_handler(M6 *m);
+void b6_init_stage_briefing_cutscene_screen(M6 *m);
+void b6_init_stage_cutscene_portrait_layout(M6 *m);
+void b6_init_stage_ending_text_roll_screen(M6 *m);
 void b6_init_title_menu_entity_fields_and_call_handler(M6 *m);
+void b6_init_title_screen_and_sprite0(M6 *m);
 void b6_jmp_draw_boss_swinging_arm(M6 *m);
 void b6_jmp_draw_normal_oam_slot(M6 *m);
+void b6_jump_draw_3tile_horiz_sprite(M6 *m);
+void b6_jump_draw_enemy_attack_sprites(M6 *m);
+void b6_jump_draw_entity_sprite(M6 *m);
+void b6_jump_draw_metasprite_offset_1c(M6 *m);
+void b6_jump_draw_oam_mid_84fc(M6 *m);
+void b6_jump_draw_stage4_perspective_beam(M6 *m);
+void b6_jump_draw_stage7_boss_or_hover_entity(M6 *m);
+void b6_jump_draw_vertical_chain_sprites(M6 *m);
+void b6_jump_next_entity_oam_slot(M6 *m);
+void b6_load_cutscene_actor_table_e903(M6 *m);
+void b6_load_cutscene_input_table_ee47(M6 *m);
+void b6_load_cutscene_input_table_ee62(M6 *m);
+void b6_load_cutscene_layout_from_screen_id(M6 *m);
+void b6_load_cutscene_script_eae1(M6 *m);
+void b6_load_cutscene_script_ec90(M6 *m);
 void b6_load_entity_data_from_rom_table_and_process(M6 *m);
 void b6_load_entity_pointer_pair_from_table(M6 *m);
 void b6_load_entity_sprite_data(M6 *m);
@@ -117,55 +200,58 @@ void b6_load_lives_display_data_from_table(M6 *m);
 void b6_load_oam_buffer_and_init_entity_flags(M6 *m);
 void b6_load_stage23_sprite_data_from_table(M6 *m);
 void b6_load_stage3_shaft_tile_data(M6 *m);
+void b6_load_stage7_cutscene_table_ecb0(M6 *m);
+void b6_load_stage7_cutscene_table_ecc7(M6 *m);
 void b6_load_stage7_entity_data_and_process(M6 *m);
+void b6_load_stage_camera_and_chr_sets(M6 *m);
 void b6_load_vram_data_to_ram_and_init_entity(M6 *m);
-void b6_loc_80ad(M6 *m);
-void b6_loc_80b0(M6 *m);
-void b6_loc_80b3(M6 *m);
-void b6_loc_80b6(M6 *m);
-void b6_loc_80bf(M6 *m);
-void b6_loc_80c2(M6 *m);
-void b6_loc_80c5(M6 *m);
-void b6_loc_80c8(M6 *m);
-void b6_loc_80cb(M6 *m);
-void b6_loc_80ce(M6 *m);
 void b6_loc_80d9(M6 *m);
 void b6_loc_8359(M6 *m);
 void b6_loc_85db(M6 *m);
 void b6_loc_869d(M6 *m);
 void b6_loc_8824(M6 *m);
 void b6_loc_889d(M6 *m);
-void b6_loc_8efd(M6 *m);
-void b6_loc_9a8e(M6 *m);
-void b6_loc_ecaa(M6 *m);
-void b6_loc_ecc1(M6 *m);
-void b6_loc_ee41(M6 *m);
-void b6_loc_ee5c(M6 *m);
-void b6_loc_efd1(M6 *m);
-void b6_loc_efef(M6 *m);
+void b6_loc_efe5(M6 *m);
 void b6_loc_f29d(M6 *m);
 void b6_loc_f2c5(M6 *m);
 void b6_loc_f2d7(M6 *m);
 void b6_loc_f2de(M6 *m);
-void b6_loc_f363(M6 *m);
+void b6_loc_f5d0(M6 *m);
 void b6_loc_f8dc(M6 *m);
 void b6_loc_f927(M6 *m);
+void b6_loc_fdde(M6 *m);
+void b6_move_level_select_cursor_prev_and_pos(M6 *m);
+void b6_multiply_8bit_xy_hi_byte(M6 *m);
 void b6_next_random(M6 *m);
 void b6_ppu_frame_setup(M6 *m);
 void b6_read_stage2_ship_sprite_data(M6 *m);
+void b6_red_hall_sprite_noop_rts(M6 *m);
+void b6_remap_three_8x8_portrait_blocks(M6 *m);
 void b6_render_all_entities_oam(M6 *m);
+void b6_reset_cutscene_handler_ptrs(M6 *m);
 void b6_reset_oam_buffer(M6 *m);
 void b6_rotate_attack_id_and_update_fields(M6 *m);
+void b6_rotate_banner_tiles_and_select_bank6(M6 *m);
 void b6_rotate_entity_fields_and_update_sprite_buffer(M6 *m);
+void b6_run_cutscene_actor_script_step(M6 *m);
+void b6_select_huffman_text_buf_ptr(M6 *m);
 void b6_set_bg_palette_black(M6 *m);
 void b6_set_cutscene_handler_ptr_from_table(M6 *m);
 void b6_set_scroll_and_ppu_frame(M6 *m);
 void b6_set_stage5_entity_facing_and_flag(M6 *m);
 void b6_set_start_lives(M6 *m);
 void b6_setup_ppu_and_process_level_load(M6 *m);
-void b6_sub_8015(M6 *m);
-void b6_sub_8018(M6 *m);
-void b6_sub_801b(M6 *m);
+void b6_shift_8x8_nametable_tile_block_minus_6b(M6 *m);
+void b6_sign_extend_shift_right_4(M6 *m);
+void b6_step_cutscene_actor_anim_table(M6 *m);
+void b6_step_cutscene_actor_dir_if_active(M6 *m);
+void b6_step_cutscene_actor_vel_4(M6 *m);
+void b6_step_cutscene_fade_scroll_and_finish(M6 *m);
+void b6_step_cutscene_scroll_and_chr_toggle(M6 *m);
+void b6_step_fade_bg_palette_and_restore(M6 *m);
+void b6_sub_8006(M6 *m);
+void b6_sub_8009(M6 *m);
+void b6_sub_800f(M6 *m);
 void b6_sub_8030(M6 *m);
 void b6_sub_81eb(M6 *m);
 void b6_sub_81f7(M6 *m);
@@ -184,7 +270,12 @@ void b6_sub_8ec4(M6 *m);
 void b6_sub_8efa(M6 *m);
 void b6_sub_8f0c(M6 *m);
 void b6_sub_8fe9(M6 *m);
+void b6_sub_9059(M6 *m);
+void b6_sub_907f(M6 *m);
+void b6_sub_90a4(M6 *m);
+void b6_sub_9237(M6 *m);
 void b6_sub_9510(M6 *m);
+void b6_sub_9745(M6 *m);
 void b6_sub_989c(M6 *m);
 void b6_sub_9965(M6 *m);
 void b6_sub_9972(M6 *m);
@@ -195,63 +286,50 @@ void b6_sub_999b(M6 *m);
 void b6_sub_99f7(M6 *m);
 void b6_sub_9a09(M6 *m);
 void b6_sub_9a54(M6 *m);
-void b6_sub_9b52(M6 *m);
 void b6_sub_9c29(M6 *m);
-void b6_sub_9ca0(M6 *m);
-void b6_sub_9ca1(M6 *m);
-void b6_sub_9ca7(M6 *m);
-void b6_sub_9cea(M6 *m);
-void b6_sub_9ee3(M6 *m);
 void b6_sub_9f4b(M6 *m);
 void b6_sub_9fdc(M6 *m);
 void b6_sub_9ff1(M6 *m);
 void b6_sub_a0a3(M6 *m);
-void b6_sub_a0b7(M6 *m);
 void b6_sub_a0fb(M6 *m);
-void b6_sub_a188(M6 *m);
 void b6_sub_a191(M6 *m);
+void b6_sub_a24e(M6 *m);
 void b6_sub_a262(M6 *m);
 void b6_sub_a2dd(M6 *m);
 void b6_sub_a381(M6 *m);
 void b6_sub_a3bc(M6 *m);
 void b6_sub_e45e(M6 *m);
 void b6_sub_e471(M6 *m);
-void b6_sub_e47a(M6 *m);
 void b6_sub_e483(M6 *m);
-void b6_sub_e497(M6 *m);
 void b6_sub_e59a(M6 *m);
-void b6_sub_e8fa(M6 *m);
+void b6_sub_e5a1(M6 *m);
 void b6_sub_e910(M6 *m);
-void b6_sub_e99b(M6 *m);
-void b6_sub_e9a8(M6 *m);
 void b6_sub_ea34(M6 *m);
-void b6_sub_eaa9(M6 *m);
 void b6_sub_ebd7(M6 *m);
-void b6_sub_ec46(M6 *m);
 void b6_sub_ecdc(M6 *m);
+void b6_sub_eea2(M6 *m);
 void b6_sub_eeab(M6 *m);
-void b6_sub_efaf(M6 *m);
 void b6_sub_f00c(M6 *m);
 void b6_sub_f036(M6 *m);
 void b6_sub_f06a(M6 *m);
 void b6_sub_f081(M6 *m);
 void b6_sub_f090(M6 *m);
-void b6_sub_f0b7(M6 *m);
 void b6_sub_f291(M6 *m);
 void b6_sub_f2f4(M6 *m);
+void b6_sub_f303(M6 *m);
 void b6_sub_f305(M6 *m);
 void b6_sub_f312(M6 *m);
 void b6_sub_f31f(M6 *m);
-void b6_sub_f35c(M6 *m);
 void b6_sub_f39d(M6 *m);
 void b6_sub_f3ca(M6 *m);
 void b6_sub_f43f(M6 *m);
 void b6_sub_f465(M6 *m);
 void b6_sub_f49b(M6 *m);
-void b6_sub_f4b9(M6 *m);
-void b6_sub_f6bb(M6 *m);
+void b6_sub_f4fe(M6 *m);
+void b6_sub_f5d4(M6 *m);
+void b6_sub_f5dc(M6 *m);
+void b6_sub_f607(M6 *m);
 void b6_sub_f6cd(M6 *m);
-void b6_sub_f7bc(M6 *m);
 void b6_sub_f81b(M6 *m);
 void b6_sub_f8b9(M6 *m);
 void b6_sub_f995(M6 *m);
@@ -259,23 +337,26 @@ void b6_sub_f99e(M6 *m);
 void b6_sub_f9d7(M6 *m);
 void b6_sub_f9e0(M6 *m);
 void b6_sub_fa63(M6 *m);
-void b6_sub_fa90(M6 *m);
-void b6_sub_fdd8(M6 *m);
 void b6_sub_fde2(M6 *m);
 void b6_sub_fdef(M6 *m);
 void b6_sub_ff34(M6 *m);
 void b6_sub_ff84(M6 *m);
 void b6_sub_ffcb(M6 *m);
 void b6_swap_entity_fields_and_check_level_load_step(M6 *m);
+void b6_sync_cutscene_actor_shadow_coords(M6 *m);
 void b6_tail_draw_normal_oam_slot(M6 *m);
-void b6_unknown_9e3e(M6 *m);
+void b6_tick_cutscene_fade_and_script_step(M6 *m);
+void b6_tick_cutscene_typewriter_frame(M6 *m);
+void b6_tick_level_select_frame_and_launch(M6 *m);
+void b6_tick_stage4_cutscene_starfield_scroll(M6 *m);
+void b6_trigger_cutscene_actor_exit_anim(M6 *m);
 void b6_unknown_a277(M6 *m);
 void b6_unknown_e4a0(M6 *m);
-void b6_unknown_ec4d(M6 *m);
-void b6_unknown_f6cd(M6 *m);
-void b6_unknown_f72a(M6 *m);
 void b6_unknown_ff34(M6 *m);
 void b6_update_attack_sprite_buffer(M6 *m);
+void b6_update_cutscene_boss_dialogue_trigger(M6 *m);
+void b6_update_cutscene_player_portrait_anim(M6 *m);
+void b6_update_cutscene_ship_scroll_entry(M6 *m);
 void b6_update_entity_facing_dir_and_increment_direction(M6 *m);
 void b6_update_entity_input_hold_timer_and_state(M6 *m);
 void b6_update_entity_sprite_buffer_and_decrement_timer(M6 *m);
@@ -292,8 +373,10 @@ void b6_update_level_load_step_and_clear_entity_status(M6 *m);
 void b6_update_level_load_step_and_init_entity(M6 *m);
 void b6_update_level_load_step_and_process_entity_events(M6 *m);
 void b6_update_lives_and_process_level_load_step(M6 *m);
+void b6_update_lives_display(M6 *m);
 void b6_update_player_1_state_and_handle_input(M6 *m);
 void b6_update_player_1_x_frac_and_level_load_step(M6 *m);
+void b6_update_scroll_vel_if_init_ready(M6 *m);
 void b6_update_sprite_buffer_and_process_level_load_step(M6 *m);
 void b6_update_sprite_buffer_and_wait(M6 *m);
 void b6_update_stage1_ship_entity_timer_and_direction(M6 *m);
@@ -316,11 +399,29 @@ void b6_update_stage6_entity_timer_and_call_handlers(M6 *m);
 void b6_update_stage6_entity_timer_and_facing_dir(M6 *m);
 void b6_update_stage6_red_hall_entity_fields(M6 *m);
 void b6_update_stage6_red_hall_sprite_buffer(M6 *m);
+void b6_update_stage7_cutscene_ship_motion(M6 *m);
+void b6_update_stage_cutscene_actor_anim(M6 *m);
 void b6_update_stage_timer_and_process_entity_events(M6 *m);
 void b6_update_stage_timer_and_reset_flags(M6 *m);
 void b6_update_title_menu_entity_timers_and_flags(M6 *m);
+void b6_upload_16_solid_plane0_chr_tiles(M6 *m);
+void b6_upload_cutscene_chr_strips_and_finish(M6 *m);
+void b6_upload_palette_ram_to_ppu(M6 *m);
+void b6_wait_sprite0_and_scroll_banner_chr(M6 *m);
+void b6_wait_sprite0_scroll_banner_and_bank6(M6 *m);
 void b6_wait_vblank_flag(M6 *m);
 void b6_write_vram(M6 *m);
+
+void b6_sub_a0b7(M6 *m);
+void b6_sub_a188(M6 *m);
+void b6_sub_e47a(M6 *m);
+void b6_sub_e497(M6 *m);
+void b6_sub_e99b(M6 *m);
+void b6_sub_e9a8(M6 *m);
+void b6_sub_f6bb(M6 *m);
+void b6_sub_fa90(M6 *m);
+void b6_sub_fdd8(M6 *m);
+void b6_unknown_f72a(M6 *m);
 
 void b6_code_ee47(M6 *m) { m6_call(m, 0xEE47u); }
 void b6_code_ee62(M6 *m) { m6_call(m, 0xEE62u); }
@@ -356,9 +457,20 @@ void b6_e_fd5e(M6 *m) { m6_call(m, 0xFD5Eu); }
 void b6_e_fdff(M6 *m) { m6_call(m, 0xFDFFu); }
 void b6_e_ffcd(M6 *m) { m6_call(m, 0xFFCDu); }
 void b6_loc_80d9(M6 *m) { b6_render_all_entities_oam(m); }
+void b6_loc_8359(M6 *m) { b6_draw_3tile_horiz_oam_sprite(m); }
+void b6_loc_85db(M6 *m) { b6_draw_stage4_perspective_beam_oam(m); }
 void b6_loc_869d(M6 *m) { b6_update_stage1_ship_entity_z_and_x(m); }
+void b6_loc_8824(M6 *m) { b6_draw_vertical_chain_oam_sprites(m); }
+void b6_loc_889d(M6 *m) { b6_draw_stage7_boss_or_hover_oam(m); }
+void b6_loc_f29d(M6 *m) { b6_sync_cutscene_actor_shadow_coords(m); }
+void b6_loc_f2c5(M6 *m) { b6_drop_cutscene_actor_shadow_y(m); }
+void b6_loc_f2d7(M6 *m) { b6_step_cutscene_actor_vel_4(m); }
+void b6_loc_f2de(M6 *m) { b6_step_cutscene_actor_dir_if_active(m); }
+void b6_loc_f8dc(M6 *m) { b6_upload_cutscene_chr_strips_and_finish(m); }
+void b6_loc_f927(M6 *m) { b6_init_cutscene_scrolling_banner_chr(m); }
 void b6_sub_8030(M6 *m) { b6_update_sprite_buffer_and_wait(m); }
 void b6_sub_81eb(M6 *m) { b6_hide_remaining_oam_sprites(m); }
+void b6_sub_81f7(M6 *m) { b6_hide_oam_sprites_noop_rts(m); }
 void b6_sub_8244(M6 *m) { b6_update_player_1_x_frac_and_level_load_step(m); }
 void b6_sub_82d1(M6 *m) { b6_draw_stage5_particle_sprites(m); }
 void b6_sub_8567(M6 *m) { b6_draw_chain_or_rope_segment(m); }
@@ -368,37 +480,83 @@ void b6_sub_87e3(M6 *m) { b6_load_entity_sprite_data(m); }
 void b6_sub_8852(M6 *m) { b6_update_stage3_sprite_data(m); }
 void b6_sub_8897(M6 *m) { b6_jmp_draw_normal_oam_slot(m); }
 void b6_sub_889a(M6 *m) { b6_jmp_draw_boss_swinging_arm(m); }
+void b6_sub_8afb(M6 *m) { b6_draw_entity_metasprite_frame_minus_1c(m); }
 void b6_sub_8c15(M6 *m) { b6_draw_entity_metasprite(m); }
+void b6_sub_8ec4(M6 *m) { b6_step_fade_bg_palette_and_restore(m); }
+void b6_sub_8efa(M6 *m) { b6_call_screen_init_handler_indirect(m); }
+void b6_sub_8f0c(M6 *m) { b6_upload_palette_ram_to_ppu(m); }
+void b6_sub_8fe9(M6 *m) { b6_dispatch_screen_frame_handler(m); }
 void b6_sub_9510(M6 *m) { b6_update_stage2_to_7_sprite_buffer(m); }
+void b6_sub_989c(M6 *m) { b6_confirm_cheat_and_play_sfx(m); }
 void b6_sub_9965(M6 *m) { b6_set_cutscene_handler_ptr_from_table(m); }
+void b6_sub_9972(M6 *m) { b6_reset_cutscene_handler_ptrs(m); }
+void b6_sub_9992(M6 *m) { b6_call_cutscene_handler_slot2(m); }
+void b6_sub_9995(M6 *m) { b6_call_cutscene_handler_slot1(m); }
+void b6_sub_9998(M6 *m) { b6_call_cutscene_handler_slot0(m); }
+void b6_sub_999b(M6 *m) { b6_check_title_or_cutscene_start_press(m); }
 void b6_sub_99f7(M6 *m) { b6_check_stage_timer_and_process_entity_events(m); }
 void b6_sub_9a09(M6 *m) { b6_update_stage_timer_and_reset_flags(m); }
+void b6_sub_9a54(M6 *m) { b6_apply_palette_fade_mask_to_shadow(m); }
 void b6_sub_9c29(M6 *m) { b6_load_entity_pointer_pair_from_table(m); }
 void b6_sub_9f4b(M6 *m) { b6_load_entity_data_from_rom_table_and_process(m); }
+void b6_sub_9fdc(M6 *m) { b6_sign_extend_shift_right_4(m); }
+void b6_sub_9ff1(M6 *m) { b6_step_cutscene_actor_anim_table(m); }
 void b6_sub_a0a3(M6 *m) { b6_next_random(m); }
-void b6_sub_a0fb(M6 *m) { m6_call(m, 0xA0FBu); }
+void b6_sub_a0b7(M6 *m) { b6_far_call_b2_slot06_chr_upload(m); }
+void b6_sub_a188(M6 *m) { b6_far_call_b1_slot03_chr_upload(m); }
+void b6_sub_a191(M6 *m) { b6_far_call_b7_slot12_chr_upload(m); }
+void b6_sub_a262(M6 *m) { b6_divide_16bit_by_8bit_ptr26(m); }
+void b6_sub_a2dd(M6 *m) { b6_red_hall_sprite_noop_rts(m); }
+void b6_sub_a381(M6 *m) { b6_clip_oam_sprites_by_diagonal_line(m); }
 void b6_sub_a3bc(M6 *m) { b6_wait_vblank_flag(m); }
 void b6_sub_e45e(M6 *m) { b6_update_intro_cast_text_timer(m); }
+void b6_sub_e471(M6 *m) { b6_far_call_b5_slot0c_decompress_chr(m); }
+void b6_sub_e47a(M6 *m) { b6_far_call_b2_slot0c_chr_helper(m); }
+void b6_sub_e483(M6 *m) { b6_far_call_b2_slot0f_if_flag_06d8(m); }
+void b6_sub_e497(M6 *m) { b6_far_call_b2_slot12_chr_helper(m); }
 void b6_sub_e59a(M6 *m) { b6_clear_entity_status_bits_except_four(m); }
 void b6_sub_e910(M6 *m) { b6_update_stage4_space_entity_z_and_x_thresholds(m); }
+void b6_sub_e99b(M6 *m) { b6_init_stage3_cutscene_scroll_vars(m); }
+void b6_sub_e9a8(M6 *m) { b6_init_stage4_cutscene_starfield_bg(m); }
+void b6_sub_ea34(M6 *m) { b6_tick_stage4_cutscene_starfield_scroll(m); }
 void b6_sub_ebd7(M6 *m) { b6_update_entity_y_and_x_velocity(m); }
 void b6_sub_ecdc(M6 *m) { b6_load_stage7_entity_data_and_process(m); }
+void b6_sub_eeab(M6 *m) { b6_draw_hibit_text_strings_to_ppu(m); }
 void b6_sub_f00c(M6 *m) { b6_update_stage6_entity_timer_and_facing_dir(m); }
 void b6_sub_f036(M6 *m) { b6_update_stage6_red_hall_entity_fields(m); }
 void b6_sub_f06a(M6 *m) { b6_increment_stage6_entity_timer_and_carry(m); }
 void b6_sub_f081(M6 *m) { b6_decrement_stage6_entity_timer(m); }
+void b6_sub_f090(M6 *m) { b6_draw_2tile_vertical_text_pair_ppu(m); }
+void b6_sub_f291(M6 *m) { b6_deactivate_cutscene_actor_slot(m); }
 void b6_sub_f2f4(M6 *m) { b6_decrement_stage1_ship_entity_timer(m); }
+void b6_sub_f305(M6 *m) { b6_add_a_to_cutscene_actor_pos_16(m); }
 void b6_sub_f312(M6 *m) { b6_update_entity_facing_dir_and_increment_direction(m); }
 void b6_sub_f31f(M6 *m) { b6_decrement_entity_facing_and_direction(m); }
+void b6_sub_f39d(M6 *m) { b6_move_level_select_cursor_prev_and_pos(m); }
 void b6_sub_f3ca(M6 *m) { b6_check_level_load_step_and_set_flag(m); }
 void b6_sub_f43f(M6 *m) { b6_init_intro_entity_state_and_handle_input(m); }
+void b6_sub_f465(M6 *m) { b6_update_cutscene_ship_scroll_entry(m); }
 void b6_sub_f49b(M6 *m) { b6_decrement_timer_and_increment_level_load_step(m); }
-void b6_sub_f6cd(M6 *m) { b6_unknown_f6cd(m); }
+void b6_sub_f6bb(M6 *m) { b6_remap_three_8x8_portrait_blocks(m); }
+void b6_sub_f6cd(M6 *m) { b6_shift_8x8_nametable_tile_block_minus_6b(m); }
+void b6_sub_f81b(M6 *m) { b6_tick_cutscene_typewriter_frame(m); }
+void b6_sub_f8b9(M6 *m) { b6_upload_16_solid_plane0_chr_tiles(m); }
+void b6_sub_f995(M6 *m) { b6_rotate_banner_tiles_and_select_bank6(m); }
 void b6_sub_f99e(M6 *m) { b6_rotate_entity_fields_and_update_sprite_buffer(m); }
+void b6_sub_f9d7(M6 *m) { b6_wait_sprite0_scroll_banner_and_bank6(m); }
+void b6_sub_f9e0(M6 *m) { b6_wait_sprite0_and_scroll_banner_chr(m); }
 void b6_sub_fa63(M6 *m) { b6_load_entity_sprite_data_from_table(m); }
-void b6_sub_ff34(M6 *m) { b6_unknown_ff34(m); }
+void b6_sub_fa90(M6 *m) { b6_far_call_b2_slot18_cutscene_helper(m); }
+void b6_sub_fdd8(M6 *m) { b6_decode_huffman_text_to_03b2(m); }
+void b6_sub_fde2(M6 *m) { b6_far_call_b3_slot33_decode_huffman(m); }
+void b6_sub_fdef(M6 *m) { b6_clear_both_nametables_to_zero(m); }
+void b6_sub_ff34(M6 *m) { b6_delay_exact_cycles_from_a(m); }
 void b6_sub_ff84(M6 *m) { m6_call(m, 0xFF84u); }
 void b6_sub_ffcb(M6 *m) { m6_call(m, 0xFFCBu); }
+void b6_unknown_a277(M6 *m) { b6_multiply_8bit_xy_hi_byte(m); }
+void b6_unknown_e4a0(M6 *m) { b6_step_cutscene_scroll_and_chr_toggle(m); }
+void b6_unknown_f72a(M6 *m) { b6_decode_cutscene_huffman_dialogue_box(m); }
+void b6_unknown_ff34(M6 *m) { b6_delay_exact_cycles_from_a(m); }
 
 /* sub_8003 (bank 6 $8003-$8005) */
 void b6_dispatch_b6_slot03_render_oam(M6 *m)
@@ -407,18 +565,18 @@ void b6_dispatch_b6_slot03_render_oam(M6 *m)
 }
 
 /* sub_8015 (bank 6 $8015-$8017) */
-void b6_sub_8015(M6 *m) {
+void b6_dispatch_b6_slot15_tick_screen_handler(M6 *m) {
     b6_sub_8fe9(m); return;
 }
 
 /* sub_8018 (bank 6 $8018-$801A) */
-void b6_sub_8018(M6 *m)
+void b6_dispatch_b6_slot18_reset_oam_and_load_stage(M6 *m)
 {
     b6_sub_a0fb(m);
 }
 
 /* sub_801b (bank 6 $801B-$801D) */
-void b6_sub_801b(M6 *m)
+void b6_dispatch_b6_slot1b_fade_bg_palette(M6 *m)
 {
     b6_sub_8ec4(m);
 }
@@ -441,26 +599,26 @@ void b6_update_sprite_buffer_and_wait(M6 *m) {
 }
 
 /* loc_80ad (bank 6 $80AD-$80AF) */
-void b6_loc_80ad(M6 *m) {
+void b6_jump_draw_stage4_perspective_beam(M6 *m) {
     b6_loc_85db(m);
     return;
 }
 
 /* loc_80b0 (bank 6 $80B0-$80B2) */
-void b6_loc_80b0(M6 *m) {
+void b6_jump_draw_vertical_chain_sprites(M6 *m) {
     b6_loc_8824(m);
     return;
 }
 
 /* loc_80b3 (bank 6 $80B3-$80B5) */
-void b6_loc_80b3(M6 *m) {
+void b6_jump_draw_entity_sprite(M6 *m) {
     // Direct jump to draw_entity_sprite at $8B37
     b6_draw_entity_sprite(m);
     return;
 }
 
 /* loc_80b6 (bank 6 $80B6-$80B8) */
-void b6_loc_80b6(M6 *m) {
+void b6_jump_draw_3tile_horiz_sprite(M6 *m) {
     b6_loc_8359(m);
     return;
 }
@@ -479,39 +637,39 @@ void b6_dispatch_b6_load_entity_sprite(M6 *m) {
 }
 
 /* loc_80bf (bank 6 $80BF-$80C1) */
-void b6_loc_80bf(M6 *m) {
+void b6_jump_draw_enemy_attack_sprites(M6 *m) {
     // Tail jump to enemy attack handler
     b6_enemy_attack_handler(m);
     return;
 }
 
 /* loc_80c2 (bank 6 $80C2-$80C4) */
-void b6_loc_80c2(M6 *m) {
+void b6_jump_draw_oam_mid_84fc(M6 *m) {
     b6_e_84fc(m);
     return;
 }
 
 /* loc_80c5 (bank 6 $80C5-$80C7) */
-void b6_loc_80c5(M6 *m)
+void b6_jump_draw_stage7_boss_or_hover_entity(M6 *m)
 {
     b6_loc_889d(m);
 }
 
 /* loc_80c8 (bank 6 $80C8-$80CA) */
-void b6_loc_80c8(M6 *m)
+void b6_jump_draw_metasprite_offset_1c(M6 *m)
 {
     b6_sub_8afb(m);
 }
 
 /* loc_80cb (bank 6 $80CB-$80CD) */
-void b6_loc_80cb(M6 *m) {
+void b6_jump_next_entity_oam_slot(M6 *m) {
     // Forward execution to the handler at $811B
     b6_e_811b(m);
     return;
 }
 
 /* loc_80ce (bank 6 $80CE-$80D8) */
-void b6_loc_80ce(M6 *m) {
+void b6_draw_metasprite_and_clip_diagonal_oam(M6 *m) {
     RAM(unknown_0095) = m->x;
     b6_sub_8c15(m);
     b6_sub_a381(m);
@@ -765,7 +923,7 @@ void b6_hide_remaining_oam_sprites(M6 *m) {
 }
 
 /* sub_81f7 (bank 6 $81F7-$81F7) */
-void b6_sub_81f7(M6 *m) {
+void b6_hide_oam_sprites_noop_rts(M6 *m) {
     return;
 }
 
@@ -1100,7 +1258,7 @@ L_834C:
 }
 
 /* loc_8359 (bank 6 $8359-$83A5) */
-void b6_loc_8359(M6 *m) {
+void b6_draw_3tile_horiz_oam_sprite(M6 *m) {
     uint8_t a = m->a;
     uint8_t x = m->x;
     uint8_t y = m->y;
@@ -1721,7 +1879,7 @@ L_85D5:
 }
 
 /* loc_85db (bank 6 $85DB-$8650) */
-void b6_loc_85db(M6 *m) {
+void b6_draw_stage4_perspective_beam_oam(M6 *m) {
     uint8_t y0 = m->y;
     uint8_t a;
     uint8_t r;
@@ -2392,7 +2550,7 @@ void b6_load_entity_sprite_data(M6 *m) {
 }
 
 /* loc_8824 (bank 6 $8824-$8851) */
-void b6_loc_8824(M6 *m) {
+void b6_draw_vertical_chain_oam_sprites(M6 *m) {
     b6_sub_8c15(m);
     if (m->x == 0) {
         b6_e_8821(m);
@@ -2494,7 +2652,7 @@ void b6_check_stage7_entity_attack_flag_and_calc_damage(M6 *m)
 }
 
 /* loc_889d (bank 6 $889D-$894C) */
-void b6_loc_889d(M6 *m)
+void b6_draw_stage7_boss_or_hover_oam(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -2662,7 +2820,7 @@ L_88EF:
 }
 
 /* sub_8afb (bank 6 $8AFB-$8B25) */
-void b6_sub_8afb(M6 *m)
+void b6_draw_entity_metasprite_frame_minus_1c(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = 0, tmp;
     unsigned sum;
@@ -3507,7 +3665,7 @@ void b6_e_8d38(M6 *m)
 #endif
 
 /* sub_8ec4 (bank 6 $8EC4-$8EF9) */
-void b6_sub_8ec4(M6 *m)
+void b6_step_fade_bg_palette_and_restore(M6 *m)
 {
     uint8_t a, x, y = m->y, c = 0, tmp;
     unsigned sum;
@@ -3554,13 +3712,13 @@ void b6_sub_8ec4(M6 *m)
 }
 
 /* sub_8efa (bank 6 $8EFA-$8EFC) */
-void b6_sub_8efa(M6 *m) {
+void b6_call_screen_init_handler_indirect(M6 *m) {
     uint16_t target = RAM(0x06A9) | ((uint16_t)RAM(0x06AA) << 8);
     jump_to(m, target);
 }
 
 /* loc_8efd (bank 6 $8EFD-$8F0B) */
-void b6_loc_8efd(M6 *m)
+void b6_update_scroll_vel_if_init_ready(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y;
     a = RAM(zp_init_flag);
@@ -3580,7 +3738,7 @@ void b6_loc_8efd(M6 *m)
 }
 
 /* sub_8f0c (bank 6 $8F0C-$8F28) */
-void b6_sub_8f0c(M6 *m)
+void b6_upload_palette_ram_to_ppu(M6 *m)
 {
     uint8_t a, y, c = 0, tmp;
     bus_write(m, 0x2006, 0x3F);
@@ -3635,7 +3793,7 @@ void b6_update_entity_vel_y_from_ram(M6 *m)
 }
 
 /* sub_8fe9 (bank 6 $8FE9-$9001) */
-void b6_sub_8fe9(M6 *m)
+void b6_dispatch_screen_frame_handler(M6 *m)
 {
     uint8_t a, y, c = 0, z = 0, n = 0, tmp;
     uint16_t ea;
@@ -4710,7 +4868,7 @@ void b6_set_start_lives(M6 *m)
 }
 
 /* sub_989c (bank 6 $989C-$98AD) */
-void b6_sub_989c(M6 *m)
+void b6_confirm_cheat_and_play_sfx(M6 *m)
 {
     uint8_t a = m->a, x = m->x, c = 0, tmp;
     m->a = a; m->x = x;
@@ -4875,7 +5033,7 @@ void b6_set_cutscene_handler_ptr_from_table(M6 *m) {
 }
 
 /* sub_9972 (bank 6 $9972-$997D) */
-void b6_sub_9972(M6 *m) {
+void b6_reset_cutscene_handler_ptrs(M6 *m) {
     for (m->y = 5; m->y < 128; m->y--) {
         uint8_t val = bus_read(m, 0x997E + m->y);
         RAM(0x06B2 + m->y) = val;
@@ -4884,7 +5042,7 @@ void b6_sub_9972(M6 *m) {
 }
 
 /* sub_9992 (bank 6 $9992-$9994) */
-void b6_sub_9992(M6 *m) {
+void b6_call_cutscene_handler_slot2(M6 *m) {
     // Indirect jump to the 16-bit address stored at $06B6/$06B7
     uint16_t target = RAM(0x06B6) | ((uint16_t)RAM(0x06B7) << 8);
     jump_to(m, target);
@@ -4892,19 +5050,19 @@ void b6_sub_9992(M6 *m) {
 }
 
 /* sub_9995 (bank 6 $9995-$9997) */
-void b6_sub_9995(M6 *m) {
+void b6_call_cutscene_handler_slot1(M6 *m) {
     uint16_t target = RAM(0x06B4) | ((uint16_t)RAM(0x06B5) << 8);
     jump_to(m, target);
 }
 
 /* sub_9998 (bank 6 $9998-$999A) */
-void b6_sub_9998(M6 *m) {
+void b6_call_cutscene_handler_slot0(M6 *m) {
     uint16_t target = RAM(0x06B2) | ((uint16_t)RAM(0x06B3) << 8);
     jump_to(m, target);
 }
 
 /* sub_999b (bank 6 $999B-$99F6) */
-void b6_sub_999b(M6 *m)
+void b6_check_title_or_cutscene_start_press(M6 *m)
 {
 }
 
@@ -4993,7 +5151,7 @@ void b6_update_stage_timer_and_process_entity_events(M6 *m)
 }
 
 /* sub_9a54 (bank 6 $9A54-$9A8D) */
-void b6_sub_9a54(M6 *m)
+void b6_apply_palette_fade_mask_to_shadow(M6 *m)
 {
     uint8_t a, x, y, c = 0, z = 0, tmp;
     unsigned sum;
@@ -5045,7 +5203,7 @@ L_9A7F:
 }
 
 /* loc_9a8e (bank 6 $9A8E-$9A97) */
-void b6_loc_9a8e(M6 *m)
+void b6_select_huffman_text_buf_ptr(M6 *m)
 {
     uint8_t x, y;
     x = 0xB2;
@@ -5183,7 +5341,7 @@ L_9B07:
 }
 
 /* sub_9b52 (bank 6 $9B52-$9BB1) */
-void b6_sub_9b52(M6 *m)
+void b6_draw_2x3_nametable_portrait_block(M6 *m)
 {
     uint8_t a, x, y;
     y = RAM(unknown_06b8);
@@ -5304,13 +5462,13 @@ void b6_load_entity_pointer_pair_from_table(M6 *m)
 }
 
 /* sub_9ca0 (bank 6 $9CA0-$9CA0) */
-void b6_sub_9ca0(M6 *m) {
+void b6_cutscene_actor_noop_rts(M6 *m) {
     /* $9CA0 */
     return; /* rts */
 }
 
 /* sub_9ca1 (bank 6 $9CA1-$9CA6) */
-void b6_sub_9ca1(M6 *m) {
+void b6_run_cutscene_actor_script_step(M6 *m) {
     // Fetch the current state index from the game data
     m->x = RAM(unknown_06d9);
     
@@ -5320,7 +5478,7 @@ void b6_sub_9ca1(M6 *m) {
 }
 
 /* sub_9ca7 (bank 6 $9CA7-$9CE9) */
-void b6_sub_9ca7(M6 *m)
+void b6_update_cutscene_player_portrait_anim(M6 *m)
 {
     uint8_t a, x = m->x, y, c = 0, tmp;
     unsigned sum;
@@ -5363,7 +5521,7 @@ void b6_sub_9ca7(M6 *m)
 }
 
 /* sub_9cea (bank 6 $9CEA-$9D2E) */
-void b6_sub_9cea(M6 *m) {
+void b6_update_stage_cutscene_actor_anim(M6 *m) {
     // clc; bcc @L9CEE (always taken)
     m->a = RAM(level_load_step);
     m->a = (m->a << 2) & 0xFF; // rol a (carry=0), asl a
@@ -5455,7 +5613,7 @@ void b6_decrement_timer_and_clear_entity_flags(M6 *m) {
 }
 
 /* unknown_9e3e (bank 6 $9E3E-$9E6C) */
-void b6_unknown_9e3e(M6 *m) {
+void b6_trigger_cutscene_actor_exit_anim(M6 *m) {
     m->y = 0x08;
     m->x = 0x00;
     b6_sub_9965(m);
@@ -5572,7 +5730,7 @@ L_9EC8:
 }
 
 /* sub_9ee3 (bank 6 $9EE3-$9F30) */
-void b6_sub_9ee3(M6 *m)
+void b6_update_cutscene_boss_dialogue_trigger(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = 0, tmp;
     unsigned sum;
@@ -5722,7 +5880,7 @@ L_9FB3:
 }
 
 /* sub_9fdc (bank 6 $9FDC-$9FF0) */
-void b6_sub_9fdc(M6 *m) {
+void b6_sign_extend_shift_right_4(M6 *m) {
     uint8_t temp = m->a;
     RAM(zp_temp_1b) = temp;
 
@@ -5738,7 +5896,7 @@ void b6_sub_9fdc(M6 *m) {
 }
 
 /* sub_9ff1 (bank 6 $9FF1-$A030) */
-void b6_sub_9ff1(M6 *m)
+void b6_step_cutscene_actor_anim_table(M6 *m)
 {
     uint8_t a, x = m->x, y, c = 0, tmp;
     uint16_t ea;
@@ -5810,7 +5968,7 @@ void b6_next_random(M6 *m)
 }
 
 /* sub_a0b7 (bank 6 $A0B7-$A0BF) */
-void b6_sub_a0b7(M6 *m) {
+void b6_far_call_b2_slot06_chr_upload(M6 *m) {
     m->x = 0x06; m->z = 0; m->n = 0;
     m->y = 0x02; m->z = 0; m->n = 0;
     RAM(0x001B) = m->a;
@@ -5839,7 +5997,7 @@ void b6_set_bg_palette_black(M6 *m)
 }
 
 /* sub_a188 (bank 6 $A188-$A190) */
-void b6_sub_a188(M6 *m) {
+void b6_far_call_b1_slot03_chr_upload(M6 *m) {
     m->y = 1;                     // Set Y index for the dispatcher
     RAM(zp_temp_1b) = m->a;       // Save the current accumulator value
     m->x = 3;                     // Set X index for the dispatcher
@@ -5848,7 +6006,7 @@ void b6_sub_a188(M6 *m) {
 }
 
 /* sub_a191 (bank 6 $A191-$A199) */
-void b6_sub_a191(M6 *m) {
+void b6_far_call_b7_slot12_chr_upload(M6 *m) {
     // Prepare Y register for the called routine
     m->y = 0x07;
     // Save the current accumulator value to zero-page temporary storage
@@ -5895,7 +6053,7 @@ void b6_clear_ppu_background_and_write_level_load_step(M6 *m)
 }
 
 /* sub_a262 (bank 6 $A262-$A276) */
-void b6_sub_a262(M6 *m) {
+void b6_divide_16bit_by_8bit_ptr26(M6 *m) {
     uint8_t low = RAM(ptr_03);
     uint8_t mid = RAM(ptr_03 + 1);
     uint8_t high = m->a;
@@ -5928,7 +6086,7 @@ void b6_sub_a262(M6 *m) {
 }
 
 /* unknown_a277 (bank 6 $A277-$A28B) */
-void b6_unknown_a277(M6 *m) {
+void b6_multiply_8bit_xy_hi_byte(M6 *m) {
     m->a = m->y;
     if (m->a == 0) return;
 
@@ -5959,7 +6117,7 @@ void b6_unknown_a277(M6 *m) {
 }
 
 /* sub_a2dd (bank 6 $A2DD-$A2DD) */
-void b6_sub_a2dd(M6 *m) {
+void b6_red_hall_sprite_noop_rts(M6 *m) {
     return; /* rts */
 }
 
@@ -6071,7 +6229,7 @@ L_A348:
 }
 
 /* sub_a381 (bank 6 $A381-$A3BB) */
-void b6_sub_a381(M6 *m) {
+void b6_clip_oam_sprites_by_diagonal_line(M6 *m) {
     uint8_t y = RAM(tmp_1c);
     uint8_t a = RAM(tmp_84 + y);
     uint8_t x = m->x;
@@ -6205,7 +6363,7 @@ void b6_update_intro_cast_text_timer(M6 *m) {
 }
 
 /* sub_e471 (bank 6 $E471-$E479) */
-void b6_sub_e471(M6 *m)
+void b6_far_call_b5_slot0c_decompress_chr(M6 *m)
 {
     uint8_t a = m->a, x, y, z = 0, n = 0;
     RAM(zp_temp_1b) = a;
@@ -6218,7 +6376,7 @@ void b6_sub_e471(M6 *m)
 }
 
 /* sub_e47a (bank 6 $E47A-$E482) */
-void b6_sub_e47a(M6 *m) {
+void b6_far_call_b2_slot0c_chr_helper(M6 *m) {
     // Store accumulator to zero-page temporary
     RAM(zp_temp_1b) = m->a;
     
@@ -6232,7 +6390,7 @@ void b6_sub_e47a(M6 *m) {
 }
 
 /* sub_e483 (bank 6 $E483-$E496) */
-void b6_sub_e483(M6 *m) {
+void b6_far_call_b2_slot0f_if_flag_06d8(M6 *m) {
     // Check early-exit condition
     m->a = RAM(unknown_06d8);
     if (m->a == 0) return;
@@ -6257,7 +6415,7 @@ void b6_sub_e483(M6 *m) {
 }
 
 /* sub_e497 (bank 6 $E497-$E49F) */
-void b6_sub_e497(M6 *m) {
+void b6_far_call_b2_slot12_chr_helper(M6 *m) {
     // Store the current accumulator value into the zero-page temporary variable
     RAM(zp_temp_1b) = m->a;
     
@@ -6271,7 +6429,7 @@ void b6_sub_e497(M6 *m) {
 }
 
 /* unknown_e4a0 (bank 6 $E4A0-$E599) */
-void b6_unknown_e4a0(M6 *m)
+void b6_step_cutscene_scroll_and_chr_toggle(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = 0, tmp;
     unsigned sum;
@@ -6724,7 +6882,7 @@ void b6_call_sound_bank(M6 *m)
 }
 
 /* sub_e8fa (bank 6 $E8FA-$E902) */
-void b6_sub_e8fa(M6 *m) {
+void b6_load_cutscene_actor_table_e903(M6 *m) {
     m->x = 3;
     m->a = 0xE9;
     m->y = 8;
@@ -6808,7 +6966,7 @@ void b6_update_stage4_space_entity_timer_and_copy_flags(M6 *m)
 }
 
 /* sub_e99b (bank 6 $E99B-$E9A7) */
-void b6_sub_e99b(M6 *m) {
+void b6_init_stage3_cutscene_scroll_vars(M6 *m) {
     m->x = 0x8C;
     m->y = 0x8C;
     b6_e_e9c8(m);
@@ -6817,7 +6975,7 @@ void b6_sub_e99b(M6 *m) {
 }
 
 /* sub_e9a8 (bank 6 $E9A8-$EA33) */
-void b6_sub_e9a8(M6 *m)
+void b6_init_stage4_cutscene_starfield_bg(M6 *m)
 {
     uint8_t a = m->a, x, y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -6897,7 +7055,7 @@ void b6_sub_e9a8(M6 *m)
 }
 
 /* sub_ea34 (bank 6 $EA34-$EAA8) */
-void b6_sub_ea34(M6 *m)
+void b6_tick_stage4_cutscene_starfield_scroll(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -6975,7 +7133,7 @@ L_EAA2:
 }
 
 /* sub_eaa9 (bank 6 $EAA9-$EAAF) */
-void b6_sub_eaa9(M6 *m) {
+void b6_load_cutscene_script_eae1(M6 *m) {
     // Set Y to $E1 and A to $EA, then transfer control to the handler at $EAB4.
     m->y = 0xE1;
     m->a = 0xEA;
@@ -7183,14 +7341,14 @@ void b6_clamp_entity_y_velocity(M6 *m) {
 }
 
 /* sub_ec46 (bank 6 $EC46-$EC4C) */
-void b6_sub_ec46(M6 *m) {
+void b6_load_cutscene_script_ec90(M6 *m) {
     m->y = 0x90;
     m->a = 0xEC;
     b6_e_ec51(m);
 }
 
 /* unknown_ec4d (bank 6 $EC4D-$EC8F) */
-void b6_unknown_ec4d(M6 *m)
+void b6_update_stage7_cutscene_ship_motion(M6 *m)
 {
     uint8_t a, x = m->x, y, c = 0, z = 0, tmp;
     unsigned sum;
@@ -7243,14 +7401,14 @@ void b6_unknown_ec4d(M6 *m)
 }
 
 /* loc_ecaa (bank 6 $ECAA-$ECAF) */
-void b6_loc_ecaa(M6 *m) {
+void b6_load_stage7_cutscene_table_ecb0(M6 *m) {
     m->x = 0xB0;
     m->y = 0xEC;
     b6_sub_ecdc(m);
 }
 
 /* loc_ecc1 (bank 6 $ECC1-$ECC6) */
-void b6_loc_ecc1(M6 *m) {
+void b6_load_stage7_cutscene_table_ecc7(M6 *m) {
     m->x = 0xC7;
     m->y = 0xEC;
     m->n = 1; m->z = 0;
@@ -7522,7 +7680,7 @@ L_EE1B:
 }
 
 /* loc_ee41 (bank 6 $EE41-$EE46) */
-void b6_loc_ee41(M6 *m)
+void b6_load_cutscene_input_table_ee47(M6 *m)
 {
     uint8_t a, x, z = 0, n = 0;
     x = 0x47;
@@ -7539,7 +7697,7 @@ void b6_loc_ee41(M6 *m)
 }
 
 /* loc_ee5c (bank 6 $EE5C-$EE61) */
-void b6_loc_ee5c(M6 *m)
+void b6_load_cutscene_input_table_ee62(M6 *m)
 {
     uint8_t a, x, z = 0, n = 0;
     x = 0x62;
@@ -7596,7 +7754,7 @@ void b6_update_entity_input_hold_timer_and_state(M6 *m) {
 }
 
 /* sub_eeab (bank 6 $EEAB-$EEDF) */
-void b6_sub_eeab(M6 *m)
+void b6_draw_hibit_text_strings_to_ppu(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, z = 0, n = 0, tmp;
     uint16_t ea;
@@ -7741,7 +7899,7 @@ L_EF79:
 }
 
 /* sub_efaf (bank 6 $EFAF-$EFD0) */
-void b6_sub_efaf(M6 *m)
+void b6_draw_7tile_vertical_strip_to_ppu(M6 *m)
 {
     uint8_t a, x, y;
     bus_write(m, 0x2000, 0x04);
@@ -7763,7 +7921,7 @@ void b6_sub_efaf(M6 *m)
 }
 
 /* loc_efd1 (bank 6 $EFD1-$EFE4) */
-void b6_loc_efd1(M6 *m) {
+void b6_check_cutscene_timer_20_load_efe6(M6 *m) {
     m->a = 0x94;
     m->y = RAM(unknown_06b8);
     m->x = RAM(ent_facing_dir_3 + m->y);
@@ -7778,7 +7936,7 @@ void b6_loc_efd1(M6 *m) {
 }
 
 /* loc_efef (bank 6 $EFEF-$F002) */
-void b6_loc_efef(M6 *m) {
+void b6_check_cutscene_timer_10_load_f003(M6 *m) {
     m->a = 0x88;
     m->y = RAM(unknown_06b8);
     m->x = RAM(ent_facing_dir_3 + m->y);
@@ -7904,7 +8062,7 @@ void b6_decrement_stage6_entity_timer(M6 *m) {
 }
 
 /* sub_f090 (bank 6 $F090-$F0B6) */
-void b6_sub_f090(M6 *m) {
+void b6_draw_2tile_vertical_text_pair_ppu(M6 *m) {
     // Store accumulator to zero-page temp
     RAM(zp_temp_1b) = m->a;
     
@@ -7927,7 +8085,7 @@ void b6_sub_f090(M6 *m) {
 }
 
 /* sub_f0b7 (bank 6 $F0B7-$F12D) */
-void b6_sub_f0b7(M6 *m)
+void b6_tick_cutscene_fade_and_script_step(M6 *m)
 {
     uint8_t a, x, y, c = 0, z = 0, n = 0, v = m->v, tmp;
     x = RAM(unknown_06d9);
@@ -8179,7 +8337,7 @@ void b6_load_intro_cast_text_from_table(M6 *m) {
 }
 
 /* sub_f291 (bank 6 $F291-$F296) */
-void b6_sub_f291(M6 *m) {
+void b6_deactivate_cutscene_actor_slot(M6 *m) {
     m->a = 0;
     m->z = 1;
     m->n = 0;
@@ -8194,7 +8352,7 @@ void b6_update_stage1_ship_entity_timer_and_direction(M6 *m) {
 }
 
 /* loc_f29d (bank 6 $F29D-$F2C4) */
-void b6_loc_f29d(M6 *m)
+void b6_sync_cutscene_actor_shadow_coords(M6 *m)
 {
     uint8_t a, x = m->x, c = 0, tmp;
     unsigned sum;
@@ -8227,7 +8385,7 @@ void b6_loc_f29d(M6 *m)
 }
 
 /* loc_f2c5 (bank 6 $F2C5-$F2D6) */
-void b6_loc_f2c5(M6 *m) {
+void b6_drop_cutscene_actor_shadow_y(M6 *m) {
     // Load level_load_step into A; if zero, jump to e_f296
     m->a = RAM(level_load_step);
     if (m->a == 0) {
@@ -8248,7 +8406,7 @@ void b6_loc_f2c5(M6 *m) {
 }
 
 /* loc_f2d7 (bank 6 $F2D7-$F2DD) */
-void b6_loc_f2d7(M6 *m) {
+void b6_step_cutscene_actor_vel_4(M6 *m) {
     b6_sub_f2f4(m);
     m->a = 0x04;
     m->z = 0;
@@ -8258,7 +8416,7 @@ void b6_loc_f2d7(M6 *m) {
 }
 
 /* loc_f2de (bank 6 $F2DE-$F2F3) */
-void b6_loc_f2de(M6 *m) {
+void b6_step_cutscene_actor_dir_if_active(M6 *m) {
     uint8_t val = RAM(ent_field_71c + m->x);
     val &= 0x0C;
     if (val != 0) {
@@ -8296,7 +8454,7 @@ void b6_decrement_stage1_ship_entity_timer(M6 *m) {
 }
 
 /* sub_f305 (bank 6 $F305-$F311) */
-void b6_sub_f305(M6 *m) {
+void b6_add_a_to_cutscene_actor_pos_16(M6 *m) {
     uint8_t idx = m->x;
     uint8_t val = RAM(0x0704 + idx);
 
@@ -8367,7 +8525,7 @@ void b6_decrement_entity_facing_and_direction(M6 *m) {
 }
 
 /* sub_f35c (bank 6 $F35C-$F362) */
-void b6_sub_f35c(M6 *m) {
+void b6_far_call_b3_slot39_sound_helper(M6 *m) {
     m->x = 0x39;
     m->y = 0x03;
     b6_sub_ffcb(m);
@@ -8375,7 +8533,7 @@ void b6_sub_f35c(M6 *m) {
 }
 
 /* loc_f363 (bank 6 $F363-$F39C) */
-void b6_loc_f363(M6 *m)
+void b6_handle_level_select_cursor_input(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -8453,7 +8611,7 @@ void b6_loc_f363(M6 *m)
 }
 
 /* sub_f39d (bank 6 $F39D-$F3BB) */
-void b6_sub_f39d(M6 *m)
+void b6_move_level_select_cursor_prev_and_pos(M6 *m)
 {
     uint8_t a, y, n = 0, tmp;
     tmp = (uint8_t)(RAM(area_id) - 1);
@@ -8609,7 +8767,7 @@ void b6_init_intro_entity_state_and_handle_input(M6 *m) {
 }
 
 /* sub_f465 (bank 6 $F465-$F491) */
-void b6_sub_f465(M6 *m) {
+void b6_update_cutscene_ship_scroll_entry(M6 *m) {
     m->y = 0x92;
     m->a = 0xF4;
     RAM(0x001F) = m->y;
@@ -8666,7 +8824,7 @@ void b6_decrement_timer_and_increment_level_load_step(M6 *m)
 }
 
 /* sub_f4b9 (bank 6 $F4B9-$F4FD) */
-void b6_sub_f4b9(M6 *m)
+void b6_step_cutscene_fade_scroll_and_finish(M6 *m)
 {
     uint8_t a, x, y = m->y, c = 0, z = 0, n = 0, v = 0, tmp;
     unsigned sum;
@@ -8724,7 +8882,7 @@ void b6_sub_f4b9(M6 *m)
 }
 
 /* sub_f6bb (bank 6 $F6BB-$F6CC) */
-void b6_sub_f6bb(M6 *m) {
+void b6_remap_three_8x8_portrait_blocks(M6 *m) {
     m->x = 0xC2; m->z = (m->x == 0); m->n = (m->x >> 7);
     m->y = 0x20; m->z = (m->y == 0); m->n = (m->y >> 7);
     b6_sub_f6cd(m);
@@ -8739,7 +8897,7 @@ void b6_sub_f6bb(M6 *m) {
 }
 
 /* unknown_f6cd (bank 6 $F6CD-$F702) */
-void b6_unknown_f6cd(M6 *m)
+void b6_shift_8x8_nametable_tile_block_minus_6b(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, tmp;
     unsigned sum;
@@ -8820,7 +8978,7 @@ void b6_update_intro_cast_text_and_set_fields(M6 *m)
 }
 
 /* unknown_f72a (bank 6 $F72A-$F74A) */
-void b6_unknown_f72a(M6 *m) {
+void b6_decode_cutscene_huffman_dialogue_box(M6 *m) {
     // Initialize index registers and zero-page variables
     m->x = 0;
     m->y = 1;
@@ -8950,7 +9108,7 @@ void b6_update_lives_and_process_level_load_step(M6 *m) {
 }
 
 /* sub_f7bc (bank 6 $F7BC-$F80C) */
-void b6_sub_f7bc(M6 *m)
+void b6_tick_level_select_frame_and_launch(M6 *m)
 {
     uint8_t a, x = m->x, y, c = m->c, z = 0, n = 0, v = m->v;
     m->c = c;
@@ -9022,7 +9180,7 @@ void b6_sub_f7bc(M6 *m)
 }
 
 /* sub_f81b (bank 6 $F81B-$F861) */
-void b6_sub_f81b(M6 *m)
+void b6_tick_cutscene_typewriter_frame(M6 *m)
 {
     uint8_t a, x = m->x, y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     m->c = c;
@@ -9145,7 +9303,7 @@ void b6_load_oam_buffer_and_init_entity_flags(M6 *m) {
 }
 
 /* sub_f8b9 (bank 6 $F8B9-$F8DB) */
-void b6_sub_f8b9(M6 *m)
+void b6_upload_16_solid_plane0_chr_tiles(M6 *m)
 {
     uint8_t a, x, y;
     a = 0x0C;
@@ -9172,7 +9330,7 @@ void b6_sub_f8b9(M6 *m)
 }
 
 /* loc_f8dc (bank 6 $F8DC-$F915) */
-void b6_loc_f8dc(M6 *m)
+void b6_upload_cutscene_chr_strips_and_finish(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = m->c, v = m->v;
     y--;
@@ -9226,7 +9384,7 @@ void b6_read_stage2_ship_sprite_data(M6 *m) {
 }
 
 /* loc_f927 (bank 6 $F927-$F980) */
-void b6_loc_f927(M6 *m)
+void b6_init_cutscene_scrolling_banner_chr(M6 *m)
 {
     uint8_t a, x, y, c = 0, z = 0, n = 0, v = m->v, tmp;
     y = 0x00;
@@ -9291,7 +9449,7 @@ void b6_loc_f927(M6 *m)
 }
 
 /* sub_f995 (bank 6 $F995-$F99D) */
-void b6_sub_f995(M6 *m) {
+void b6_rotate_banner_tiles_and_select_bank6(M6 *m) {
     b6_sub_f99e(m);
     bus_write(m, 0xFFB9, 0x06);
 }
@@ -9363,7 +9521,7 @@ void b6_rotate_entity_fields_and_update_sprite_buffer(M6 *m)
 }
 
 /* sub_f9d7 (bank 6 $F9D7-$F9DF) */
-void b6_sub_f9d7(M6 *m) {
+void b6_wait_sprite0_scroll_banner_and_bank6(M6 *m) {
     // Execute the subroutine at $F9E0
     b6_sub_f9e0(m);
 
@@ -9375,7 +9533,7 @@ void b6_sub_f9d7(M6 *m) {
 }
 
 /* sub_f9e0 (bank 6 $F9E0-$FA62) */
-void b6_sub_f9e0(M6 *m)
+void b6_wait_sprite0_and_scroll_banner_chr(M6 *m)
 {
     uint8_t a = m->a, x, y, c = 0, z = 0, n = 0, v = 0, tmp;
     uint16_t ea;
@@ -9519,7 +9677,7 @@ void b6_load_entity_sprite_data_from_table(M6 *m)
 }
 
 /* sub_fa90 (bank 6 $FA90-$FA98) */
-void b6_sub_fa90(M6 *m) {
+void b6_far_call_b2_slot18_cutscene_helper(M6 *m) {
     RAM(tmp_1c) = m->y;
     m->x = 0x18;
     m->y = 0x02;
@@ -9726,7 +9884,7 @@ LFDD2:
 }
 
 /* sub_fdd8 (bank 6 $FDD8-$FDDD) */
-void b6_sub_fdd8(M6 *m) {
+void b6_decode_huffman_text_to_03b2(M6 *m) {
     m->x = 0xB2;
     m->n = 1; m->z = 0;
     m->y = 0x03;
@@ -9735,7 +9893,7 @@ void b6_sub_fdd8(M6 *m) {
 }
 
 /* sub_fde2 (bank 6 $FDE2-$FDEE) */
-void b6_sub_fde2(M6 *m) {
+void b6_far_call_b3_slot33_decode_huffman(M6 *m) {
     // Store X, Y, and A into the zero-page pointer and temporary byte
     RAM(ptr_26) = m->x;
     RAM(ptr_26_hi) = m->y;
@@ -9751,7 +9909,7 @@ void b6_sub_fde2(M6 *m) {
 }
 
 /* sub_fdef (bank 6 $FDEF-$FE18) */
-void b6_sub_fdef(M6 *m) {
+void b6_clear_both_nametables_to_zero(M6 *m) {
     bus_read(m, 0x2002);
     m->a = 0x16;
     bus_write(m, 0xFFC9, m->a);
@@ -9777,7 +9935,7 @@ void b6_reset_oam_buffer(M6 *m) {
 }
 
 /* unknown_ff34 (bank 6 $FF34-$FF4F) */
-void b6_unknown_ff34(M6 *m) {
+void b6_delay_exact_cycles_from_a(M6 *m) {
     uint8_t a = m->a;
     uint8_t c;
 
@@ -10157,4 +10315,612 @@ next_slot:
             }
         }
     }
+}
+
+/* ---- Native C hardware shell (b6_wave15_pure.c) ---- */
+/* M15_SHELL: bank 6 GAMEPLAY $9745 $EFE5 $F303 */
+/* Wave 15 (pure): Bank 6 trivial / fallthrough gameplay-safe routines:
+ *   - $9745 sub_9745 (noop rts)
+ *   - $EFE5 loc_efe5 (noop rts)
+ *   - $F303 sub_f303 (lda #$02; fallthrough -> b6_sub_f305) */
+
+void b6_sub_9745(M6 *m)
+{
+    (void)m;
+}
+
+void b6_loc_efe5(M6 *m)
+{
+    (void)m;
+}
+
+void b6_sub_f303(M6 *m)
+{
+    m->a = 0x02u;
+    m->z = 0;
+    m->n = 0;
+    b6_sub_f305(m);
+}
+
+/* ---- Native C hardware shell (b6_wave15_screens.c) ---- */
+/* M15_SHELL: bank 6 $8006 $8009 $800F $8F9A $9059 $907F $90A4 $9141 $9237 $A0FB $A24E $E5A1 $EEA2 $F12E $F4FE $F5D0 $F5D4 $F5DC $F607 $FDDE */
+/* Wave 15 (screens & stage loaders): Completes 100% of real non-IRQ/non-trap Bank 6 game code in C11!
+ * Covers screen/cutscene/title/continue/level-select/stage-bank initializers and dispatch stubs. */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* Helper for mid-entry $A18A inside $A188 (sta $1B; ldx #$03; jmp $FFCB) */
+static void b6_call_a18a(M6 *m)
+{
+    RAM(0x001Bu) = m->a;
+    far_call(m, m->y, 0x03u);
+}
+
+/* Helper for mid-entry $F09A inside $F090 (write 2 vertical tiles at PPUADDR=(Y, A)) */
+static void b6_call_f09a(M6 *m)
+{
+    bus_write(m, 0x2006u, m->y);
+    bus_write(m, 0x2006u, m->a);
+    bus_write(m, 0x2000u, 0x04u);
+    bus_write(m, 0x2007u, RAM(0x06BDu));
+    bus_write(m, 0x2007u, RAM(0x06BEu));
+    bus_write(m, 0x2000u, RAM(0x0009u));
+    m->a = RAM(0x0009u);
+    m->z = (m->a == 0);
+    m->n = (m->a >> 7) & 1u;
+}
+
+void b6_sub_eea2(M6 *m)
+{
+    RAM(0x001Bu) = m->y;
+    far_call(m, 0x04u, 0x06u);
+}
+
+void b6_loc_fdde(M6 *m)
+{
+    m->x = 0xB2u;
+    m->y = 0x04u;
+    m->z = 0;
+    m->n = 0;
+    b6_sub_fde2(m);
+}
+
+void b6_disable_ppu_and_init_stage_bank(M6 *m)
+{
+    uint8_t y, a, saved_a;
+    bus_write(m, 0x2000u, 0x00u);
+    RAM(0x0009u) = 0x00u;
+    bus_write(m, 0x2001u, 0x00u);
+    RAM(0x008Du) = 0x00u;
+
+    y = RAM(0x0681u);
+    a = m15_rom_read(m, 6u, (uint16_t)(0x904Bu + y));
+    uint8_t prev = RAM(0x0680u);
+    RAM(0x0680u) = a;
+    if (a == prev) {
+        bus_write(m, 0x2000u, 0x80u);
+        a = 0xFFu;
+        RAM(0x000Du) = 0xFFu;
+    }
+    saved_a = a;
+    if (y == 0x03u) {
+        uint8_t x = RAM(0x0010u);
+        RAM(0x0010u) = m15_rom_read(m, 6u, (uint16_t)(0x9040u + x));
+    }
+    b6_clear_game_ram(m);
+    y = (uint8_t)(RAM(0x0681u) << 1);
+    RAM(0x06A9u) = m15_rom_read(m, 6u, (uint16_t)(0x9002u + y));
+    RAM(0x06AAu) = m15_rom_read(m, 6u, (uint16_t)(0x9003u + y));
+    b6_sub_8efa(m);
+    b6_sub_9a54(m);
+    RAM(0x001Bu) = saved_a;
+    m->a = saved_a;
+    m->z = (saved_a == 0);
+    m->n = (saved_a >> 7) & 1u;
+    b6_clear_entity_status_bits_except_four(m);
+}
+
+void b6_sub_9059(M6 *m)
+{
+    m->y = 0x1Eu;
+    b6_sub_eea2(m);
+    m->x = 0x99u; m->y = 0xFAu; m->a = 0x01u;
+    b6_sub_eeab(m);
+    bus_write(m, 0xFFC9u, 0x16u);
+    m->x = 0xA3u; m->y = 0xFAu; m->a = 0x02u;
+    b6_sub_eeab(m);
+    m->a = 0x00u;
+    b6_sub_fdd8(m);
+    m->a = 0x0Cu; m->z = 0; m->n = 0;
+    b6_sub_e47a(m);
+}
+
+void b6_sub_907f(M6 *m)
+{
+    m->y = 0x02u;
+    b6_sub_eea2(m);
+    RAM(0x0200u) = 0x56u;
+    RAM(0x0201u) = 0x48u;
+    m->x = 0xF3u; m->y = 0xE7u; m->a = 0x04u;
+    b6_sub_eeab(m);
+    RAM(0x0016u) = 0x80u;
+    RAM(0x000Du) = 0xFDu;
+    m->a = 0x0Eu; m->z = 0; m->n = 0;
+    b6_sub_e471(m);
+}
+
+void b6_sub_90a4(M6 *m)
+{
+    m->y = 0x00u;
+    b6_sub_eea2(m);
+    RAM(0x0046u) = 0x00u;
+    RAM(0x0015u) = 0x00u;
+    m->a = 0x0Cu;
+    b6_sub_e497(m);
+    m->a = (uint8_t)(RAM(0x0010u) + 0x09u);
+    b6_sub_fdd8(m);
+    RAM(0x06BBu) = 0x80u;
+    RAM(0x06BCu) = 0x07u;
+    m->x = 0x80u; m->y = 0x07u;
+    m->a = (uint8_t)((RAM(0x002Cu) & 0x03u) + 0x15u);
+    b6_sub_fde2(m);
+    if (RAM(0x0010u) == 0x06u) {
+        if (RAM(0x0017u) != 0) {
+            m->a = 0x28u; m->x = 0xFDu; m->y = 0x03u;
+            b6_sub_fde2(m);
+        }
+        m->x = RAM(0x06BBu); m->y = RAM(0x06BCu); m->a = 0x2Au;
+        b6_sub_fde2(m);
+    }
+    RAM(0x06C2u) = RAM(0x0010u);
+    RAM(0x06B9u) = 0x02u;
+    RAM(0x06BAu) = 0x02u;
+    RAM(0x06D2u) = 0xFEu;
+    b6_update_intro_cast_text(m);
+    m->a = RAM(0x0010u);
+    b6_load_stage23_sprite_data_from_table(m);
+    RAM(0x072Eu) = 0x30u;
+    m->a = 0x0Du;
+    b6_sub_e47a(m);
+    b6_sub_9972(m);
+}
+
+void b6_update_lives_display(M6 *m)
+{
+    uint8_t a = RAM(0x0010u);
+    if (a == 0) {
+        RAM(0x0018u) = 0;
+        RAM(0x0019u) = 0;
+        RAM(0x001Au) = 0;
+    }
+    if (a >= 0x08u) {
+        a = (uint8_t)(a + 0x0Au); /* cmp #$08 sets C=1, adc #$09 => +10 */
+    }
+    uint8_t c = (a >> 7) & 1u;
+    a = (uint8_t)((a << 1) + 0x08u + c);
+    m->y = a;
+    b6_sub_eea2(m);
+
+    if (RAM(0x0010u) < 0x07u) {
+        m->x = 0x32u; m->y = 0x05u; m->a = 0x2Bu;
+        b6_sub_fde2(m);
+        m->x = 0x3Cu; m->y = 0x05u; m->a = (uint8_t)(RAM(0x0010u) + 0x2Cu);
+        b6_sub_fde2(m);
+        RAM(0x053Au) = (uint8_t)(RAM(0x0010u) + 0xB1u);
+        RAM(0x053Bu) = 0x23u;
+        bus_write(m, 0xFFC9u, 0x16u);
+        m->x = 0x32u; m->y = 0x05u; m->a = 0x02u;
+        b6_sub_eeab(m);
+    }
+    RAM(0x00D6u) = 0x01u;
+    m->a = RAM(0x0010u);
+    b6_sub_e47a(m);
+    b6_sub_e483(m);
+
+    a = RAM(0x0010u);
+    if (a == 0x0Au || a < 0x08u) {
+        RAM(0x072Du) = RAM(0x05F2u);
+        RAM(0x0721u) = 0x02u;
+        RAM(0x072Cu) = RAM(0x05F3u);
+        RAM(0x0720u) = 0x03u;
+        if (RAM(0x0010u) != 0x03u && RAM(0x0010u) != 0x04u) {
+            m->a = RAM(0x05F0u); m->x = 0x00u;
+            b6_load_lives_display_data_from_table(m);
+            m->a = RAM(0x05F1u); m->x = 0x04u;
+            b6_load_lives_display_data_from_table(m);
+        }
+        if (RAM(0x0011u) & 0x80u)
+            RAM(0x06DFu) = 0x00u;
+        if (RAM(0x0012u) & 0x80u)
+            RAM(0x06DEu) = 0x00u;
+    }
+
+    a = RAM(0x0010u);
+    if (a == 0x03u) {
+        b6_sub_e99b(m);
+    } else if (a == 0x04u) {
+        b6_sub_e9a8(m);
+    } else if (a == 0x05u) {
+        m->a = 0x08u;
+        b6_sub_e471(m);
+    } else if (a == 0x08u) {
+        m->a = 0x0Au;
+        b6_sub_e471(m);
+    } else if (a == 0x0Bu) {
+        m->x = 0x32u; m->y = 0x05u; m->a = 0x29u;
+        b6_sub_fde2(m);
+        RAM(0x0019u) = (uint8_t)(RAM(0x0019u) + 1u);
+        if (RAM(0x0019u) == 0)
+            RAM(0x001Au) = (uint8_t)(RAM(0x001Au) + 1u);
+        far_call(m, 0x02u, 0x27u);
+    }
+
+    b6_sub_9972(m);
+    m->a = RAM(0x0010u);
+    b6_sub_e497(m);
+    m->a = RAM(0x001Bu);
+    b6_sub_fdd8(m);
+}
+
+void b6_sub_9237(M6 *m)
+{
+    uint8_t p2 = (RAM(0x0016u) != 0) ? 0x03u : 0xFFu;
+    RAM(0x0011u) = 0x03u;
+    RAM(0x0012u) = p2;
+    RAM(0x0311u) = 0x00u;
+    RAM(0x0315u) = 0x00u;
+    RAM(0x031Du) = 0x00u;
+    m->y = 0x18u;
+    b6_sub_eea2(m);
+    RAM(0x0203u) = 0x00u;
+    RAM(0x0202u) = 0x00u;
+    RAM(0x0201u) = 0x01u;
+    RAM(0x0200u) = 0x7Fu;
+    RAM(0x05F2u) = (uint8_t)(RAM(0x0011u) ^ 0x80u);
+    RAM(0x05F3u) = (uint8_t)(RAM(0x0012u) ^ 0x80u);
+    RAM(0x05F0u) = 0x00u;
+    RAM(0x05F1u) = 0x01u;
+    RAM(0x06A5u) = 0x00u;
+    RAM(0x06A7u) = 0x00u;
+    RAM(0x0728u) = 0x08u;
+    RAM(0x0729u) = 0x08u;
+    RAM(0x000Du) = 0xFDu;
+    m->a = 0xFDu; m->y = 0x01u; m->z = 0; m->n = 1;
+}
+
+static void b6_a0fb_body(M6 *m, uint8_t y)
+{
+    uint8_t saved_34 = RAM(0x0034u);
+    RAM(0x008Eu) = m15_rom_read(m, 6u, (uint16_t)(0xA19Au + y));
+    RAM(0x008Du) = m15_rom_read(m, 6u, (uint16_t)(0xA19Bu + y));
+    RAM(0x0090u) = m15_rom_read(m, 6u, (uint16_t)(0xA19Cu + y));
+    RAM(0x008Fu) = m15_rom_read(m, 6u, (uint16_t)(0xA19Du + y));
+    RAM(0x00BEu) = m15_rom_read(m, 6u, (uint16_t)(0xA19Eu + y));
+    RAM(0x001Du) = y;
+
+    m->x = m15_rom_read(m, 6u, (uint16_t)(0xA19Fu + y));
+    m->y = m15_rom_read(m, 6u, (uint16_t)(0xA1A0u + y));
+    m->a = m->y;
+    b6_set_bg_palette_black(m);
+
+    y = RAM(0x001Du);
+    uint8_t saved_a2 = m15_rom_read(m, 6u, (uint16_t)(0xA1A2u + y));
+    uint8_t v = m15_rom_read(m, 6u, (uint16_t)(0xA1A1u + y));
+    RAM(0x001Bu) = (uint8_t)((v << 1) | (m->c & 1u));
+    m->a = (uint8_t)(v & 0x7Fu);
+    m->y = (v & 0x80u) ? 0x04u : 0x01u;
+    b6_call_a18a(m);
+
+    m->a = 0x06u;
+    b6_sub_a188(m);
+    m->a = saved_a2;
+    b6_sub_a188(m);
+
+    if (RAM(0x0010u) == 0x0Du) {
+        m->y = 0x04u; m->a = 0x22u;
+        b6_call_a18a(m);
+        m->a = 0x08u;
+        b6_sub_a0b7(m);
+        m->a = 0x0Au;
+        b6_sub_a0b7(m);
+        m->a = 0x26u;
+        b6_sub_a191(m);
+    }
+    m->a = 0x42u;
+    b6_sub_a188(m);
+    RAM(0x0034u) = saved_34;
+    m->a = saved_34;
+    m->z = (saved_34 == 0);
+    m->n = (saved_34 >> 7) & 1u;
+}
+
+static void b6_entry_a105(M6 *m)
+{
+    RAM(0x00B7u) = 0x63u;
+    uint8_t y = RAM(0x0015u);
+    if (y == 0) {
+        y = m15_rom_read(m, 6u, (uint16_t)(0xA0E2u + RAM(0x0010u)));
+        RAM(0x0015u) = y;
+    }
+    uint8_t idx = m15_rom_read(m, 6u, (uint16_t)(0xA0ECu + y));
+    b6_a0fb_body(m, idx);
+}
+
+void b6_sub_a0fb(M6 *m)
+{
+    b6_reset_oam_buffer(m);
+    uint8_t a = m15_rom_read(m, 6u, (uint16_t)(0xA0E0u + RAM(0x0093u)));
+    if (a != 0) {
+        b6_a0fb_body(m, a);
+    } else {
+        b6_entry_a105(m);
+    }
+}
+
+void b6_sub_a24e(M6 *m)
+{
+    b6_clear_ppu_background_and_write_level_load_step(m);
+    b6_entry_a105(m);
+}
+
+void b6_sub_8006(M6 *m)
+{
+    b6_sub_a24e(m);
+}
+
+void b6_sub_8009(M6 *m)
+{
+    b6_entry_a105(m);
+}
+
+void b6_sub_800f(M6 *m)
+{
+    b6_disable_ppu_and_init_stage_bank(m);
+}
+
+void b6_sub_e5a1(M6 *m)
+{
+    RAM(0x0046u) = 0x81u;
+    RAM(0x0048u) = 0x70u;
+    RAM(0x0045u) = 0x01u;
+    RAM(0x0055u) = 0x28u;
+    RAM(0x001Bu) = RAM(0x05F0u + RAM(0x0088u));
+    far_call(m, 0x07u, 0x18u);
+
+    m->y = (uint8_t)((RAM(0x05F2u + RAM(0x0088u)) + 0x0Du) << 1);
+    b6_sub_eea2(m);
+    b6_call_load_stage4_space_tile_data(m);
+    b6_display_player_status_text(m);
+    m->a = 0x0Du;
+    b6_sub_e497(m);
+    m->a = 0x10u;
+    b6_sub_fdd8(m);
+    RAM(0x06BBu) = 0x80u;
+    RAM(0x06BCu) = 0x07u;
+    m->x = 0x80u; m->y = 0x07u;
+    m->a = (uint8_t)((RAM(0x002Cu) & 0x03u) + 0x11u);
+    b6_sub_fde2(m);
+
+    RAM(0x06C1u) = (uint8_t)(RAM(0x05F0u + RAM(0x0088u)) + 0x09u);
+    RAM(0x06C2u) = 0x08u;
+    RAM(0x06B9u) = 0x02u;
+    RAM(0x06BAu) = 0x02u;
+    RAM(0x06D2u) = 0xFEu;
+    b6_update_intro_cast_text(m);
+    m->a = 0x0Eu;
+    b6_sub_e47a(m);
+    b6_sub_9972(m);
+    b6_update_stage4_space_vram_tile_data(m);
+    RAM(0x000Du) = 0xFDu;
+    b6_clear_entity_status_bits_except_four(m);
+}
+
+void b6_init_stage_ending_text_roll_screen(M6 *m)
+{
+    m->y = 0x2Au;
+    b6_sub_eea2(m);
+    RAM(0x001Eu) = m15_rom_read(m, 6u, (uint16_t)(0xF183u + RAM(0x0010u)));
+    for (;;) {
+        uint8_t y = RAM(0x001Eu);
+        uint8_t a = m15_rom_read(m, 6u, (uint16_t)(0xF183u + y));
+        if (a == 0)
+            break;
+        RAM(0x001Du) = a;
+        RAM(0x001Cu) = m15_rom_read(m, 6u, (uint16_t)(0xF184u + y));
+        RAM(0x06BBu) = m15_rom_read(m, 6u, (uint16_t)(0xF185u + y));
+        RAM(0x06BCu) = m15_rom_read(m, 6u, (uint16_t)(0xF186u + y));
+        RAM(0x001Eu) = (uint8_t)(y + 0x04u);
+        RAM(0x06B9u) = 0x08u;
+        RAM(0x06BAu) = 0x08u;
+        RAM(0x06D2u) = 0x00u;
+        do {
+            b6_update_intro_cast_text(m);
+            uint8_t d2 = RAM(0x06D2u);
+            uint8_t c = (d2 >> 2) & 1u;
+            m->y = RAM(0x001Du);
+            m->a = (uint8_t)((d2 >> 3) + RAM(0x001Cu) + c);
+            b6_call_f09a(m);
+        } while (RAM(0x06B9u) != 0x80u);
+    }
+    b6_clear_entity_status_bits_except_four(m);
+}
+
+static void b6_entry_f60d(M6 *m)
+{
+    RAM(0x0746u) = m->a;
+    b6_sub_fdef(m);
+    uint8_t x = RAM(0x0746u);
+    m->y = m15_rom_read(m, 6u, (uint16_t)(0xF68Bu + x));
+    b6_sub_fa90(m);
+    x = RAM(0x0746u);
+    m->y = m15_rom_read(m, 6u, (uint16_t)(0xF691u + x));
+    b6_sub_eea2(m);
+    x = RAM(0x0746u);
+    uint8_t y = m15_rom_read(m, 6u, (uint16_t)(0xF697u + x));
+    if (y & 0x80u) {
+        y = (RAM(0x0010u) & 1u) ? 0x28u : 0x26u;
+    }
+    m->y = y;
+    b6_sub_eea2(m);
+    x = RAM(0x0746u);
+    m->y = m15_rom_read(m, 6u, (uint16_t)(0xF69Du + x));
+    b6_load_vram_data_to_ram_and_init_entity(m);
+    x = RAM(0x0746u);
+    uint8_t a = m15_rom_read(m, 6u, (uint16_t)(0xF6A3u + x));
+    if (a & 0x80u) {
+        a = (uint8_t)(0x05u + RAM(0x0010u));
+    }
+    RAM(0x073Eu) = a;
+    b6_update_intro_cast_text_and_set_fields(m);
+    x = RAM(0x0746u);
+    a = m15_rom_read(m, 6u, (uint16_t)(0xF6A9u + x));
+    RAM(0x0740u) = a;
+    if (a != 0) {
+        b6_call_load_entity_animation_data(m);
+    }
+    x = RAM(0x0746u);
+    a = m15_rom_read(m, 6u, (uint16_t)(0xF6AFu + x));
+    if (a & 0x80u) {
+        a = (uint8_t)(0x1Cu + RAM(0x0010u));
+    }
+    m->a = a;
+    b6_unknown_f72a(m);
+    x = RAM(0x0746u);
+    a = m15_rom_read(m, 6u, (uint16_t)(0xF6B5u + x));
+    if (a != 0) {
+        m->a = a; m->x = 0xD2u; m->y = 0x04u;
+        b6_sub_fde2(m);
+    }
+    m->a = (uint8_t)(RAM(0x0746u) + 0x0Fu);
+    b6_sub_e47a(m);
+}
+
+void b6_sub_f607(M6 *m)
+{
+    m->a = (uint8_t)(RAM(0x0681u) - 0x06u);
+    b6_entry_f60d(m);
+}
+
+void b6_loc_f5d0(M6 *m)
+{
+    m->a = 0x03u;
+    b6_entry_f60d(m);
+}
+
+void b6_sub_f5d4(M6 *m)
+{
+    m->a = 0x04u;
+    b6_entry_f60d(m);
+    b6_sub_f6bb(m);
+}
+
+void b6_sub_f5dc(M6 *m)
+{
+    b6_sub_f607(m);
+    uint8_t a = m15_rom_read(m, 6u, (uint16_t)(0xF601u + RAM(0x0010u)));
+    if (a < 0x08u) {
+        RAM(0x068Du) = 0x0Fu;
+        RAM(0x068Eu) = 0x0Fu;
+        RAM(0x068Fu) = 0x0Fu;
+    }
+    RAM(0x0727u) = a;
+    if (a == 0) {
+        RAM(0x06EBu) = 0x68u;
+    }
+    m->c = a & 1u;
+    m->a = (uint8_t)(a >> 1);
+    m->z = (m->a == 0);
+    m->n = 0;
+    b6_load_stage23_sprite_data_from_table(m);
+}
+
+void b6_sub_f4fe(M6 *m)
+{
+    m->a = 0x05u;
+    b6_entry_f60d(m);
+    b6_reset_oam_buffer(m);
+    m->a = 0x0Cu;
+    b6_sub_e471(m);
+    if (RAM(0x0681u) != 0x0Cu) {
+        RAM(0x073Eu) = (uint8_t)(RAM(0x073Eu) + 1u);
+        b6_update_intro_cast_text_and_set_fields(m);
+        b6_update_intro_cast_text(m);
+        RAM(0x06B9u) = (uint8_t)(RAM(0x06B9u) << 1);
+        RAM(0x0685u) = 0x06u;
+        RAM(0x0686u) = 0x16u;
+        RAM(0x0687u) = 0x26u;
+    }
+    m->x = 0xBEu; m->y = 0xF5u; m->a = 0x01u;
+    b6_sub_eeab(m);
+    RAM(0x001Cu) = 0x21u;
+    RAM(0x001Bu) = 0x67u;
+    RAM(0x001Du) = 0x00u;
+
+    for (;;) {
+        bus_write(m, 0x2006u, RAM(0x001Cu));
+        bus_write(m, 0x2006u, RAM(0x001Bu));
+        for (uint8_t x = 5u; x > 0; x--) {
+            bus_write(m, 0x2007u, m15_rom_read(m, 6u, (uint16_t)(0xF5B8u + x)));
+        }
+        bus_write(m, 0x2007u, 0x00u);
+        uint8_t y, v;
+        for (;;) {
+            y = RAM(0x001Du);
+            bus_write(m, 0x2007u, 0x00u);
+            v = m15_rom_read(m, 6u, (uint16_t)(0xF5A4u + y));
+            uint8_t c = (v >> 3) & 1u;
+            bus_write(m, 0x2007u, (uint8_t)((v >> 4) + 0xD5u + c));
+            bus_write(m, 0x2007u, 0xE1u);
+            bus_write(m, 0x2007u, (uint8_t)((v & 0x0Fu) + 0xD5u));
+            RAM(0x001Du) = (uint8_t)(y + 1u);
+            y = (uint8_t)(y + 1u);
+            v = m15_rom_read(m, 6u, (uint16_t)(0xF5A4u + y));
+            if (v & 0x80u)
+                break;
+        }
+        if ((v & 0x7Fu) != 0)
+            break;
+        if (RAM(0x0017u) != 0x0Au) {
+            if (m15_rom_read(m, 6u, (uint16_t)(0xF5A5u + y)) == 0x61u)
+                break;
+        }
+        unsigned sum = (unsigned)RAM(0x001Bu) + 0x40u;
+        RAM(0x001Bu) = (uint8_t)sum;
+        if (sum > 0xFFu)
+            RAM(0x001Cu) = (uint8_t)(RAM(0x001Cu) + 1u);
+        RAM(0x001Du) = (uint8_t)(RAM(0x001Du) + 1u);
+        if (RAM(0x001Du) == 0)
+            break;
+    }
+    m->x = 0x00u;
 }

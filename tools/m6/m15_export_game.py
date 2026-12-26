@@ -364,7 +364,9 @@ extern const int m15_extra_hook_count;
         for sd in sdefs:
             m_ex = re.match(r'^b%d_(?:e|sub|loc|code)_([0-9a-fA-F]{4})$' % sbank, sd)
             if m_ex:
-                bank_extra_defs[sbank][int(m_ex.group(1), 16)] = sd
+                ex_addr = int(m_ex.group(1), 16)
+                if (sbank, ex_addr) not in shell_by_key:
+                    bank_extra_defs[sbank][ex_addr] = sd
     for bank in range(8):
         for _, p in bank_addr_to_c[bank].values():
             ptxt = open(p, encoding='utf-8', errors='replace').read()
@@ -481,13 +483,13 @@ extern const int m15_extra_hook_count;
                               rom_prg[bank * 0x8000 + (ta - 0x8000)] == 0x60)
                     if is_rts:
                         continue
-                    if ta is not None and ta in ex_defs:
+                    if ta is not None and (ta in a2c or (bank, ta) in shell_by_key):
+                        deps.append((bank, ta))
+                    elif ta is not None and ta in ex_defs:
                         continue
-                    if ta is None or (ta not in a2c and (bank, ta) not in shell_by_key):
+                    else:
                         bad = True
                         gp_bad = True
-                    else:
-                        deps.append((bank, ta))
                 live_safe[key] = not bad
                 gameplay_safe[key] = not gp_bad
                 live_deps[key] = deps
