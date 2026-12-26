@@ -832,11 +832,11 @@ void b2_spawn_stage_wave_entity_to_06da(M6 *m)
     RAM(player1_pos_x) = a;
     if (((0x4A + y) & 0x100) != 0) (void)bus_read(m, (uint16_t)(0xF700 | ((0x4A + y) & 0xFF)));
     a = bus_read(m, (uint16_t)(0xF74A + y));
-    RAM(unknown_06d8) = a;
+    RAM(cutscene_script_ptr_hi) = a;
     RAM(ptr_1f) = RAM(player1_pos_x);
-    RAM(ptr_1f_hi) = RAM(unknown_06d8);
+    RAM(ptr_1f_hi) = RAM(cutscene_script_ptr_hi);
     y = 0x00;
-    a = RAM(unknown_06c6);
+    a = RAM(cutscene_timer_hi);
     a &= 0x7F;
     ea = (uint16_t)((RAM(ptr_1f) | ((uint16_t)RAM(ptr_1f_hi) << 8)) + y);
     if ((ea >> 8) != RAM(ptr_1f_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(ptr_1f_hi) << 8) | (ea & 0xFF)));
@@ -845,7 +845,7 @@ void b2_spawn_stage_wave_entity_to_06da(M6 *m)
     z = (a == tmp);
     if (z) {
         y++;
-        a = RAM(unknown_06c5);
+        a = RAM(cutscene_timer_lo);
         ea = (uint16_t)((RAM(ptr_1f) | ((uint16_t)RAM(ptr_1f_hi) << 8)) + y);
         if ((ea >> 8) != RAM(ptr_1f_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(ptr_1f_hi) << 8) | (ea & 0xFF)));
         tmp = bus_read(m, ea);
@@ -857,7 +857,7 @@ void b2_spawn_stage_wave_entity_to_06da(M6 *m)
     }
     x = 0x05;
     do {
-        a = RAM(unknown_06da + x);
+        a = RAM(actor_type + x);
         if (a == 0)
             goto L_F6A6;
         x--;
@@ -871,17 +871,17 @@ L_F6A6:
     a = bus_read(m, ea);
     if ((a & 0x80) != 0)
         goto L_F704;
-    RAM(unknown_06da + x) = a;
+    RAM(actor_type + x) = a;
     y++;
     ea = (uint16_t)((RAM(ptr_1f) | ((uint16_t)RAM(ptr_1f_hi) << 8)) + y);
     if ((ea >> 8) != RAM(ptr_1f_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(ptr_1f_hi) << 8) | (ea & 0xFF)));
     a = bus_read(m, ea);
-    RAM(unknown_06e6 + x) = a;
+    RAM(actor_x + x) = a;
     y++;
     ea = (uint16_t)((RAM(ptr_1f) | ((uint16_t)RAM(ptr_1f_hi) << 8)) + y);
     if ((ea >> 8) != RAM(ptr_1f_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(ptr_1f_hi) << 8) | (ea & 0xFF)));
     a = bus_read(m, ea);
-    RAM(unknown_06f2 + x) = a;
+    RAM(actor_y + x) = a;
     y++;
     ea = (uint16_t)((RAM(ptr_1f) | ((uint16_t)RAM(ptr_1f_hi) << 8)) + y);
     if ((ea >> 8) != RAM(ptr_1f_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(ptr_1f_hi) << 8) | (ea & 0xFF)));
@@ -918,11 +918,11 @@ L_F6F4:
     c = (sum > 0xFF);
     a = (uint8_t)sum;
     RAM(player1_pos_x) = a;
-    a = RAM(unknown_06d8);
+    a = RAM(cutscene_script_ptr_hi);
     tmp = 0x00;
     sum = (unsigned)a + tmp + c;
     a = (uint8_t)sum;
-    RAM(unknown_06d8) = a;
+    RAM(cutscene_script_ptr_hi) = a;
     m->a = a; m->x = x; m->y = y;
     return;
 L_F704:

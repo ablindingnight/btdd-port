@@ -1971,26 +1971,26 @@ L_C654:
 /* update_entity_metasprite_data_and_render (bank 4 $C691-$C6C4) */
 void b4_update_entity_metasprite_data_and_render(M6 *m) {
     // First pass: iterate 5 down to 0, call handler if bit 7 is set
-    RAM(unknown_06d9) = 5;
+    RAM(cur_actor_slot) = 5;
     do {
-        m->y = RAM(unknown_06d9);
-        m->a = RAM(0x0722 + m->y);
+        m->y = RAM(cur_actor_slot);
+        m->a = RAM(actor_metasprite_id + m->y);
         if (m->a & 0x80) {
             b4_load_metasprite_c6c5(m);
         }
-        RAM(unknown_06d9)--;
-    } while (!(RAM(unknown_06d9) & 0x80));
+        RAM(cur_actor_slot)--;
+    } while (!(RAM(cur_actor_slot) & 0x80));
 
     // Second pass: iterate 5 down to 0, call handler if bit 7 is clear
-    RAM(unknown_06d9) = 5;
+    RAM(cur_actor_slot) = 5;
     do {
-        m->y = RAM(unknown_06d9);
-        m->a = RAM(0x0722 + m->y);
+        m->y = RAM(cur_actor_slot);
+        m->a = RAM(actor_metasprite_id + m->y);
         if (!(m->a & 0x80)) {
             b4_load_metasprite_c6c5(m);
         }
-        RAM(unknown_06d9)--;
-    } while (!(RAM(unknown_06d9) & 0x80));
+        RAM(cur_actor_slot)--;
+    } while (!(RAM(cur_actor_slot) & 0x80));
 
     // Final calls with y = 0 and y = 1
     m->y = 0;
@@ -2003,14 +2003,14 @@ void b4_update_entity_metasprite_data_and_render(M6 *m) {
 /* load_metasprite_c6c5 (bank 4 $C6C5-$C705) */
 void b4_load_metasprite_c6c5(M6 *m) {
     // Check if metasprite data is empty
-    m->a = RAM(unknown_06da + m->y);
+    m->a = RAM(actor_type + m->y);
     if (m->a == 0) return;
 
     // Load palette/attributes and other fields
-    m->a = RAM(unknown_06e6 + m->y);
+    m->a = RAM(actor_x + m->y);
     RAM(tmp_1d) = m->a;
 
-    m->a = RAM(unknown_06f2 + m->y);
+    m->a = RAM(actor_y + m->y);
     RAM(tmp_92) = m->a;
 
     // Check if entity is inactive or hidden
@@ -2073,7 +2073,7 @@ void b4_update_entity_sprite_buffer_and_render(M6 *m)
         a = (uint8_t)(a + 0x03);
         RAM(tmp_1c) = a;
         y = RAM(unknown_0734 + 13);
-        a = RAM(unknown_06f2 + y);
+        a = RAM(actor_y + y);
         a = (uint8_t)(a - 0x0E);
         RAM(tmp_1d) = a;
         a = RAM(zp_temp_1b);
@@ -2643,7 +2643,7 @@ void b4_draw_metasprite(M6 *m)
         RAM(tmp_97) = a;
     L_C7E5:
         y++;
-        RAM(ent_field_0098) = ptr1f_read(m, y);
+        RAM(tmp_98) = ptr1f_read(m, y);
         RAM(tmp_97)++;
     L_C7EC:
         RAM(tmp_97)--;
@@ -2654,8 +2654,8 @@ void b4_draw_metasprite(M6 *m)
             return;
         }
         sprites++;
-        RAM(0x0201u + x) = RAM(ent_field_0098);
-        RAM(ent_field_0098)++;
+        RAM(0x0201u + x) = RAM(tmp_98);
+        RAM(tmp_98)++;
         y++;
         a = ptr1f_read(m, y);
         if ((a & 0x80u) != 0 && a == 0xFFu)
@@ -2700,7 +2700,7 @@ L_C837:
         goto L_C853;
     }
     y++;
-    RAM(ent_field_0098) = ptr1f_read(m, y);
+    RAM(tmp_98) = ptr1f_read(m, y);
     RAM(tmp_97)++;
     y++;
 L_C841:
@@ -2712,12 +2712,12 @@ L_C841:
         return;
     }
     sprites++;
-    if (RAM(ent_field_0098) == 0) {
+    if (RAM(tmp_98) == 0) {
         a = ptr1f_read(m, y);
         y++;
     } else {
-        a = RAM(ent_field_0098);
-        RAM(ent_field_0098)++;
+        a = RAM(tmp_98);
+        RAM(tmp_98)++;
     }
     RAM(0x0201u + x) = a;
 L_C853:

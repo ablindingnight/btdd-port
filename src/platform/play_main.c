@@ -2897,6 +2897,13 @@ int main(int argc, char **argv)
         }
         make_picture(&video, &cfg);
         video_present(&video, display_pixels, lines, overlay(&rb, &cfg, 0, lines));
+        if (window_shot && SDL_GetTicksNS() - start_ns > (Uint64)window_shot_ms * 1000000u) {
+            if (!shot_asked) {
+                video_request_shot(window_shot);
+                shot_asked = 1;
+            } else if (!video_shot_pending())
+                quit = 1;
+        }
 
         if (max_frames >= 0 && frame >= max_frames)
             quit = 1;

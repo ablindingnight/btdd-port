@@ -1376,14 +1376,14 @@ void b3_update_entity_sprite_buffer_and_decrement_y(M6 *m) {
     a = RAM(0x0724);
     if (a == 0) goto LB3CD;
 
-    x = RAM(unknown_06d9);
+    x = RAM(cur_actor_slot);
 
     a = 0xCB;
-    uint8_t cmp_val = RAM(0x0722 + x);
+    uint8_t cmp_val = RAM(actor_metasprite_id + x);
     uint8_t diff = a - cmp_val;
     c = (a >= cmp_val);
     if (diff == 0) goto LB3CE;
-    RAM(0x0722 + x) = a;
+    RAM(actor_metasprite_id + x) = a;
     goto LB3CD;
 
 LB3CE:
@@ -1396,7 +1396,7 @@ LB3CE:
     y = 0x09;
     x = 0x28;
 
-    a = RAM(unknown_06c5);
+    a = RAM(cutscene_timer_lo);
     a &= 0x0F;
     if (a == 0) goto LB3EA;
 
@@ -1448,8 +1448,8 @@ LB3CD:
 
 /* load_stage1_ship_entity_sprite_data (bank 3 $B41F-$B47A) */
 void b3_load_stage1_ship_entity_sprite_data(M6 *m) {
-    uint8_t y = RAM(unknown_06d9);
-    uint8_t a = RAM(unknown_06c5);
+    uint8_t y = RAM(cur_actor_slot);
+    uint8_t a = RAM(cutscene_timer_lo);
 
     if (a & 1) {
         a = RAM(ent_direction + y) + RAM(unknown_06d5);
@@ -1457,7 +1457,7 @@ void b3_load_stage1_ship_entity_sprite_data(M6 *m) {
         if (a == 0xF0) {
             RAM(oam_buffer) = 0x90;
             RAM(0x06C7) = 0x01;
-            RAM(unknown_06da + y) = 0;
+            RAM(actor_type + y) = 0;
             m->a = 0;
             m->y = y;
             return;
@@ -1469,7 +1469,7 @@ void b3_load_stage1_ship_entity_sprite_data(M6 *m) {
     a = x | 0xE0;
     RAM(unknown_06e0 + y) = a;
     RAM(ent_field_71c + y) = a;
-    RAM(unknown_06e6 + y) = 0x20;
+    RAM(actor_x + y) = 0x20;
 
     uint8_t diff = x - 0x13;
     RAM(zp_temp_1b) = diff;
@@ -1802,7 +1802,7 @@ void b3_update_hud_score_and_lives_tiles(M6 *m)
      * SBC $8A; CMP #$D0; BCC done
      * LDA #$82; STA $9B
      */
-    a = RAM(0x9B);
+    a = RAM(vram_blit_mode);
     if (a == 0x80) {
         uint8_t sub_a = RAM(unknown_009c);
         if (sub_a != 0)
@@ -1813,12 +1813,12 @@ void b3_update_hud_score_and_lives_tiles(M6 *m)
         a = (uint8_t)sum;
 
         if (a >= 0xD0)
-            RAM(0x9B) = 0x82;
+            RAM(vram_blit_mode) = 0x82;
     }
 
     /* LDA $9B; CMP #$83; BEQ loop; CMP #$82; BNE other_state */
     int ran_loop = 0;
-    a = RAM(0x9B);
+    a = RAM(vram_blit_mode);
     if (a == 0x83 || a == 0x82) {
         ran_loop = 1;
         x = 0x05;
@@ -1905,7 +1905,7 @@ void b3_update_hud_score_and_lives_tiles(M6 *m)
 
         /* If A was #$88, enter the alternate state and toggle bit 1 of $9C. */
         if (a == 0) {
-            RAM(0x9B) = 0x81;
+            RAM(vram_blit_mode) = 0x81;
             a = (uint8_t)(RAM(unknown_009c) ^ 0x02);
             RAM(unknown_009c) = a;
         }

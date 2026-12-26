@@ -3,6 +3,7 @@
 #include <stddef.h>
 
 void b0_dispatch_b0_slot03_set_ent_x_from_cam(M6 *m);
+void b0_dispatch_b0_slot06_copy_player_lives(M6 *m);
 void b0_dispatch_b0_slot09_set_ent_x_from_cam(M6 *m);
 void b0_dispatch_b0_slot0c_gravity(M6 *m);
 void b0_dispatch_b0_slot0f_clear_col(M6 *m);
@@ -23,6 +24,9 @@ void b0_wait_and_set_ppuscroll_822b(M6 *m);
 void b0_call_sound_driver_from_bank0(M6 *m);
 void b0_init_entity_position_and_call_handler(M6 *m);
 void b0_update_camera_scroll_and_check_flag(M6 *m);
+void b0_init_demo_or_player_defaults_82f5(M6 *m);
+void b0_store_stage_ids_and_enter_stage(M6 *m);
+void b0_copy_active_player_lives_8319(M6 *m);
 void b0_load_stage_chr_and_palettes(M6 *m);
 void b0_play_music_track_and_select_bank2(M6 *m);
 void b0_load_area_music_track_id(M6 *m);
@@ -30,12 +34,15 @@ void b0_play_music_track(M6 *m);
 void b0_increment_24bit_playtime_counter(M6 *m);
 void b0_step_bg_palette_fade_timer_b0(M6 *m);
 void b0_far_call_bank3_sfx(M6 *m);
+void b0_trigger_pcm_drum_and_step_game_timer(M6 *m);
 void b0_swap_camera_x_and_y(M6 *m);
 void b0_wait_sprite0_and_set_split_scroll(M6 *m);
 void b0_check_level_load_step_and_swap_ram(M6 *m);
 void b0_stir_random_seed(M6 *m);
 void b0_advance_rng_state(M6 *m);
 void b0_far_call_b5_prep_nametable_scroll_strip(M6 *m);
+void b0_increment_level_load_step(M6 *m);
+void b0_init_hardware_and_ram(M6 *m);
 void b0_far_call_b4_update_stage_camera(M6 *m);
 void b0_update_all_entities(M6 *m);
 void b0_dispatch_entity_type_handler(M6 *m);
@@ -101,9 +108,11 @@ void b0_arm_entity_5a2_and_flag_4b2_bit5(M6 *m);
 void b0_process_entity_movement(M6 *m);
 void b0_check_boss_melee_range_and_trigger_atk(M6 *m);
 void b0_update_stage_door_or_warp_trigger_ent(M6 *m);
+void b0_load_subarea_and_transition_stage(M6 *m);
 void b0_update_stage4_space_player_ship(M6 *m);
 void b0_update_stage4_space_entity_flag_from_table(M6 *m);
 void b0_update_stage4_space_entity_movement_and_state(M6 *m);
+void b0_set_subarea_id_and_transition_stage(M6 *m);
 void b0_sub_9c3c(M6 *m);
 void b0_clamp_entity_screen_x_18_to_e7(M6 *m);
 void b0_check_stage3_shaft_entity_x_range(M6 *m);
@@ -369,8 +378,11 @@ void b0_update_stage3_shaft_entity_state_and_z(M6 *m);
 void b0_sub_d19b(M6 *m);
 void b0_sync_entity_5a2_with_target_climb_flag(M6 *m);
 void b0_calc_hp_level_from_entity_hp(M6 *m);
+void b0_read_pads_and_delay_d1d8(M6 *m);
+void b0_trigger_pcm_during_screen_and_wait_nmi(M6 *m);
 void b0_init_ppu_scroll_and_mask(M6 *m);
 void b0_write_ppumask_and_tick_sound(M6 *m);
+void b0_select_stage_clear_or_gameover_screen(M6 *m);
 void b0_clear_entity_flag_bit5_and_reset_fields(M6 *m);
 void b0_step_entity_anim_script(M6 *m);
 void b0_update_entity_speed_and_flags(M6 *m);
@@ -1194,7 +1206,7 @@ void b5_e_ba99(M6 *m);
 const M15RoutInfo m15_routs[] = {
     { 0, 0x8000u, 0x8002u, 0x00u, 6, "bank_entry_dispatch", NULL },
     { 0, 0x8003u, 0x8005u, 0x33u, 6, "dispatch_b0_slot03_set_ent_x_from_cam", b0_dispatch_b0_slot03_set_ent_x_from_cam },
-    { 0, 0x8006u, 0x8008u, 0x00u, 6, "dispatch_b0_slot06_copy_player_lives", NULL },
+    { 0, 0x8006u, 0x8008u, 0x09u, 6, "dispatch_b0_slot06_copy_player_lives", b0_dispatch_b0_slot06_copy_player_lives },
     { 0, 0x8009u, 0x800Bu, 0x33u, 6, "dispatch_b0_slot09_set_ent_x_from_cam", b0_dispatch_b0_slot09_set_ent_x_from_cam },
     { 0, 0x800Cu, 0x800Eu, 0x31u, 6, "dispatch_b0_slot0c_gravity", b0_dispatch_b0_slot0c_gravity },
     { 0, 0x800Fu, 0x8011u, 0x21u, 6, "dispatch_b0_slot0f_clear_col", b0_dispatch_b0_slot0f_clear_col },
@@ -1217,9 +1229,9 @@ const M15RoutInfo m15_routs[] = {
     { 0, 0x8249u, 0x8252u, 0x01u, 13, "init_entity_position_and_call_handler", b0_init_entity_position_and_call_handler },
     { 0, 0x8261u, 0x8290u, 0x01u, 72, "update_camera_scroll_and_check_flag", b0_update_camera_scroll_and_check_flag },
     { 0, 0x8291u, 0x82F4u, 0x00u, 135, "game_start", NULL },
-    { 0, 0x82F5u, 0x8311u, 0x00u, 35, "init_demo_or_player_defaults_82f5", NULL },
-    { 0, 0x8312u, 0x8318u, 0x00u, 9, "store_stage_ids_and_enter_stage", NULL },
-    { 0, 0x8319u, 0x8324u, 0x00u, 16, "copy_active_player_lives_8319", NULL },
+    { 0, 0x82F5u, 0x8311u, 0x09u, 35, "init_demo_or_player_defaults_82f5", b0_init_demo_or_player_defaults_82f5 },
+    { 0, 0x8312u, 0x8318u, 0x09u, 9, "store_stage_ids_and_enter_stage", b0_store_stage_ids_and_enter_stage },
+    { 0, 0x8319u, 0x8324u, 0x09u, 16, "copy_active_player_lives_8319", b0_copy_active_player_lives_8319 },
     { 0, 0x8325u, 0x835Cu, 0x00u, 85, "init_stage_ram_nametable_and_start_loop", NULL },
     { 0, 0x835Du, 0x836Au, 0x01u, 17, "load_stage_chr_and_palettes", b0_load_stage_chr_and_palettes },
     { 0, 0x836Bu, 0x8372u, 0x01u, 17, "play_music_track_and_select_bank2", b0_play_music_track_and_select_bank2 },
@@ -1230,7 +1242,7 @@ const M15RoutInfo m15_routs[] = {
     { 0, 0x83FAu, 0x84A5u, 0x00u, 244, "main_gameplay_frame_logic_and_render", NULL },
     { 0, 0x84A6u, 0x84BFu, 0x33u, 37, "step_bg_palette_fade_timer_b0", b0_step_bg_palette_fade_timer_b0 },
     { 0, 0x84C0u, 0x84C6u, 0x29u, 8, "far_call_bank3_sfx", b0_far_call_bank3_sfx },
-    { 0, 0x84C7u, 0x84EFu, 0x00u, 58, "trigger_pcm_drum_and_step_game_timer", NULL },
+    { 0, 0x84C7u, 0x84EFu, 0x09u, 58, "trigger_pcm_drum_and_step_game_timer", b0_trigger_pcm_drum_and_step_game_timer },
     { 0, 0x8550u, 0x855Eu, 0x33u, 25, "swap_camera_x_and_y", b0_swap_camera_x_and_y },
     { 0, 0x855Fu, 0x85B5u, 0x05u, 129, "wait_sprite0_and_set_split_scroll", b0_wait_sprite0_and_set_split_scroll },
     { 0, 0x85B6u, 0x85CEu, 0x05u, 42, "check_level_load_step_and_swap_ram", b0_check_level_load_step_and_swap_ram },
@@ -1238,8 +1250,8 @@ const M15RoutInfo m15_routs[] = {
     { 0, 0x8609u, 0x8623u, 0x33u, 163, "stir_random_seed", b0_stir_random_seed },
     { 0, 0x8624u, 0x8637u, 0x33u, 35, "advance_rng_state", b0_advance_rng_state },
     { 0, 0x8638u, 0x8643u, 0x01u, 21, "far_call_b5_prep_nametable_scroll_strip", b0_far_call_b5_prep_nametable_scroll_strip },
-    { 0, 0x8644u, 0x8645u, 0x00u, 6, "increment_level_load_step", NULL },
-    { 0, 0x8646u, 0x8680u, 0x00u, 83, "init_hardware_and_ram", NULL },
+    { 0, 0x8644u, 0x8645u, 0x09u, 6, "increment_level_load_step", b0_increment_level_load_step },
+    { 0, 0x8646u, 0x8680u, 0x09u, 83, "init_hardware_and_ram", b0_init_hardware_and_ram },
     { 0, 0x8681u, 0x8687u, 0x01u, 7, "far_call_b4_update_stage_camera", b0_far_call_b4_update_stage_camera },
     { 0, 0x8688u, 0x8773u, 0x29u, 4500, "update_all_entities", b0_update_all_entities },
     { 0, 0x8774u, 0x8776u, 0x29u, 6, "dispatch_entity_type_handler", b0_dispatch_entity_type_handler },
@@ -1306,11 +1318,11 @@ const M15RoutInfo m15_routs[] = {
     { 0, 0x9726u, 0x97A2u, 0x01u, 171, "process_entity_movement", b0_process_entity_movement },
     { 0, 0x97A3u, 0x97EFu, 0x01u, 99, "check_boss_melee_range_and_trigger_atk", b0_check_boss_melee_range_and_trigger_atk },
     { 0, 0x97F9u, 0x989Cu, 0x01u, 215, "update_stage_door_or_warp_trigger_ent", b0_update_stage_door_or_warp_trigger_ent },
-    { 0, 0x989Du, 0x98B1u, 0x00u, 31, "load_subarea_and_transition_stage", NULL },
+    { 0, 0x989Du, 0x98B1u, 0x09u, 31, "load_subarea_and_transition_stage", b0_load_subarea_and_transition_stage },
     { 0, 0x98B2u, 0x9A06u, 0x29u, 502, "update_stage4_space_player_ship", b0_update_stage4_space_player_ship },
     { 0, 0x9A07u, 0x9A2Cu, 0x33u, 59, "update_stage4_space_entity_flag_from_table", b0_update_stage4_space_entity_flag_from_table },
     { 0, 0x9A2Du, 0x9A5Du, 0x01u, 71, "update_stage4_space_entity_movement_and_state", b0_update_stage4_space_entity_movement_and_state },
-    { 0, 0x9A5Eu, 0x9A70u, 0x00u, 25, "set_subarea_id_and_transition_stage", NULL },
+    { 0, 0x9A5Eu, 0x9A70u, 0x09u, 25, "set_subarea_id_and_transition_stage", b0_set_subarea_id_and_transition_stage },
     { 0, 0x9C3Cu, 0x9C4Cu, 0x29u, 23, "clamp_entity_min_screen_x_18", b0_sub_9c3c },
     { 0, 0x9C4Du, 0x9C6Fu, 0x33u, 55, "clamp_entity_screen_x_18_to_e7", b0_clamp_entity_screen_x_18_to_e7 },
     { 0, 0x9C70u, 0x9C7Fu, 0x01u, 17, "check_stage3_shaft_entity_x_range", b0_check_stage3_shaft_entity_x_range },
@@ -1577,11 +1589,11 @@ const M15RoutInfo m15_routs[] = {
     { 0, 0xD19Bu, 0xD1A3u, 0x29u, 15, "reset_entity_script_if_548_zero", b0_sub_d19b },
     { 0, 0xD1A4u, 0xD1C7u, 0x01u, 49, "sync_entity_5a2_with_target_climb_flag", b0_sync_entity_5a2_with_target_climb_flag },
     { 0, 0xD1CDu, 0xD1D7u, 0x33u, 22, "calc_hp_level_from_entity_hp", b0_calc_hp_level_from_entity_hp },
-    { 0, 0xD1D8u, 0xD1E1u, 0x00u, 16, "read_pads_and_delay_d1d8", NULL },
-    { 0, 0xD1E2u, 0xD1FAu, 0x00u, 32, "trigger_pcm_during_screen_and_wait_nmi", NULL },
+    { 0, 0xD1D8u, 0xD1E1u, 0x09u, 16, "read_pads_and_delay_d1d8", b0_read_pads_and_delay_d1d8 },
+    { 0, 0xD1E2u, 0xD1FAu, 0x09u, 32, "trigger_pcm_during_screen_and_wait_nmi", b0_trigger_pcm_during_screen_and_wait_nmi },
     { 0, 0xD1FBu, 0xD20Eu, 0x09u, 25, "init_ppu_scroll_and_mask", b0_init_ppu_scroll_and_mask },
     { 0, 0xD20Fu, 0xD216u, 0x01u, 9, "write_ppumask_and_tick_sound", b0_write_ppumask_and_tick_sound },
-    { 0, 0xD217u, 0xD21Cu, 0x00u, 6, "select_stage_clear_or_gameover_screen", NULL },
+    { 0, 0xD217u, 0xD21Cu, 0x09u, 6, "select_stage_clear_or_gameover_screen", b0_select_stage_clear_or_gameover_screen },
     { 0, 0xD21Du, 0xD25Fu, 0x00u, 90, "run_bank6_screen_state_machine_loop", NULL },
     { 0, 0xD260u, 0xD265u, 0x00u, 12, "wait_vblank_b0", NULL },
     { 0, 0xD266u, 0xD281u, 0x33u, 49, "clear_entity_flag_bit5_and_reset_fields", b0_clear_entity_flag_bit5_and_reset_fields },
