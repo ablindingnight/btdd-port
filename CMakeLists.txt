@@ -175,6 +175,7 @@ add_library(btdd_mods STATIC
     src/mods/mod_lives.c
     src/mods/mod_nolimit.c
     src/mods/mod_lagfix.c
+    src/mods/mod_softlockfix.c
     src/mods/mod_wide.c
     src/mods/mod_cheats.c
 )

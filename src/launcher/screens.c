@@ -1072,6 +1072,10 @@ static void draw_gameplay(void)
         }
     }
     RY += 6;
+    group("BUG FIXES");
+    ch |= mod_toggle_row("softlockfix", "Off-screen softlock fix",
+                         "stop kicked enemies from getting stuck off-screen (1993 NES bug)");
+    RY += 6;
     group("CHEATS · THE GAME'S OWN CODES, ENTERED FOR YOU");
     ch |= mod_toggle_row("cheat_lives5", "Held code: 5 lives", "Up + A + B when you press Start, for every player");
     ch |= mod_toggle_row("cheat_code1", "Title code 1: 5 lives", "players joining later get 5 lives");

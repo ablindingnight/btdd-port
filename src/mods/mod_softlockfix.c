@@ -1,0 +1,105 @@
+/* Mod "softlockfix": prevent 1993 NES off-screen enemy softlocks (logic mod).
+ *
+ * In the original 1993 cartridge, two bugs in Bank 0 can trap an enemy off-screen forever while scroll_gate
+ * ($00A9 = $1E) locks camera progression:
+ *   1. Kicking a dashing Williams/Shadow Marine (ent_type == $09) off the right edge does not clear its dash
+ *      flags (ent_flags_4b2 & $02, ent_flags_4a3 & $10). When knockback ends off-screen, $A4F8 skips the edge
+ *      stop and skips turning toward the player, sending the enemy sprinting rightward for ~4.5 minutes until
+ *      its 16-bit X coordinate wraps around.
+ *   2. Kicking a Stage 1 Walker (ent_type == $0F) far past the right edge (dx > 384) flips the sign check in
+ *      $BF02 (eor ent_pos_x), walking it away from the screen instead of back toward the arena.
+ *
+ * Hooking Bank 0 $8681 (called once per gameplay frame before update_all_entities) lets us cancel stale dash
+ * flags on knockback and gently pull any runaway off-screen enemy back to the screen edge so its normal AI
+ * walks it right back into the fight. Original C code written for this port; off by default for 100% NES
+ * bug-for-bug accuracy. */
+#include "mods.h"
+#include <stdint.h>
+
+#define RAM_STAGE      0x0010u
+#define RAM_CAM_X_LO   0x008Du
+#define RAM_CAM_X_HI   0x008Eu
+#define RAM_SCROLLGATE 0x00A9u
+#define ENT_TYPE       0x03C2u
+#define ENT_X_HI       0x03EFu
+#define ENT_X_LO       0x03FEu
+#define ENT_FLAGS_4A3  0x04A3u
+#define ENT_FLAGS_4B2  0x04B2u
+#define ENT_GRAB_539   0x0539u
+#define ENT_KNOCK_548  0x0548u
+#define ENT_DIR_557    0x0557u
+#define ENT_STATE_575  0x0575u
+
+static void fix_offscreen_enemies(Nes *nes, Cpu *cpu, int value)
+{
+    uint8_t *ram = nes->ram;
+    uint8_t stage = ram[RAM_STAGE];
+    int cam_x, s;
+    (void)cpu;
+    (void)value;
+
+    /* Only beat-'em-up horizontal stages (skip title/menu 0 and Stage 4 space shooter $04). */
+    if (stage == 0x00u || stage == 0x04u)
+        return;
+
+    cam_x = ((int)ram[RAM_CAM_X_HI] << 8) | (int)ram[RAM_CAM_X_LO];
+
+    for (s = 2; s < 15; s++) {
+        uint8_t et = ram[ENT_TYPE + (unsigned)s];
+        int ex, dx;
+        if (et != 0x09u && et != 0x0Fu)
+            continue;
+        if (ram[ENT_STATE_575 + (unsigned)s] != 0 || ram[ENT_GRAB_539 + (unsigned)s] != 0)
+            continue;
+
+        /* Fix 1: Getting knocked back cancels a Williams dash instead of leaving dash bits armed off-screen. */
+        if (et == 0x09u && ram[ENT_KNOCK_548 + (unsigned)s] != 0 && (ram[ENT_FLAGS_4B2 + (unsigned)s] & 0x02u)) {
+            ram[ENT_FLAGS_4B2 + (unsigned)s] &= 0xFDu;
+            ram[ENT_FLAGS_4A3 + (unsigned)s] &= 0xEFu;
+        }
+
+        ex = ((int)ram[ENT_X_HI + (unsigned)s] << 8) | (int)ram[ENT_X_LO + (unsigned)s];
+        dx = (int)(int16_t)(ex - cam_x);
+
+        /* Also cancel any dash already running away from the viewport off-screen. */
+        if (et == 0x09u && (ram[ENT_FLAGS_4A3 + (unsigned)s] & 0x80u) && (ram[ENT_FLAGS_4B2 + (unsigned)s] & 0x02u)) {
+            uint8_t dir = ram[ENT_DIR_557 + (unsigned)s];
+            if ((dx > 272 && (dir & 0x80u) == 0) || (dx < -16 && (dir & 0x80u) != 0)) {
+                ram[ENT_FLAGS_4B2 + (unsigned)s] &= 0xFDu;
+                ram[ENT_FLAGS_4A3 + (unsigned)s] &= 0xEFu;
+            }
+        }
+
+        /* Fix 2: During a scroll-locked wave, pull any runaway enemy far off-screen back to the edge
+         * so its normal AI (including Walker $BF02) walks straight back into the fight. */
+        if (ram[RAM_SCROLLGATE] != 0 && ram[ENT_KNOCK_548 + (unsigned)s] == 0) {
+            if (dx > 300) {
+                int nx = cam_x + 276; /* ent_pos_x = $14 (bit 7 = 0) -> Walker & Williams walk LEFT */
+                ram[ENT_X_HI + (unsigned)s] = (uint8_t)((nx >> 8) & 0xFF);
+                ram[ENT_X_LO + (unsigned)s] = (uint8_t)(nx & 0xFF);
+                ram[ENT_FLAGS_4B2 + (unsigned)s] &= 0xFDu;
+                ram[ENT_FLAGS_4A3 + (unsigned)s] &= 0xEFu;
+            } else if (dx < -48) {
+                int nx = cam_x - 24; /* ent_pos_x = $E8 (bit 7 = 1) -> Walker & Williams walk RIGHT */
+                ram[ENT_X_HI + (unsigned)s] = (uint8_t)((nx >> 8) & 0xFF);
+                ram[ENT_X_LO + (unsigned)s] = (uint8_t)(nx & 0xFF);
+                ram[ENT_FLAGS_4B2 + (unsigned)s] &= 0xFDu;
+                ram[ENT_FLAGS_4A3 + (unsigned)s] &= 0xEFu;
+            }
+        }
+    }
+}
+
+static const ModHook hooks[] = {
+    {0, 0x8681, MOD_BEFORE, fix_offscreen_enemies, 0},
+};
+
+const ModDef mod_softlockfix = {
+    "softlockfix",
+    "Softlock fix",
+    "stop kicked enemies from getting stuck off-screen",
+    MOD_LOGIC,
+    0, 0, 0,
+    hooks,
+    (int)(sizeof hooks / sizeof hooks[0]),
+};
