@@ -21,6 +21,7 @@ static int g_c_count = 0;
 static int g_pure_count = 0;
 static uint64_t g_stat_c_calls = 0;
 static uint64_t g_stat_far_calls = 0;
+static const uint8_t *g_mod_watch_map = NULL;
 
 static inline const M15RoutInfo *get_rout_info(int eid)
 {
@@ -130,6 +131,15 @@ void m15_delay_cycles(M6 *m, int cycles)
         cpu_add_cycles(&nes->cpu, cycles);
 }
 
+static inline int is_mod_watched(const Cpu *c, uint16_t addr)
+{
+    if (c->exec_hook && c->exec_watch[addr])
+        return 1;
+    if (g_mod_watch_map && g_mod_watch_map[addr])
+        return 1;
+    return 0;
+}
+
 void m6_call(M6 *m, uint16_t addr)
 {
     Nes *nes = (Nes *)m->ctx;
@@ -142,7 +152,7 @@ void m6_call(M6 *m, uint16_t addr)
             if ((ri->flags & M15_FLAG_HAS_C) && ri->fn &&
                 (ri->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE)) &&
                 !(ri->flags & M15_FLAG_POLLS_2002) &&
-                !(c->exec_hook && c->exec_watch[addr])) {
+                !is_mod_watched(c, addr)) {
                 g_stat_c_calls++;
                 ri->fn(m);
                 return;
@@ -175,7 +185,7 @@ void far_call(M6 *m, uint8_t bank_index, uint8_t slot)
     if (fn && bank_index < 0x18u && rom_read(nes->rom, caller_bank, 0xFFCB) == 0xA9u &&
         (get_rout_info(eid)->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE)) &&
         !(get_rout_info(eid)->flags & M15_FLAG_POLLS_2002) &&
-        !(nes->cpu.exec_hook && nes->cpu.exec_watch[target_pc])) {
+        !is_mod_watched(&nes->cpu, target_pc)) {
         uint8_t saved_13 = nes->ram[0x13];
         uint8_t saved_34 = (uint8_t)caller_bank;
         nes->ram[0x34] = saved_34;
@@ -320,6 +330,11 @@ int m15_is_attached(const Nes *nes)
 void m15_set_mode(int mode)
 {
     g_m15_mode = mode ? 1 : 0;
+}
+
+void m15_set_mod_watch(const uint8_t *pc_map)
+{
+    g_mod_watch_map = pc_map;
 }
 
 int m15_routine_count(void)

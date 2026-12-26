@@ -1,6 +1,6 @@
-/* Native 16:9 widescreen (424x240): seamless level-map margins, edge-clamped viewport (no black bars at
- * stage starts/ends), full margin sprites + shadows without 256px seam chopping, smooth left-exit glide,
- * and native spawn-edge adjustment so walk-in enemies enter from outside the 424px viewport.
+/* Native 16:9 pure-visual widescreen (424x240): seamless level-map margins, edge-clamped centered
+ * viewport (zero stage-edge black void), full margin sprites + shadows, and smooth left-exit glide.
+ * Strictly read-only on Nes state (zero RAM or gameplay mutations; 100% authentic NES physics).
  * Reads the player's ROM through Nes.rom at run time; no game data is stored here. */
 #ifndef BTDD_WIDE_H
 #define BTDD_WIDE_H
@@ -45,26 +45,17 @@ typedef struct WideState {
     /* last frame's statistics */
     int lines_widened;        /* lines whose margins were drawn from the map */
     int margin_entities;      /* entities drawn into the margins */
-    int spawns_pushed;        /* total walk-in enemies pushed past the 424px right edge */
     int calib_match;          /* per mille of matching sample pixels at the chosen dx, dy */
     int level, map_cols, map_rows;
-    /* tracking for smooth left-exit glide & spawn-edge push-out */
+    /* tracking for smooth pure-visual left-exit glide */
     WideTrack track[15];
     WideGhost ghosts[WIDE_MAX_GHOSTS];
-    uint8_t spawn_prev_type[15];
     int last_camx;
     int last_level;
 } WideState;
 
 /* Resets transient visual tracking (call on power-on, state load, or rewind). */
 void wide_reset(WideState *ws);
-/* Native spawn-edge adjustment for local play (call right after nes_run_frame): pushes walk-in enemies
- * that spawn inside the visible right/left margin out past the 424px screen edge so nothing pops in. */
-void wide_adjust_spawns(WideState *ws, Nes *nes);
-/* Native 16:9 walkable player-X bounds hook (bank 0 $9C89, local play only): widens player right-edge
- * clamp from camx+237 to view_x+WIDE_W-20 (clamped to map end) so there is no invisible right barrier.
- * Returns 1 if it handled the routine and simulated RTS, 0 otherwise. */
-int wide_clamp_player_hook(const WideState *ws, Nes *nes, Cpu *cpu);
 /* Builds the wide picture (palette indices, emphasis per line in s->emph) from the frame just finished. */
 void wide_render(WideState *ws, const Nes *nes, const Screen *s, uint8_t out[PPU_H][WIDE_W]);
 /* 0xFFRRGGBB conversion like screen_to_rgb, for a WIDE_W-wide index picture */

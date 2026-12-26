@@ -707,7 +707,7 @@ static void draw_display(void)
         int was_wide = mods_enabled(mods_find("widescreen"));
         RY += 8;
         group("WIDESCREEN");
-        ch |= mod_toggle_row("widescreen", "Widescreen 16:9", "native 16:9 view with margin sprites, shadows, and smooth spawns (F10)");
+        ch |= mod_toggle_row("widescreen", "Widescreen 16:9", "pure-visual 16:9 margins & shadows; authentic 4:3 combat (F10)");
         if (!was_wide && mods_enabled(mods_find("widescreen"))) {
             mods_enable(mods_find("widesprites"), 1);
             mods_enable(mods_find("widehud"), 1);
@@ -1559,7 +1559,7 @@ static void draw_simple(void)
         c->fullscreen = !c->fullscreen, ch = 1;
     if (!mods_shelved(mods_find("widescreen"))) {
         int was_wide = mods_enabled(mods_find("widescreen"));
-        ch |= mod_toggle_row("widescreen", "Widescreen 16:9", "native 16:9 view with margin sprites and shadows (F10)");
+        ch |= mod_toggle_row("widescreen", "Widescreen 16:9", "pure-visual 16:9 margins & shadows; authentic 4:3 combat (F10)");
         if (!was_wide && mods_enabled(mods_find("widescreen"))) {
             mods_enable(mods_find("widesprites"), 1);
             mods_enable(mods_find("widehud"), 1);

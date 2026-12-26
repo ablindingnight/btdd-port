@@ -10,7 +10,7 @@
 
 const ModDef mod_widescreen = {
     "widescreen", "Widescreen 16:9",
-    "424x240 native 16:9 view with margin sprites, shadows, and smooth spawns (F10)",
+    "pure-visual 424x240 16:9 margins & shadows; authentic 4:3 combat (F10)",
     MOD_DISPLAY, 0, 0, 0, NULL, 0,
 };
 

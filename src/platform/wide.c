@@ -1,4 +1,5 @@
-/* Native 16:9 widescreen renderer + spawn-edge adjustment (see wide.h).
+/* Native 16:9 pure-visual widescreen renderer (see wide.h).
+ * Strictly read-only on Nes state (zero RAM mutations; 100% authentic NES gameplay).
  * Reads the player's ROM through Nes.rom at run time (bank 5 level tables, bank 6 sprite tables);
  * no game data is stored here. */
 #include "wide.h"
@@ -129,11 +130,8 @@ static int compute_viewport(const WideState *ws, const Level *L, int camx, int *
     int view_x = camx - WIDE_MARGIN;
     int win_x = WIDE_MARGIN;
     if (ws->clamp_edges && map_px >= WIDE_W) {
-        /* Forward-biased framing: the NES camera only scrolls right and clamps players at camx + 16,
-         * so anchoring view_x = camx eliminates the 84px unwalkable left "invisible wall" dead zone
-         * and puts all +168 extra pixels of 16:9 look-ahead in front of the players (sliding win_x
-         * smoothly rightward only at the very end of each stage so no black void appears). */
-        view_x = camx;
+        /* Balanced centered 16:9 framing (84px margins on each side), clamped cleanly to [0, map_px - WIDE_W]
+         * at stage starts and ends so no black void appears while keeping combat centered in the 4:3 zone. */
         if (view_x < 0)
             view_x = 0;
         if (view_x > map_px - WIDE_W)
@@ -152,19 +150,6 @@ static int compute_viewport(const WideState *ws, const Level *L, int camx, int *
     return view_x;
 }
 
-static int is_wide_stage(uint8_t lvl)
-{
-    /* Stages 1 (3), 2 (5), 5 (8), 6 (9), 7 (6) have horizontal maps wider than 256px. */
-    return lvl == 3 || lvl == 5 || lvl == 8 || lvl == 9 || lvl == 6;
-}
-
-static int is_mobile_walkin_type(uint8_t t)
-{
-    /* Walk-in / fly-in mobile enemies that spawn just past the 256px edge in wide stages (measured across
-     * all 5 wide stages; excludes static deck props/turrets, players $01/$02, and section markers $45). */
-    return t == 0x09 || t == 0x0C || t == 0x0F || t == 0x10 || t == 0x30 || t == 0x31 || t == 0x55;
-}
-
 void wide_reset(WideState *ws)
 {
     int sprites = ws->sprites, hud = ws->hud, clamp = ws->clamp_edges;
@@ -173,111 +158,6 @@ void wide_reset(WideState *ws)
     ws->hud = hud;
     ws->clamp_edges = clamp;
     ws->win_x = WIDE_MARGIN;
-}
-
-void wide_adjust_spawns(WideState *ws, Nes *nes)
-{
-    Level L;
-    uint8_t lvl;
-    int camx, view_x, win_x, right_edge, map_px, s;
-
-    if (!ws || !nes)
-        return;
-    lvl = nes->ram[0x10];
-    if (nes->ram[0x14] != 0x80 || nes->ram[0x0D] == 0xFE || !is_wide_stage(lvl) || ws->lines_widened < 120) {
-        memset(ws->spawn_prev_type, 0, sizeof ws->spawn_prev_type);
-        return;
-    }
-    L = level_of(nes);
-    if (!L.ok || L.cols * 32 < WIDE_W) {
-        memset(ws->spawn_prev_type, 0, sizeof ws->spawn_prev_type);
-        return;
-    }
-    camx = nes->ram[0x8D] | (nes->ram[0x8E] << 8);
-    view_x = compute_viewport(ws, &L, camx, &win_x);
-    right_edge = view_x + WIDE_W;
-    map_px = L.cols * 32;
-
-    for (s = 2; s < 15; s++) {
-        uint8_t t = nes->ram[0x03C2 + s];
-        if (!ws->spawn_prev_type[s] && t && is_mobile_walkin_type(t)) {
-            int wx = nes->ram[0x03FE + s] | (nes->ram[0x03EF + s] << 8);
-            /* Mobile enemy spawned right at the old 256px right edge (visible inside 424px margin):
-             * push it cleanly past the 424px right edge so it walks/flies onto screen with zero pop-in. */
-            if (wx >= camx + 248 && wx < right_edge + 12) {
-                int new_wx = right_edge + 16;
-                if (new_wx > map_px - 16)
-                    new_wx = map_px - 16;
-                if (new_wx > wx) {
-                    nes->ram[0x03FE + s] = (uint8_t)(new_wx & 0xFF);
-                    nes->ram[0x03EF + s] = (uint8_t)((new_wx >> 8) & 0xFF);
-                    nes->ram[0x04A3 + s] |= 0x80u;
-                    ws->spawns_pushed++;
-                }
-            }
-        }
-        ws->spawn_prev_type[s] = t;
-    }
-}
-
-int wide_clamp_player_hook(const WideState *ws, Nes *n, Cpu *cpu)
-{
-    uint8_t lvl, slot;
-    int camx, wx, sx, map_px, right_max, clamp_to;
-    uint8_t lo, hi;
-
-    if (!ws || !n || !cpu)
-        return 0;
-    if ((n->prg_bank & 7) != 0 || cpu->pc != 0x9C89u)
-        return 0;
-    lvl = n->ram[0x10];
-    if (!is_wide_stage(lvl) || n->ram[0x14] != 0x80 || n->ram[0x0D] == 0xFE || ws->lines_widened < 120)
-        return 0;
-    slot = cpu->x;
-    if (slot >= 2)
-        return 0; /* enemies keep their original bounds */
-
-    camx = n->ram[0x8D] | (n->ram[0x8E] << 8);
-    wx = n->ram[0x03FE + slot] | (n->ram[0x03EF + slot] << 8);
-    sx = (int16_t)(wx - camx);
-    map_px = ws->map_cols * 32;
-    right_max = ws->view_x + WIDE_W - 20;
-    if (map_px > 40 && right_max > map_px - 20)
-        right_max = map_px - 20;
-
-    clamp_to = -1;
-    if (sx < 0x1A) {
-        if (lvl == 0x05) {
-            if (n->ram[0xCA] | n->ram[0xCB])
-                clamp_to = camx + 0x1A;
-        } else {
-            n->ram[0xA9] = n->rom->prg[0][(uint16_t)(0x9C7Fu + lvl) - 0x8000u]; /* scroll_gate */
-        }
-    }
-    if (clamp_to < 0) {
-        if (sx < 0x16)
-            clamp_to = camx + 0x16;
-        else if (wx > right_max)
-            clamp_to = right_max;
-    }
-    if (clamp_to >= 0) {
-        n->ram[0x03FE + slot] = (uint8_t)(clamp_to & 0xFF);
-        n->ram[0x03EF + slot] = (uint8_t)((clamp_to >> 8) & 0xFF);
-        /* bank 0 $9D6F: clear bit 4 of ent_flags_4a3, cap ent_speed at $80 */
-        n->ram[0x04A3 + slot] &= 0xEFu;
-        if (n->ram[0x0566 + slot] > 0x80u)
-            n->ram[0x0566 + slot] = 0x80u;
-        /* bank 0 @L9CC5..@L9CD5 */
-        if (lvl != 0x02 && !(n->ram[0x0557 + slot] & 0x78u))
-            n->ram[0x0566 + slot] = 0x01u;
-    }
-
-    lo = n->ram[0x100u | (uint8_t)(cpu->s + 1)];
-    hi = n->ram[0x100u | (uint8_t)(cpu->s + 2)];
-    cpu->s = (uint8_t)(cpu->s + 2);
-    cpu->pc = (uint16_t)((((uint16_t)hi << 8) | lo) + 1u);
-    cpu_add_cycles(cpu, 24);
-    return 1;
 }
 
 static int draw_margin_sprites(WideState *ws, const Nes *n, uint8_t out[PPU_H][WIDE_W], const uint8_t *widened,

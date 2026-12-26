@@ -70,60 +70,45 @@ static size_t hd_pixels_cap = 0;
 static const uint32_t *display_pixels = pixels;
 static float samples[AUDIO_RATE / 10];
 static WideState wide_state;
-static int movie_active;
 static int net_on;
-static int wide_walk_active;
 static int (*chained_mods_hook)(void *, Cpu *);
 static const uint8_t *chained_mods_map;
 #ifdef BTDD_HAVE_M15
 static int use_m15 = 1;
 static int (*chained_m15_hook)(void *, Cpu *);
 static const uint8_t *chained_m15_map;
-#endif
 static uint8_t chained_pc_map[65536];
 
 static int on_chained_pc(void *ctx, Cpu *cpu)
 {
-    if (wide_walk_active && wide_clamp_player_hook(&wide_state, &nes, cpu))
-        return 1;
     if (chained_mods_hook && chained_mods_map && chained_mods_map[cpu->pc]) {
         if (chained_mods_hook(ctx, cpu))
             return 1;
         return 0;
     }
-#ifdef BTDD_HAVE_M15
     if (chained_m15_hook && chained_m15_map && chained_m15_map[cpu->pc])
         return chained_m15_hook(ctx, cpu);
-#endif
     return 0;
 }
+#endif
 
 static void attach_engine_hooks(void)
 {
-    int want_wide = !net_on && !movie_active && ((mods_display_flags() & MODS_DISPLAY_WIDESCREEN) != 0);
-    wide_walk_active = want_wide;
     mods_attach(&nes);
     chained_mods_hook = nes.cpu.pc_hook;
     chained_mods_map = nes.cpu.pc_hook_map;
 #ifdef BTDD_HAVE_M15
     chained_m15_hook = NULL;
     chained_m15_map = NULL;
+    m15_set_mod_watch(chained_mods_map);
     if (use_m15) {
         m15_attach(&nes);
         chained_m15_hook = nes.cpu.pc_hook;
         chained_m15_map = nes.cpu.pc_hook_map;
     }
-    if (chained_mods_hook && (chained_m15_hook || want_wide)) {
+    if (chained_mods_hook && chained_m15_hook) {
         /* Logic mods may dynamically mark return PCs in chained_mods_map (MOD_AFTER), so cover all PCs while active */
         memset(chained_pc_map, 1, sizeof chained_pc_map);
-        nes.cpu.pc_hook_map = chained_pc_map;
-        nes.cpu.pc_hook = on_chained_pc;
-    } else if (want_wide) {
-        if (chained_m15_hook && chained_m15_map)
-            memcpy(chained_pc_map, chained_m15_map, sizeof chained_pc_map);
-        else
-            memset(chained_pc_map, 0, sizeof chained_pc_map);
-        chained_pc_map[0x9C89] = 1;
         nes.cpu.pc_hook_map = chained_pc_map;
         nes.cpu.pc_hook = on_chained_pc;
     } else if (chained_m15_hook && chained_m15_map) {
@@ -133,38 +118,7 @@ static void attach_engine_hooks(void)
         nes.cpu.pc_hook_map = chained_mods_map;
         nes.cpu.pc_hook = chained_mods_hook;
     }
-#else
-    if (want_wide) {
-        if (chained_mods_hook) {
-            memset(chained_pc_map, 1, sizeof chained_pc_map);
-        } else {
-            memset(chained_pc_map, 0, sizeof chained_pc_map);
-            chained_pc_map[0x9C89] = 1;
-        }
-        nes.cpu.pc_hook_map = chained_pc_map;
-        nes.cpu.pc_hook = on_chained_pc;
-    }
 #endif
-}
-
-static void wide_reclamp_players(void)
-{
-    int camx = nes.ram[0x8D] | (nes.ram[0x8E] << 8);
-    int s;
-    if (nes.ram[0x14] != 0x80)
-        return;
-    for (s = 0; s < 2; s++) {
-        int wx;
-        if (!nes.ram[0x03C2 + s])
-            continue;
-        wx = nes.ram[0x03FE + s] | (nes.ram[0x03EF + s] << 8);
-        if (wx > camx + 0xED) {
-            int nx = camx + 0xED;
-            nes.ram[0x03FE + s] = (uint8_t)(nx & 0xFF);
-            nes.ram[0x03EF + s] = (uint8_t)((nx >> 8) & 0xFF);
-            nes.ram[0x04A3 + s] &= 0x7Fu;
-        }
-    }
 }
 
 static uint32_t *sdl_load_hdpack_png(const char *path, int *w, int *h, void *user)
@@ -406,8 +360,6 @@ static void toggle_mod(const char *id, Config *cfg, int have_cfg)
             if (ihud >= 0)
                 mods_enable(ihud, 1);
             wide_reset(&wide_state);
-        } else {
-            wide_reclamp_players();
         }
     }
     attach_engine_hooks();
@@ -440,6 +392,9 @@ static void soft_reset(void)
     p->dot = 0;
     p->end_dot = 341;
     attach_apu();
+    mods_forget_pending();
+    wide_reset(&wide_state);
+    screen.lag_valid = screen.lag_chr_valid = screen.lag_use = 0;
 }
 
 /* ---- save states (F6/F7, 10 slots) and rewind (Backspace) ----
@@ -544,6 +499,8 @@ static int slot_load(int slot, long *frame, const char *sha1, char *msg, size_t 
     if (r == NES_STATE_OK) {
         *frame = (long)f;
         mods_forget_pending();
+        wide_reset(&wide_state);
+        screen.lag_valid = screen.lag_chr_valid = screen.lag_use = 0;
         snprintf(msg, len, "loaded slot %d", slot);
     } else if (r == NES_STATE_IO) {
         snprintf(msg, len, "slot %d is empty", slot);
@@ -930,6 +887,8 @@ static void net_slot_loaded(void *ctx, int slot, uint32_t frame)
 {
     (void)ctx;
     mods_forget_pending(); /* the routine frames of pending after-hooks are gone */
+    wide_reset(&wide_state);
+    screen.lag_valid = screen.lag_chr_valid = screen.lag_use = 0;
     if (net_audio)
         SDL_ClearAudioStream(net_audio);
     SDL_Log("netplay: loaded slot %d at frame %u", slot, frame);
@@ -1771,8 +1730,6 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
                     if (ihud >= 0)
                         mods_enable(ihud, 1);
                     wide_reset(&wide_state);
-                } else {
-                    wide_reclamp_players();
                 }
             }
         } else { /* cycle: off, min..max */
@@ -2412,7 +2369,6 @@ int main(int argc, char **argv)
     }
     rewind_setup(&cfg);
     current_audio_tone = cfg.audio_tone;
-    movie_active = movie.frames != NULL;
     power_on(cfg.ppu_new ? PPU_MODEL_NEW : PPU_MODEL_OLD);
 #ifdef BTDD_HAVE_M15
     if (use_m15)
@@ -2862,8 +2818,6 @@ int main(int argc, char **argv)
                 nes_set_pads(&nes, read_pad(&cfg, 0, gp[0]), read_pad(&cfg, 1, gp[1]));
             }
             nes_run_frame(&nes);
-            if (!net_on && !movie.frames && (mods_display_flags() & MODS_DISPLAY_WIDESCREEN))
-                wide_adjust_spawns(&wide_state, &nes);
             frame++;
             if (vjoy) {
                 int k;
@@ -2909,13 +2863,13 @@ int main(int argc, char **argv)
 #ifdef BTDD_HAVE_M15
         uint64_t cc = 0, fc = 0;
         m15_get_stats(&cc, &fc);
-        SDL_Log("session summary: %ld frames in %.2fs (%.1f fps) | lag_frames=%u | audio_dropped=%llu | audio_underruns=%llu | m15_calls=%llu | wide_spawns_pushed=%d",
+        SDL_Log("session summary: %ld frames in %.2fs (%.1f fps) | lag_frames=%u | audio_dropped=%llu | audio_underruns=%llu | m15_calls=%llu",
                 frame, secs, fps, (unsigned)screen.lag_frames, (unsigned long long)nes.apu.samples_dropped,
-                (unsigned long long)audio_underruns, (unsigned long long)cc, wide_state.spawns_pushed);
+                (unsigned long long)audio_underruns, (unsigned long long)cc);
 #else
-        SDL_Log("session summary: %ld frames in %.2fs (%.1f fps) | lag_frames=%u | audio_dropped=%llu | audio_underruns=%llu | wide_spawns_pushed=%d",
+        SDL_Log("session summary: %ld frames in %.2fs (%.1f fps) | lag_frames=%u | audio_dropped=%llu | audio_underruns=%llu",
                 frame, secs, fps, (unsigned)screen.lag_frames, (unsigned long long)nes.apu.samples_dropped,
-                (unsigned long long)audio_underruns, wide_state.spawns_pushed);
+                (unsigned long long)audio_underruns);
 #endif
     }
     }
