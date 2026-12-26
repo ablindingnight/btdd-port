@@ -89,26 +89,26 @@ static void hints(const char *a_word)
     const char *k_l = U.in->pad ? "LB" : "PGUP", *k_r = U.in->pad ? "RB" : "PGDN";
     float w;
     if (U.scr >= SCR_FIRST_SETTINGS) {
-        w = kit_text_width(FONT_LABEL, 16, "page");
+        w = kit_text_width(FONT_LABEL, 18, "page");
         x -= w;
-        kit_text(FONT_LABEL, 16, x, y + 2, "page", C_PAPER, 0.85f, ALIGN_LEFT);
-        x -= theme_key_width(k_r, 22) + 6;
-        theme_key(x, y, k_r, 22);
-        x -= theme_key_width(k_l, 22) + 4;
-        theme_key(x, y, k_l, 22);
+        kit_text(FONT_LABEL, 18, x, y + 1, "page", C_PAPER, 0.95f, ALIGN_LEFT);
+        x -= theme_key_width(k_r, 24) + 6;
+        theme_key(x, y, k_r, 24);
+        x -= theme_key_width(k_l, 24) + 4;
+        theme_key(x, y, k_l, 24);
         x -= 18;
     }
-    w = kit_text_width(FONT_LABEL, 16, "back");
+    w = kit_text_width(FONT_LABEL, 18, "back");
     x -= w;
-    kit_text(FONT_LABEL, 16, x, y + 2, "back", C_PAPER, 0.85f, ALIGN_LEFT);
-    x -= theme_key_width(k_b, 22) + 6;
-    theme_key(x, y, k_b, 22);
+    kit_text(FONT_LABEL, 18, x, y + 1, "back", C_PAPER, 0.95f, ALIGN_LEFT);
+    x -= theme_key_width(k_b, 24) + 6;
+    theme_key(x, y, k_b, 24);
     x -= 18;
-    w = kit_text_width(FONT_LABEL, 16, a_word);
+    w = kit_text_width(FONT_LABEL, 18, a_word);
     x -= w;
-    kit_text(FONT_LABEL, 16, x, y + 2, a_word, C_PAPER, 0.85f, ALIGN_LEFT);
-    x -= theme_key_width(k_a, 22) + 6;
-    theme_key(x, y, k_a, 22);
+    kit_text(FONT_LABEL, 18, x, y + 1, a_word, C_PAPER, 0.95f, ALIGN_LEFT);
+    x -= theme_key_width(k_a, 24) + 6;
+    theme_key(x, y, k_a, 24);
 }
 
 static void toast(void)
@@ -150,12 +150,12 @@ static void home_row(float y, float deg, const char *label, const char *value, c
         size_t n;
         snprintf(s, sizeof s, "%s", small);
         n = strlen(s);
-        while (n > 6 && kit_text_width(FONT_BODY, 16, s) > 350) { /* keep the end of long paths */
+        while (n > 6 && kit_text_width(FONT_BODY, 17, s) > 350) { /* keep the end of long paths */
             memmove(s + 3, s + 6, strlen(s + 6) + 1);
             s[0] = s[1] = s[2] = '.';
             n = strlen(s);
         }
-        kit_text(FONT_BODY, 16, x + 172, y + 34, s, C_INK_DIM, 1, ALIGN_LEFT);
+        kit_text(FONT_BODY, 17, x + 172, y + 34, s, C_INK, 0.80f, ALIGN_LEFT);
     }
     it = item(x + w - 120, y, 120, h);
     {
@@ -178,7 +178,7 @@ static void update_banner(App *a, float by)
         It y = item(620, by + 12, 104, 38), n = item(736, by + 12, 104, 38);
         theme_box(70, by, 790, 62, C_PAPER, 3, 5);
         kit_text(FONT_LABEL, 19, 88, by + 8, "CHECK FOR NEW VERSIONS?", C_INK, 1, ALIGN_LEFT);
-        kit_text(FONT_BODY, 14, 88, by + 35, "Once a day it asks GitHub for the newest version. Nothing is downloaded.", C_INK_DIM, 1,
+        kit_text(FONT_BODY, 16, 88, by + 35, "Once a day it asks GitHub for the newest version. Nothing is downloaded.", C_INK, 0.80f,
                  ALIGN_LEFT);
         theme_button(620, by + 12, 104, 38, "YES", C_YELLOW, C_INK, y.focused, 0);
         theme_button(736, by + 12, 104, 38, "NO", C_PAPER, C_INK, n.focused, 0);
@@ -302,9 +302,9 @@ static void draw_home(void)
         }
         {
             float hx0 = x > 740 ? x : 740;
-            float hx = hx0 + theme_key_width(U.in->pad ? "A" : "ENTER", 22) + 6;
-            theme_key(hx0, 656, U.in->pad ? "A" : "ENTER", 22);
-            kit_text(FONT_LABEL, 16, hx, 658, U.a->focus[SCR_HOME] == play_idx ? "play" : "select", C_PAPER, 0.85f,
+            float hx = hx0 + theme_key_width(U.in->pad ? "A" : "ENTER", 24) + 6;
+            theme_key(hx0, 654, U.in->pad ? "A" : "ENTER", 24);
+            kit_text(FONT_LABEL, 18, hx, 655, U.a->focus[SCR_HOME] == play_idx ? "play" : "select", C_PAPER, 0.95f,
                      ALIGN_LEFT);
         }
     }
@@ -384,11 +384,11 @@ static void draw_first_run(void)
         {
             char s[200];
             snprintf(s, sizeof s, "%s", note);
-            while (strlen(s) > 8 && kit_text_width(FONT_BODY, 15, s) > 440) {
+            while (strlen(s) > 8 && kit_text_width(FONT_BODY, 17, s) > 465) {
                 memmove(s + 3, s + 6, strlen(s + 6) + 1);
                 s[0] = s[1] = s[2] = '.';
             }
-            kit_text(FONT_BODY, 15, 146, y + 34, s, C_INK_DIM, 1, ALIGN_LEFT);
+            kit_text(FONT_BODY, 17, 146, y + 34, s, C_INK, 0.82f, ALIGN_LEFT);
         }
         if (st[i].state == STEP_RUN)
             theme_halftone_bar(146, y + 52, 420, 12, st[i].progress < 0 ? 1.0f : st[i].progress, T(), 1);
@@ -408,74 +408,91 @@ static void draw_first_run(void)
     {
         It it = item(830, 96, 380, 290);
         float dash;
-        kit_rect(830, 96, 380, 290, C_INK, it.focused ? 0.35f : 0.22f);
+        Rgb dash_c = it.focused ? C_YELLOW : C_PAPER;
+        kit_rect(830, 96, 380, 290, C_INK, it.focused ? 0.45f : 0.24f);
+        if (it.focused) {
+            kit_frame(822, 88, 396, 306, 5, C_YELLOW, 1);
+            kit_frame(827, 93, 386, 296, 2, C_INK, 1);
+        }
         for (dash = 0; dash < 380; dash += 22) {
-            kit_rect(830 + dash, 96, 12, 4, C_PAPER, 1);
-            kit_rect(830 + dash, 382, 12, 4, C_PAPER, 1);
+            kit_rect(830 + dash, 96, 12, 4, dash_c, 1);
+            kit_rect(830 + dash, 382, 12, 4, dash_c, 1);
         }
         for (dash = 0; dash < 290; dash += 22) {
-            kit_rect(830, 96 + dash, 4, 12, C_PAPER, 1);
-            kit_rect(1206, 96 + dash, 4, 12, C_PAPER, 1);
+            kit_rect(830, 96 + dash, 4, 12, dash_c, 1);
+            kit_rect(1206, 96 + dash, 4, 12, dash_c, 1);
         }
-        kit_text_ink(FONT_DISPLAY, 34, 1020, 196, a->rom_ok ? "ROM ACCEPTED" : a->cfg.rom[0] ? "TRY ANOTHER ROM" : "DROP YOUR ROM HERE",
+        kit_text_ink(FONT_DISPLAY, 36, 1020, 186, a->rom_ok ? "ROM ACCEPTED" : a->cfg.rom[0] ? "TRY ANOTHER ROM" : "DROP YOUR ROM HERE",
                      C_YELLOW, C_INK, 2, 0, 0, ALIGN_CENTER);
         {
             char bad[400];
             snprintf(bad, sizeof bad, "%s %s", a->rom_msg, a->rom_hint);
-            kit_text_wrap(FONT_BODY, 16, 856, 248, 330, 20,
-                          a->rom_ok ? "Drop a different .nes or .zip here, or click, to start over. Your file stays where it is; we only read it."
+            kit_text_wrap(FONT_BODY, 18, 852, 240, 336, 22,
+                          a->rom_ok ? "Drop a different .nes or .zip here, or press A / click to pick another. We only read it."
                           : a->cfg.rom[0] ? bad
-                                          : "Or click to pick it. You need your own backup of the USA cartridge; Pond to Pavement does not include the game.",
-                          C_PAPER, 0.9f);
+                                          : "Press A or click to pick it. You need your own backup of the USA cartridge; no game files are included.",
+                          C_PAPER, 1.0f);
         }
         if (it.activate)
             open_rom_dialog();
     }
     if (app_ready(a))
         theme_logo(1010, 418, 44, 70, 1);
-    else { /* not set up yet: the opt-in search, and the Windows warning explained */
+    else { /* not set up yet: the opt-in search, and (on Windows) the SmartScreen warning explained */
         char found[ROMSCAN_MAX][1024], folder[256], line[300];
         int n = 0, checked = 0, k, sst = romscan_get(&a->scan, found, &n, folder, sizeof folder, &checked);
-        It sb = item(830, 400, 250, 38);
-        theme_button(830, 400, 250, 38, sst == 1 ? "LOOKING..." : "LOOK FOR IT FOR ME", C_YELLOW, C_INK, sb.focused, sst == 1);
+        It sb = item(830, 404, 380, 44);
+        theme_button(830, 404, 380, 44, sst == 1 ? "LOOKING..." : "LOOK FOR IT FOR ME", C_YELLOW, C_INK, sb.focused, sst == 1);
         if (sb.activate && sst != 1 && !a->demo)
             romscan_start(&a->scan);
         if (sst == 0)
-            kit_text_wrap(FONT_BODY, 14, 1092, 398, 120, 17, "Downloads, Documents, Desktop, game folders", C_PAPER, 0.85f);
+            kit_text_wrap(FONT_BODY, 16, 830, 456, 380, 20, "Searches Downloads, Documents, Desktop, ROMs & Emulation folders", C_PAPER, 0.95f);
         else if (sst == 1) {
-            const char *f = strrchr(folder, '\\');
+            const char *f = strrchr(folder, '\\'), *f2 = strrchr(folder, '/');
+            if (f2 && (!f || f2 > f))
+                f = f2;
             snprintf(line, sizeof line, "%d files checked, now in %s", checked, f ? f + 1 : folder);
-            kit_text(FONT_BODY, 15, 830, 448, line, C_PAPER, 0.95f, ALIGN_LEFT);
+            kit_text(FONT_BODY, 16, 830, 458, line, C_PAPER, 1.0f, ALIGN_LEFT);
         } else if (n == 0)
-            kit_text_wrap(FONT_BODY, 15, 830, 448, 380, 19,
-                          "Not found in the usual folders. Click the box above and pick the file yourself.", C_PAPER, 0.95f);
+            kit_text_wrap(FONT_BODY, 16, 830, 456, 380, 20,
+                          "Not found in the usual folders. Select the box above to pick the file yourself.", C_PAPER, 1.0f);
         for (k = 0; k < n && k < 2; k++) { /* each match: USE THIS */
-            float yy = 446 + (float)k * 34;
-            It u = item(830, yy, 380, 30);
-            const char *base = strrchr(found[k], '\\');
+            float yy = 456 + (float)k * 38;
+            It u = item(830, yy, 380, 32);
+            const char *base = strrchr(found[k], '\\'), *b2 = strrchr(found[k], '/');
+            if (b2 && (!base || b2 > base))
+                base = b2;
             snprintf(line, sizeof line, "USE  %s", base ? base + 1 : found[k]);
-            theme_box(830, yy, 380, 30, u.focused ? C_YELLOW : C_PAPER, 3, 3);
-            kit_text(FONT_LABEL, 16, 842, yy + 4, line, C_INK, 1, ALIGN_LEFT);
+            if (u.focused)
+                kit_frame(824, yy - 4, 392, 40, 4, C_RED, 1);
+            theme_box(830, yy, 380, 32, u.focused ? C_YELLOW : C_PAPER, 3, 3);
+            kit_text(FONT_LABEL, 17, 842, yy + 4, line, C_INK, 1, ALIGN_LEFT);
             if (u.activate)
                 app_set_rom(a, found[k]);
         }
-        theme_box(818, 518, 92, 24, C_CYAN, 2, 0);
-        kit_text(FONT_LABEL, 14, 864, 521, "WINDOWS", C_INK, 1, ALIGN_CENTER);
-        kit_text_wrap(FONT_BODY, 15, 918, 518, 300, 18,
+#ifdef _WIN32
+        theme_box(818, 526, 92, 24, C_CYAN, 2, 0);
+        kit_text(FONT_LABEL, 14, 864, 529, "WINDOWS", C_INK, 1, ALIGN_CENTER);
+        kit_text_wrap(FONT_BODY, 16, 918, 524, 300, 19,
                       "Saw \"Windows protected your PC\"? Click More info, then Run anyway. We aren't code-signed yet.",
                       C_PAPER, 1);
+#endif
     }
-    {
+    if (app_ready(a)) {
         It it = item(900, 590, 280, 110);
-        theme_burst(900, 590, 280, 110, "PLAY!", 52, app_ready(a), T());
-        if (it.activate && app_ready(a)) {
+        theme_burst(900, 590, 280, 110, "PLAY!", 52, 1, T());
+        if (it.focused)
+            kit_frame(890, 580, 300, 130, 4, C_PAPER, 1);
+        if (it.activate) {
             go(SCR_HOME);
             app_launch_game(a, "Play", NULL);
         }
+    } else {
+        theme_burst(900, 590, 280, 110, "PLAY!", 52, 0, T());
     }
     if (app_ready(a)) {
-        It pc = item(560, 676, 206, 34);
-        theme_button(560, 676, 206, 34, "CHECK CONTROLLERS", C_CYAN, C_INK, pc.focused, 0);
+        It pc = item(560, 674, 214, 36);
+        theme_button(560, 674, 214, 36, "CHECK CONTROLLERS", C_CYAN, C_INK, pc.focused, 0);
         if (pc.activate) {
             a->pad_return = SCR_FIRST_RUN;
             go(SCR_PADCHECK);
@@ -485,9 +502,9 @@ static void draw_first_run(void)
         go(SCR_HOME);
     {
         float x = 70;
-        theme_key(x, 684, U.in->pad ? "B" : "ESC", 22);
-        x += theme_key_width(U.in->pad ? "B" : "ESC", 22) + 6;
-        kit_text(FONT_LABEL, 16, x, 686, app_ready(a) ? "home      the log of this run is in Logs" : "the log of this run is in Logs", C_PAPER, 0.85f, ALIGN_LEFT);
+        theme_key(x, 680, U.in->pad ? "B" : "ESC", 24);
+        x += theme_key_width(U.in->pad ? "B" : "ESC", 24) + 6;
+        kit_text(FONT_LABEL, 18, x, 681, app_ready(a) ? "home   ·   run log is in Logs" : "D-pad / arrows to select   ·   A / Enter to pick", C_PAPER, 0.95f, ALIGN_LEFT);
     }
 }
 
@@ -1935,12 +1952,12 @@ void screens_draw(App *a, UiIn *in)
     /* keyboard / pad focus moves (not while typing or capturing a key) */
     if (!a->capture && !a->edit && U.n_prev[U.scr] > 0) {
         int n = U.n_prev[U.scr], step = in->nav_y;
-        if (U.scr == SCR_HOME && in->nav_x)
+        if ((U.scr == SCR_HOME || U.scr == SCR_FIRST_RUN) && in->nav_x)
             step = in->nav_x;
         if (step) {
             *f = ((*f + step) % n + n) % n;
-            if (U.scr == SCR_HOME)
-                in->nav_x = 0; /* home: left/right move focus; elsewhere they change the focused value */
+            if (U.scr == SCR_HOME || U.scr == SCR_FIRST_RUN)
+                in->nav_x = 0; /* home/first-run: left/right also move focus */
         }
         if (*f >= n)
             *f = n - 1;

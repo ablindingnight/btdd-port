@@ -173,7 +173,7 @@ int main(int argc, char **argv)
     SDL_Renderer *r;
     const char *shot = NULL, *shot_out = NULL, *rom_arg = NULL, *romcheck_arg = NULL, *scan_arg = NULL,
                *update_arg = NULL;
-    int shot_w = KIT_W, shot_h = KIT_H, demo = 0, launch = 0, i, rc = 0;
+    int shot_w = KIT_W, shot_h = KIT_H, demo = 0, launch = 0, fullscreen = 0, i, rc = 0;
     int held_x = 0, held_y = 0, pad = 0, selftest = 0, uitest = 0, want_console = 0, win_w = KIT_W, win_h = KIT_H;
 
     for (i = 1; i < argc; i++) {
@@ -202,6 +202,8 @@ int main(int argc, char **argv)
             update_arg = argv[++i];
         else if (!strcmp(argv[i], "--update-live")) /* one real check, by hand only (the gate never uses it) */
             update_arg = "";
+        else if (!strcmp(argv[i], "--fullscreen"))
+            fullscreen = 1;
         else if (!strcmp(argv[i], "--rom") && i + 1 < argc)
             rom_arg = argv[++i];
         else if (!strcmp(argv[i], "--config-dir") && i + 1 < argc)
@@ -301,7 +303,10 @@ int main(int argc, char **argv)
         win_h = (int)(KIT_H * f);
     }
     if (!SDL_CreateWindowAndRenderer("Pond to Pavement", win_w, win_h,
-                                     SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (shot || uitest ? SDL_WINDOW_HIDDEN : 0), &win, &r)) {
+                                     SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
+                                         (fullscreen && !shot && !uitest ? SDL_WINDOW_FULLSCREEN : 0) |
+                                         (shot || uitest ? SDL_WINDOW_HIDDEN : 0),
+                                     &win, &r)) {
         SDL_Log("window: %s", SDL_GetError());
         SDL_Quit();
         return 1;
@@ -329,6 +334,13 @@ int main(int argc, char **argv)
             printf("wrote %s\n", shot_out);
     } else {
         SDL_SetRenderLogicalPresentation(r, KIT_W, KIT_H, SDL_LOGICAL_PRESENTATION_LETTERBOX);
+        if (rom_arg && rom_arg[0] && !demo && (strcmp(a->cfg.rom, rom_arg) != 0 || !app_ready(a))) {
+            app_set_rom(a, rom_arg);
+            if (a->worker) {
+                SDL_WaitThread(a->worker, NULL);
+                a->worker = NULL;
+            }
+        }
         if (!app_ready(a)) {
             a->screen = SCR_FIRST_RUN;
             if (a->cfg.rom[0])
