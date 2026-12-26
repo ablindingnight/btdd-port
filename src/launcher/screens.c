@@ -1955,7 +1955,17 @@ void screens_draw(App *a, UiIn *in)
         if ((U.scr == SCR_HOME || U.scr == SCR_FIRST_RUN) && in->nav_x)
             step = in->nav_x;
         if (step) {
-            *f = ((*f + step) % n + n) % n;
+            if (U.scr == SCR_FIRST_RUN) {
+                /* Clamp on first-run (2-item vertical stack: Down/Right -> Look For It, Up/Left -> Drop Box) */
+                int nf = *f + (step > 0 ? 1 : -1);
+                if (nf < 0)
+                    nf = 0;
+                if (nf >= n)
+                    nf = n - 1;
+                *f = nf;
+            } else {
+                *f = ((*f + step) % n + n) % n;
+            }
             if (U.scr == SCR_HOME || U.scr == SCR_FIRST_RUN)
                 in->nav_x = 0; /* home/first-run: left/right also move focus */
         }

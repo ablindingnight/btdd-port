@@ -149,6 +149,40 @@ static int ui_test(App *a)
         screens_draw(a, &in);
     }
     f += check("controller check: Esc goes back", (int)a->screen, (int)SCR_SIMPLE);
+    /* first-run (no ROM): Down/Right move focus from DROP YOUR ROM HERE (0) to LOOK FOR IT FOR ME (1) */
+    a->demo = 0;
+    a->rom_ok = 0;
+    a->first_run_done = 0;
+    a->cfg.rom[0] = 0;
+    a->screen = SCR_FIRST_RUN;
+    a->focus[SCR_FIRST_RUN] = 0;
+    ui_frame(a, -1, -1, 0, 0, 0);
+    {
+        UiIn in;
+        memset(&in, 0, sizeof in);
+        in.mx = in.my = -1;
+        in.nav_y = 1;
+        screens_draw(a, &in);
+    }
+    f += check("first-run: Down moves to Look For It", a->focus[SCR_FIRST_RUN], 1);
+    {
+        UiIn in;
+        memset(&in, 0, sizeof in);
+        in.mx = in.my = -1;
+        in.nav_y = 1;
+        screens_draw(a, &in);
+    }
+    f += check("first-run: second Down stays on Look For It", a->focus[SCR_FIRST_RUN], 1);
+    {
+        UiIn in;
+        memset(&in, 0, sizeof in);
+        in.mx = in.my = -1;
+        in.nav_y = -1;
+        screens_draw(a, &in);
+    }
+    f += check("first-run: Up returns to Drop ROM", a->focus[SCR_FIRST_RUN], 0);
+    ui_frame(a, -1, -1, 0, 1, 0);
+    f += check("first-run: Right moves to Look For It", a->focus[SCR_FIRST_RUN], 1);
     printf("%s\n", f ? "FAIL" : "PASS");
     return f ? 1 : 0;
 }
@@ -312,6 +346,8 @@ int main(int argc, char **argv)
         return 1;
     }
     SDL_SetWindowMinimumSize(win, 640, 360);
+    if (!shot && !uitest)
+        SDL_RaiseWindow(win);
     video_set_icon(win);
     SDL_SetRenderVSync(r, 1);
     screens_set_window(win);
@@ -365,11 +401,17 @@ int main(int argc, char **argv)
                         in.key = sc;
                     if (a->capture)
                         break;
+                    /* Ignore auto-repeat on navigation keys so 2-item screens never bounce back */
+                    if (e.key.repeat && (sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_DOWN ||
+                                         sc == SDL_SCANCODE_LEFT || sc == SDL_SCANCODE_RIGHT ||
+                                         sc == SDL_SCANCODE_TAB))
+                        break;
                     switch (sc) {
                     case SDL_SCANCODE_UP: in.nav_y = -1; break;
                     case SDL_SCANCODE_DOWN: in.nav_y = 1; break;
                     case SDL_SCANCODE_LEFT: in.nav_x = -1; break;
                     case SDL_SCANCODE_RIGHT: in.nav_x = 1; break;
+                    case SDL_SCANCODE_TAB: in.nav_y = (e.key.mod & SDL_KMOD_SHIFT) ? -1 : 1; break;
                     case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: in.accept = 1; in.enter = 1; break;
                     case SDL_SCANCODE_SPACE: if (!a->edit) in.accept = 1; break;
                     case SDL_SCANCODE_ESCAPE: in.back = 1; break;
