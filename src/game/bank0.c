@@ -1885,6 +1885,15 @@ void b0_advance_rng_state(M6 *m)
     m->a = a; m->c = c;
 }
 
+/* sub_8638 (bank 0 $8638-$8643) */
+void b0_sub_8638(M6 *m) {
+    m->x = 3;
+    m->y = 5;
+    b0_sub_ffcb(m);
+    m->a = 0xFF;
+    RAM(0x9F) = 0xFF;
+}
+
 /* sub_8681 (bank 0 $8681-$8687) */
 void b0_sub_8681(M6 *m) {
     // Prepare registers for the called routine
@@ -25271,20 +25280,8 @@ void b0_spawn_stage4_space_laser_or_spark(M6 *m)
 }
 
 /* ---- Native C hardware shell (b0_wave13_stage4.c) ---- */
-/* M15_SHELL: bank 0 GAMEPLAY $98B2 $8638 $B291 */
-/* Wave 13: Stage 4 player ship ($98B2), Bank 5 scroll-strip bridge ($8638),
- * and Stage 1/7 player attack/jump check ($B291). */
-
-/* $8638-$8643: far_call Bank 5 slot $03 (prep_nametable_scroll_strip), then $9F = $FF */
-void b0_sub_8638(M6 *m)
-{
-    far_call(m, 5, 3);
-    m->a = 0xFFu;
-    RAM(0x009Fu) = 0xFFu;
-    m->z = 0;
-    m->n = 1;
-    m15_delay_cycles(m, 80);
-}
+/* M15_SHELL: bank 0 GAMEPLAY $98B2 $B291 */
+/* Wave 13: Stage 4 player ship ($98B2) and Stage 1/7 player attack/jump check ($B291). */
 
 /* $B291-$B304: player B-button / attack / jump-kick check (Stages 1 & 7) */
 void b0_loc_b291(M6 *m)

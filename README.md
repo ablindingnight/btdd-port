@@ -33,7 +33,7 @@ Our downloads aren't code-signed yet, so Windows SmartScreen warns on first laun
 
 ## Highlights & Features
 
-- **M15 Native C11 Game Engine (`src/game/`)**: **1,096 / 1,307** routines across all 8 PRG banks compiled directly in native C (**349** live-safe, **531** gameplay-safe, **290** pure; active by default, pass `--no-m15` to compare against the reference CPU) — including Bank 0's main 15-slot entity loop (`update_all_entities`), Player 1/2 main action & Stage 4 space handlers, enemy AI, grapple/combat hit-detection & score/popup engines, Bank 2 sprite CHR staging, Dave Wise's Bank 3 music/SFX driver & track initializer, Bank 4 camera/scroll & metasprite renderer, Bank 5 floor/slope collision, nametable prep & Stage 4 asteroid collision, and Bank 6 entity/boss OAM renderer.
+- **M15 Native C11 Game Engine (`src/game/`)**: **1,096 / 1,307** routines across all 8 PRG banks compiled directly in native C (**349** live-safe, **530** gameplay-safe, **290** pure; active by default, pass `--no-m15` to compare against the reference CPU) — including Bank 0's main 15-slot entity loop (`update_all_entities`), Player 1/2 main action & Stage 4 space handlers, enemy AI, grapple/combat hit-detection & score/popup engines, Bank 2 sprite CHR staging, Dave Wise's Bank 3 music/SFX driver & track initializer, Bank 4 camera/scroll & metasprite renderer, Bank 5 floor/slope collision, nametable prep & Stage 4 asteroid collision, and Bank 6 entity/boss OAM renderer.
 - **Pure-Visual 16:9 Widescreen (`F10`, opt-in)**: Balanced centered `424×240` edge-clamped viewport with seamless margin sprites, entity shadows, and outer-edge HUD — zero RAM mutations, 100% authentic NES gameplay & RAM parity.
 - **Mesen-HD-Compatible Custom Sprite Packs**: Drop any `1x–4x` CHR-RAM pack folder (`hires.txt` + PNG sheets) into `hdpacks/` and toggle it live in **Graphics → Sprite pack**, or generate starter sheets with `btdd_shot --dump-hdpack`.
 - **Modern Display & CRT Shaders (Direct3D 12 / SDL3)**: Sharp pixels, CRT, CRT + Composite NTSC, MMPX, and xBR presets with curvature, scanlines, aperture grille mask, aspect ratio (`8:7`, `4:3`, square, stretch), and overscan crop.
@@ -105,7 +105,7 @@ Gamepads work automatically for Player 1 and Player 2 (press **Guide** or **Back
 | Metric | Current Status |
 |---|---|
 | **Companion Disassembly ([`btdd-decomp`](https://github.com/ablindingnight/btdd-decomp))** | **100.00% carved** (`262,144 / 262,144` PRG bytes, **8/8 banks complete**, `0` `.incbin`, **839** human-named labels — **5/8 banks 100% named code**, byte-identical `MATCH`) |
-| **M15 Native C11 Engine (`src/game/`)** | **1,096 / 1,307** routines lifted across all 8 banks (**349** live-safe, **531** gameplay-safe, **290** pure; **0** Bank 0/1/2/4/5/7 RAM diffs across all 59,351 frames) |
+| **M15 Native C11 Engine (`src/game/`)** | **1,096 / 1,307** routines lifted across all 8 banks (**349** live-safe, **530** gameplay-safe, **290** pure; **0** Bank 0/1/2/4/5/7 RAM diffs across all 59,351 frames) |
 | **Cross-Platform CI** | **6 / 6 passing** — Windows (MSVC + Clang), Linux (GCC + Clang), macOS (Clang), ROM-policy guard |
 | **TAS Parity Verified** | Full 1P (`83,576` frames) & 2P (`59,351` frames) FCEUX parity, `mods_test` **27/27 PASS** |
 

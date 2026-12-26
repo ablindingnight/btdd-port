@@ -1142,7 +1142,7 @@ const M15RoutInfo m15_routs[] = {
     { 0, 0x85CFu, 0x8608u, 0x00u, 90, "start_main_loop", NULL },
     { 0, 0x8609u, 0x8623u, 0x33u, 163, "stir_random_seed", b0_stir_random_seed },
     { 0, 0x8624u, 0x8637u, 0x33u, 35, "advance_rng_state", b0_advance_rng_state },
-    { 0, 0x8638u, 0x8643u, 0x29u, 21, "sub_8638", b0_sub_8638 },
+    { 0, 0x8638u, 0x8643u, 0x01u, 21, "sub_8638", b0_sub_8638 },
     { 0, 0x8644u, 0x8645u, 0x00u, 6, "sub_8644", NULL },
     { 0, 0x8646u, 0x8680u, 0x00u, 83, "init_hardware_and_ram", NULL },
     { 0, 0x8681u, 0x8687u, 0x01u, 7, "sub_8681", b0_sub_8681 },
