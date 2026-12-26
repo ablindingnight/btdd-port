@@ -2776,7 +2776,7 @@ void b5_sub_b4c3(M6 *m) {
         m->a = a;
         m->c = 1;
         m->z = (a == 0x50) ? 1 : 0;
-        m->n = ((a ^ 0x50) & 0x80) ? 1 : 0;
+        m->n = (((uint8_t)(a - 0x50)) & 0x80) ? 1 : 0;
         m->v = v;
         return;
     }
@@ -2813,20 +2813,33 @@ void b5_sub_b4c3(M6 *m) {
 
 /* loc_b4eb (bank 5 $B4EB-$B4FD) */
 void b5_loc_b4eb(M6 *m) {
-    if (m->x >= 2) {
+    uint8_t d = (uint8_t)(m->x - 2u);
+    m->c = (m->x >= 2u) ? 1u : 0u;
+    m->z = (d == 0u) ? 1u : 0u;
+    m->n = (d >> 7) & 1u;
+    if (m->x >= 2u) {
         b5_sub_b501(m);
         return;
     }
     b5_sub_b4c3(m);
     m->a = RAM(ent_x_hi + m->x);
-    if (m->a != 0) {
+    m->z = (m->a == 0u) ? 1u : 0u;
+    m->n = (m->a >> 7) & 1u;
+    if (m->a != 0u) {
         b5_sub_b501(m);
         return;
     }
-    m->a = 0x54;
-    if (m->a < RAM(ent_x + m->x)) {
-        b5_sub_b501(m);
-        return;
+    m->a = 0x54u;
+    {
+        uint8_t ex = RAM(ent_x + m->x);
+        uint8_t cmp = (uint8_t)(0x54u - ex);
+        m->c = (0x54u >= ex) ? 1u : 0u;
+        m->z = (cmp == 0u) ? 1u : 0u;
+        m->n = (cmp >> 7) & 1u;
+        if (!m->c) {
+            b5_sub_b501(m);
+            return;
+        }
     }
     b5_code_b4fe(m);
 }

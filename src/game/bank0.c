@@ -23961,7 +23961,7 @@ void b0_e_d290(M6 *m)
         m->y = (uint8_t)(m->y + 1u);
         m->ram[0x29] = m->y;
         m->a = hi;
-        m->c = 1;
+        m->c = 0; /* `and #$1F; asl a` always shifts bit 7 (0) into C */
         m->z = (m->y == 0);
         m->n = (m->y >> 7) & 1u;
         m6_call(m, (uint16_t)((uint16_t)lo | ((uint16_t)hi << 8)));
