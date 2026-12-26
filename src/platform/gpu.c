@@ -94,16 +94,23 @@ static void set_size(float *v, float w, float h)
 
 static SDL_GPUShader *make_shader(SDL_GPUDevice *dev, const char *name, int fragment, int samplers, int uniforms)
 {
+    SDL_GPUShaderFormat fmts = SDL_GetGPUShaderFormats(dev);
+    int use_dxbc = (fmts & SDL_GPU_SHADERFORMAT_DXBC) != 0;
+    int use_spv = !use_dxbc && (fmts & SDL_GPU_SHADERFORMAT_SPIRV) != 0;
     int i;
+    if (!use_dxbc && !use_spv) {
+        SDL_SetError("GPU device supports neither DXBC nor SPIR-V shaders");
+        return NULL;
+    }
     for (i = 0; i < GPU_SHADER_BLOB_COUNT; i++) {
         const GpuShaderBlob *b = &gpu_shader_blobs[i];
         if (b->fragment == fragment && !strcmp(b->name, name)) {
             SDL_GPUShaderCreateInfo ci;
             SDL_zero(ci);
-            ci.code = b->code;
-            ci.code_size = b->size;
+            ci.code = use_dxbc ? b->dxbc : b->spirv;
+            ci.code_size = use_dxbc ? b->dxbc_size : b->spirv_size;
             ci.entrypoint = "main";
-            ci.format = SDL_GPU_SHADERFORMAT_DXBC;
+            ci.format = use_dxbc ? SDL_GPU_SHADERFORMAT_DXBC : SDL_GPU_SHADERFORMAT_SPIRV;
             ci.stage = fragment ? SDL_GPU_SHADERSTAGE_FRAGMENT : SDL_GPU_SHADERSTAGE_VERTEX;
             ci.num_samplers = (Uint32)samplers;
             ci.num_uniform_buffers = (Uint32)uniforms;
@@ -192,9 +199,9 @@ Gpu *gpu_open(SDL_Window *win)
     int i;
     if (!g)
         return NULL;
-    g->dev = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_DXBC, false, NULL);
+    g->dev = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_DXBC | SDL_GPU_SHADERFORMAT_SPIRV, false, NULL);
     if (!g->dev) {
-        SDL_Log("gpu: no device with DXBC shaders (%s); using the SDL renderer", SDL_GetError());
+        SDL_Log("gpu: no device with DXBC or SPIR-V shaders (%s); using the SDL renderer", SDL_GetError());
         SDL_free(g);
         return NULL;
     }

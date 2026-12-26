@@ -39,11 +39,13 @@ exec /userdata/roms/ports/btdd/btdd_play \
 
 ---
 
-## Quiver Launcher & Decomp Buddy Notes
+## Quiver Launcher, Steam Deck & Decomp Buddy Notes
 
 - **Consistent Release Assets**: Every GitHub Release ships only:
   - `PondToPavement-setup-<date>.exe` (Windows installer, no admin rights required)
   - `PondToPavement-portable-<date>.zip` (Windows portable ZIP)
+  - `PondToPavement-linux-x86_64-<date>.tar.gz` (portable Linux archive — built on Ubuntu 22.04, requires only `libc.so.6` + `libm.so.6` / `GLIBC_2.34` for Steam Deck, Batocera, Ubuntu 22.04+, Bazzite, Debian 12+, Fedora, and Arch)
   - `SHA256SUMS-<date>.txt` (verified checksums)
+- **Vulkan SPIR-V GPU Shaders on Linux**: All 9 shader presets (`sharp`, `crt`, `crt-composite`, `smooth`, `smooth-crt`, `mmpx`, `xbr`, curvature, scanlines, aperture grille) run natively on Vulkan via embedded SPIR-V shaders (with automatic SDL3 2D fallback if Vulkan is unavailable).
+- **Zero Runtime Compiler / Zero Third-Party DLLs**: Legacy TinyCC (`libtcc.dll`) is retired from release packages — the M15 C11 engine is compiled directly into `btdd_play` and `PondToPavement`.
 - **ROM Policy**: All release archives are verified 100% ROM-free via `tools/release_audit.py`.
-- **Upcoming `v0.4.0` Roadmap**: Official Linux `x86_64` / `aarch64` SDL3 release archives and retirement of the legacy TinyCC (`libtcc.dll`) runtime compiler once M15 covers the final Bank 0 boot/NMI shell — further improving antivirus / VirusTotal cleanliness for community launchers.

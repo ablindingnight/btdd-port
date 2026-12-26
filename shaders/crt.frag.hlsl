@@ -67,8 +67,8 @@ float4 main(PSIn i) : SV_Target0
         c = lerp(c0, c1, dy);
 
     // aperture grille: R, G, B stripes over 3 output pixels
-    float m = fmod(floor(i.pos.x), 3.0);
-    float3 mask = float3(m == 0.0, m == 1.0, m == 2.0);
+    uint m = (uint)floor(i.pos.x) % 3u;
+    float3 mask = float3(m == 0u, m == 1u, m == 2u);
     c *= lerp(1.0.xxx, lerp(0.55.xxx, 1.25.xxx, mask), params.y);
 
     c *= params.z * inside;

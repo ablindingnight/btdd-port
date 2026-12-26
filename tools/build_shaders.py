@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Compile shaders/*.hlsl for btdd_play's GPU path and write src/platform/gpu_shaders.h.
 
-  python tools/build_shaders.py [--fxc PATH]
+  python tools/build_shaders.py [--fxc PATH] [--dxc PATH]
 
-Each *.vert.hlsl / *.frag.hlsl becomes DXBC shader model 5.1 (what SDL3's GPU API takes for D3D12) through fxc
-from the Windows SDK, embedded as a byte array. The header is committed, so building the port does not need the
-Windows SDK; run this after editing a shader. (Vulkan SPIR-V / Metal MSL are not generated yet: on those backends
-btdd_play keeps its SDL_Renderer path.)
+Each *.vert.hlsl / *.frag.hlsl is compiled twice:
+  1. DXBC shader model 5.1 (D3D12 on Windows) via fxc.exe from the Windows SDK.
+  2. Vulkan 1.0 SPIR-V (Linux / Steam Deck / Batocera / Windows Vulkan) via dxc.exe -spirv.
+Both byte arrays are embedded in src/platform/gpu_shaders.h (committed), so building the port
+never requires the Windows SDK or Vulkan SDK.
 """
 import argparse
 import glob
@@ -19,17 +20,32 @@ SRC = os.path.join(REPO, 'shaders')
 OUT = os.path.join(REPO, 'src', 'platform', 'gpu_shaders.h')
 
 
-def find_fxc():
-    roots = glob.glob(r'C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\fxc.exe')
+def find_sdk_tool(exe):
+    if exe == 'dxc.exe':
+        local = os.path.join(os.path.dirname(REPO), 'tools', 'dxc', 'bin', 'x64', 'dxc.exe')
+        if os.path.isfile(local):
+            return local
+    roots = glob.glob(r'C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\\' + exe)
     return sorted(roots)[-1] if roots else None
+
+
+def emit_array(out, ident, data):
+    out.append('static const uint8_t %s[%d] = {' % (ident, len(data)))
+    for i in range(0, len(data), 20):
+        out.append('    ' + ', '.join('0x%02X' % b for b in data[i:i + 20]) + ',')
+    out.append('};')
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--fxc', default=find_fxc())
+    ap.add_argument('--fxc', default=find_sdk_tool('fxc.exe'))
+    ap.add_argument('--dxc', default=find_sdk_tool('dxc.exe'))
     a = ap.parse_args()
     if not a.fxc or not os.path.isfile(a.fxc):
         print('fxc.exe not found (Windows SDK); pass --fxc')
+        return 2
+    if not a.dxc or not os.path.isfile(a.dxc):
+        print('dxc.exe not found (Windows SDK); pass --dxc')
         return 2
     tmp = os.path.join(REPO, 'build', 'shaders')
     os.makedirs(tmp, exist_ok=True)
@@ -39,26 +55,39 @@ def main():
     for path in sorted(glob.glob(os.path.join(SRC, '*.hlsl'))):
         base = os.path.basename(path)[:-5]  # e.g. crt.frag
         name, stage = base.rsplit('.', 1)
-        profile = 'vs_5_1' if stage == 'vert' else 'ps_5_1'
-        obj = os.path.join(tmp, base + '.dxbc')
-        r = subprocess.run([a.fxc, '/nologo', '/O3', '/T', profile, '/E', 'main', '/Fo', obj, path],
+        fxc_prof = 'vs_5_1' if stage == 'vert' else 'ps_5_1'
+        dxc_prof = 'vs_6_0' if stage == 'vert' else 'ps_6_0'
+
+        dxbc_obj = os.path.join(tmp, base + '.dxbc')
+        r = subprocess.run([a.fxc, '/nologo', '/O3', '/T', fxc_prof, '/E', 'main', '/Fo', dxbc_obj, path],
                            capture_output=True, text=True)
         if r.returncode != 0:
-            print(r.stdout + r.stderr)
+            print('fxc failed on', base, ':\n' + r.stdout + r.stderr)
             return 1
-        data = open(obj, 'rb').read()
-        ident = 'shader_%s_%s' % (name, stage)
-        out.append('static const uint8_t %s[%d] = {' % (ident, len(data)))
-        for i in range(0, len(data), 20):
-            out.append('    ' + ', '.join('0x%02X' % b for b in data[i:i + 20]) + ',')
-        out.append('};')
-        entries.append((name, stage, ident, len(data)))
-        print('%-24s %5d bytes' % (base, len(data)))
+        dxbc = open(dxbc_obj, 'rb').read()
+
+        spv_obj = os.path.join(tmp, base + '.spv')
+        r = subprocess.run([a.dxc, '-spirv', '-fspv-target-env=vulkan1.0', '-O3',
+                            '-T', dxc_prof, '-E', 'main', '-Fo', spv_obj, path],
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            print('dxc -spirv failed on', base, ':\n' + r.stdout + r.stderr)
+            return 1
+        spv = open(spv_obj, 'rb').read()
+
+        ident_dxbc = 'shader_%s_%s_dxbc' % (name, stage)
+        ident_spv = 'shader_%s_%s_spv' % (name, stage)
+        emit_array(out, ident_dxbc, dxbc)
+        emit_array(out, ident_spv, spv)
+        entries.append((name, stage, ident_dxbc, ident_spv))
+        print('%-24s dxbc=%5d B   spirv=%5d B' % (base, len(dxbc), len(spv)))
     out += ['', 'typedef struct GpuShaderBlob {', '    const char *name;', '    int fragment;',
-            '    const uint8_t *code;', '    size_t size;', '} GpuShaderBlob;', '',
+            '    const uint8_t *dxbc;', '    size_t dxbc_size;',
+            '    const uint8_t *spirv;', '    size_t spirv_size;', '} GpuShaderBlob;', '',
             'static const GpuShaderBlob gpu_shader_blobs[] = {']
-    for name, stage, ident, n in entries:
-        out.append('    {"%s", %d, %s, sizeof %s},' % (name, 1 if stage == 'frag' else 0, ident, ident))
+    for name, stage, ident_dxbc, ident_spv in entries:
+        out.append('    {"%s", %d, %s, sizeof %s, %s, sizeof %s},' %
+                   (name, 1 if stage == 'frag' else 0, ident_dxbc, ident_dxbc, ident_spv, ident_spv))
     out += ['};', '#define GPU_SHADER_BLOB_COUNT (int)(sizeof gpu_shader_blobs / sizeof gpu_shader_blobs[0])', '',
             '#endif', '']
     with open(OUT, 'w', newline='\n') as f:
