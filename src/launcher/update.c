@@ -28,6 +28,7 @@ static int str_ends(const char *s, const char *suf)
     return ns >= nf && strcmp(s + ns - nf, suf) == 0;
 }
 
+#if defined(_WIN32) || !defined(BTDD_UPDATE_NO_SDL)
 static int file_exists(const char *path)
 {
     FILE *f = path ? fopen(path, "rb") : NULL;
@@ -36,6 +37,7 @@ static int file_exists(const char *path)
     fclose(f);
     return 1;
 }
+#endif
 
 static int is_hex64(const char *s)
 {
