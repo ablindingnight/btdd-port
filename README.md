@@ -11,14 +11,16 @@ A native PC port of ***Battletoads & Double Dragon: The Ultimate Team*** (USA, N
 
 ---
 
-## Quick Start (Windows)
+## Quick Start (Windows & Linux / Handhelds)
 
 1. **Supply your own ROM** of *Battletoads & Double Dragon* (USA, NES), backed up from a cartridge you own. The launcher verifies the file automatically and tells you in plain English if it's the wrong region or a bad dump.
 2. **Download** the latest release from the [Releases](https://github.com/ablindingnight/btdd-port/releases) page:
-   - **Installer**: `PondToPavement-setup-<date>.exe` (no admin rights required)
-   - **Portable ZIP**: `PondToPavement-portable-<date>.zip` (unzip and run anywhere)
-3. **Launch `PondToPavement.exe`**, drag your `.nes` (or `.zip`) onto the window, pick it with the file picker, or use the opt-in **"Look for it for me"** scanner.
-4. Let first-run setup finish (a few seconds), then hit **PLAY!**
+   - **Windows Installer**: `PondToPavement-setup-<date>.exe` (no admin rights required)
+   - **Windows Portable ZIP**: `PondToPavement-portable-<date>.zip` (unzip and run anywhere)
+   - **Linux `x86_64` (`GLIBC_2.34`)**: `PondToPavement-linux-x86_64-<ver>.tar.gz` (Steam Deck, Batocera, Bazzite, Ubuntu 22.04+, Debian 12+)
+   - **Linux `aarch64` (`GLIBC_2.34`)**: `PondToPavement-linux-aarch64-<ver>.tar.gz` (ARM64 handhelds, Batocera ARM64, PortMaster, ROCKNIX, ArkOS, Raspberry Pi 4 & 5)
+3. **Launch `PondToPavement`** (`PondToPavement.exe` on Windows, `./PondToPavement` on Linux — or pass `--rom /path/to/rom.nes`), drag your `.nes` (or `.zip`) onto the window, pick it with the file picker, or use the opt-in **"Look for it for me"** scanner.
+4. Let first-run verification finish (under a second), then hit **PLAY!**
 
 <details>
 <summary><strong>Windows says "Windows protected your PC"?</strong></summary>
@@ -104,10 +106,10 @@ Gamepads work automatically for Player 1 and Player 2 (press **Guide** or **Back
 
 | Metric | Current Status |
 |---|---|
-| **Companion Disassembly ([`btdd-decomp`](https://github.com/ablindingnight/btdd-decomp))** | **100.00% carved** (`262,144 / 262,144` PRG bytes, **8/8 banks complete**, `0` `.incbin`, **839** human-named labels — **5/8 banks 100% named code**, byte-identical `MATCH`) |
-| **M15 Native C11 Engine (`src/game/`)** | **1,096 / 1,307** routines lifted across all 8 banks (**349** live-safe, **530** gameplay-safe, **290** pure; **0** Bank 0/1/2/4/5/7 RAM diffs across all 59,351 frames) |
-| **Cross-Platform CI** | **6 / 6 passing** — Windows (MSVC + Clang), Linux (GCC + Clang), macOS (Clang), ROM-policy guard |
-| **TAS Parity Verified** | Full 1P (`83,576` frames) & 2P (`59,351` frames) FCEUX parity, `mods_test` **27/27 PASS** |
+| **Companion Disassembly ([`btdd-decomp`](https://github.com/ablindingnight/btdd-decomp))** | **100.00% carved** (`262,144 / 262,144` PRG bytes, **8/8 banks complete**, `0` `.incbin`, **1,279 / 1,279** code routines human-named across **all 8/8 banks**, **170** verified RAM symbols, byte-identical `MATCH`) |
+| **M15 Native C11 Engine (`src/game/`)** | **1,191 / 1,307** routines (**91.1%**) compiled in native C across all 8 banks (**7/8 banks [Banks 1–7] 100% real game code**; **333** live-safe, **573** gameplay-safe, **290** pure; **0** Bank 0–7 RAM/APU diffs; M6 mean lint `10.8`) |
+| **Cross-Platform CI & Releases** | **8-job CI** — Windows (MSVC + Clang), Linux (GCC + Clang), macOS (Clang), ROM-policy guard, and native SDL3 Linux `x86_64` & `aarch64` (`GLIBC_2.34`) release packages |
+| **TAS & Hardware Verification** | Full 1P (`83,576` frames) & 2P (`59,351` frames) FCEUX parity (`0` traps), `mods_test` **27/27 PASS**, and live Batocera Linux (`x86_64`) Vulkan CRT/MMPX/16:9 verification (**59.8 FPS, 0 lag, 0 audio drops**) |
 
 ---
 
