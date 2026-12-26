@@ -1882,7 +1882,7 @@ void b0_advance_rng_state(M6 *m)
     RAM(player1_vel_y) = a;
     a ^= RAM(unknown_002d);
     RAM(rng_state) = a;
-    m->a = a; m->c = c;
+    m->a = a; m->c = c; m->z = (a == 0); m->n = (a >> 7) & 1;
 }
 
 /* sub_8638 (bank 0 $8638-$8643) */
@@ -3294,6 +3294,8 @@ void b0_update_entity_z_and_decrement_state(M6 *m) {
     // Decrement the entity's state counter
     uint8_t state = RAM(ent_state + m->x) - 1;
     RAM(ent_state + m->x) = state;
+    m->z = (state == 0);
+    m->n = (state >> 7) & 1;
 
     // If the state counter reached zero, trigger the state change routine
     if (state == 0) {
@@ -6418,11 +6420,11 @@ void b0_check_enemy_target_player_switch(M6 *m)
     b0_check_entity_x_alignment_and_set_flag(m);
     y = m->y; c = m->c;
     a = 0x01;
-    m->a = a; m->y = y; m->c = c;
+    m->a = a; m->y = y; m->c = c; m->z = 0; m->n = 0;
     return;
 L_A5EB:
     a = 0x00;
-    m->a = a; m->y = y; m->c = c;
+    m->a = a; m->y = y; m->c = c; m->z = 1; m->n = 0;
 }
 
 /* update_entity_move_dir_and_call_facing (bank 0 $A6D2-$A701) */
@@ -20516,6 +20518,8 @@ void b0_swap_entity_fields_between_players(M6 *m)
     a = RAM(ent_y + y);
     RAM(ent_y + x) = a;
     m->a = a;
+    m->z = (a == 0);
+    m->n = (a >> 7) & 1;
 }
 
 /* sub_efd2 (bank 0 $EFD2-$EFD4) */

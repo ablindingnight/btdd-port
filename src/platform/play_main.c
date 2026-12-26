@@ -2819,6 +2819,39 @@ int main(int argc, char **argv)
             }
             nes_run_frame(&nes);
             frame++;
+            if (!movie.frames && !states_test && !vjoy) {
+                static int stall_cam = -1, stall_lvl = -1, stall_frames = 0;
+                int cur_cam = ((int)nes.ram[0x8E] << 8) | nes.ram[0x8D];
+                int cur_lvl = nes.ram[0x10];
+                if (cur_lvl != 0 && nes.ram[0xA9] == 0x1Eu && cur_cam == stall_cam && cur_lvl == stall_lvl) {
+                    stall_frames++;
+                    if (stall_frames == 900 || stall_frames == 3600) {
+                        int p0x = ((int)nes.ram[0x03EF] << 8) | nes.ram[0x03FE];
+                        char ebuf[512];
+                        int pos = 0;
+                        ebuf[0] = '\0';
+                        for (int s = 2; s < 15 && pos < (int)sizeof(ebuf) - 64; s++) {
+                            uint8_t et = nes.ram[0x03C2 + s];
+                            if (!et)
+                                continue;
+                            int ex = ((int)nes.ram[0x03EF + s] << 8) | nes.ram[0x03FE + s];
+                            int nw = snprintf(ebuf + pos, sizeof(ebuf) - (size_t)pos,
+                                              " s%d(t=%02X dx=%d 4a3=%02X 4b2=%02X 548=%02X 575=%02X spd=%02X)",
+                                              s, (unsigned)et, ex - cur_cam, (unsigned)nes.ram[0x04A3 + s],
+                                              (unsigned)nes.ram[0x04B2 + s], (unsigned)nes.ram[0x0548 + s],
+                                              (unsigned)nes.ram[0x0575 + s], (unsigned)nes.ram[0x0566 + s]);
+                            if (nw > 0)
+                                pos += nw;
+                        }
+                        SDL_Log("diag: scroll-lock stall %ds | lvl=%02X cam=%d p1x=%d a9=%02X |%s",
+                                stall_frames / 60, cur_lvl, cur_cam, p0x, (unsigned)nes.ram[0xA9], ebuf);
+                    }
+                } else {
+                    stall_cam = cur_cam;
+                    stall_lvl = cur_lvl;
+                    stall_frames = 0;
+                }
+            }
             if (vjoy) {
                 int k;
                 for (k = 0; k < SELFTEST_STEPS; k++)
