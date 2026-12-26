@@ -1342,12 +1342,16 @@ void b4_clamp_stage1_ship_camera_x(M6 *m) {
     uint8_t cmp_val = bus_read(m, 0xB880 + y);
     
     if (a < cmp_val) {
+        a = cmp_val;
         RAM(0xA7) = cmp_val;
     }
     
     y = RAM(0xA7);
     if (y == 0) {
+        m->a = a;
         m->y = y;
+        m->z = 1;
+        m->n = 0;
         return;
     }
 
@@ -1358,17 +1362,29 @@ void b4_clamp_stage1_ship_camera_x(M6 *m) {
 
     // 16-bit subtraction: (hi << 8 | lo) - (b2 << 8 | b1)
     // Returns early if the camera X is less than the ROM value (borrow out)
-    uint16_t val = (uint16_t)hi << 8 | lo;
-    uint16_t rom_val = (uint16_t)b2 << 8 | b1;
-    if (val < rom_val) {
+    unsigned sub_lo = (unsigned)lo - b1;
+    uint8_t c_lo = (sub_lo < 0x100u) ? 1u : 0u;
+    unsigned sub_hi = (unsigned)hi - b2 - (unsigned)(1u - c_lo);
+    uint8_t c_hi = (sub_hi < 0x100u) ? 1u : 0u;
+    uint8_t res_hi = (uint8_t)sub_hi;
+    if (!c_hi) {
+        m->a = res_hi;
         m->y = y;
+        m->c = 0;
+        m->z = (res_hi == 0);
+        m->n = (res_hi >> 7) & 1u;
         return;
     }
 
-    RAM(pointer_pair_a7_hi) = bus_read(m, 0xB891 + y);
+    uint8_t v = bus_read(m, 0xB891 + y);
+    RAM(pointer_pair_a7_hi) = v;
     y += 3;
     RAM(0xA7) = y;
+    m->a = v;
     m->y = y;
+    m->c = 1;
+    m->z = (y == 0);
+    m->n = (y >> 7) & 1u;
 }
 
 /* sub_b8d1 (bank 4 $B8D1-$B8F8) */

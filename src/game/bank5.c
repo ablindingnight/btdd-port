@@ -1361,15 +1361,18 @@ void b5_unknown_a35e(M6 *m) {
     c = (sum >> 8) & 1;
     a = sum & 0xFF;
 
-    // Shift A right by 3, carry gets lower 3 bits
-    c = a & 7;
+    // Shift A right by 3, carry gets bit 2 (last bit shifted out)
+    c = (a >> 2) & 1;
     a >>= 3;
 
     // OR with $A1
     a |= RAM(0xA1);
 
     m->a = a;
+    m->x = 0x08;
     m->c = c;
+    m->z = (a == 0);
+    m->n = (a >> 7) & 1;
 }
 
 /* load_entity_xy_from_stage_table (bank 5 $A3F0-$A451) */

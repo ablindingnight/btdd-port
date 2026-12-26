@@ -522,6 +522,9 @@ void b6_loc_80ce(M6 *m) {
 void b6_update_entity_sprite_buffer_and_decrement_timer(M6 *m) {
     uint8_t count = RAM(ent_field_94) & 0x0F;
     if (count == 0) {
+        m->a = 0;
+        m->z = 1;
+        m->n = 0;
 #ifdef BTDD_M15_API_H
         m15_delay_cycles(m, 13);
 #endif

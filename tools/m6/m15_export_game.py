@@ -392,7 +392,9 @@ extern const int m15_extra_hook_count;
                 is_b3_music = (bank == 3 and r['start'] in (0x8006, 0x8CC8, 0x8CFB, 0x8D58, 0x8DBB, 0x8DDF, 0x8DE4, 0x8EC8, 0x8F55))
                 is_nt_prep = (bank == 5 and r['start'] == 0x9F08)
                 is_b5_floor = (bank == 5 and r['start'] in (0xB501, 0xB5EC, 0xB66E))
-                is_b6_oam = (bank == 6 and r['start'] in (0x80D9, 0x809D, 0x85D8, 0x8897, 0x889A, 0x894D))
+                # Only $80D9 (render_all_entities_oam) is a JSR-callable entry; $809D/$85D8/$8897/$889A/$894D
+                # are internal JMP targets inside the OAM loop and must never be hooked via on_m15_hook!
+                is_b6_oam = (bank == 6 and r['start'] == 0x80D9)
                 live_safe[key] = is_sfx_q
                 gameplay_safe[key] = is_sfx_q or (sflag == 'GAMEPLAY') or is_b3_music or is_nt_prep or is_b5_floor or is_b6_oam
                 live_deps[key] = []
@@ -406,7 +408,13 @@ extern const int m15_extra_hook_count;
                 has_var_loop = (not is_fixed_loop) and bool(re.search(r'\b(while|for|do)\b', txt_code))
                 has_exact_delay = 'm15_delay_cycles(' in txt_code
                 is_pure_delay = has_var_loop and ('RAM(' not in txt_code and 'bus_write(' not in txt_code and 'm->ram[' not in txt_code)
-                is_delay_loop = is_pure_delay or (bank == 0 and r['start'] == 0xFFEB) or (bank == 6 and r['start'] == 0x9A54)
+                # Bank 3 stream opcode handlers ($909A..$93D2) are JMP ($0040) targets inside $8CC8, not JSR routines
+                # (except helper subroutines $910F, $9217, $925B which are JSR'd). Never hook JMP targets via on_m15_hook.
+                is_b3_jmp_op = (bank == 3 and 0x909A <= r['start'] <= 0x93D2 and r['start'] not in (0x910F, 0x9217, 0x925B))
+                # Bank 6 $80AD..$80CE, $869D, $87E3 are internal JMP targets of render_all_entities_oam ($80D9 -> $811B),
+                # never standalone JSR/RTS routines; $FD45 uses RNG timing across VBlank.
+                is_b6_internal_jmp = (bank == 6 and (0x80AD <= r['start'] <= 0x80CE or r['start'] in (0x869D, 0x87E3, 0xFD45)))
+                is_delay_loop = is_pure_delay or is_b3_jmp_op or is_b6_internal_jmp or (bank == 0 and r['start'] == 0xFFEB) or (bank == 6 and r['start'] == 0x9A54)
                 # Check if any jump_to/m6_call targets something OTHER than a 1-byte RTS (0x60) or a compiled C routine/helper
                 has_non_rts_jt = False
                 deps = []

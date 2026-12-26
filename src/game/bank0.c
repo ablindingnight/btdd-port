@@ -20366,17 +20366,22 @@ void b0_update_entity_move_dir_and_flags_from_joystick(M6 *m) {
     uint8_t joy_val = RAM((joy_held + m->x) & 0xFF);
 
     // If neither A nor B buttons are pressed, exit early
-    if ((joy_val & 0x03) == 0) {
+    uint8_t masked = joy_val & 0x03;
+    if (masked == 0) {
+        m->a = 0;
+        m->z = 1;
+        m->n = 0;
         return;
     }
 
     // B button pressed -> set high bit; otherwise clear it
-    uint8_t dir_bit = (joy_val & 0x02) ? 0x80 : 0;
+    uint8_t dir_bit = (masked & 0x02) ? 0x80 : 0;
 
     // Store direction indicator in entity move direction
     RAM(ent_move_dir + m->x) = dir_bit;
 
     // Shift right to prepare the flag for entity status (becomes 0x40 or 0)
+    m->c = dir_bit & 1;
     dir_bit >>= 1;
 
     // Save shifted value to zero-page temporary
@@ -20386,6 +20391,9 @@ void b0_update_entity_move_dir_and_flags_from_joystick(M6 *m) {
     uint8_t flags = RAM(ent_flags_4a3 + m->x);
     flags = (flags & 0xBF) | dir_bit;
     RAM(ent_flags_4a3 + m->x) = flags;
+    m->a = flags;
+    m->z = (flags == 0);
+    m->n = (flags >> 7) & 1;
 }
 
 /* update_stage3_shaft_boss_and_hazard_flags (bank 0 $EF2E-$EF49) */
@@ -24303,7 +24311,7 @@ static int b0_a492_core(M6 *m)
             c = (a >= 0x20u) ? 1u : 0u;
             if (!c) {
                 a = RAM(ent_move_dir + x) ^ RAM(ent_pos_x + x);
-                if ((a & 0x80u) == 0) {
+                if ((a & 0x80u) != 0) {
                     if ((RAM(ent_flags_4a3 + x) & 0x10u) != 0) {
                         /* @LA550 */
                         m->x = x; m->c = c;

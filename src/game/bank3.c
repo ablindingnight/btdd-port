@@ -2295,8 +2295,12 @@ static inline uint8_t read_slide_925b(M6 *m, uint8_t x, uint8_t *py)
 static int exec_stream_opcode(M6 *m, uint8_t x, uint8_t op, uint8_t *py, int *ops_done)
 {
     uint8_t y = *py;
-    uint16_t tgt = (uint16_t)m15_rom_read(m, 3, (uint16_t)(0x8FF2u + (op << 1))) |
-                   ((uint16_t)m15_rom_read(m, 3, (uint16_t)(0x8FF3u + (op << 1))) << 8);
+    uint8_t lo = m15_rom_read(m, 3, (uint16_t)(0x8FF2u + (op << 1)));
+    uint8_t hi = m15_rom_read(m, 3, (uint16_t)(0x8FF3u + (op << 1)));
+    uint16_t tgt = (uint16_t)lo | ((uint16_t)hi << 8);
+    m->ram[0x3F] = x;
+    m->ram[0x40] = lo;
+    m->ram[0x41] = hi;
     (*ops_done)++;
 
     switch (tgt) {
