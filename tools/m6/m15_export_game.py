@@ -331,6 +331,7 @@ extern const int m15_extra_hook_count;
         ram_lines.append('#define %-40s 0x%04Xu' % (nm, addr))
     ram_lines += ['', '#endif', '']
     write_if_changed(os.path.join(out_dir, 'm15_ram.h'), '\n'.join(ram_lines))
+    addr_to_ram_name = {addr: nm for nm, addr in ram_defs if addr < 0x0800}
 
     # Pre-pass: compute transitive LIVE_SAFE across all 8 banks so on_m15_hook never enters a C routine
     # that could spin inside cpu_call() waiting for a PPU scanline/VBlank/NMI.
@@ -669,6 +670,14 @@ extern const int m15_extra_hook_count;
                 for cn in sorted(callees_used, key=len, reverse=True):
                     if cn in called_syms:
                         clean = re.sub(r'\b%s(?=\s*\(\s*m\s*\))' % re.escape(cn), 'b%d_%s' % (bank, cn), clean)
+                # Normalize raw hex RAM(0xXXXXu) references to symbolic names from m15_ram.h
+                def _repl_ram_hex(m_rh):
+                    ra = int(m_rh.group(1), 16)
+                    rnm = addr_to_ram_name.get(ra)
+                    if rnm and rnm not in decls:
+                        return 'RAM(%s' % rnm
+                    return m_rh.group(0)
+                clean = re.sub(r'\bRAM\(0x([0-9a-fA-F]{1,4})u?\b', _repl_ram_hex, clean)
                 # Check for any local variable colliding with a RAM macro name
                 colliding = sorted(decls & ram_syms)
                 rout_bodies.append((r, sym, rname, clean, colliding))
@@ -807,6 +816,9 @@ extern const int m15_extra_hook_count;
             sbody = re.sub(r'^\s*#include\s+"m6_api\.h"\s*$', '', stxt, flags=re.M)
             sbody = re.sub(r'^\s*extern\s+(?:uint8_t|void)\s+m15_(?:get_s|rom_read|delay_cycles)\b[^;]*;\s*$', '', sbody, flags=re.M)
             sbody = re.sub(r'^\s*extern\s+void\s+b%d_[A-Za-z_]\w*\s*\([^)]*\);\s*$' % bank, '', sbody, flags=re.M)
+            sbody = re.sub(r'\bRAM\(0x([0-9a-fA-F]{1,4})u?\b',
+                           lambda m_rh: ('RAM(%s' % addr_to_ram_name[int(m_rh.group(1), 16)])
+                           if int(m_rh.group(1), 16) in addr_to_ram_name else m_rh.group(0), sbody)
             blines.append('/* ---- Native C hardware shell (%s) ---- */' % os.path.basename(sp))
             blines.append(sbody.strip())
             blines.append('')

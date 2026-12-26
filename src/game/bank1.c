@@ -656,7 +656,7 @@ void b1_update_boss_shake_and_palette_fade_b1(M6 *m) {
 
 void b1_upload_inverted_chr_tiles_817e(M6 *m)
 {
-    uint16_t base = (uint16_t)RAM(0x06u) | ((uint16_t)RAM(0x07u) << 8);
+    uint16_t base = (uint16_t)RAM(ptr_06) | ((uint16_t)RAM(ptr_06_hi) << 8);
     uint8_t x = m->x, y = m->y, a = m->a;
     int iters = 0;
     do {
@@ -673,42 +673,42 @@ void b1_upload_inverted_chr_tiles_817e(M6 *m)
 void b1_init_stage_entry_camera_and_players_b1(M6 *m)
 {
     uint8_t a, x, y;
-    RAM(0x0449u) = RAM(0x000Du);
-    RAM(0x000Du) = 0xFEu;
-    RAM(0x00C2u) = 0x00u;
+    RAM(unknown_0449) = RAM(level_id);
+    RAM(level_id) = 0xFEu;
+    RAM(unknown_00c2) = 0x00u;
     bus_write(m, 0x2001u, 0x00u);
 
-    y = RAM(0x00DDu);
-    RAM(0x0093u) = (uint8_t)(m15_rom_read(m, 1u, (uint16_t)(0xF697u + y)) & 0x7Fu);
+    y = RAM(unknown_00dd);
+    RAM(tmp_93) = (uint8_t)(m15_rom_read(m, 1u, (uint16_t)(0xF697u + y)) & 0x7Fu);
     far_call(m, 0x16u, 0x18u);
 
-    y = RAM(0x00DDu);
-    RAM(0x008Eu) = m15_rom_read(m, 1u, (uint16_t)(0xF68Cu + y));
-    RAM(0x008Du) = m15_rom_read(m, 1u, (uint16_t)(0xF68Du + y));
-    RAM(0x0090u) = m15_rom_read(m, 1u, (uint16_t)(0xF695u + y));
-    RAM(0x008Fu) = m15_rom_read(m, 1u, (uint16_t)(0xF696u + y));
+    y = RAM(unknown_00dd);
+    RAM(unknown_008e) = m15_rom_read(m, 1u, (uint16_t)(0xF68Cu + y));
+    RAM(tmp_8d) = m15_rom_read(m, 1u, (uint16_t)(0xF68Du + y));
+    RAM(ent_field_0090) = m15_rom_read(m, 1u, (uint16_t)(0xF695u + y));
+    RAM(unknown_008f) = m15_rom_read(m, 1u, (uint16_t)(0xF696u + y));
 
     for (x = 1u;; x--) {
-        RAM(0x03D1u + x) = 0x00u;
-        RAM(0x03EFu + x) = m15_rom_read(m, 1u, (uint16_t)(0xF68Eu + y));
-        RAM(0x03FEu + x) = m15_rom_read(m, 1u, (uint16_t)(0xF68Fu + y));
-        RAM(0x042Bu + x) = m15_rom_read(m, 1u, (uint16_t)(0xF690u + y));
-        RAM(0x043Au + x) = m15_rom_read(m, 1u, (uint16_t)(0xF691u + y));
+        RAM(unknown_03d1 + x) = 0x00u;
+        RAM(ent_x_hi + x) = m15_rom_read(m, 1u, (uint16_t)(0xF68Eu + y));
+        RAM(ent_x + x) = m15_rom_read(m, 1u, (uint16_t)(0xF68Fu + y));
+        RAM(ent_z_hi + x) = m15_rom_read(m, 1u, (uint16_t)(0xF690u + y));
+        RAM(ent_z + x) = m15_rom_read(m, 1u, (uint16_t)(0xF691u + y));
         a = m15_rom_read(m, 1u, (uint16_t)(0xF692u + y));
         if ((a & 0x80u) == 0) {
-            RAM(0x040Du + x) = a;
-            RAM(0x041Cu + x) = m15_rom_read(m, 1u, (uint16_t)(0xF693u + y));
-            RAM(0x0458u + x) = 0x00u;
+            RAM(ent_y_hi + x) = a;
+            RAM(ent_y + x) = m15_rom_read(m, 1u, (uint16_t)(0xF693u + y));
+            RAM(ent_y_frac + x) = 0x00u;
         }
-        RAM(0x0584u + x) = m15_rom_read(m, 1u, (uint16_t)(0xF694u + y));
-        RAM(0x0557u + x) = (uint8_t)(m15_rom_read(m, 1u, (uint16_t)(0xF697u + y)) & 0x80u);
-        RAM(0x04A3u + x) = (uint8_t)((RAM(0x04A3u + x) & 0xDFu) | m15_rom_read(m, 1u, (uint16_t)(0xF699u + y)));
+        RAM(tmp_84 + x) = m15_rom_read(m, 1u, (uint16_t)(0xF694u + y));
+        RAM(ent_move_dir + x) = (uint8_t)(m15_rom_read(m, 1u, (uint16_t)(0xF697u + y)) & 0x80u);
+        RAM(ent_flags_4a3 + x) = (uint8_t)((RAM(ent_flags_4a3 + x) & 0xDFu) | m15_rom_read(m, 1u, (uint16_t)(0xF699u + y)));
         if (x == 0)
             break;
     }
     a = m15_rom_read(m, 1u, (uint16_t)(0xF698u + y));
-    RAM(0x001Bu) = a;
-    RAM(0x0034u) = 0x00u;
+    RAM(zp_temp_1b) = a;
+    RAM(tmp_34) = 0x00u;
     m->a = a; m->x = 0x00u; m->y = y; m->z = 1; m->n = 0;
     m15_delay_cycles(m, 220);
 }

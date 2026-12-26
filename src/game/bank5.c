@@ -366,9 +366,9 @@ void b5_update_stage4_background_data(M6 *m) {
     m->y = 0;
     m->x = 0;
     do {
-        m->a = RAM(0x0600 + m->y);
+        m->a = RAM(ent_state_index + m->y);
         bus_write(m, 0x2006, m->a);
-        m->a = RAM(0x0601 + m->y);
+        m->a = RAM(ent_0601 + m->y);
         bus_write(m, 0x2006, m->a);
         bus_write(m, 0x2007, m->x);
         m->y += 2;
@@ -711,7 +711,7 @@ void b5_load_stage4_entity_state(M6 *m) {
         a = bus_read(m, 0x846B + y);
         RAM(ent_state_index + x) = a;
         a = bus_read(m, 0x846C + y);
-        RAM(0x0601 + x) = a;
+        RAM(ent_0601 + x) = a;
         y += 3;
         if (y == 0) break;
     }
@@ -1084,18 +1084,18 @@ void b5_check_scroll_strip_attr_bounds(M6 *m) {
 
 /* loc_a21e (bank 5 $A21E-$A26F) */
 void b5_merge_scroll_strip_attr_nibbles(M6 *m) {
-    uint16_t ptr21 = (RAM(0x22) << 8) | RAM(0x21);
-    uint8_t ptr26_val = RAM(0x26);
+    uint16_t ptr21 = (RAM(ptr_21_hi) << 8) | RAM(ptr_21);
+    uint8_t ptr26_val = RAM(ptr_26);
     uint8_t val;
     int next_block = 0; // 0: LA21E, 1: LA24F, 2: LA236
 
     while (1) {
         if (next_block == 0) {
             // @LA21E
-            val = RAM(0x0120 + m->x);
+            val = RAM(unknown_0120 + m->x);
             val &= ptr26_val;
             val |= bus_read(m, ptr21 + m->y);
-            RAM(0x0120 + m->x) = val;
+            RAM(unknown_0120 + m->x) = val;
             m->a = val;
 
             m->y--;
@@ -1110,14 +1110,14 @@ void b5_merge_scroll_strip_attr_nibbles(M6 *m) {
             // @LA24F
             val = ptr26_val;
             val |= 0xF0;
-            val &= RAM(0x0120 + m->x);
-            RAM(0x0120 + m->x) = val;
+            val &= RAM(unknown_0120 + m->x);
+            RAM(unknown_0120 + m->x) = val;
             m->a = val;
 
             val = bus_read(m, ptr21 + m->y);
             val >>= 4;
-            val |= RAM(0x0120 + m->x);
-            RAM(0x0120 + m->x) = val;
+            val |= RAM(unknown_0120 + m->x);
+            RAM(unknown_0120 + m->x) = val;
             m->a = val;
 
             uint8_t carry = (m->x >= 8) ? 1 : 0;
@@ -1129,14 +1129,14 @@ void b5_merge_scroll_strip_attr_nibbles(M6 *m) {
             // @LA236
             val = ptr26_val;
             val |= 0x0F;
-            val &= RAM(0x0120 + m->x);
-            RAM(0x0120 + m->x) = val;
+            val &= RAM(unknown_0120 + m->x);
+            RAM(unknown_0120 + m->x) = val;
             m->a = val;
 
             val = bus_read(m, ptr21 + m->y);
             val <<= 4;
-            val |= RAM(0x0120 + m->x);
-            RAM(0x0120 + m->x) = val;
+            val |= RAM(unknown_0120 + m->x);
+            RAM(unknown_0120 + m->x) = val;
             m->a = val;
 
             m->y--;
@@ -1231,9 +1231,9 @@ L_A2C8:
 void b5_update_stage3_shaft_entity_z_threshold(M6 *m) {
     if (m->n) goto LA2E9;
     
-    m->a = RAM(0x26);
+    m->a = RAM(ptr_26);
     m->a ^= 0xFF;
-    RAM(0x26) = m->a;
+    RAM(ptr_26) = m->a;
     
 LA2E9:
     m->a = RAM(0x9F);
@@ -1242,7 +1242,7 @@ LA2E9:
     m->a &= 0x38;
     RAM(0x9F) = m->a;
     
-    m->a = RAM(0x9E);
+    m->a = RAM(unknown_009e);
     m->a >>= 1;
     m->a >>= 1;
     
@@ -1258,7 +1258,7 @@ LA2E9:
     m->a |= RAM(0x9F);
     m->x = m->a;
     m->a &= 0x38;
-    RAM(0x29) = m->a;
+    RAM(tmp_29) = m->a;
     m->y = 8;
 }
 
@@ -1432,7 +1432,7 @@ void b5_calc_wrapped_nametable_tile_addr(M6 *m) {
 
     // Mask A to upper 3 bits, store to $A1
     a &= 0xE0;
-    RAM(0xA1) = a;
+    RAM(ptr_a0_hi) = a;
 
     // Load ptr_1f, add 0x08 and carry
     a = RAM(ptr_1f);
@@ -1445,7 +1445,7 @@ void b5_calc_wrapped_nametable_tile_addr(M6 *m) {
     a >>= 3;
 
     // OR with $A1
-    a |= RAM(0xA1);
+    a |= RAM(ptr_a0_hi);
 
     m->a = a;
     m->x = 0x08;
@@ -2207,7 +2207,7 @@ void b5_land_entity_on_stage_metatile_floor(M6 *m)
     }
     a = 0x00;
     RAM(ent_height + x) = a;
-    RAM(0x0467 + x) = a;
+    RAM(ent_field_467 + x) = a;
     if (x < 0x02) {
         a = RAM(ent_flags_4b2 + x);
         a &= 0xEF;
@@ -4546,7 +4546,7 @@ L_821C:
 void b5_e_ba99(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c;
-    if (RAM(0x05C1u + x) != 0) {
+    if (RAM(ent_hit_state + x) != 0) {
         unsigned s = 0x08u + (unsigned)RAM(ent_move_dir + x);
         c = (s > 0xFFu) ? 1u : 0u;
         a = (uint8_t)s;
@@ -4554,17 +4554,17 @@ void b5_e_ba99(M6 *m)
         m->a = a; m->x = x; m->y = y; m->c = c; m->z = (a == 0); m->n = (a >> 7) & 1u;
         return;
     }
-    if (RAM(0x00C7u) == 0xFFu) {
+    if (RAM(tmp_c7) == 0xFFu) {
         m->a = 0xFFu; m->x = x; m->y = y; m->c = 1u; m->z = 1u; m->n = 0u;
         return;
     }
     {
-        unsigned sx = (unsigned)RAM(ent_x + x) + (unsigned)RAM(0x008Du);
+        unsigned sx = (unsigned)RAM(ent_x + x) + (unsigned)RAM(tmp_8d);
         c = (sx > 0xFFu) ? 1u : 0u;
         a = (uint8_t)sx;
         RAM(zp_temp_1b) = a;
         RAM(ptr_21) = a;
-        unsigned hi = (unsigned)RAM(0x008Eu) + c;
+        unsigned hi = (unsigned)RAM(unknown_008e) + c;
         c = (hi > 0xFFu) ? 1u : 0u;
         a = (uint8_t)hi;
         for (int i = 0; i < 3; i++) {
@@ -4584,10 +4584,10 @@ void b5_e_ba99(M6 *m)
     }
     {
         unsigned sy1 = (unsigned)RAM(ent_y + x) + 0x08u + c;
-        unsigned sy2 = (sy1 & 0xFFu) + (unsigned)RAM(0x008Fu);
+        unsigned sy2 = (sy1 & 0xFFu) + (unsigned)RAM(unknown_008f);
         c = (sy2 > 0xFFu) ? 1u : 0u;
         RAM(tmp_1c) = (uint8_t)sy2;
-        unsigned yhi = (unsigned)RAM(0x0090u) + c;
+        unsigned yhi = (unsigned)RAM(ent_field_0090) + c;
         c = (yhi > 0xFFu) ? 1u : 0u;
         a = (uint8_t)yhi;
         if (a != 0) {
@@ -4611,7 +4611,7 @@ void b5_e_ba99(M6 *m)
         y = a;
     }
     RAM(ptr_1f_hi) = 0x00u;
-    a = RAM(0x0600u + y);
+    a = RAM(ent_state_index + y);
     if (a == 0) {
         m->a = 0; m->x = x; m->y = y; m->c = c; m->z = 1; m->n = 0;
         return;
@@ -4625,7 +4625,7 @@ void b5_e_ba99(M6 *m)
             c = (hi >> 7) & 1u;
             hi = nh;
         }
-        unsigned lo = (unsigned)a + (unsigned)RAM(0x00BCu) + c;
+        unsigned lo = (unsigned)a + (unsigned)RAM(unknown_00bc) + c;
         c = (lo > 0xFFu) ? 1u : 0u;
         RAM(ptr_1f) = (uint8_t)lo;
         unsigned fhi = (unsigned)hi + (unsigned)RAM(0x00BDu) + c;
@@ -4643,14 +4643,14 @@ void b5_e_ba99(M6 *m)
             return;
         }
     }
-    RAM(0x00CDu)++;
+    RAM(unknown_00cd)++;
     RAM(tmp_1d) = 0x0Cu;
     RAM(ent_speed + x) = 0x00u;
     RAM(ent_field_5a2 + x) = 0x00u;
     RAM(tmp_1c) = 0x00u;
-    RAM(0x05B1u + x) = 0x80u;
-    RAM(0x05C1u + x) = 0x20u;
-    a = RAM(0x03E2u) ^ 0x81u;
+    RAM(ent_field_5b1 + x) = 0x80u;
+    RAM(ent_hit_state + x) = 0x20u;
+    a = RAM(unknown_03e2) ^ 0x81u;
     if (a == 0) {
         y = RAM(0x04E1u);
         if (y != 0) {
@@ -4717,7 +4717,7 @@ void b5_update_stage6_red_hall_entity_x_and_move_dir(M6 *m)
         b5_check_entity_z_threshold_and_call_handler(m);
         return;
     }
-    if (RAM(0x00C7u) != 0 && x >= 0x02u) {
+    if (RAM(tmp_c7) != 0 && x >= 0x02u) {
         if (0x20u >= RAM(ent_x + x)) {
             RAM(ent_x + x) = 0x20u;
             RAM(ent_move_dir + x) = 0x00u;
@@ -4765,48 +4765,48 @@ void b5_update_stage6_red_hall_entity_x_and_move_dir(M6 *m)
 void b5_loc_b261(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c;
-    a = RAM(0x0010u);
+    a = RAM(lives_or_score);
     if (a == 0x08u) {
         if (x >= 0x02u)
             goto done;
-        if ((RAM(0x0030u + x) & 0x04u) | RAM(0x0548u + x))
+        if ((RAM(joy_held + x) & 0x04u) | RAM(ent_field_548 + x))
             goto done;
-        if (RAM(0x0485u + x) & 0x80u)
+        if (RAM(ent_pos_x + x) & 0x80u)
             goto done;
         m->x = x; m->y = y; m->c = c;
         m6_call(m, 0xB143u);
         x = m->x; c = m->c;
         {
-            uint16_t ptr = (uint16_t)(RAM(0x0021u) | ((uint16_t)RAM(0x0022u) << 8));
+            uint16_t ptr = (uint16_t)(RAM(ptr_21) | ((uint16_t)RAM(ptr_21_hi) << 8));
             a = (ptr < 0x0800u) ? RAM(ptr) : m15_rom_read(m, 5, ptr);
             y = 0;
         }
         if (a != 0x13u && a != 0x12u)
             goto done;
-        a = RAM(0x043Au + x) & 0x18u;
+        a = RAM(ent_z + x) & 0x18u;
         if (a != 0x08u) {
             c = (a >= 0x08u) ? 1u : 0u;
             goto done;
         }
         /* $B2D2-$B2DB: lda ent_z,x; and #$E0; ora #$0C; jsr $B2F5 */
-        a = (RAM(0x043Au + x) & 0xE0u) | 0x0Cu;
+        a = (RAM(ent_z + x) & 0xE0u) | 0x0Cu;
         m->a = a; m->x = x; m->y = y; m->c = 1; m->z = (a == 0); m->n = (a >> 7) & 1u;
         m6_call(m, 0xB2F5u);
         return;
     }
     if (a != 0x02u)
         goto done;
-    if (RAM(0x04B2u + x) & 0x08u)
+    if (RAM(tmp_b2 + x) & 0x08u)
         goto done;
-    a = RAM(0x043Au + x) & 0xE0u;
+    a = RAM(ent_z + x) & 0xE0u;
     if (a != 0xA0u) {
         if (a != 0x40u)
             goto done;
-        a = RAM(0x03EFu + x);
+        a = RAM(ent_x_hi + x);
         if (a != 0x0Bu && a != 0x1Du)
             goto done;
     }
-    if (RAM(0x0485u + x) & 0x80u)
+    if (RAM(ent_pos_x + x) & 0x80u)
         goto done;
     m->x = x; m->y = y; m->c = c;
     m6_call(m, 0xB143u);
@@ -4817,8 +4817,8 @@ void b5_loc_b261(M6 *m)
     a = m15_rom_read(m, 5, (uint16_t)(0xFD8Eu + y));
     if (a != 0xBBu)
         goto done;
-    RAM(0x0485u + x) = 0xFFu;
-    RAM(0x00CDu) = 0x0Au;
+    RAM(ent_pos_x + x) = 0xFFu;
+    RAM(unknown_00cd) = 0x0Au;
     a = 0x0Au;
     c = 1;
 done:
@@ -4853,8 +4853,8 @@ void b5_sub_831e(M6 *m)
 
 void b5_loc_83ae(M6 *m)
 {
-    uint8_t v = (uint8_t)(RAM(0x0007u) + 1u);
-    RAM(0x0007u) = v;
+    uint8_t v = (uint8_t)(RAM(ptr_06_hi) + 1u);
+    RAM(ptr_06_hi) = v;
     m->z = (v == 0);
     m->n = (v >> 7) & 1u;
     b5_loc_83b0(m);
@@ -4862,9 +4862,9 @@ void b5_loc_83ae(M6 *m)
 
 void b5_sub_840e(M6 *m)
 {
-    RAM(0x0034u) = m->a;
+    RAM(tmp_34) = m->a;
     m->y = RAM(0x0086u);
-    m->x = RAM(0x0088u);
+    m->x = RAM(player_1_input);
     m->z = (m->x == 0);
     m->n = (m->x >> 7) & 1u;
 }
@@ -4888,8 +4888,8 @@ void b5_loc_b4fe(M6 *m)
 
 void b5_loc_ba8c(M6 *m)
 {
-    uint8_t v = (uint8_t)(RAM(0x001Cu) + 1u);
-    RAM(0x001Cu) = v;
+    uint8_t v = (uint8_t)(RAM(tmp_1c) + 1u);
+    RAM(tmp_1c) = v;
     m->z = (v == 0);
     m->n = (v >> 7) & 1u;
     b5_check_stage4_asteroid_wall_collision(m);
@@ -4960,23 +4960,23 @@ static void b5_tail_9e0d(M6 *m)
     /* $9E19 update_stage4_space_entity_sprite_depth */
     unsigned sum = (unsigned)a + 0x20u + c;
     c = (sum > 0xFFu) ? 1u : 0u;
-    RAM(0x05B1u + y) = (uint8_t)sum;
+    RAM(ent_field_5b1 + y) = (uint8_t)sum;
     a = RAM((uint8_t)(tmp_1d + x));
-    RAM(0x05B3u + y) = a;
+    RAM(unknown_05b3 + y) = a;
     a ^= 0x80u;
-    RAM(0x05B3u + x) = a;
+    RAM(unknown_05b3 + x) = a;
     a = RAM((uint8_t)(zp_temp_1b + x));
     c = a & 1u;
     a >>= 1;
     sum = (unsigned)a + RAM((uint8_t)(zp_temp_1b + x)) + c;
-    RAM(0x05B1u + x) = (uint8_t)sum;
-    RAM(0x0093u)--;
+    RAM(ent_field_5b1 + x) = (uint8_t)sum;
+    RAM(tmp_93)--;
     m->a = (uint8_t)sum;
     m->x = x;
     m->y = y;
     m->c = (sum > 0xFFu) ? 1u : 0u;
-    m->z = (RAM(0x0093u) == 0);
-    m->n = (RAM(0x0093u) >> 7) & 1u;
+    m->z = (RAM(tmp_93) == 0);
+    m->n = (RAM(tmp_93) >> 7) & 1u;
 }
 
 void b5_stage4_players_collide_by_joy(M6 *m)
@@ -5006,7 +5006,7 @@ void b5_loc_9d7c(M6 *m)
     unsigned sum;
     for (;;) {
         uint8_t j = RAM((uint8_t)(joy_held + x));
-        if ((j & 0x80u) == 0 && RAM(0x00DAu) == 0) {
+        if ((j & 0x80u) == 0 && RAM(unknown_00da) == 0) {
             sum = (unsigned)a - 0x30u - (unsigned)(1u - c);
             c = (sum < 0x100u) ? 1u : 0u;
             a = c ? (uint8_t)sum : 0x10u;
@@ -5051,7 +5051,7 @@ void b5_loc_9da1(M6 *m)
 {
     uint8_t a, x, y, c;
     unsigned sum;
-    if (RAM(0x00DAu) != 0) {
+    if (RAM(unknown_00da) != 0) {
         for (x = 3;; x--) {
             RAM((uint8_t)(joy_held + x)) &= 0x10u;
             if (x == 0) break;
@@ -5061,7 +5061,7 @@ void b5_loc_9da1(M6 *m)
         b5_sub_9d68(m);
     }
     x = 0x00u;
-    RAM(0x0093u) = 0x00u;
+    RAM(tmp_93) = 0x00u;
     y = 0x01u;
     m->x = x; m->y = y;
     if (RAM(game_mode) == 0x02u || RAM(ent_type) == 0 || RAM(0x03C3u) == 0) {
@@ -5086,7 +5086,7 @@ void b5_loc_9da1(M6 *m)
         m15_delay_cycles(m, 95);
         return;
     }
-    if (RAM(0x0015u) != 0x07u) {
+    if (RAM(area_id) != 0x07u) {
         b5_loc_9e06(m);
     } else {
         b5_code_9dfc(m);

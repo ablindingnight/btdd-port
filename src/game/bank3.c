@@ -524,7 +524,7 @@ void b3_sfx_op_clear_id_bit0(M6 *m) {
 /* sub_90ae (bank 3 $90AE-$90B5) */
 void b3_music_op_clear_note_len(M6 *m) {
     m->a = 0;
-    RAM(0x0351 + m->x) = m->a;
+    RAM(unknown_0351 + m->x) = m->a;
     b3_e_8d5a(m);
 }
 
@@ -686,8 +686,8 @@ void b3_load_entity_data_from_rom_table(M6 *m) {
         m->y = state_counter;
 
         RAM(ent_state_index + m->y) = RAM(ent_state_0343 + m->x);
-        RAM(ent_state_index + m->y + 1) = RAM(0x0341 + m->x);
-        RAM(ent_state_index + m->y + 2) = RAM(0x0342 + m->x);
+        RAM(ent_state_index + m->y + 1) = RAM(unknown_0341 + m->x);
+        RAM(ent_state_index + m->y + 2) = RAM(unknown_0342 + m->x);
 
         m->y = y_save;
         state_counter = RAM(ent_state_counter + m->x);
@@ -711,11 +711,11 @@ void b3_load_entity_data_from_rom_table(M6 *m) {
     uint8_t low_byte = (uint8_t)addr_sum;
     uint8_t carry = (addr_sum > 0xFF);
     m->a = low_byte;
-    RAM(0x0341 + m->x) = low_byte;
+    RAM(unknown_0341 + m->x) = low_byte;
 
     uint8_t high_byte = (uint8_t)(RAM(unknown_003e) + carry);
     m->a = high_byte;
-    RAM(0x0342 + m->x) = high_byte;
+    RAM(unknown_0342 + m->x) = high_byte;
 
     b3_sub_9180(m); return;
 }
@@ -901,7 +901,7 @@ void b3_music_read_vibrato_params(M6 *m) {
     val = bus_read(m, ptr + y);
     val -= 1;
     val ^= 0xFF;
-    RAM(0x0344 + x) = val;
+    RAM(unknown_0344 + x) = val;
 
     m->y = y;
 }
@@ -909,7 +909,7 @@ void b3_music_read_vibrato_params(M6 *m) {
 /* sub_9239 (bank 3 $9239-$9240) */
 void b3_music_op_vibrato_off(M6 *m) {
     m->a = 0;
-    RAM(0x0361 + m->x) = m->a;
+    RAM(unknown_0361 + m->x) = m->a;
     b3_e_8d5a(m);
 }
 
@@ -1011,7 +1011,7 @@ void b3_music_op_toggle_channel_mute_or_env(M6 *m) {
 
 /* loc_929f (bank 3 $929F-$92B7) */
 void b3_music_op_load_env_loop_params(M6 *m) {
-    uint16_t ptr = RAM(0x3D) | ((uint16_t)RAM(0x3E) << 8);
+    uint16_t ptr = RAM(ptr_3d) | ((uint16_t)RAM(unknown_003e) << 8);
     
     m->y++;
     m->z = (m->y == 0);
@@ -1024,18 +1024,18 @@ void b3_music_op_load_env_loop_params(M6 *m) {
     m->a = v0 ^ v1;
     m->z = (m->a == 0);
     m->n = (m->a & 0x80) != 0;
-    RAM(0x03A3 + m->x) = m->a;
+    RAM(unknown_03a3 + m->x) = m->a;
     
     uint8_t v2 = bus_read(m, (uint16_t)(ptr + m->y));
     m->a = v2 | 0x10;
     m->z = (m->a == 0);
     m->n = (m->a & 0x80) != 0;
-    RAM(0x03A4 + m->x) = m->a;
+    RAM(unknown_03a4 + m->x) = m->a;
     
     m->a = 0;
     m->z = 1;
     m->n = 0;
-    RAM(0x0393 + m->x) = m->a;
+    RAM(ent_player_active + m->x) = m->a;
     
     uint8_t v3 = bus_read(m, (uint16_t)(ptr + m->y));
     m->a = v3;
@@ -1076,7 +1076,7 @@ void b3_music_op_clear_pitch_bend(M6 *m) {
     m->n = 0;
     m->v = 0;
     m->c = 0;
-    RAM(0x0371 + m->x) = m->a;
+    RAM(unknown_0371 + m->x) = m->a;
     b3_e_8d5a(m);
 }
 
@@ -1207,7 +1207,7 @@ void b3_music_op_set_global_transpose(M6 *m)
 
 /* sub_937b (bank 3 $937B-$937F) */
 void b3_music_op_add_global_transpose(M6 *m) {
-    m->a = RAM(0x3A);
+    m->a = RAM(unknown_003a);
     m->z = (m->a == 0);
     m->n = (m->a & 0x80) != 0;
     b3_e_9372(m);
@@ -1341,7 +1341,7 @@ void b3_load_entity_z_x_from_table(M6 *m) {
 
     m->y++;
     m->a = bus_read(m, ptr + m->y);
-    RAM(0x55) = m->a;
+    RAM(unknown_0055) = m->a;
 
     m->y++;
     m->a = bus_read(m, ptr + m->y);
@@ -1394,7 +1394,7 @@ void b3_update_entity_sprite_buffer_and_decrement_y(M6 *m) {
     a = RAM(0x0724);
     if (a == 0) goto LB3CD;
 
-    x = RAM(0x06D9);
+    x = RAM(unknown_06d9);
 
     a = 0xCB;
     uint8_t cmp_val = RAM(0x0722 + x);
@@ -1406,15 +1406,15 @@ void b3_update_entity_sprite_buffer_and_decrement_y(M6 *m) {
 
 LB3CE:
     a = 0x80;
-    RAM(0x071C + x) = a;
+    RAM(ent_field_71c + x) = a;
 
     a = 0x2C;
-    RAM(0x06B1) = a;
+    RAM(oam_write_index) = a;
 
     y = 0x09;
     x = 0x28;
 
-    a = RAM(0x06C5);
+    a = RAM(unknown_06c5);
     a &= 0x0F;
     if (a == 0) goto LB3EA;
 
@@ -1437,7 +1437,7 @@ LB3EA:
             a = t;
             RAM(0x0203 + x) = a;
 
-            a = RAM(0x0200 + x);
+            a = RAM(oam_buffer + x);
             cmp_val = 0xF8;
             diff = a - cmp_val;
             c = (a >= cmp_val);
@@ -1448,7 +1448,7 @@ LB3EA:
             v = ((a ^ rom_val) & (a ^ t) & 0x80) != 0;
             c = t < a;
             a = t;
-            RAM(0x0200 + x) = a;
+            RAM(oam_buffer + x) = a;
         }
 
 LB403:
@@ -1485,7 +1485,7 @@ void b3_load_stage1_ship_entity_sprite_data(M6 *m) {
     RAM(unknown_06b8) = y;
     uint8_t x = RAM(unknown_06d5) >> 3;
     a = x | 0xE0;
-    RAM(0x06E0 + y) = a;
+    RAM(unknown_06e0 + y) = a;
     RAM(ent_field_71c + y) = a;
     RAM(unknown_06e6 + y) = 0x20;
 
@@ -2062,9 +2062,9 @@ void b3_read_3byte_stage_spawn_record(M6 *m) {
     
     RAM(0x7E) = bus_read(m, (uint16_t)(base + m->y));
     m->y++;
-    RAM(0x7F) = bus_read(m, (uint16_t)(base + m->y));
+    RAM(unknown_007f) = bus_read(m, (uint16_t)(base + m->y));
     m->y++;
-    RAM(0x80) = bus_read(m, (uint16_t)(base + m->y));
+    RAM(unknown_0080) = bus_read(m, (uint16_t)(base + m->y));
     m->y -= 2;
     
     m->a = 0;
@@ -3186,16 +3186,16 @@ void b3_queue_sfx_ch3(M6 *m) { sfx_queue_ch(m, 0x0C); }
 
 void b3_init_music_track(M6 *m)
 {
-    uint8_t song = RAM(0x0039u);
+    uint8_t song = RAM(unknown_0039);
     uint8_t y = song;
-    RAM(0x003Fu) = (uint8_t)(song << 3);
-    RAM(0x0039u) = 0x00u;
-    RAM(0x0055u) = 0x00u;
-    RAM(0x0048u) = 0x00u;
+    RAM(tmp_3f) = (uint8_t)(song << 3);
+    RAM(unknown_0039) = 0x00u;
+    RAM(unknown_0055) = 0x00u;
+    RAM(unknown_0048) = 0x00u;
 
     uint8_t tempo = m15_rom_read(m, 3, (uint16_t)(0x9D89u + y));
-    RAM(0x003Au) = (uint8_t)(tempo & 0xFEu);
-    RAM(0x003Cu) = (uint8_t)(tempo & 0x01u);
+    RAM(unknown_003a) = (uint8_t)(tempo & 0xFEu);
+    RAM(unknown_003c) = (uint8_t)(tempo & 0x01u);
 
     m->a = 0x03u;
     m->x = 0x00u;
@@ -3205,22 +3205,22 @@ void b3_init_music_track(M6 *m)
     uint8_t x = 0x00u;
     y = m->y;
     do {
-        RAM(0x0301u + x) = y;
-        y = RAM(0x003Fu);
+        RAM(unknown_0301 + x) = y;
+        y = RAM(tmp_3f);
         RAM(0x0303u + x) = m15_rom_read(m, 3, (uint16_t)(0x9DA1u + y));
         RAM(0x0304u + x) = m15_rom_read(m, 3, (uint16_t)(0x9DA2u + y));
         RAM(0x0302u + x) = 0x01u;
-        RAM(0x03A2u + x) = 0xFDu;
-        RAM(0x0351u + x) = 0x00u;
-        RAM(0x0361u + x) = 0x00u;
-        RAM(0x03A1u + x) = 0x00u;
-        RAM(0x0354u + x) = 0x00u;
-        RAM(0x0371u + x) = 0x00u;
-        RAM(0x0393u + x) = 0x00u;
-        RAM(0x03A4u + x) = 0x00u;
-        RAM(0x03A3u + x) = 0x80u;
+        RAM(ent_state_counter + x) = 0xFDu;
+        RAM(unknown_0351 + x) = 0x00u;
+        RAM(unknown_0361 + x) = 0x00u;
+        RAM(unknown_03a1 + x) = 0x00u;
+        RAM(unknown_0354 + x) = 0x00u;
+        RAM(unknown_0371 + x) = 0x00u;
+        RAM(ent_player_active + x) = 0x00u;
+        RAM(unknown_03a4 + x) = 0x00u;
+        RAM(unknown_03a3 + x) = 0x80u;
         y = (uint8_t)(y + 2u);
-        RAM(0x003Fu) = y;
+        RAM(tmp_3f) = y;
         x = (uint8_t)(x + 4u);
     } while (x < 0x10u);
 
@@ -3243,11 +3243,11 @@ void b3_music_write_regs_branch_or_rts(M6 *m)
     unsigned diff;
     if (!m->z)
         return;
-    a = (uint8_t)((RAM(0x0321u + m->x) & 0xE0u) | RAM(0x0352u + m->x));
+    a = (uint8_t)((RAM(0x0321u + m->x) & 0xE0u) | RAM(unknown_0352 + m->x));
     bus_write(m, (uint16_t)(0x4000u + m->x), a);
-    a = RAM(0x0323u + m->x);
+    a = RAM(unknown_0323 + m->x);
     bus_write(m, (uint16_t)(0x4002u + m->x), a);
-    a = RAM(0x0324u + m->x);
+    a = RAM(unknown_0324 + m->x);
     diff = (unsigned)a - (unsigned)RAM(0x0040u);
     m->a = a;
     m->c = (diff < 0x100u) ? 1u : 0u;

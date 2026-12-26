@@ -14,9 +14,11 @@
 #define stage_counter                            0x0008u
 #define ppu_ctrl_shadow                          0x0009u
 #define tmp_09                                   0x0009u
+#define ppu_mask_shadow                          0x000Au
 #define unknown_000a                             0x000Au
 #define game_timer                               0x000Bu
 #define ent_field_000c                           0x000Cu
+#define game_timer_half                          0x000Cu
 #define level_id                                 0x000Du
 #define unknown_000e                             0x000Eu
 #define game_start_flag                          0x000Fu
@@ -58,6 +60,7 @@
 #define player1_direction                        0x0033u
 #define prg_bank_shadow                          0x0034u
 #define tmp_34                                   0x0034u
+#define nmi_saved_bank                           0x0035u
 #define unknown_0035                             0x0035u
 #define saved_stack_ptr                          0x0036u
 #define unknown_0036                             0x0036u
@@ -70,6 +73,7 @@
 #define unknown_003e                             0x003Eu
 #define tmp_3f                                   0x003Fu
 #define unknown_0041                             0x0041u
+#define saved_bank_44                            0x0044u
 #define unknown_0044                             0x0044u
 #define unknown_0045                             0x0045u
 #define ent_field_0046                           0x0046u
@@ -95,8 +99,11 @@
 #define ent_field_005b                           0x005Bu
 #define unknown_005f                             0x005Fu
 #define unknown_006b                             0x006Bu
+#define nmi_saved_a                              0x007Bu
 #define unknown_007b                             0x007Bu
+#define nmi_saved_x                              0x007Cu
 #define unknown_007c                             0x007Cu
+#define nmi_saved_y                              0x007Du
 #define unknown_007d                             0x007Du
 #define unknown_007f                             0x007Fu
 #define unknown_0080                             0x0080u
@@ -160,11 +167,13 @@
 #define ent_stage_2_timer                        0x00CAu
 #define unknown_00cb                             0x00CBu
 #define unknown_00cd                             0x00CDu
+#define pending_sfx_id                           0x00CFu
 #define unknown_00cf                             0x00CFu
 #define unknown_00d1                             0x00D1u
 #define unknown_00d3                             0x00D3u
 #define unknown_00d5                             0x00D5u
 #define ent_title_screen_stage                   0x00D6u
+#define stage_end_timer                          0x00DAu
 #define unknown_00da                             0x00DAu
 #define unknown_00dd                             0x00DDu
 #define unknown_00df                             0x00DFu
@@ -186,6 +195,7 @@
 #define unknown_00f5                             0x00F5u
 #define unknown_00f6                             0x00F6u
 #define unknown_00f7                             0x00F7u
+#define game_paused                              0x00FAu
 #define unknown_00fc                             0x00FCu
 #define unknown_00fe                             0x00FEu
 #define unknown_00ff                             0x00FFu
@@ -248,6 +258,7 @@
 #define ent_sprite_frame                         0x03D1u
 #define unknown_03d1                             0x03D1u
 #define ent_facing_dir_2                         0x03E0u
+#define ent_field_3e0                            0x03E0u
 #define unknown_03e2                             0x03E2u
 #define ent_x_hi                                 0x03EFu
 #define ent_x                                    0x03FEu
@@ -264,6 +275,7 @@
 #define unknown_0449                             0x0449u
 #define ent_move_depth                           0x0458u
 #define ent_y_frac                               0x0458u
+#define ent_field_467                            0x0467u
 #define ent_height                               0x0476u
 #define unknown_0476                             0x0476u
 #define ent_pos_x                                0x0485u
@@ -283,15 +295,19 @@
 #define ent_field_4d0                            0x04D0u
 #define ent_counter_4df                          0x04DFu
 #define ent_state                                0x04DFu
+#define ent_field_4ee                            0x04EEu
 #define ent_player_dir                           0x04EEu
+#define ent_field_4fd                            0x04FDu
 #define unknown_04fd                             0x04FDu
 #define ent_field_50c                            0x050Cu
 #define ent_hp                                   0x051Bu
+#define ent_field_52a                            0x052Au
 #define ent_player_action                        0x052Au
 #define unknown_0532                             0x0532u
 #define unknown_0533                             0x0533u
 #define unknown_0534                             0x0534u
 #define unknown_0535                             0x0535u
+#define ent_field_539                            0x0539u
 #define unknown_0539                             0x0539u
 #define ent_field_548                            0x0548u
 #define unknown_0553                             0x0553u
@@ -308,6 +324,7 @@
 #define ent_facing_dir                           0x05A2u
 #define ent_field_5a2                            0x05A2u
 #define ent_facing_dir_5                         0x05B1u
+#define ent_field_5b1                            0x05B1u
 #define ent_player_dir_2                         0x05B3u
 #define unknown_05b3                             0x05B3u
 #define unknown_05b5                             0x05B5u
@@ -330,9 +347,11 @@
 #define unknown_05d5                             0x05D5u
 #define unknown_05d8                             0x05D8u
 #define ent_title_screen_state                   0x05EFu
+#define player_char_id                           0x05F0u
 #define unknown_05f0                             0x05F0u
 #define ent_field_5f1                            0x05F1u
 #define ent_player_state                         0x05F2u
+#define player_char_type                         0x05F2u
 #define ent_lives                                0x05F3u
 #define ent_cycle_counter                        0x05F4u
 #define ent_field_5f1_2                          0x05F4u

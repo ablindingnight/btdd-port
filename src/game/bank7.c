@@ -697,7 +697,7 @@ L_ED0D:
 
 void b7_upload_inverted_chr_tiles_8246(M6 *m)
 {
-    uint16_t base = (uint16_t)RAM(0x06u) | ((uint16_t)RAM(0x07u) << 8);
+    uint16_t base = (uint16_t)RAM(ptr_06) | ((uint16_t)RAM(ptr_06_hi) << 8);
     uint8_t x = m->x, y = m->y, a = m->a;
     int iters = 0;
     do {
