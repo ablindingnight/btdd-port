@@ -565,6 +565,7 @@ void b1_dispatch_b1_slot03_load_chr_set(M6 *m);
 void b1_dispatch_b1_slot09_load_stage5_entity(M6 *m);
 void b1_dispatch_b1_slot0c_load_chr_set(M6 *m);
 void b1_dispatch_b1_slot0f_boss_death_fade(M6 *m);
+void b1_dispatch_b1_slot12_init_stage_entry(M6 *m);
 void b1_load_chr_tile_set_from_table_b1(M6 *m);
 void b1_dispatch_chr_upload_mode_b1(M6 *m);
 void b1_finish_chr_upload_clear_flag_b1(M6 *m);
@@ -574,9 +575,11 @@ void b1_upload_1bpp_chr_tile_plane0_b1(M6 *m);
 void b1_upload_1bpp_chr_tile_plane1_b1(M6 *m);
 void b1_upload_1bpp_chr_tile_both_planes_b1(M6 *m);
 void b1_copy_chr_bytes_to_ppudata_b1(M6 *m);
+void b1_upload_inverted_chr_tiles_817e(M6 *m);
 void b1_fill_zero_bytes_to_ppudata_b1(M6 *m);
 void b1_load_stage5_entity_state_and_position(M6 *m);
 void b1_update_boss_shake_and_palette_fade_b1(M6 *m);
+void b1_init_stage_entry_camera_and_players_b1(M6 *m);
 void b2_sub_8003(M6 *m);
 void b2_dispatch_b2_slot06_load_stage5_table(M6 *m);
 void b2_dispatch_b2_slot09_stage3_tunnel_step(M6 *m);
@@ -743,9 +746,11 @@ void b4_add_camera_x_signed_delta(M6 *m);
 void b4_check_players_left_edge_camera_push(M6 *m);
 void b4_update_stage_camera_and_scroll(M6 *m);
 void b4_clamp_stage1_ship_camera_x(M6 *m);
+void b4_step_camera_y_toward_target(M6 *m);
 void b4_add_camera_y_signed_delta(M6 *m);
 void b4_load_stage5_entity_tile_data(M6 *m);
 void b4_load_stage5_entity_metasprite_data(M6 *m);
+void b4_stage5_metasprite_noop_rts(M6 *m);
 void b4_load_metasprite_b987(M6 *m);
 void b4_process_entity_render_data(M6 *m);
 void b4_far_call_slot03_helper_b4(M6 *m);
@@ -760,102 +765,112 @@ void b4_update_entity_sprite_buffer_and_render(M6 *m);
 void b4_load_metasprite_c756(M6 *m);
 void b4_draw_metasprite(M6 *m);
 void b5_sub_8003(M6 *m);
-void b5_sub_8006(M6 *m);
-void b5_sub_8009(M6 *m);
-void b5_sub_800c(M6 *m);
+void b5_dispatch_b5_slot06_init_entity_state(M6 *m);
+void b5_dispatch_b5_slot09_load_entity_xy(M6 *m);
+void b5_dispatch_b5_slot0c_decompress_chr_rle(M6 *m);
 void b5_dispatch_b5_slot0f_calc_rel_speed(M6 *m);
 void b5_sub_8012(M6 *m);
-void b5_sub_8015(M6 *m);
-void b5_sub_8018(M6 *m);
-void b5_sub_801b(M6 *m);
-void b5_sub_801e(M6 *m);
-void b5_sub_8021(M6 *m);
-void b5_sub_8024(M6 *m);
-void b5_sub_8027(M6 *m);
-void b5_sub_802a(M6 *m);
+void b5_dispatch_b5_slot15_init_entity_z_from_cam(M6 *m);
+void b5_dispatch_b5_slot18_stage4_wall_collide(M6 *m);
+void b5_dispatch_b5_slot1b_prep_nt_scroll_strip(M6 *m);
+void b5_dispatch_b5_slot1e_load_stage4_ent_state(M6 *m);
+void b5_dispatch_b5_slot21_stage1_vram_tile_step(M6 *m);
+void b5_dispatch_b5_slot24_stage4_players_update(M6 *m);
+void b5_dispatch_b5_slot27_stage4_players_update(M6 *m);
+void b5_dispatch_b5_slot2a_stage4_ship_physics(M6 *m);
 void b5_update_stage4_background_data(M6 *m);
 void b5_update_noise_volume_and_frequency(M6 *m);
 void b5_calc_entity_rel_speed_and_dir(M6 *m);
-void b5_sub_80cc(M6 *m);
+void b5_sub_80bb(M6 *m);
+void b5_jump_update_stage4_background_data(M6 *m);
 void b5_vram_stack_blit_dispatch(M6 *m);
 void b5_update_stage2_ship_sprite_buffer(M6 *m);
-void b5_sub_8322(M6 *m);
-void b5_loc_8323(M6 *m);
-void b5_sub_839e(M6 *m);
-void b5_loc_83a1(M6 *m);
-void b5_loc_83b0(M6 *m);
+void b5_sub_831e(M6 *m);
+void b5_decompress_chr_rle_done(M6 *m);
+void b5_decompress_chr_rle_table_entry(M6 *m);
+void b5_decompress_chr_rle_next_chunk(M6 *m);
+void b5_decompress_chr_rle_start_run(M6 *m);
+void b5_loc_83ae(M6 *m);
+void b5_decompress_chr_rle_emit_run(M6 *m);
+void b5_sub_840e(M6 *m);
 void b5_load_stage4_entity_state(M6 *m);
-void b5_sub_850e(M6 *m);
+void b5_update_stage1_vram_tile_queue_step(M6 *m);
 void b5_sub_9d68(M6 *m);
 void b5_loc_9d7c(M6 *m);
 void b5_loc_9da1(M6 *m);
+void b5_stage4_players_collide_by_joy(M6 *m);
 void b5_loc_9e06(M6 *m);
 void b5_swap_stage4_collide_winner_slot(M6 *m);
 void b5_update_stage4_space_entity_sprite_depth(M6 *m);
+void b5_calc_stage4_player_dir_from_joy(M6 *m);
 void b5_update_stage3_shaft_entity_collision_buffer(M6 *m);
 void b5_prep_nametable_scroll_strip(M6 *m);
-void b5_sub_a159(M6 *m);
+void b5_fetch_scroll_strip_metatile_ptr(M6 *m);
 void b5_update_attack_id_and_process_entity_state(M6 *m);
 void b5_update_entity_attack_id_and_timer_bits(M6 *m);
-void b5_loc_a215(M6 *m);
-void b5_loc_a21e(M6 *m);
-void b5_sub_a274(M6 *m);
+void b5_check_scroll_strip_attr_bounds(M6 *m);
+void b5_merge_scroll_strip_attr_nibbles(M6 *m);
+void b5_pack_scroll_strip_attr_buffer(M6 *m);
 void b5_update_stage3_shaft_entity_z_threshold(M6 *m);
 void b5_calc_metatile_map_ptr(M6 *m);
-void b5_unknown_a35e(M6 *m);
+void b5_calc_wrapped_nametable_tile_addr(M6 *m);
 void b5_load_entity_xy_from_stage_table(M6 *m);
 void b5_init_entity_state_index_and_load_fields(M6 *m);
 void b5_check_stage5_entity_state_and_call_handler(M6 *m);
 void b5_calc_stage2_ship_entity_z_diff(M6 *m);
-void b5_sub_acfb(M6 *m);
+void b5_sub_acfa(M6 *m);
+void b5_update_stage2_ship_entity_z_state(M6 *m);
 void b5_load_entity_z_and_x_ptrs(M6 *m);
-void b5_loc_ad6b(M6 *m);
-void b5_loc_ad80(M6 *m);
-void b5_loc_ad94(M6 *m);
-void b5_sub_ada4(M6 *m);
+void b5_clamp_player_y_on_stage2_ledge(M6 *m);
+void b5_snap_stage2_entity_x_and_vel_y(M6 *m);
+void b5_toggle_stage2_entity_climb_flag(M6 *m);
+void b5_update_stage2_slope_and_scroll_gate(M6 *m);
 void b5_check_stage3_shaft_entity_z_and_call_handler(M6 *m);
-void b5_loc_ae61(M6 *m);
-void b5_loc_aec9(M6 *m);
-void b5_loc_aed1(M6 *m);
-void b5_loc_af49(M6 *m);
+void b5_clamp_entity_x_for_boss_tether(M6 *m);
+void b5_nudge_entity_x_from_left_bound(M6 *m);
+void b5_enforce_boss_tether_distance(M6 *m);
+void b5_clear_entity_climb_on_tether_land(M6 *m);
 void b5_update_stage3_stage5_metatile_collision(M6 *m);
 void b5_land_entity_on_stage_metatile_floor(M6 *m);
-void b5_sub_b0e9(M6 *m);
+void b5_record_floor_contact_and_advance(M6 *m);
 void b5_update_stage3_shaft_entity_data(M6 *m);
-void b5_loc_b120(M6 *m);
-void b5_sub_b13d(M6 *m);
-void b5_sub_b143(M6 *m);
+void b5_snap_entity_z_to_next_tile_row(M6 *m);
+void b5_step_metatile_row_up_and_continue(M6 *m);
+void b5_sub_row_stride_from_metatile_ptr(M6 *m);
 void b5_lookup_stage_metatile_collision_type(M6 *m);
 void b5_update_stage3_shaft_entity_x_and_call_handler(M6 *m);
 void b5_check_stage3_shaft_entity_flags_and_call_handler(M6 *m);
-void b5_sub_b1cd(M6 *m);
-void b5_sub_b1d0(M6 *m);
-void b5_loc_b1d3(M6 *m);
-void b5_loc_b209(M6 *m);
+void b5_continue_metatile_collision_scan(M6 *m);
+void b5_jump_check_stage_floor_drop(M6 *m);
+void b5_check_stage_climbable_tile_entry(M6 *m);
+void b5_toggle_climbable_tile_grab(M6 *m);
 void b5_check_stage5_entity_flag_and_call_handler(M6 *m);
 void b5_loc_b261(M6 *m);
-void b5_sub_b2dc(M6 *m);
-void b5_loc_b2dd(M6 *m);
-void b5_sub_b2f5(M6 *m);
+void b5_check_stage_floor_drop_done(M6 *m);
+void b5_trigger_stage8_floor_drop(M6 *m);
+void b5_begin_entity_pit_fall(M6 *m);
 void b5_init_entity_z_and_x_from_camera(M6 *m);
-void b5_sub_b412(M6 *m);
+void b5_stage_floor_check_b3df(M6 *m);
+void b5_calc_stage_floor_table_ptr(M6 *m);
 void b5_clamp_stage1_ship_entity_x_and_speed(M6 *m);
-void b5_sub_b4c3(M6 *m);
-void b5_loc_b4eb(M6 *m);
+void b5_nudge_stage1_entity_near_center(M6 *m);
+void b5_clamp_stage1_player_min_x(M6 *m);
+void b5_loc_b4fe(M6 *m);
 void b5_update_stage1_floor_collision(M6 *m);
 void b5_check_stage1_ship_entity_x_alignment(M6 *m);
 void b5_apply_stage1_floor_height(M6 *m);
 void b5_update_stage6_entity_x_and_clamp_y(M6 *m);
 void b5_clamp_entity_y_to_table_bounds(M6 *m);
-void b5_sub_b7b8(M6 *m);
+void b5_dispatch_stage6_hall_collision(M6 *m);
 void b5_update_stage6_red_hall_entity_x_and_move_dir(M6 *m);
 void b5_check_entity_z_threshold_and_call_handler(M6 *m);
 void b5_check_entity_floor_and_pit(M6 *m);
 void b5_eval_stage_slope_offset(M6 *m);
+void b5_loc_ba8c(M6 *m);
 void b5_check_stage4_asteroid_wall_collision(M6 *m);
-void b5_sub_fe1d(M6 *m);
-void b5_sub_fe26(M6 *m);
-void b5_sub_ff7b(M6 *m);
+void b5_decelerate_entity_speed(M6 *m);
+void b5_update_stage4_ship_physics(M6 *m);
+void b5_call_vram_blit_and_return_bank0(M6 *m);
 void b6_dispatch_b6_slot03_render_oam(M6 *m);
 void b6_sub_8015(M6 *m);
 void b6_sub_8018(M6 *m);
@@ -1085,6 +1100,7 @@ void b7_upload_1bpp_chr_tile_plane0_b7(M6 *m);
 void b7_upload_stage7_chr_plane_pair(M6 *m);
 void b7_upload_1bpp_chr_tile_both_planes_b7(M6 *m);
 void b7_copy_ptr06_to_ppudata(M6 *m);
+void b7_upload_inverted_chr_tiles_8246(M6 *m);
 void b7_clear_stage7_vram_with_zero(M6 *m);
 void b7_vram_update_tiles(M6 *m);
 void b0_e_b60d(M6 *m);
@@ -1753,7 +1769,7 @@ const M15RoutInfo m15_routs[] = {
     { 1, 0x8009u, 0x800Bu, 0x03u, 6, "dispatch_b1_slot09_load_stage5_entity", b1_dispatch_b1_slot09_load_stage5_entity },
     { 1, 0x800Cu, 0x800Eu, 0x01u, 6, "dispatch_b1_slot0c_load_chr_set", b1_dispatch_b1_slot0c_load_chr_set },
     { 1, 0x800Fu, 0x8011u, 0x03u, 6, "dispatch_b1_slot0f_boss_death_fade", b1_dispatch_b1_slot0f_boss_death_fade },
-    { 1, 0x8012u, 0x8014u, 0x00u, 6, "dispatch_b1_slot12_init_stage_entry", NULL },
+    { 1, 0x8012u, 0x8014u, 0x29u, 6, "dispatch_b1_slot12_init_stage_entry", b1_dispatch_b1_slot12_init_stage_entry },
     { 1, 0x8015u, 0x8080u, 0x01u, 166, "load_chr_tile_set_from_table_b1", b1_load_chr_tile_set_from_table_b1 },
     { 1, 0x8081u, 0x808Eu, 0x01u, 21, "dispatch_chr_upload_mode_b1", b1_dispatch_chr_upload_mode_b1 },
     { 1, 0x808Fu, 0x8093u, 0x33u, 11, "finish_chr_upload_clear_flag_b1", b1_finish_chr_upload_clear_flag_b1 },
@@ -1763,11 +1779,11 @@ const M15RoutInfo m15_routs[] = {
     { 1, 0x8138u, 0x8148u, 0x01u, 23, "upload_1bpp_chr_tile_plane1_b1", b1_upload_1bpp_chr_tile_plane1_b1 },
     { 1, 0x8149u, 0x8173u, 0x01u, 67, "upload_1bpp_chr_tile_both_planes_b1", b1_upload_1bpp_chr_tile_both_planes_b1 },
     { 1, 0x8174u, 0x817Du, 0x01u, 21, "copy_chr_bytes_to_ppudata_b1", b1_copy_chr_bytes_to_ppudata_b1 },
-    { 1, 0x817Eu, 0x8189u, 0x00u, 23, "upload_inverted_chr_tiles_817e", NULL },
+    { 1, 0x817Eu, 0x8189u, 0x29u, 23, "upload_inverted_chr_tiles_817e", b1_upload_inverted_chr_tiles_817e },
     { 1, 0x818Au, 0x8192u, 0x01u, 16, "fill_zero_bytes_to_ppudata_b1", b1_fill_zero_bytes_to_ppudata_b1 },
     { 1, 0xF513u, 0xF53Fu, 0x03u, 69, "load_stage5_entity_state_and_position", b1_load_stage5_entity_state_and_position },
     { 1, 0xF569u, 0xF5FEu, 0x03u, 212, "update_boss_shake_and_palette_fade_b1", b1_update_boss_shake_and_palette_fade_b1 },
-    { 1, 0xF5FFu, 0xF68Bu, 0x00u, 203, "init_stage_entry_camera_and_players_b1", NULL },
+    { 1, 0xF5FFu, 0xF68Bu, 0x29u, 203, "init_stage_entry_camera_and_players_b1", b1_init_stage_entry_camera_and_players_b1 },
     { 1, 0xFF5Cu, 0xFF5Cu, 0x00u, 6, "irq", NULL },
     { 1, 0xFF78u, 0xFF83u, 0x00u, 23, "bank1_trampoline_ff78", NULL },
     { 1, 0xFF84u, 0xFF97u, 0x00u, 36, "bank1_trampoline_ff84", NULL },
@@ -1978,11 +1994,11 @@ const M15RoutInfo m15_routs[] = {
     { 4, 0xB76Eu, 0xB789u, 0x33u, 44, "check_players_left_edge_camera_push", b4_check_players_left_edge_camera_push },
     { 4, 0xB78Au, 0xB856u, 0x31u, 300, "update_stage_camera_and_scroll", b4_update_stage_camera_and_scroll },
     { 4, 0xB857u, 0xB880u, 0x33u, 64, "clamp_stage1_ship_camera_x", b4_clamp_stage1_ship_camera_x },
-    { 4, 0xB8BEu, 0xB8D0u, 0x00u, 24, "step_camera_y_toward_target", NULL },
+    { 4, 0xB8BEu, 0xB8D0u, 0x29u, 24, "step_camera_y_toward_target", b4_step_camera_y_toward_target },
     { 4, 0xB8D1u, 0xB8F8u, 0x33u, 57, "add_camera_y_signed_delta", b4_add_camera_y_signed_delta },
     { 4, 0xB8F9u, 0xB932u, 0x01u, 79, "load_stage5_entity_tile_data", b4_load_stage5_entity_tile_data },
     { 4, 0xB947u, 0xB978u, 0x01u, 70, "load_stage5_entity_metasprite_data", b4_load_stage5_entity_metasprite_data },
-    { 4, 0xB979u, 0xB979u, 0x00u, 6, "stage5_metasprite_noop_rts", NULL },
+    { 4, 0xB979u, 0xB979u, 0x29u, 6, "stage5_metasprite_noop_rts", b4_stage5_metasprite_noop_rts },
     { 4, 0xB987u, 0xB9C6u, 0x29u, 103, "load_metasprite_b987", b4_load_metasprite_b987 },
     { 4, 0xC4C1u, 0xC596u, 0x01u, 340, "process_entity_render_data", b4_process_entity_render_data },
     { 4, 0xC597u, 0xC59Bu, 0x01u, 6, "far_call_slot03_helper_b4", b4_far_call_slot03_helper_b4 },
@@ -2008,125 +2024,125 @@ const M15RoutInfo m15_routs[] = {
     { 4, 0xFFF2u, 0xFFF9u, 0x00u, 9, "reset", NULL },
     { 5, 0x8000u, 0x8002u, 0x00u, 6, "bank_entry_dispatch", NULL },
     { 5, 0x8003u, 0x8005u, 0x29u, 6, "dispatch_b5_slot03_nt_scroll_strip", b5_sub_8003 },
-    { 5, 0x8006u, 0x8008u, 0x03u, 6, "sub_8006", b5_sub_8006 },
-    { 5, 0x8009u, 0x800Bu, 0x01u, 6, "sub_8009", b5_sub_8009 },
-    { 5, 0x800Cu, 0x800Eu, 0x01u, 6, "sub_800c", b5_sub_800c },
+    { 5, 0x8006u, 0x8008u, 0x03u, 6, "dispatch_b5_slot06_init_entity_state", b5_dispatch_b5_slot06_init_entity_state },
+    { 5, 0x8009u, 0x800Bu, 0x01u, 6, "dispatch_b5_slot09_load_entity_xy", b5_dispatch_b5_slot09_load_entity_xy },
+    { 5, 0x800Cu, 0x800Eu, 0x01u, 6, "dispatch_b5_slot0c_decompress_chr_rle", b5_dispatch_b5_slot0c_decompress_chr_rle },
     { 5, 0x800Fu, 0x8011u, 0x33u, 6, "dispatch_b5_slot0f_calc_rel_speed", b5_dispatch_b5_slot0f_calc_rel_speed },
     { 5, 0x8012u, 0x8014u, 0x29u, 650, "dispatch_b5_slot12_floor_check", b5_sub_8012 },
-    { 5, 0x8015u, 0x8017u, 0x01u, 6, "sub_8015", b5_sub_8015 },
-    { 5, 0x8018u, 0x801Au, 0x31u, 6, "sub_8018", b5_sub_8018 },
-    { 5, 0x801Bu, 0x801Du, 0x21u, 6, "sub_801b", b5_sub_801b },
-    { 5, 0x801Eu, 0x8020u, 0x03u, 6, "sub_801e", b5_sub_801e },
-    { 5, 0x8021u, 0x8023u, 0x33u, 6, "sub_8021", b5_sub_8021 },
-    { 5, 0x8024u, 0x8026u, 0x31u, 6, "sub_8024", b5_sub_8024 },
-    { 5, 0x8027u, 0x8029u, 0x31u, 6, "sub_8027", b5_sub_8027 },
-    { 5, 0x802Au, 0x802Cu, 0x33u, 6, "sub_802a", b5_sub_802a },
+    { 5, 0x8015u, 0x8017u, 0x01u, 6, "dispatch_b5_slot15_init_entity_z_from_cam", b5_dispatch_b5_slot15_init_entity_z_from_cam },
+    { 5, 0x8018u, 0x801Au, 0x31u, 6, "dispatch_b5_slot18_stage4_wall_collide", b5_dispatch_b5_slot18_stage4_wall_collide },
+    { 5, 0x801Bu, 0x801Du, 0x21u, 6, "dispatch_b5_slot1b_prep_nt_scroll_strip", b5_dispatch_b5_slot1b_prep_nt_scroll_strip },
+    { 5, 0x801Eu, 0x8020u, 0x03u, 6, "dispatch_b5_slot1e_load_stage4_ent_state", b5_dispatch_b5_slot1e_load_stage4_ent_state },
+    { 5, 0x8021u, 0x8023u, 0x33u, 6, "dispatch_b5_slot21_stage1_vram_tile_step", b5_dispatch_b5_slot21_stage1_vram_tile_step },
+    { 5, 0x8024u, 0x8026u, 0x31u, 6, "dispatch_b5_slot24_stage4_players_update", b5_dispatch_b5_slot24_stage4_players_update },
+    { 5, 0x8027u, 0x8029u, 0x31u, 6, "dispatch_b5_slot27_stage4_players_update", b5_dispatch_b5_slot27_stage4_players_update },
+    { 5, 0x802Au, 0x802Cu, 0x33u, 6, "dispatch_b5_slot2a_stage4_ship_physics", b5_dispatch_b5_slot2a_stage4_ship_physics },
     { 5, 0x802Du, 0x8046u, 0x01u, 38, "update_stage4_background_data", b5_update_stage4_background_data },
     { 5, 0x8047u, 0x8076u, 0x31u, 67, "update_noise_volume_and_frequency", b5_update_noise_volume_and_frequency },
     { 5, 0x8077u, 0x8092u, 0x33u, 50, "calc_entity_rel_speed_and_dir", b5_calc_entity_rel_speed_and_dir },
     { 5, 0x8094u, 0x80BAu, 0x09u, 54, "vram_stack_blit_horiz_strip", NULL },
-    { 5, 0x80BBu, 0x80C2u, 0x00u, 16, "sub_80bb", NULL },
-    { 5, 0x80CCu, 0x80CEu, 0x01u, 6, "sub_80cc", b5_sub_80cc },
+    { 5, 0x80BBu, 0x80C2u, 0x29u, 16, "wait_ppu_sync_delay_48", b5_sub_80bb },
+    { 5, 0x80CCu, 0x80CEu, 0x01u, 6, "jump_update_stage4_background_data", b5_jump_update_stage4_background_data },
     { 5, 0x80CFu, 0x80E9u, 0x09u, 34, "vram_stack_blit_special_strip", NULL },
     { 5, 0x80EAu, 0x8129u, 0x09u, 87, "vram_stack_blit_dispatch", b5_vram_stack_blit_dispatch },
     { 5, 0x812Au, 0x82A9u, 0x09u, 593, "vram_stack_blit_slide", NULL },
-    { 5, 0x82AAu, 0x82B9u, 0x09u, 19, "loc_82aa", NULL },
-    { 5, 0x82BAu, 0x82CFu, 0x09u, 27, "sub_82ba", NULL },
+    { 5, 0x82AAu, 0x82B9u, 0x09u, 19, "vram_stack_blit_chr_17d0", NULL },
+    { 5, 0x82BAu, 0x82CFu, 0x09u, 27, "vram_clear_60_bytes_and_resume_blit", NULL },
     { 5, 0x82D0u, 0x8301u, 0x01u, 74, "update_stage2_ship_sprite_buffer", b5_update_stage2_ship_sprite_buffer },
-    { 5, 0x831Eu, 0x8321u, 0x00u, 10, "sub_831e", NULL },
-    { 5, 0x8322u, 0x8322u, 0x33u, 6, "sub_8322", b5_sub_8322 },
-    { 5, 0x8323u, 0x839Du, 0x01u, 207, "loc_8323", b5_loc_8323 },
-    { 5, 0x839Eu, 0x83A0u, 0x01u, 6, "sub_839e", b5_sub_839e },
-    { 5, 0x83A1u, 0x83ADu, 0x01u, 18, "loc_83a1", b5_loc_83a1 },
-    { 5, 0x83AEu, 0x83AFu, 0x00u, 6, "loc_83ae", NULL },
-    { 5, 0x83B0u, 0x83C0u, 0x01u, 27, "loc_83b0", b5_loc_83b0 },
-    { 5, 0x840Eu, 0x8414u, 0x00u, 15, "sub_840e", NULL },
+    { 5, 0x831Eu, 0x8321u, 0x29u, 10, "delay_x_loop_b5", b5_sub_831e },
+    { 5, 0x8322u, 0x8322u, 0x33u, 6, "decompress_chr_rle_done", b5_decompress_chr_rle_done },
+    { 5, 0x8323u, 0x839Du, 0x01u, 207, "decompress_chr_rle_table_entry", b5_decompress_chr_rle_table_entry },
+    { 5, 0x839Eu, 0x83A0u, 0x01u, 6, "decompress_chr_rle_next_chunk", b5_decompress_chr_rle_next_chunk },
+    { 5, 0x83A1u, 0x83ADu, 0x01u, 18, "decompress_chr_rle_start_run", b5_decompress_chr_rle_start_run },
+    { 5, 0x83AEu, 0x83AFu, 0x29u, 6, "decompress_chr_rle_inc_src_hi", b5_loc_83ae },
+    { 5, 0x83B0u, 0x83C0u, 0x01u, 27, "decompress_chr_rle_emit_run", b5_decompress_chr_rle_emit_run },
+    { 5, 0x840Eu, 0x8414u, 0x29u, 15, "store_stage4_slot_and_restore_xy", b5_sub_840e },
     { 5, 0x8415u, 0x8448u, 0x03u, 80, "load_stage4_entity_state", b5_load_stage4_entity_state },
-    { 5, 0x850Eu, 0x8599u, 0x33u, 211, "sub_850e", b5_sub_850e },
+    { 5, 0x850Eu, 0x8599u, 0x33u, 211, "update_stage1_vram_tile_queue_step", b5_update_stage1_vram_tile_queue_step },
     { 5, 0x9D68u, 0x9D7Bu, 0x29u, 26, "update_stage4_thruster_noise_sfx", b5_sub_9d68 },
     { 5, 0x9D7Cu, 0x9DA0u, 0x29u, 50, "update_stage4_thruster_noise_loop", b5_loc_9d7c },
     { 5, 0x9DA1u, 0x9DFBu, 0x29u, 116, "update_stage4_players_input_and_collide", b5_loc_9da1 },
-    { 5, 0x9DFCu, 0x9E05u, 0x00u, 17, "stage4_players_collide_by_joy", NULL },
+    { 5, 0x9DFCu, 0x9E05u, 0x29u, 17, "stage4_players_collide_by_joy", b5_stage4_players_collide_by_joy },
     { 5, 0x9E06u, 0x9E14u, 0x29u, 24, "stage4_players_collide_by_speed", b5_loc_9e06 },
     { 5, 0x9E15u, 0x9E18u, 0x33u, 7, "swap_stage4_collide_winner_slot", b5_swap_stage4_collide_winner_slot },
     { 5, 0x9E19u, 0x9E32u, 0x33u, 49, "update_stage4_space_entity_sprite_depth", b5_update_stage4_space_entity_sprite_depth },
-    { 5, 0x9E33u, 0x9E44u, 0x00u, 32, "calc_stage4_player_dir_from_joy", NULL },
+    { 5, 0x9E33u, 0x9E44u, 0x29u, 32, "calc_stage4_player_dir_from_joy", b5_calc_stage4_player_dir_from_joy },
     { 5, 0x9EE0u, 0x9F07u, 0x33u, 61, "update_stage3_shaft_entity_collision_buffer", b5_update_stage3_shaft_entity_collision_buffer },
     { 5, 0x9F08u, 0xA003u, 0x29u, 1701, "prep_nametable_scroll_strip", b5_prep_nametable_scroll_strip },
-    { 5, 0xA004u, 0xA14Fu, 0x29u, 497, "loc_a004", NULL },
-    { 5, 0xA150u, 0xA158u, 0x29u, 12, "loc_a150", NULL },
-    { 5, 0xA159u, 0xA18Du, 0x01u, 84, "sub_a159", b5_sub_a159 },
+    { 5, 0xA004u, 0xA14Fu, 0x29u, 497, "build_nametable_scroll_strip_tiles", NULL },
+    { 5, 0xA150u, 0xA158u, 0x29u, 12, "advance_scroll_strip_map_page", NULL },
+    { 5, 0xA159u, 0xA18Du, 0x01u, 84, "fetch_scroll_strip_metatile_ptr", b5_fetch_scroll_strip_metatile_ptr },
     { 5, 0xA18Eu, 0xA1DAu, 0x01u, 107, "update_attack_id_and_process_entity_state", b5_update_attack_id_and_process_entity_state },
     { 5, 0xA1DBu, 0xA214u, 0x33u, 96, "update_entity_attack_id_and_timer_bits", b5_update_entity_attack_id_and_timer_bits },
-    { 5, 0xA215u, 0xA21Du, 0x03u, 15, "loc_a215", b5_loc_a215 },
-    { 5, 0xA21Eu, 0xA26Fu, 0x01u, 125, "loc_a21e", b5_loc_a21e },
-    { 5, 0xA274u, 0xA2E0u, 0x03u, 154, "sub_a274", b5_sub_a274 },
+    { 5, 0xA215u, 0xA21Du, 0x03u, 15, "check_scroll_strip_attr_bounds", b5_check_scroll_strip_attr_bounds },
+    { 5, 0xA21Eu, 0xA26Fu, 0x01u, 125, "merge_scroll_strip_attr_nibbles", b5_merge_scroll_strip_attr_nibbles },
+    { 5, 0xA274u, 0xA2E0u, 0x03u, 154, "pack_scroll_strip_attr_buffer", b5_pack_scroll_strip_attr_buffer },
     { 5, 0xA2E1u, 0xA304u, 0x33u, 55, "update_stage3_shaft_entity_z_threshold", b5_update_stage3_shaft_entity_z_threshold },
     { 5, 0xA305u, 0xA35Du, 0x23u, 256, "calc_metatile_map_ptr", b5_calc_metatile_map_ptr },
-    { 5, 0xA35Eu, 0xA38Cu, 0x33u, 72, "unknown_a35e", b5_unknown_a35e },
+    { 5, 0xA35Eu, 0xA38Cu, 0x33u, 72, "calc_wrapped_nametable_tile_addr", b5_calc_wrapped_nametable_tile_addr },
     { 5, 0xA3F0u, 0xA451u, 0x01u, 140, "load_entity_xy_from_stage_table", b5_load_entity_xy_from_stage_table },
     { 5, 0xA452u, 0xA4A0u, 0x03u, 107, "init_entity_state_index_and_load_fields", b5_init_entity_state_index_and_load_fields },
     { 5, 0xAC52u, 0xACD9u, 0x01u, 166, "check_stage5_entity_state_and_call_handler", b5_check_stage5_entity_state_and_call_handler },
     { 5, 0xACE1u, 0xACF9u, 0x01u, 34, "calc_stage2_ship_entity_z_diff", b5_calc_stage2_ship_entity_z_diff },
-    { 5, 0xACFAu, 0xACFAu, 0x00u, 6, "sub_acfa", NULL },
-    { 5, 0xACFBu, 0xAD51u, 0x01u, 131, "sub_acfb", b5_sub_acfb },
+    { 5, 0xACFAu, 0xACFAu, 0x29u, 6, "stage2_ship_z_check_noop", b5_sub_acfa },
+    { 5, 0xACFBu, 0xAD51u, 0x01u, 131, "update_stage2_ship_entity_z_state", b5_update_stage2_ship_entity_z_state },
     { 5, 0xAD52u, 0xAD6Au, 0x33u, 38, "load_entity_z_and_x_ptrs", b5_load_entity_z_and_x_ptrs },
-    { 5, 0xAD6Bu, 0xAD7Fu, 0x01u, 26, "loc_ad6b", b5_loc_ad6b },
-    { 5, 0xAD80u, 0xAD93u, 0x01u, 26, "loc_ad80", b5_loc_ad80 },
-    { 5, 0xAD94u, 0xADA3u, 0x01u, 24, "loc_ad94", b5_loc_ad94 },
-    { 5, 0xADA4u, 0xAE2Eu, 0x01u, 176, "sub_ada4", b5_sub_ada4 },
+    { 5, 0xAD6Bu, 0xAD7Fu, 0x01u, 26, "clamp_player_y_on_stage2_ledge", b5_clamp_player_y_on_stage2_ledge },
+    { 5, 0xAD80u, 0xAD93u, 0x01u, 26, "snap_stage2_entity_x_and_vel_y", b5_snap_stage2_entity_x_and_vel_y },
+    { 5, 0xAD94u, 0xADA3u, 0x01u, 24, "toggle_stage2_entity_climb_flag", b5_toggle_stage2_entity_climb_flag },
+    { 5, 0xADA4u, 0xAE2Eu, 0x01u, 176, "update_stage2_slope_and_scroll_gate", b5_update_stage2_slope_and_scroll_gate },
     { 5, 0xAE2Fu, 0xAE60u, 0x01u, 58, "check_stage3_shaft_entity_z_and_call_handler", b5_check_stage3_shaft_entity_z_and_call_handler },
-    { 5, 0xAE61u, 0xAEC8u, 0x01u, 131, "loc_ae61", b5_loc_ae61 },
-    { 5, 0xAEC9u, 0xAED0u, 0x01u, 14, "loc_aec9", b5_loc_aec9 },
-    { 5, 0xAED1u, 0xAF48u, 0x01u, 160, "loc_aed1", b5_loc_aed1 },
-    { 5, 0xAF49u, 0xAF5Du, 0x01u, 32, "loc_af49", b5_loc_af49 },
+    { 5, 0xAE61u, 0xAEC8u, 0x01u, 131, "clamp_entity_x_for_boss_tether", b5_clamp_entity_x_for_boss_tether },
+    { 5, 0xAEC9u, 0xAED0u, 0x01u, 14, "nudge_entity_x_from_left_bound", b5_nudge_entity_x_from_left_bound },
+    { 5, 0xAED1u, 0xAF48u, 0x01u, 160, "enforce_boss_tether_distance", b5_enforce_boss_tether_distance },
+    { 5, 0xAF49u, 0xAF5Du, 0x01u, 32, "clear_entity_climb_on_tether_land", b5_clear_entity_climb_on_tether_land },
     { 5, 0xAF5Eu, 0xB09Au, 0x33u, 425, "update_stage3_stage5_metatile_collision", b5_update_stage3_stage5_metatile_collision },
     { 5, 0xB09Bu, 0xB0E8u, 0x01u, 97, "land_entity_on_stage_metatile_floor", b5_land_entity_on_stage_metatile_floor },
-    { 5, 0xB0E9u, 0xB0F3u, 0x01u, 18, "sub_b0e9", b5_sub_b0e9 },
+    { 5, 0xB0E9u, 0xB0F3u, 0x01u, 18, "record_floor_contact_and_advance", b5_record_floor_contact_and_advance },
     { 5, 0xB0F4u, 0xB11Fu, 0x33u, 67, "update_stage3_shaft_entity_data", b5_update_stage3_shaft_entity_data },
-    { 5, 0xB120u, 0xB130u, 0x01u, 22, "loc_b120", b5_loc_b120 },
-    { 5, 0xB13Du, 0xB142u, 0x01u, 9, "sub_b13d", b5_sub_b13d },
-    { 5, 0xB143u, 0xB150u, 0x33u, 26, "sub_b143", b5_sub_b143 },
+    { 5, 0xB120u, 0xB130u, 0x01u, 22, "snap_entity_z_to_next_tile_row", b5_snap_entity_z_to_next_tile_row },
+    { 5, 0xB13Du, 0xB142u, 0x01u, 9, "step_metatile_row_up_and_continue", b5_step_metatile_row_up_and_continue },
+    { 5, 0xB143u, 0xB150u, 0x33u, 26, "sub_row_stride_from_metatile_ptr", b5_sub_row_stride_from_metatile_ptr },
     { 5, 0xB151u, 0xB181u, 0x33u, 66, "lookup_stage_metatile_collision_type", b5_lookup_stage_metatile_collision_type },
     { 5, 0xB182u, 0xB197u, 0x01u, 31, "update_stage3_shaft_entity_x_and_call_handler", b5_update_stage3_shaft_entity_x_and_call_handler },
     { 5, 0xB198u, 0xB1CCu, 0x01u, 67, "check_stage3_shaft_entity_flags_and_call_handler", b5_check_stage3_shaft_entity_flags_and_call_handler },
-    { 5, 0xB1CDu, 0xB1CFu, 0x01u, 6, "sub_b1cd", b5_sub_b1cd },
-    { 5, 0xB1D0u, 0xB1D2u, 0x31u, 6, "sub_b1d0", b5_sub_b1d0 },
-    { 5, 0xB1D3u, 0xB208u, 0x01u, 64, "loc_b1d3", b5_loc_b1d3 },
-    { 5, 0xB209u, 0xB24Au, 0x01u, 84, "loc_b209", b5_loc_b209 },
+    { 5, 0xB1CDu, 0xB1CFu, 0x01u, 6, "continue_metatile_collision_scan", b5_continue_metatile_collision_scan },
+    { 5, 0xB1D0u, 0xB1D2u, 0x31u, 6, "jump_check_stage_floor_drop", b5_jump_check_stage_floor_drop },
+    { 5, 0xB1D3u, 0xB208u, 0x01u, 64, "check_stage_climbable_tile_entry", b5_check_stage_climbable_tile_entry },
+    { 5, 0xB209u, 0xB24Au, 0x01u, 84, "toggle_climbable_tile_grab", b5_toggle_climbable_tile_grab },
     { 5, 0xB24Bu, 0xB260u, 0x01u, 24, "check_stage5_entity_flag_and_call_handler", b5_check_stage5_entity_flag_and_call_handler },
-    { 5, 0xB261u, 0xB2D1u, 0x29u, 144, "loc_b261", b5_loc_b261 },
-    { 5, 0xB2DCu, 0xB2DCu, 0x33u, 6, "sub_b2dc", b5_sub_b2dc },
-    { 5, 0xB2DDu, 0xB2F4u, 0x01u, 31, "loc_b2dd", b5_loc_b2dd },
-    { 5, 0xB2F5u, 0xB312u, 0x33u, 47, "sub_b2f5", b5_sub_b2f5 },
+    { 5, 0xB261u, 0xB2D1u, 0x29u, 144, "check_stage2_stage8_floor_drop", b5_loc_b261 },
+    { 5, 0xB2DCu, 0xB2DCu, 0x33u, 6, "check_stage_floor_drop_done", b5_check_stage_floor_drop_done },
+    { 5, 0xB2DDu, 0xB2F4u, 0x01u, 31, "trigger_stage8_floor_drop", b5_trigger_stage8_floor_drop },
+    { 5, 0xB2F5u, 0xB312u, 0x33u, 47, "begin_entity_pit_fall", b5_begin_entity_pit_fall },
     { 5, 0xB313u, 0xB352u, 0x33u, 103, "init_entity_z_and_x_from_camera", b5_init_entity_z_and_x_from_camera },
-    { 5, 0xB3DFu, 0xB411u, 0x00u, 75, "stage_floor_check_b3df", NULL },
-    { 5, 0xB412u, 0xB46Au, 0x33u, 138, "sub_b412", b5_sub_b412 },
+    { 5, 0xB3DFu, 0xB411u, 0x29u, 75, "stage_floor_check_b3df", b5_stage_floor_check_b3df },
+    { 5, 0xB412u, 0xB46Au, 0x33u, 138, "calc_stage_floor_table_ptr", b5_calc_stage_floor_table_ptr },
     { 5, 0xB4ACu, 0xB4C2u, 0x33u, 34, "clamp_stage1_ship_entity_x_and_speed", b5_clamp_stage1_ship_entity_x_and_speed },
-    { 5, 0xB4C3u, 0xB4EAu, 0x33u, 56, "sub_b4c3", b5_sub_b4c3 },
-    { 5, 0xB4EBu, 0xB4FDu, 0x01u, 24, "loc_b4eb", b5_loc_b4eb },
-    { 5, 0xB4FEu, 0xB500u, 0x00u, 6, "loc_b4fe", NULL },
+    { 5, 0xB4C3u, 0xB4EAu, 0x33u, 56, "nudge_stage1_entity_near_center", b5_nudge_stage1_entity_near_center },
+    { 5, 0xB4EBu, 0xB4FDu, 0x21u, 24, "clamp_stage1_player_min_x", b5_clamp_stage1_player_min_x },
+    { 5, 0xB4FEu, 0xB500u, 0x29u, 6, "store_clamped_stage1_player_x", b5_loc_b4fe },
     { 5, 0xB501u, 0xB5EBu, 0x29u, 781, "update_stage1_floor_collision", b5_update_stage1_floor_collision },
     { 5, 0xB5ECu, 0xB66Du, 0x29u, 147, "check_stage1_ship_entity_x_alignment", b5_check_stage1_ship_entity_x_alignment },
     { 5, 0xB66Eu, 0xB77Au, 0x29u, 358, "apply_stage1_floor_height", b5_apply_stage1_floor_height },
     { 5, 0xB77Bu, 0xB792u, 0x33u, 30, "update_stage6_entity_x_and_clamp_y", b5_update_stage6_entity_x_and_clamp_y },
     { 5, 0xB79Fu, 0xB7B7u, 0x33u, 37, "clamp_entity_y_to_table_bounds", b5_clamp_entity_y_to_table_bounds },
-    { 5, 0xB7B8u, 0xB7C2u, 0x01u, 14, "sub_b7b8", b5_sub_b7b8 },
+    { 5, 0xB7B8u, 0xB7C2u, 0x01u, 14, "dispatch_stage6_hall_collision", b5_dispatch_stage6_hall_collision },
     { 5, 0xB7C3u, 0xB83Bu, 0x29u, 161, "update_stage6_red_hall_entity_x_and_move_dir", b5_update_stage6_red_hall_entity_x_and_move_dir },
     { 5, 0xB83Cu, 0xB855u, 0x29u, 33, "check_entity_z_threshold_and_call_handler", b5_check_entity_z_threshold_and_call_handler },
     { 5, 0xB856u, 0xBA35u, 0x29u, 635, "check_entity_floor_and_pit", b5_check_entity_floor_and_pit },
     { 5, 0xBA5Au, 0xBA8Bu, 0x33u, 70, "eval_stage_slope_offset", b5_eval_stage_slope_offset },
-    { 5, 0xBA8Cu, 0xBA8Du, 0x00u, 6, "loc_ba8c", NULL },
+    { 5, 0xBA8Cu, 0xBA8Du, 0x29u, 6, "eval_stage_slope_carry_hi", b5_loc_ba8c },
     { 5, 0xBA8Eu, 0xBB48u, 0x33u, 293, "check_stage4_asteroid_wall_collision", b5_check_stage4_asteroid_wall_collision },
-    { 5, 0xFE1Du, 0xFE25u, 0x33u, 19, "sub_fe1d", b5_sub_fe1d },
-    { 5, 0xFE26u, 0xFF2Bu, 0x33u, 375, "sub_fe26", b5_sub_fe26 },
+    { 5, 0xFE1Du, 0xFE25u, 0x33u, 19, "decelerate_entity_speed", b5_decelerate_entity_speed },
+    { 5, 0xFE26u, 0xFF2Bu, 0x33u, 375, "update_stage4_ship_physics", b5_update_stage4_ship_physics },
     { 5, 0xFF31u, 0xFF31u, 0x00u, 6, "irq", NULL },
     { 5, 0xFF50u, 0xFF6Bu, 0x00u, 37, "bank5_trampoline_ff50", NULL },
     { 5, 0xFF78u, 0xFF7Au, 0x00u, 6, "bank5_trampoline_ff78", NULL },
-    { 5, 0xFF7Bu, 0xFF83u, 0x01u, 18, "sub_ff7b", b5_sub_ff7b },
+    { 5, 0xFF7Bu, 0xFF83u, 0x01u, 18, "call_vram_blit_and_return_bank0", b5_call_vram_blit_and_return_bank0 },
     { 5, 0xFF98u, 0xFFA5u, 0x00u, 17, "nmi", NULL },
     { 5, 0xFFA6u, 0xFFADu, 0x00u, 13, "orphan_ffa6", NULL },
-    { 5, 0xFFAEu, 0xFFB2u, 0x00u, 12, "sub_ffae", NULL },
+    { 5, 0xFFAEu, 0xFFB2u, 0x00u, 12, "bank5_irq_restore_and_rti", NULL },
     { 5, 0xFFCBu, 0xFFEAu, 0x00u, 56, "far_call_trampoline", NULL },
     { 5, 0xFFEBu, 0xFFF1u, 0x00u, 14, "orphan_ffeb", NULL },
     { 5, 0xFFF2u, 0xFFF9u, 0x00u, 9, "reset", NULL },
@@ -2395,7 +2411,7 @@ const M15RoutInfo m15_routs[] = {
     { 7, 0x8200u, 0x8210u, 0x01u, 23, "upload_stage7_chr_plane_pair", b7_upload_stage7_chr_plane_pair },
     { 7, 0x8211u, 0x823Bu, 0x01u, 67, "upload_1bpp_chr_tile_both_planes_b7", b7_upload_1bpp_chr_tile_both_planes_b7 },
     { 7, 0x823Cu, 0x8245u, 0x01u, 21, "copy_ptr06_to_ppudata", b7_copy_ptr06_to_ppudata },
-    { 7, 0x8246u, 0x8251u, 0x00u, 23, "upload_inverted_chr_tiles_8246", NULL },
+    { 7, 0x8246u, 0x8251u, 0x29u, 23, "upload_inverted_chr_tiles_8246", b7_upload_inverted_chr_tiles_8246 },
     { 7, 0x8252u, 0x825Au, 0x01u, 16, "clear_stage7_vram_with_zero", b7_clear_stage7_vram_with_zero },
     { 7, 0xEC4Cu, 0xED19u, 0x01u, 313, "vram_update_tiles", b7_vram_update_tiles },
     { 7, 0xFF72u, 0xFF72u, 0x00u, 6, "irq", NULL },

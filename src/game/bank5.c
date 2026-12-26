@@ -26,26 +26,60 @@
 
 /* Forward declarations for all routines in bank 5 */
 void b5_apply_stage1_floor_height(M6 *m);
+void b5_begin_entity_pit_fall(M6 *m);
 void b5_calc_entity_rel_speed_and_dir(M6 *m);
 void b5_calc_metatile_map_ptr(M6 *m);
 void b5_calc_stage2_ship_entity_z_diff(M6 *m);
+void b5_calc_stage4_player_dir_from_joy(M6 *m);
+void b5_calc_stage_floor_table_ptr(M6 *m);
+void b5_calc_wrapped_nametable_tile_addr(M6 *m);
+void b5_call_vram_blit_and_return_bank0(M6 *m);
 void b5_check_entity_floor_and_pit(M6 *m);
 void b5_check_entity_z_threshold_and_call_handler(M6 *m);
+void b5_check_scroll_strip_attr_bounds(M6 *m);
 void b5_check_stage1_ship_entity_x_alignment(M6 *m);
+void b5_check_stage2_stage8_floor_drop(M6 *m);
 void b5_check_stage3_shaft_entity_flags_and_call_handler(M6 *m);
 void b5_check_stage3_shaft_entity_z_and_call_handler(M6 *m);
 void b5_check_stage4_asteroid_wall_collision(M6 *m);
 void b5_check_stage5_entity_flag_and_call_handler(M6 *m);
 void b5_check_stage5_entity_state_and_call_handler(M6 *m);
+void b5_check_stage_climbable_tile_entry(M6 *m);
+void b5_check_stage_floor_drop_done(M6 *m);
+void b5_clamp_entity_x_for_boss_tether(M6 *m);
 void b5_clamp_entity_y_to_table_bounds(M6 *m);
+void b5_clamp_player_y_on_stage2_ledge(M6 *m);
+void b5_clamp_stage1_player_min_x(M6 *m);
 void b5_clamp_stage1_ship_entity_x_and_speed(M6 *m);
+void b5_clear_entity_climb_on_tether_land(M6 *m);
 void b5_code_83ae(M6 *m);
 void b5_code_ad80(M6 *m);
 void b5_code_b209(M6 *m);
 void b5_code_b4fe(M6 *m);
+void b5_continue_metatile_collision_scan(M6 *m);
+void b5_decelerate_entity_speed(M6 *m);
+void b5_decompress_chr_rle_done(M6 *m);
+void b5_decompress_chr_rle_emit_run(M6 *m);
+void b5_decompress_chr_rle_inc_src_hi(M6 *m);
+void b5_decompress_chr_rle_next_chunk(M6 *m);
+void b5_decompress_chr_rle_start_run(M6 *m);
+void b5_decompress_chr_rle_table_entry(M6 *m);
+void b5_delay_x_loop_b5(M6 *m);
 void b5_dispatch_b5_slot03_nt_scroll_strip(M6 *m);
+void b5_dispatch_b5_slot06_init_entity_state(M6 *m);
+void b5_dispatch_b5_slot09_load_entity_xy(M6 *m);
+void b5_dispatch_b5_slot0c_decompress_chr_rle(M6 *m);
 void b5_dispatch_b5_slot0f_calc_rel_speed(M6 *m);
 void b5_dispatch_b5_slot12_floor_check(M6 *m);
+void b5_dispatch_b5_slot15_init_entity_z_from_cam(M6 *m);
+void b5_dispatch_b5_slot18_stage4_wall_collide(M6 *m);
+void b5_dispatch_b5_slot1b_prep_nt_scroll_strip(M6 *m);
+void b5_dispatch_b5_slot1e_load_stage4_ent_state(M6 *m);
+void b5_dispatch_b5_slot21_stage1_vram_tile_step(M6 *m);
+void b5_dispatch_b5_slot24_stage4_players_update(M6 *m);
+void b5_dispatch_b5_slot27_stage4_players_update(M6 *m);
+void b5_dispatch_b5_slot2a_stage4_ship_physics(M6 *m);
+void b5_dispatch_stage6_hall_collision(M6 *m);
 void b5_e_8342(M6 *m);
 void b5_e_8384(M6 *m);
 void b5_e_a21d(M6 *m);
@@ -72,64 +106,67 @@ void b5_e_b875(M6 *m);
 void b5_e_ba12(M6 *m);
 void b5_e_ba18(M6 *m);
 void b5_e_ba99(M6 *m);
+void b5_enforce_boss_tether_distance(M6 *m);
+void b5_eval_stage_slope_carry_hi(M6 *m);
 void b5_eval_stage_slope_offset(M6 *m);
+void b5_fetch_scroll_strip_metatile_ptr(M6 *m);
 void b5_init_entity_state_index_and_load_fields(M6 *m);
 void b5_init_entity_z_and_x_from_camera(M6 *m);
+void b5_jump_check_stage_floor_drop(M6 *m);
+void b5_jump_update_stage4_background_data(M6 *m);
 void b5_land_entity_on_stage_metatile_floor(M6 *m);
 void b5_load_entity_xy_from_stage_table(M6 *m);
 void b5_load_entity_z_and_x_ptrs(M6 *m);
 void b5_load_stage4_entity_state(M6 *m);
 void b5_loc_8323(M6 *m);
 void b5_loc_83a1(M6 *m);
+void b5_loc_83ae(M6 *m);
 void b5_loc_83b0(M6 *m);
 void b5_loc_9d7c(M6 *m);
 void b5_loc_9da1(M6 *m);
 void b5_loc_9e06(M6 *m);
-void b5_loc_a215(M6 *m);
 void b5_loc_a21e(M6 *m);
-void b5_loc_ad6b(M6 *m);
-void b5_loc_ad80(M6 *m);
 void b5_loc_ad94(M6 *m);
-void b5_loc_ae61(M6 *m);
 void b5_loc_aec9(M6 *m);
 void b5_loc_aed1(M6 *m);
 void b5_loc_af49(M6 *m);
 void b5_loc_b120(M6 *m);
-void b5_loc_b1d3(M6 *m);
-void b5_loc_b209(M6 *m);
 void b5_loc_b261(M6 *m);
-void b5_loc_b2dd(M6 *m);
-void b5_loc_b4eb(M6 *m);
+void b5_loc_b4fe(M6 *m);
+void b5_loc_ba8c(M6 *m);
 void b5_lookup_stage_metatile_collision_type(M6 *m);
+void b5_merge_scroll_strip_attr_nibbles(M6 *m);
+void b5_nudge_entity_x_from_left_bound(M6 *m);
+void b5_nudge_stage1_entity_near_center(M6 *m);
+void b5_pack_scroll_strip_attr_buffer(M6 *m);
 void b5_prep_nametable_scroll_strip(M6 *m);
+void b5_record_floor_contact_and_advance(M6 *m);
+void b5_snap_entity_z_to_next_tile_row(M6 *m);
+void b5_snap_stage2_entity_x_and_vel_y(M6 *m);
+void b5_stage2_ship_z_check_noop(M6 *m);
+void b5_stage4_players_collide_by_joy(M6 *m);
 void b5_stage4_players_collide_by_speed(M6 *m);
+void b5_stage_floor_check_b3df(M6 *m);
+void b5_step_metatile_row_up_and_continue(M6 *m);
+void b5_store_clamped_stage1_player_x(M6 *m);
+void b5_store_stage4_slot_and_restore_xy(M6 *m);
 void b5_sub_8003(M6 *m);
-void b5_sub_8006(M6 *m);
-void b5_sub_8009(M6 *m);
-void b5_sub_800c(M6 *m);
 void b5_sub_8012(M6 *m);
-void b5_sub_8015(M6 *m);
-void b5_sub_8018(M6 *m);
-void b5_sub_801b(M6 *m);
-void b5_sub_801e(M6 *m);
-void b5_sub_8021(M6 *m);
-void b5_sub_8024(M6 *m);
-void b5_sub_8027(M6 *m);
-void b5_sub_802a(M6 *m);
 void b5_sub_802d(M6 *m);
 void b5_sub_8077(M6 *m);
-void b5_sub_80cc(M6 *m);
+void b5_sub_80bb(M6 *m);
 void b5_sub_80ea(M6 *m);
+void b5_sub_831e(M6 *m);
 void b5_sub_8322(M6 *m);
 void b5_sub_839e(M6 *m);
+void b5_sub_840e(M6 *m);
 void b5_sub_8415(M6 *m);
 void b5_sub_850e(M6 *m);
 void b5_sub_9d68(M6 *m);
 void b5_sub_9f08(M6 *m);
-void b5_sub_a159(M6 *m);
 void b5_sub_a274(M6 *m);
 void b5_sub_a452(M6 *m);
-void b5_sub_acfb(M6 *m);
+void b5_sub_acfa(M6 *m);
 void b5_sub_ada4(M6 *m);
 void b5_sub_af5e(M6 *m);
 void b5_sub_b0e9(M6 *m);
@@ -138,24 +175,26 @@ void b5_sub_b143(M6 *m);
 void b5_sub_b1cd(M6 *m);
 void b5_sub_b1d0(M6 *m);
 void b5_sub_b24b(M6 *m);
-void b5_sub_b2dc(M6 *m);
 void b5_sub_b2f5(M6 *m);
-void b5_sub_b412(M6 *m);
 void b5_sub_b4c3(M6 *m);
 void b5_sub_b501(M6 *m);
 void b5_sub_b79f(M6 *m);
-void b5_sub_b7b8(M6 *m);
 void b5_sub_ba8e(M6 *m);
 void b5_sub_fe1d(M6 *m);
 void b5_sub_fe26(M6 *m);
-void b5_sub_ff7b(M6 *m);
+void b5_sub_row_stride_from_metatile_ptr(M6 *m);
 void b5_swap_stage4_collide_winner_slot(M6 *m);
-void b5_unknown_a35e(M6 *m);
+void b5_toggle_climbable_tile_grab(M6 *m);
+void b5_toggle_stage2_entity_climb_flag(M6 *m);
+void b5_trigger_stage8_floor_drop(M6 *m);
 void b5_update_attack_id_and_process_entity_state(M6 *m);
 void b5_update_entity_attack_id_and_timer_bits(M6 *m);
 void b5_update_noise_volume_and_frequency(M6 *m);
 void b5_update_stage1_floor_collision(M6 *m);
+void b5_update_stage1_vram_tile_queue_step(M6 *m);
+void b5_update_stage2_ship_entity_z_state(M6 *m);
 void b5_update_stage2_ship_sprite_buffer(M6 *m);
+void b5_update_stage2_slope_and_scroll_gate(M6 *m);
 void b5_update_stage3_shaft_entity_collision_buffer(M6 *m);
 void b5_update_stage3_shaft_entity_data(M6 *m);
 void b5_update_stage3_shaft_entity_x_and_call_handler(M6 *m);
@@ -163,17 +202,27 @@ void b5_update_stage3_shaft_entity_z_threshold(M6 *m);
 void b5_update_stage3_stage5_metatile_collision(M6 *m);
 void b5_update_stage4_background_data(M6 *m);
 void b5_update_stage4_players_input_and_collide(M6 *m);
+void b5_update_stage4_ship_physics(M6 *m);
 void b5_update_stage4_space_entity_sprite_depth(M6 *m);
 void b5_update_stage4_thruster_noise_loop(M6 *m);
 void b5_update_stage4_thruster_noise_sfx(M6 *m);
 void b5_update_stage6_entity_x_and_clamp_y(M6 *m);
 void b5_update_stage6_red_hall_entity_x_and_move_dir(M6 *m);
 void b5_vram_stack_blit_dispatch(M6 *m);
+void b5_wait_ppu_sync_delay_48(M6 *m);
 
-void b5_code_83ae(M6 *m) { m6_call(m, 0x83AEu); }
-void b5_code_ad80(M6 *m) { b5_loc_ad80(m); }
-void b5_code_b209(M6 *m) { b5_loc_b209(m); }
-void b5_code_b4fe(M6 *m) { m6_call(m, 0xB4FEu); }
+void b5_loc_a215(M6 *m);
+void b5_loc_ad6b(M6 *m);
+void b5_loc_ae61(M6 *m);
+void b5_loc_b4eb(M6 *m);
+void b5_sub_acfb(M6 *m);
+void b5_sub_b412(M6 *m);
+void b5_unknown_a35e(M6 *m);
+
+void b5_code_83ae(M6 *m) { b5_loc_83ae(m); }
+void b5_code_ad80(M6 *m) { b5_snap_stage2_entity_x_and_vel_y(m); }
+void b5_code_b209(M6 *m) { b5_toggle_climbable_tile_grab(m); }
+void b5_code_b4fe(M6 *m) { b5_loc_b4fe(m); }
 void b5_e_8342(M6 *m) { m6_call(m, 0x8342u); }
 void b5_e_8384(M6 *m) { m6_call(m, 0x8384u); }
 void b5_e_a21d(M6 *m) { (void)m; }
@@ -197,31 +246,61 @@ void b5_e_b0f0(M6 *m) { m6_call(m, 0xB0F0u); }
 void b5_e_b254(M6 *m) { m6_call(m, 0xB254u); }
 void b5_e_b337(M6 *m) { m6_call(m, 0xB337u); }
 void b5_e_b875(M6 *m) { m6_call(m, 0xB875u); }
+void b5_loc_8323(M6 *m) { b5_decompress_chr_rle_table_entry(m); }
+void b5_loc_83a1(M6 *m) { b5_decompress_chr_rle_start_run(m); }
+void b5_loc_83b0(M6 *m) { b5_decompress_chr_rle_emit_run(m); }
+void b5_loc_a215(M6 *m) { b5_check_scroll_strip_attr_bounds(m); }
+void b5_loc_a21e(M6 *m) { b5_merge_scroll_strip_attr_nibbles(m); }
+void b5_loc_ad6b(M6 *m) { b5_clamp_player_y_on_stage2_ledge(m); }
+void b5_loc_ad94(M6 *m) { b5_toggle_stage2_entity_climb_flag(m); }
+void b5_loc_ae61(M6 *m) { b5_clamp_entity_x_for_boss_tether(m); }
+void b5_loc_aec9(M6 *m) { b5_nudge_entity_x_from_left_bound(m); }
+void b5_loc_aed1(M6 *m) { b5_enforce_boss_tether_distance(m); }
+void b5_loc_af49(M6 *m) { b5_clear_entity_climb_on_tether_land(m); }
+void b5_loc_b120(M6 *m) { b5_snap_entity_z_to_next_tile_row(m); }
+void b5_loc_b4eb(M6 *m) { b5_clamp_stage1_player_min_x(m); }
 void b5_sub_802d(M6 *m) { b5_update_stage4_background_data(m); }
 void b5_sub_8077(M6 *m) { b5_calc_entity_rel_speed_and_dir(m); }
 void b5_sub_80ea(M6 *m) { b5_vram_stack_blit_dispatch(m); }
+void b5_sub_8322(M6 *m) { b5_decompress_chr_rle_done(m); }
+void b5_sub_839e(M6 *m) { b5_decompress_chr_rle_next_chunk(m); }
 void b5_sub_8415(M6 *m) { b5_load_stage4_entity_state(m); }
+void b5_sub_850e(M6 *m) { b5_update_stage1_vram_tile_queue_step(m); }
 void b5_sub_9f08(M6 *m) { b5_prep_nametable_scroll_strip(m); }
+void b5_sub_a274(M6 *m) { b5_pack_scroll_strip_attr_buffer(m); }
 void b5_sub_a452(M6 *m) { b5_init_entity_state_index_and_load_fields(m); }
+void b5_sub_acfb(M6 *m) { b5_update_stage2_ship_entity_z_state(m); }
+void b5_sub_ada4(M6 *m) { b5_update_stage2_slope_and_scroll_gate(m); }
 void b5_sub_af5e(M6 *m) { b5_update_stage3_stage5_metatile_collision(m); }
+void b5_sub_b0e9(M6 *m) { b5_record_floor_contact_and_advance(m); }
+void b5_sub_b13d(M6 *m) { b5_step_metatile_row_up_and_continue(m); }
+void b5_sub_b143(M6 *m) { b5_sub_row_stride_from_metatile_ptr(m); }
+void b5_sub_b1cd(M6 *m) { b5_continue_metatile_collision_scan(m); }
+void b5_sub_b1d0(M6 *m) { b5_jump_check_stage_floor_drop(m); }
 void b5_sub_b24b(M6 *m) { b5_check_stage5_entity_flag_and_call_handler(m); }
+void b5_sub_b2f5(M6 *m) { b5_begin_entity_pit_fall(m); }
+void b5_sub_b412(M6 *m) { b5_calc_stage_floor_table_ptr(m); }
+void b5_sub_b4c3(M6 *m) { b5_nudge_stage1_entity_near_center(m); }
 void b5_sub_b501(M6 *m) { b5_update_stage1_floor_collision(m); }
 void b5_sub_b79f(M6 *m) { b5_clamp_entity_y_to_table_bounds(m); }
 void b5_sub_ba8e(M6 *m) { b5_check_stage4_asteroid_wall_collision(m); }
+void b5_sub_fe1d(M6 *m) { b5_decelerate_entity_speed(m); }
+void b5_sub_fe26(M6 *m) { b5_update_stage4_ship_physics(m); }
+void b5_unknown_a35e(M6 *m) { b5_calc_wrapped_nametable_tile_addr(m); }
 
 /* sub_8006 (bank 5 $8006-$8008) */
-void b5_sub_8006(M6 *m) {
+void b5_dispatch_b5_slot06_init_entity_state(M6 *m) {
     b5_sub_a452(m);
 }
 
 /* sub_8009 (bank 5 $8009-$800B) */
-void b5_sub_8009(M6 *m)
+void b5_dispatch_b5_slot09_load_entity_xy(M6 *m)
 {
     b5_load_entity_xy_from_stage_table(m);
 }
 
 /* sub_800c (bank 5 $800C-$800E) */
-void b5_sub_800c(M6 *m)
+void b5_dispatch_b5_slot0c_decompress_chr_rle(M6 *m)
 {
     b5_loc_8323(m);
 }
@@ -233,50 +312,50 @@ void b5_dispatch_b5_slot0f_calc_rel_speed(M6 *m)
 }
 
 /* sub_8015 (bank 5 $8015-$8017) */
-void b5_sub_8015(M6 *m)
+void b5_dispatch_b5_slot15_init_entity_z_from_cam(M6 *m)
 {
     b5_e_b337(m);
 }
 
 /* sub_8018 (bank 5 $8018-$801A) */
-void b5_sub_8018(M6 *m)
+void b5_dispatch_b5_slot18_stage4_wall_collide(M6 *m)
 {
     b5_e_ba99(m);
 }
 
 /* sub_801b (bank 5 $801B-$801D) */
-void b5_sub_801b(M6 *m)
+void b5_dispatch_b5_slot1b_prep_nt_scroll_strip(M6 *m)
 {
     b5_sub_9f08(m);
 }
 
 /* sub_801e (bank 5 $801E-$8020) */
-void b5_sub_801e(M6 *m) {
+void b5_dispatch_b5_slot1e_load_stage4_ent_state(M6 *m) {
     b5_sub_8415(m);
     return;
 }
 
 /* sub_8021 (bank 5 $8021-$8023) */
-void b5_sub_8021(M6 *m) {
+void b5_dispatch_b5_slot21_stage1_vram_tile_step(M6 *m) {
     // Tail jump to sub_850e
     b5_sub_850e(m);
     return;
 }
 
 /* sub_8024 (bank 5 $8024-$8026) */
-void b5_sub_8024(M6 *m) {
+void b5_dispatch_b5_slot24_stage4_players_update(M6 *m) {
     b5_loc_9da1(m);
     return;
 }
 
 /* sub_8027 (bank 5 $8027-$8029) */
-void b5_sub_8027(M6 *m)
+void b5_dispatch_b5_slot27_stage4_players_update(M6 *m)
 {
     b5_loc_9da1(m);
 }
 
 /* sub_802a (bank 5 $802A-$802C) */
-void b5_sub_802a(M6 *m) {
+void b5_dispatch_b5_slot2a_stage4_ship_physics(M6 *m) {
     // Tail jump to the handler at $FE26
     b5_sub_fe26(m);
     return;
@@ -375,7 +454,7 @@ void b5_calc_entity_rel_speed_and_dir(M6 *m)
 }
 
 /* sub_80cc (bank 5 $80CC-$80CE) */
-void b5_sub_80cc(M6 *m) {
+void b5_jump_update_stage4_background_data(M6 *m) {
     // Tail jump to sub_802d
     b5_sub_802d(m);
     return;
@@ -408,12 +487,12 @@ void b5_update_stage2_ship_sprite_buffer(M6 *m) {
 }
 
 /* sub_8322 (bank 5 $8322-$8322) */
-void b5_sub_8322(M6 *m) {
+void b5_decompress_chr_rle_done(M6 *m) {
     return; /* rts */
 }
 
 /* loc_8323 (bank 5 $8323-$839D) */
-void b5_loc_8323(M6 *m)
+void b5_decompress_chr_rle_table_entry(M6 *m)
 {
     uint8_t a, x, y, c = 0, z = 0, n = 0, v = 0, tmp;
     uint16_t ea;
@@ -550,14 +629,14 @@ void b5_loc_8323(M6 *m)
 }
 
 /* sub_839e (bank 5 $839E-$83A0) */
-void b5_sub_839e(M6 *m) {
+void b5_decompress_chr_rle_next_chunk(M6 *m) {
     // Unconditional jump to the routine at $8342
     b5_e_8342(m);
     return;
 }
 
 /* loc_83a1 (bank 5 $83A1-$83AD) */
-void b5_loc_83a1(M6 *m) {
+void b5_decompress_chr_rle_start_run(M6 *m) {
     m->x = 0xFF;
     m->z = 0; // ldx #$FF clears Z, so bne $83A7 is always taken
 
@@ -585,7 +664,7 @@ void b5_loc_83a1(M6 *m) {
 }
 
 /* loc_83b0 (bank 5 $83B0-$83C0) */
-void b5_loc_83b0(M6 *m) {
+void b5_decompress_chr_rle_emit_run(M6 *m) {
     uint8_t cnt = RAM(tmp_05);
     do {
         bus_write(m, 0x2007, m->x);
@@ -646,7 +725,7 @@ void b5_load_stage4_entity_state(M6 *m) {
 }
 
 /* sub_850e (bank 5 $850E-$8599) */
-void b5_sub_850e(M6 *m)
+void b5_update_stage1_vram_tile_queue_step(M6 *m)
 {
     uint8_t a, x, y, c = 0, z = 0, tmp;
     unsigned sum;
@@ -793,7 +872,7 @@ void b5_update_stage3_shaft_entity_collision_buffer(M6 *m)
 }
 
 /* sub_a159 (bank 5 $A159-$A18D) */
-void b5_sub_a159(M6 *m)
+void b5_fetch_scroll_strip_metatile_ptr(M6 *m)
 {
     uint8_t a, y = m->y, c = 0, z = 0, n = 0, v = 0, tmp;
     uint16_t ea;
@@ -992,7 +1071,7 @@ void b5_update_entity_attack_id_and_timer_bits(M6 *m)
 }
 
 /* loc_a215 (bank 5 $A215-$A21D) */
-void b5_loc_a215(M6 *m) {
+void b5_check_scroll_strip_attr_bounds(M6 *m) {
     // Load value from $9E and mask to 6 bits
     m->a = RAM(unknown_009e) & 0x3F;
 
@@ -1004,7 +1083,7 @@ void b5_loc_a215(M6 *m) {
 }
 
 /* loc_a21e (bank 5 $A21E-$A26F) */
-void b5_loc_a21e(M6 *m) {
+void b5_merge_scroll_strip_attr_nibbles(M6 *m) {
     uint16_t ptr21 = (RAM(0x22) << 8) | RAM(0x21);
     uint8_t ptr26_val = RAM(0x26);
     uint8_t val;
@@ -1069,7 +1148,7 @@ void b5_loc_a21e(M6 *m) {
 }
 
 /* sub_a274 (bank 5 $A274-$A2E0) */
-void b5_sub_a274(M6 *m)
+void b5_pack_scroll_strip_attr_buffer(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y, z = 0, n = 0, tmp;
     a &= 0x03;
@@ -1315,7 +1394,7 @@ L_A311:
 }
 
 /* unknown_a35e (bank 5 $A35E-$A38C) */
-void b5_unknown_a35e(M6 *m) {
+void b5_calc_wrapped_nametable_tile_addr(M6 *m) {
     uint8_t a = m->a;
     uint8_t c = 0;
 
@@ -1545,7 +1624,7 @@ void b5_calc_stage2_ship_entity_z_diff(M6 *m) {
 }
 
 /* sub_acfb (bank 5 $ACFB-$AD51) */
-void b5_sub_acfb(M6 *m)
+void b5_update_stage2_ship_entity_z_state(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -1634,7 +1713,7 @@ void b5_load_entity_z_and_x_ptrs(M6 *m) {
 }
 
 /* loc_ad6b (bank 5 $AD6B-$AD7F) */
-void b5_loc_ad6b(M6 *m) {
+void b5_clamp_player_y_on_stage2_ledge(M6 *m) {
     m->c = (m->x >= 2);
     if (m->c) {
         b5_e_adaf(m);
@@ -1667,7 +1746,7 @@ void b5_loc_ad6b(M6 *m) {
 }
 
 /* loc_ad80 (bank 5 $AD80-$AD93) */
-void b5_loc_ad80(M6 *m)
+void b5_snap_stage2_entity_x_and_vel_y(M6 *m)
 {
     uint8_t a, x = m->x;
     RAM(ent_vel_y + x) = 0xFF;
@@ -1686,7 +1765,7 @@ void b5_loc_ad80(M6 *m)
 }
 
 /* loc_ad94 (bank 5 $AD94-$ADA3) */
-void b5_loc_ad94(M6 *m)
+void b5_toggle_stage2_entity_climb_flag(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = m->v;
     a = RAM(ent_flags_4b2 + x);
@@ -1704,7 +1783,7 @@ void b5_loc_ad94(M6 *m)
 }
 
 /* sub_ada4 (bank 5 $ADA4-$AE2E) */
-void b5_sub_ada4(M6 *m)
+void b5_update_stage2_slope_and_scroll_gate(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -1846,7 +1925,7 @@ void b5_check_stage3_shaft_entity_z_and_call_handler(M6 *m) {
 }
 
 /* loc_ae61 (bank 5 $AE61-$AEC8) */
-void b5_loc_ae61(M6 *m)
+void b5_clamp_entity_x_for_boss_tether(M6 *m)
 {
     uint8_t a, x = m->x, y, c = 0, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -1930,7 +2009,7 @@ L_AE8C:
 }
 
 /* loc_aec9 (bank 5 $AEC9-$AED0) */
-void b5_loc_aec9(M6 *m)
+void b5_nudge_entity_x_from_left_bound(M6 *m)
 {
     uint8_t a = m->a, x = m->x, c = m->c, tmp;
     unsigned sum;
@@ -1946,7 +2025,7 @@ void b5_loc_aec9(M6 *m)
 }
 
 /* loc_aed1 (bank 5 $AED1-$AF48) */
-void b5_loc_aed1(M6 *m)
+void b5_enforce_boss_tether_distance(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = 0, tmp;
     unsigned sum;
@@ -2052,7 +2131,7 @@ L_AF42:
 }
 
 /* loc_af49 (bank 5 $AF49-$AF5D) */
-void b5_loc_af49(M6 *m)
+void b5_clear_entity_climb_on_tether_land(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = m->c, z = m->z, n = m->n, v = m->v;
     m->a = a; m->x = x; m->y = y; m->c = c; m->z = z; m->n = n; m->v = v;
@@ -2154,7 +2233,7 @@ void b5_land_entity_on_stage_metatile_floor(M6 *m)
 }
 
 /* sub_b0e9 (bank 5 $B0E9-$B0F3) */
-void b5_sub_b0e9(M6 *m) {
+void b5_record_floor_contact_and_advance(M6 *m) {
     uint8_t temp = RAM(zp_temp_1b);
     
     /* Store the value to $CD and increment it */
@@ -2212,7 +2291,7 @@ void b5_update_stage3_shaft_entity_data(M6 *m) {
 }
 
 /* loc_b120 (bank 5 $B120-$B130) */
-void b5_loc_b120(M6 *m)
+void b5_snap_entity_z_to_next_tile_row(M6 *m)
 {
     uint8_t a, x = m->x, c = 0, z = 0, n = 0, v = 0, tmp;
     unsigned sum;
@@ -2237,14 +2316,14 @@ void b5_loc_b120(M6 *m)
 }
 
 /* sub_b13d (bank 5 $B13D-$B142) */
-void b5_sub_b13d(M6 *m) {
+void b5_step_metatile_row_up_and_continue(M6 *m) {
     b5_sub_b143(m);
     b5_e_afbe(m); return;
 }
 
 #undef ptr_lo
 /* sub_b143 (bank 5 $B143-$B150) */
-void b5_sub_b143(M6 *m) {
+void b5_sub_row_stride_from_metatile_ptr(M6 *m) {
     // Invert the value at unknown_00be and add it to ptr_21.
     // SEC sets carry to 1, so ADC effectively adds 1.
     uint8_t val = RAM(unknown_00be) ^ 0xFF;
@@ -2396,18 +2475,18 @@ void b5_check_stage3_shaft_entity_flags_and_call_handler(M6 *m)
 }
 
 /* sub_b1cd (bank 5 $B1CD-$B1CF) */
-void b5_sub_b1cd(M6 *m) {
+void b5_continue_metatile_collision_scan(M6 *m) {
     b5_e_b0ef(m);
 }
 
 /* sub_b1d0 (bank 5 $B1D0-$B1D2) */
-void b5_sub_b1d0(M6 *m) {
+void b5_jump_check_stage_floor_drop(M6 *m) {
     b5_loc_b261(m);
     return;
 }
 
 /* loc_b1d3 (bank 5 $B1D3-$B208) */
-void b5_loc_b1d3(M6 *m) {
+void b5_check_stage_climbable_tile_entry(M6 *m) {
     uint8_t val = RAM(unknown_0539 + m->x);
     val &= 0xE0;
     if (val != 0) {
@@ -2479,7 +2558,7 @@ LB1EB:
 }
 
 /* loc_b209 (bank 5 $B209-$B24A) */
-void b5_loc_b209(M6 *m)
+void b5_toggle_climbable_tile_grab(M6 *m)
 {
     uint8_t a = m->a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = m->v, tmp;
     unsigned sum;
@@ -2560,7 +2639,7 @@ void b5_check_stage5_entity_flag_and_call_handler(M6 *m) {
 }
 
 /* sub_b2dc (bank 5 $B2DC-$B2DC) */
-void b5_sub_b2dc(M6 *m) {
+void b5_check_stage_floor_drop_done(M6 *m) {
     // sub_b2dc: rts
     // This routine simply returns to the caller.
     // No operations are performed.
@@ -2569,7 +2648,7 @@ void b5_sub_b2dc(M6 *m) {
 }
 
 /* loc_b2dd (bank 5 $B2DD-$B2F4) */
-void b5_loc_b2dd(M6 *m)
+void b5_trigger_stage8_floor_drop(M6 *m)
 {
     uint8_t a = m->a, x = m->x, c = 0, tmp;
     tmp = 0x02;
@@ -2597,7 +2676,7 @@ void b5_loc_b2dd(M6 *m)
 }
 
 /* sub_b2f5 (bank 5 $B2F5-$B312) */
-void b5_sub_b2f5(M6 *m)
+void b5_begin_entity_pit_fall(M6 *m)
 {
     uint8_t a = m->a, x = m->x;
     RAM(ent_z + x) = a;
@@ -2645,7 +2724,7 @@ void b5_init_entity_z_and_x_from_camera(M6 *m)
 }
 
 /* sub_b412 (bank 5 $B412-$B46A) */
-void b5_sub_b412(M6 *m)
+void b5_calc_stage_floor_table_ptr(M6 *m)
 {
     uint8_t a, x = m->x, y, c = 0, z = 0, tmp;
     unsigned sum;
@@ -2751,7 +2830,7 @@ void b5_clamp_stage1_ship_entity_x_and_speed(M6 *m) {
 }
 
 /* sub_b4c3 (bank 5 $B4C3-$B4EA) */
-void b5_sub_b4c3(M6 *m) {
+void b5_nudge_stage1_entity_near_center(M6 *m) {
     uint8_t x = m->x;
     uint8_t carry_in = m->c;
 
@@ -2812,7 +2891,7 @@ void b5_sub_b4c3(M6 *m) {
 }
 
 /* loc_b4eb (bank 5 $B4EB-$B4FD) */
-void b5_loc_b4eb(M6 *m) {
+void b5_clamp_stage1_player_min_x(M6 *m) {
     uint8_t d = (uint8_t)(m->x - 2u);
     m->c = (m->x >= 2u) ? 1u : 0u;
     m->z = (d == 0u) ? 1u : 0u;
@@ -2895,7 +2974,7 @@ void b5_clamp_entity_y_to_table_bounds(M6 *m) {
 }
 
 /* sub_b7b8 (bank 5 $B7B8-$B7C2) */
-void b5_sub_b7b8(M6 *m) {
+void b5_dispatch_stage6_hall_collision(M6 *m) {
     // Entry at $B7B8: immediate tail call to $AC6C
     b5_e_ac6c(m); return;
 }
@@ -2972,7 +3051,7 @@ void b5_check_stage4_asteroid_wall_collision(M6 *m)
 }
 
 /* sub_fe1d (bank 5 $FE1D-$FE25) */
-void b5_sub_fe1d(M6 *m) {
+void b5_decelerate_entity_speed(M6 *m) {
     uint8_t speed = RAM(ent_speed + m->x);
     if (speed != 0) {
         RAM(ent_speed + m->x) = speed - 1;
@@ -2980,7 +3059,7 @@ void b5_sub_fe1d(M6 *m) {
 }
 
 /* sub_fe26 (bank 5 $FE26-$FF2B) */
-void b5_sub_fe26(M6 *m)
+void b5_update_stage4_ship_physics(M6 *m)
 {
     uint8_t a, x, y = m->y, c = 0, z = 0, tmp;
     unsigned sum;
@@ -3140,7 +3219,7 @@ L_FF23:
 }
 
 /* sub_ff7b (bank 5 $FF7B-$FF83) */
-void b5_sub_ff7b(M6 *m) {
+void b5_call_vram_blit_and_return_bank0(M6 *m) {
     // Execute the subroutine at $80EA
     b5_sub_80ea(m);
 
@@ -4747,8 +4826,77 @@ done:
     m15_delay_cycles(m, 75);
 }
 
+/* ---- Native C hardware shell (b5_wave14.c) ---- */
+/* M15_SHELL: bank 5 GAMEPLAY $80BB $831E $83AE $840E $ACFA $B3DF $B4FE $BA8C */
+/* Wave 14: Completes 100% of real non-vector Bank 5 code in native C11! */
+
+
+
+void b5_sub_80bb(M6 *m)
+{
+    /* ldx #$48; ldy #$01; jsr @delay_5_loop ($FFEB); rts */
+    m->x = 0x00u;
+    m->y = 0x00u;
+    m->z = 1;
+    m->n = 0;
+    m15_delay_cycles(m, 379);
+}
+
+void b5_sub_831e(M6 *m)
+{
+    int count = (m->x == 0) ? 256 : (int)m->x;
+    m->x = 0x00u;
+    m->z = 1;
+    m->n = 0;
+    m15_delay_cycles(m, count * 5 + 5);
+}
+
+void b5_loc_83ae(M6 *m)
+{
+    uint8_t v = (uint8_t)(RAM(0x0007u) + 1u);
+    RAM(0x0007u) = v;
+    m->z = (v == 0);
+    m->n = (v >> 7) & 1u;
+    b5_loc_83b0(m);
+}
+
+void b5_sub_840e(M6 *m)
+{
+    RAM(0x0034u) = m->a;
+    m->y = RAM(0x0086u);
+    m->x = RAM(0x0088u);
+    m->z = (m->x == 0);
+    m->n = (m->x >> 7) & 1u;
+}
+
+void b5_sub_acfa(M6 *m)
+{
+    (void)m;
+}
+
+void b5_stage_floor_check_b3df(M6 *m)
+{
+    /* $B3DF: jmp $B352 (which is the rts of init_entity_z_and_x_from_camera) */
+    (void)m;
+}
+
+void b5_loc_b4fe(M6 *m)
+{
+    RAM(ent_x + m->x) = m->a;
+    b5_update_stage1_floor_collision(m);
+}
+
+void b5_loc_ba8c(M6 *m)
+{
+    uint8_t v = (uint8_t)(RAM(0x001Cu) + 1u);
+    RAM(0x001Cu) = v;
+    m->z = (v == 0);
+    m->n = (v >> 7) & 1u;
+    b5_check_stage4_asteroid_wall_collision(m);
+}
+
 /* ---- Native C hardware shell (b5_wave9_space.c) ---- */
-/* M15_SHELL: bank 5 GAMEPLAY $9D68 $9D7C $9DA1 $9E06 */
+/* M15_SHELL: bank 5 GAMEPLAY $9D68 $9D7C $9DA1 $9DFC $9E06 $9E33 */
 /* Private M15 Wave 9 native C Bank 5 Stage 4 space-level helpers:
  *   - $9D68 sub_9d68, $9D7C loc_9d7c (2-player thrust noise volume/freq calc)
  *   - $9DA1 loc_9da1, b5_code_9dfc ($9DFC), $9E06 loc_9e06, b5_e_8079 ($8079)
@@ -4772,18 +4920,29 @@ void b5_e_8079(M6 *m)
     m->a = y; m->y = y; m->c = c; m->z = (y == 0); m->n = (y >> 7) & 1u;
 }
 
-static void b5_helper_9e33(M6 *m)
+void b5_calc_stage4_player_dir_from_joy(M6 *m)
 {
     uint8_t x = m->x;
     uint8_t y = (uint8_t)(RAM((uint8_t)(0x30u + x)) & 0x0Fu);
     uint8_t a = m15_rom_read(m, 5, (uint16_t)(0x9E45u + y));
     RAM((uint8_t)(tmp_1d + x)) = a;
     y--;
-    if ((y & 0x80u) == 0)
+    if ((y & 0x80u) == 0) {
         a = 0x40u;
+        m->z = 0;
+        m->n = 0;
+    } else {
+        m->z = 0;
+        m->n = 1;
+    }
     RAM((uint8_t)(zp_temp_1b + x)) = a;
     m->a = a;
     m->y = y;
+}
+
+static void b5_helper_9e33(M6 *m)
+{
+    b5_calc_stage4_player_dir_from_joy(m);
 }
 
 static void b5_tail_9e0d(M6 *m)
@@ -4820,12 +4979,17 @@ static void b5_tail_9e0d(M6 *m)
     m->n = (RAM(0x0093u) >> 7) & 1u;
 }
 
-void b5_code_9dfc(M6 *m)
+void b5_stage4_players_collide_by_joy(M6 *m)
 {
     b5_helper_9e33(m);
     m->x++;
     b5_helper_9e33(m);
     b5_tail_9e0d(m);
+}
+
+void b5_code_9dfc(M6 *m)
+{
+    b5_stage4_players_collide_by_joy(m);
 }
 
 void b5_loc_9e06(M6 *m)

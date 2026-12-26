@@ -31,9 +31,11 @@ void b1_dispatch_b1_slot03_load_chr_set(M6 *m);
 void b1_dispatch_b1_slot09_load_stage5_entity(M6 *m);
 void b1_dispatch_b1_slot0c_load_chr_set(M6 *m);
 void b1_dispatch_b1_slot0f_boss_death_fade(M6 *m);
+void b1_dispatch_b1_slot12_init_stage_entry(M6 *m);
 void b1_dispatch_chr_upload_mode_b1(M6 *m);
 void b1_fill_zero_bytes_to_ppudata_b1(M6 *m);
 void b1_finish_chr_upload_clear_flag_b1(M6 *m);
+void b1_init_stage_entry_camera_and_players_b1(M6 *m);
 void b1_load_chr_tile_set_from_table_b1(M6 *m);
 void b1_load_stage5_entity_state_and_position(M6 *m);
 void b1_loc_8015(M6 *m);
@@ -49,6 +51,7 @@ void b1_update_boss_shake_and_palette_fade_b1(M6 *m);
 void b1_upload_1bpp_chr_tile_both_planes_b1(M6 *m);
 void b1_upload_1bpp_chr_tile_plane0_b1(M6 *m);
 void b1_upload_1bpp_chr_tile_plane1_b1(M6 *m);
+void b1_upload_inverted_chr_tiles_817e(M6 *m);
 void b1_upload_raw_chr_tile_16b_b1(M6 *m);
 
 void b1_loc_8015(M6 *m) { b1_load_chr_tile_set_from_table_b1(m); }
@@ -642,4 +645,75 @@ void b1_update_boss_shake_and_palette_fade_b1(M6 *m) {
     m->a = val;
     m->x = x;
     m->y = y;
+}
+
+/* ---- Native C hardware shell (b1_wave14.c) ---- */
+/* M15_SHELL: bank 1 GAMEPLAY $8012 $817E $F5FF */
+/* Wave 14: Completes 100% of real non-vector Bank 1 code in native C11:
+ *   - $817E upload_inverted_chr_tiles_817e (inverted CHR-RAM tile uploader)
+ *   - $F5FF init_stage_entry_camera_and_players_b1 + $8012 slot12 dispatch */
+
+
+void b1_upload_inverted_chr_tiles_817e(M6 *m)
+{
+    uint16_t base = (uint16_t)RAM(0x06u) | ((uint16_t)RAM(0x07u) << 8);
+    uint8_t x = m->x, y = m->y, a = m->a;
+    int iters = 0;
+    do {
+        iters++;
+        a = (uint8_t)(bus_read(m, (uint16_t)(base + y)) ^ 0xFFu);
+        bus_write(m, 0x2007u, a);
+        y++;
+        x--;
+    } while (x != 0);
+    m->a = a; m->x = 0; m->y = y; m->z = 1; m->n = 0;
+    m15_delay_cycles(m, iters * 16 + 5);
+}
+
+void b1_init_stage_entry_camera_and_players_b1(M6 *m)
+{
+    uint8_t a, x, y;
+    RAM(0x0449u) = RAM(0x000Du);
+    RAM(0x000Du) = 0xFEu;
+    RAM(0x00C2u) = 0x00u;
+    bus_write(m, 0x2001u, 0x00u);
+
+    y = RAM(0x00DDu);
+    RAM(0x0093u) = (uint8_t)(m15_rom_read(m, 1u, (uint16_t)(0xF697u + y)) & 0x7Fu);
+    far_call(m, 0x16u, 0x18u);
+
+    y = RAM(0x00DDu);
+    RAM(0x008Eu) = m15_rom_read(m, 1u, (uint16_t)(0xF68Cu + y));
+    RAM(0x008Du) = m15_rom_read(m, 1u, (uint16_t)(0xF68Du + y));
+    RAM(0x0090u) = m15_rom_read(m, 1u, (uint16_t)(0xF695u + y));
+    RAM(0x008Fu) = m15_rom_read(m, 1u, (uint16_t)(0xF696u + y));
+
+    for (x = 1u;; x--) {
+        RAM(0x03D1u + x) = 0x00u;
+        RAM(0x03EFu + x) = m15_rom_read(m, 1u, (uint16_t)(0xF68Eu + y));
+        RAM(0x03FEu + x) = m15_rom_read(m, 1u, (uint16_t)(0xF68Fu + y));
+        RAM(0x042Bu + x) = m15_rom_read(m, 1u, (uint16_t)(0xF690u + y));
+        RAM(0x043Au + x) = m15_rom_read(m, 1u, (uint16_t)(0xF691u + y));
+        a = m15_rom_read(m, 1u, (uint16_t)(0xF692u + y));
+        if ((a & 0x80u) == 0) {
+            RAM(0x040Du + x) = a;
+            RAM(0x041Cu + x) = m15_rom_read(m, 1u, (uint16_t)(0xF693u + y));
+            RAM(0x0458u + x) = 0x00u;
+        }
+        RAM(0x0584u + x) = m15_rom_read(m, 1u, (uint16_t)(0xF694u + y));
+        RAM(0x0557u + x) = (uint8_t)(m15_rom_read(m, 1u, (uint16_t)(0xF697u + y)) & 0x80u);
+        RAM(0x04A3u + x) = (uint8_t)((RAM(0x04A3u + x) & 0xDFu) | m15_rom_read(m, 1u, (uint16_t)(0xF699u + y)));
+        if (x == 0)
+            break;
+    }
+    a = m15_rom_read(m, 1u, (uint16_t)(0xF698u + y));
+    RAM(0x001Bu) = a;
+    RAM(0x0034u) = 0x00u;
+    m->a = a; m->x = 0x00u; m->y = y; m->z = 1; m->n = 0;
+    m15_delay_cycles(m, 220);
+}
+
+void b1_dispatch_b1_slot12_init_stage_entry(M6 *m)
+{
+    b1_init_stage_entry_camera_and_players_b1(m);
 }

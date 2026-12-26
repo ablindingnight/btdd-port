@@ -49,6 +49,7 @@ void b7_sub_823c(M6 *m);
 void b7_update_vram_tiles(M6 *m);
 void b7_upload_1bpp_chr_tile_both_planes_b7(M6 *m);
 void b7_upload_1bpp_chr_tile_plane0_b7(M6 *m);
+void b7_upload_inverted_chr_tiles_8246(M6 *m);
 void b7_upload_raw_chr_tile_16b_b7(M6 *m);
 void b7_upload_stage7_chr_plane_pair(M6 *m);
 void b7_vram_update_tiles(M6 *m);
@@ -687,4 +688,25 @@ L_ED0D:
     if (y != 0)
         goto L_ECFF;
     m->a = a; m->x = x; m->y = y;
+}
+
+/* ---- Native C hardware shell (b7_wave14.c) ---- */
+/* M15_SHELL: bank 7 GAMEPLAY $8246 */
+/* Wave 14: Completes 100% of real non-vector Bank 7 code in native C11:
+ *   - $8246 upload_inverted_chr_tiles_8246 (inverted CHR-RAM tile uploader) */
+
+void b7_upload_inverted_chr_tiles_8246(M6 *m)
+{
+    uint16_t base = (uint16_t)RAM(0x06u) | ((uint16_t)RAM(0x07u) << 8);
+    uint8_t x = m->x, y = m->y, a = m->a;
+    int iters = 0;
+    do {
+        iters++;
+        a = (uint8_t)(bus_read(m, (uint16_t)(base + y)) ^ 0xFFu);
+        bus_write(m, 0x2007u, a);
+        y++;
+        x--;
+    } while (x != 0);
+    m->a = a; m->x = 0; m->y = y; m->z = 1; m->n = 0;
+    m15_delay_cycles(m, iters * 16 + 5);
 }

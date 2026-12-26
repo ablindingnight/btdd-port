@@ -1,6 +1,6 @@
 btdd.meta 1
 rom sha1=0218a66c6ee9887ec9115213a2f5b64055d79599 prg=262144 mapper=7 banks=8
-source decomp=3fa69a8081fd exporter=tools/export_meta.py cdl_logs=65
+source decomp=7b773aa2c385 exporter=tools/export_meta.py cdl_logs=65
 conv farcall stub=$FFCB x=slot_lo y=bank_index bank_table=$FFB3 ptr=$13 slot=$8000+x
 conv xycall bank=0 stub=$85CF x=lo y=hi
 conv entity_slots count=15 slot0=player1 slot1=player2
@@ -313,7 +313,7 @@ code 0 $97F9 $989C sub_97f9 naming=auto end=jmp src=carve cdl=164/164 conf=verif
 code 0 $989D $98B1 sub_989d naming=auto end=jmp src=carve cdl=21/21 conf=verified
 code 0 $98B2 $9A06 update_stage4_space_player_ship naming=reviewed end=jmp src=carve cdl=341/341 conf=verified
 farcall 0 $98EA bank=2 slot=$8024 target=$FBBA align_player_pos_for_stage_cutscene
-farcall 0 $9919 bank=5 slot=$802A target=$FE26 sub_fe26
+farcall 0 $9919 bank=5 slot=$802A target=$FE26 update_stage4_ship_physics
 entry 0 $9938 e_9938 in=update_stage4_space_player_ship via=jmp@$9907
 entry 0 $99F4 e_99f4 in=update_stage4_space_player_ship via=jmp@$9997
 code 0 $9A07 $9A2C update_stage4_space_entity_flag_from_table naming=reviewed end=rts src=carve cdl=38/38 conf=verified
@@ -1296,7 +1296,7 @@ code 0 $F821 $F833 loc_f821 naming=auto end=jmp src=carve cdl=19/19 conf=verifie
 data 0 $F834 $F837 data_f834 kind=table naming=auto src=datacarve cdl_read=4/4 cdl_exec=0
 code 0 $F838 $F94F sub_f838 naming=auto end=jmp src=carve cdl=280/280 conf=verified proposed=handle_entity_state_transition
 entry 0 $F860 e_f860 in=sub_f838 via=jmp@$D98E,jmp@$E259,jmp@$EB15,jmp@$F5BD
-farcall 0 $F87E bank=5 slot=$800C target=$8323 loc_8323
+farcall 0 $F87E bank=5 slot=$800C target=$8323 decompress_chr_rle_table_entry
 entry 0 $F90F e_f90f in=sub_f838 via=jsr@$F89B
 code 0 $F950 $FA02 loc_f950 naming=auto end=jmp src=carve cdl=179/179 conf=verified notes=code_read_as_data
 farcall 0 $FA00 bank=3 slot=$802D target=$C63C generate_starfield_oam_coords tail
@@ -2408,32 +2408,32 @@ code 5 $8000 $8002 bank_entry_dispatch naming=reviewed end=jmpind src=carve cdl=
 indirect 5 $8000 ptr=$13 kind=dispatch targets=jlist
 code 5 $8003 $8005 dispatch_b5_slot03_nt_scroll_strip naming=reviewed end=jmp src=carve cdl=3/3 conf=verified
 jlist 5 $8003 $9F0C e_9f0c
-code 5 $8006 $8008 sub_8006 naming=auto end=jmp src=carve cdl=3/3 conf=verified
+code 5 $8006 $8008 dispatch_b5_slot06_init_entity_state naming=reviewed end=jmp src=carve cdl=3/3 conf=verified
 jlist 5 $8006 $A452 init_entity_state_index_and_load_fields
-code 5 $8009 $800B sub_8009 naming=auto end=jmp src=carve cdl=3/3 conf=verified
+code 5 $8009 $800B dispatch_b5_slot09_load_entity_xy naming=reviewed end=jmp src=carve cdl=3/3 conf=verified
 jlist 5 $8009 $A3F0 load_entity_xy_from_stage_table
-code 5 $800C $800E sub_800c naming=auto end=jmp src=carve cdl=3/3 conf=verified
-jlist 5 $800C $8323 loc_8323
+code 5 $800C $800E dispatch_b5_slot0c_decompress_chr_rle naming=reviewed end=jmp src=carve cdl=3/3 conf=verified
+jlist 5 $800C $8323 decompress_chr_rle_table_entry
 code 5 $800F $8011 dispatch_b5_slot0f_calc_rel_speed naming=reviewed end=jmp src=carve cdl=3/3 conf=verified
 jlist 5 $800F $8077 calc_entity_rel_speed_and_dir
 code 5 $8012 $8014 dispatch_b5_slot12_floor_check naming=reviewed end=jmp src=carve cdl=3/3 conf=verified
 jlist 5 $8012 $B886 e_b886
-code 5 $8015 $8017 sub_8015 naming=auto end=jmp src=carve cdl=3/3 conf=verified
+code 5 $8015 $8017 dispatch_b5_slot15_init_entity_z_from_cam naming=reviewed end=jmp src=carve cdl=3/3 conf=verified
 jlist 5 $8015 $B337 e_b337
-code 5 $8018 $801A sub_8018 naming=auto end=jmp src=carve cdl=0/3 conf=static
+code 5 $8018 $801A dispatch_b5_slot18_stage4_wall_collide naming=reviewed end=jmp src=carve cdl=0/3 conf=static
 jlist 5 $8018 $BA99 e_ba99
-code 5 $801B $801D sub_801b naming=auto end=jmp src=carve cdl=3/3 conf=verified
+code 5 $801B $801D dispatch_b5_slot1b_prep_nt_scroll_strip naming=reviewed end=jmp src=carve cdl=3/3 conf=verified
 jlist 5 $801B $9F08 prep_nametable_scroll_strip
-code 5 $801E $8020 sub_801e naming=auto end=jmp src=carve cdl=3/3 conf=verified
+code 5 $801E $8020 dispatch_b5_slot1e_load_stage4_ent_state naming=reviewed end=jmp src=carve cdl=3/3 conf=verified
 jlist 5 $801E $8415 load_stage4_entity_state
-code 5 $8021 $8023 sub_8021 naming=auto end=jmp src=carve cdl=3/3 conf=verified
-jlist 5 $8021 $850E sub_850e
-code 5 $8024 $8026 sub_8024 naming=auto end=jmp src=carve cdl=3/3 conf=verified
+code 5 $8021 $8023 dispatch_b5_slot21_stage1_vram_tile_step naming=reviewed end=jmp src=carve cdl=3/3 conf=verified
+jlist 5 $8021 $850E update_stage1_vram_tile_queue_step
+code 5 $8024 $8026 dispatch_b5_slot24_stage4_players_update naming=reviewed end=jmp src=carve cdl=3/3 conf=verified
 jlist 5 $8024 $9DA1 update_stage4_players_input_and_collide
-code 5 $8027 $8029 sub_8027 naming=auto end=jmp src=carve cdl=0/3 conf=static
+code 5 $8027 $8029 dispatch_b5_slot27_stage4_players_update naming=reviewed end=jmp src=carve cdl=0/3 conf=static
 jlist 5 $8027 $9DA1 update_stage4_players_input_and_collide
-code 5 $802A $802C sub_802a naming=auto end=jmp src=carve cdl=3/3 conf=verified
-jlist 5 $802A $FE26 sub_fe26
+code 5 $802A $802C dispatch_b5_slot2a_stage4_ship_physics naming=reviewed end=jmp src=carve cdl=3/3 conf=verified
+jlist 5 $802A $FE26 update_stage4_ship_physics
 code 5 $802D $8046 update_stage4_background_data naming=reviewed end=rts src=carve cdl=26/26 conf=verified
 code 5 $8047 $8076 update_noise_volume_and_frequency naming=reviewed end=rts src=carve cdl=48/48 conf=verified
 code 5 $8077 $8092 calc_entity_rel_speed_and_dir naming=reviewed end=rts src=carve cdl=28/28 conf=verified
@@ -2442,9 +2442,9 @@ data 5 $8093 $8093 bank5_pad_8093 kind=unknown naming=reviewed src=datacarve cdl
 code 5 $8094 $80BA vram_stack_blit_horiz_strip naming=reviewed end=jmpind src=carve cdl=39/39 conf=verified
 entry 5 $80AE e_80ae in=vram_stack_blit_horiz_strip via=jmp@$81C8
 indirect 5 $80B8 ptr=$26 targets=unknown
-code 5 $80BB $80C2 sub_80bb naming=auto end=rts src=carve cdl=0/8 conf=static
+code 5 $80BB $80C2 wait_ppu_sync_delay_48 naming=reviewed end=rts src=carve cdl=0/8 conf=static
 data 5 $80C3 $80CB stages134_table_80c3 kind=table naming=reviewed src=datacarve cdl_read=9/9 cdl_exec=0
-code 5 $80CC $80CE sub_80cc naming=auto end=jmp src=carve cdl=3/3 conf=verified
+code 5 $80CC $80CE jump_update_stage4_background_data naming=reviewed end=jmp src=carve cdl=3/3 conf=verified
 code 5 $80CF $80E9 vram_stack_blit_special_strip naming=reviewed end=jmp src=carve cdl=27/27 conf=verified notes=code_read_as_data
 code 5 $80EA $8129 vram_stack_blit_dispatch naming=reviewed end=jmpind src=carve cdl=64/64 conf=verified notes=code_read_as_data
 entry 5 $811C e_811c in=vram_stack_blit_dispatch via=jmp@$8219
@@ -2457,32 +2457,32 @@ entry 5 $821C e_821c in=vram_stack_blit_slide via=jmp@$82CD
 timing 5 $825C bank_switch store=$FFC8 mode=abs
 entry 5 $8299 e_8299 in=vram_stack_blit_slide via=jmp@$81E8,jmp@$820C
 timing 5 $8299 delay_loop loop=$829A
-code 5 $82AA $82B9 loc_82aa naming=auto end=jmp src=carve cdl=16/16 conf=verified
-code 5 $82BA $82CF sub_82ba naming=auto end=jmp src=carve cdl=22/22 conf=verified proposed=update_ppu_data
+code 5 $82AA $82B9 vram_stack_blit_chr_17d0 naming=reviewed end=jmp src=carve cdl=16/16 conf=verified
+code 5 $82BA $82CF vram_clear_60_bytes_and_resume_blit naming=reviewed end=jmp src=carve cdl=22/22 conf=verified
 timing 5 $82CA delay_loop loop=$82CB
 code 5 $82D0 $8301 update_stage2_ship_sprite_buffer naming=reviewed end=rts src=carve cdl=50/50 conf=verified
 data 5 $8302 $831D stage2_table_8302 kind=table naming=reviewed src=datacarve cdl_read=28/28 cdl_exec=0
-code 5 $831E $8321 sub_831e naming=auto end=rts src=carve cdl=0/4 conf=static
+code 5 $831E $8321 delay_x_loop_b5 naming=reviewed end=rts src=carve cdl=0/4 conf=static
 timing 5 $831E delay_loop loop=$831F
-code 5 $8322 $8322 sub_8322 naming=auto end=rts src=carve cdl=1/1 conf=verified
-code 5 $8323 $839D loc_8323 naming=auto end=fall src=carve cdl=123/123 conf=verified notes=code_read_as_data
-entry 5 $8342 e_8342 in=loc_8323 via=jmp@$839E
-entry 5 $8384 e_8384 in=loc_8323 via=beq@$83BF
-code 5 $839E $83A0 sub_839e naming=auto end=jmp src=carve cdl=3/3 conf=verified
-code 5 $83A1 $83AD loc_83a1 naming=auto end=fall src=carve cdl=13/13 conf=verified notes=code_read_as_data
-entry 5 $83A5 e_83a5 in=loc_83a1 via=beq@$838D
-code 5 $83AE $83AF loc_83ae naming=auto end=fall src=carve cdl=2/2 conf=verified
-code 5 $83B0 $83C0 loc_83b0 naming=auto end=bra src=carve cdl=17/17 conf=verified notes=code_read_as_data
+code 5 $8322 $8322 decompress_chr_rle_done naming=reviewed end=rts src=carve cdl=1/1 conf=verified
+code 5 $8323 $839D decompress_chr_rle_table_entry naming=reviewed end=fall src=carve cdl=123/123 conf=verified notes=code_read_as_data
+entry 5 $8342 e_8342 in=decompress_chr_rle_table_entry via=jmp@$839E
+entry 5 $8384 e_8384 in=decompress_chr_rle_table_entry via=beq@$83BF
+code 5 $839E $83A0 decompress_chr_rle_next_chunk naming=reviewed end=jmp src=carve cdl=3/3 conf=verified
+code 5 $83A1 $83AD decompress_chr_rle_start_run naming=reviewed end=fall src=carve cdl=13/13 conf=verified notes=code_read_as_data
+entry 5 $83A5 e_83a5 in=decompress_chr_rle_start_run via=beq@$838D
+code 5 $83AE $83AF decompress_chr_rle_inc_src_hi naming=reviewed end=fall src=carve cdl=2/2 conf=verified
+code 5 $83B0 $83C0 decompress_chr_rle_emit_run naming=reviewed end=bra src=carve cdl=17/17 conf=verified notes=code_read_as_data
 data 5 $83C1 $8400 stages13567_table_83c1 kind=table naming=reviewed src=datacarve cdl_read=64/64 cdl_exec=0 fmt=chr_list_rle
 data 5 $8401 $840D data_8401 kind=unknown naming=auto src=datacarve cdl_read=13/13 cdl_exec=0
-code 5 $840E $8414 sub_840e naming=auto end=rts src=carve cdl=0/7 conf=static
+code 5 $840E $8414 store_stage4_slot_and_restore_xy naming=reviewed end=rts src=carve cdl=0/7 conf=static
 code 5 $8415 $8448 load_stage4_entity_state naming=reviewed end=rts src=carve cdl=52/52 conf=verified
 data 5 $8449 $8450 stage4_table_8449 kind=table naming=reviewed src=datacarve cdl_read=8/8 cdl_exec=0
 data 5 $8451 $8469 orphan_8451 kind=unknown naming=reviewed src=orphan cdl_read=13/25 cdl_exec=0
 data 5 $846A $84D8 data_846a kind=ptrtable naming=auto src=datacarve cdl_read=111/111 cdl_exec=0 proposed=attack_animation_data_table
 data 5 $84D9 $84D9 orphan_84d9 kind=unknown naming=reviewed src=orphan cdl_read=0/1 cdl_exec=0
 data 5 $84DA $850D stage1_table_84da kind=table naming=reviewed src=datacarve cdl_read=52/52 cdl_exec=0
-code 5 $850E $8599 sub_850e naming=auto end=rts src=carve cdl=140/140 conf=verified notes=code_read_as_data
+code 5 $850E $8599 update_stage1_vram_tile_queue_step naming=reviewed end=rts src=carve cdl=140/140 conf=verified notes=code_read_as_data
 data 5 $859A $9D67 data_859a kind=graphics naming=auto src=datacarve cdl_read=6094/6094 cdl_exec=0 proposed=stage1_table_859a fmt=chr_rle
 code 5 $9D68 $9D7B update_stage4_thruster_noise_sfx naming=reviewed end=fall src=carve cdl=20/20 conf=verified notes=code_read_as_data
 entry 5 $9D6A e_9d6a in=update_stage4_thruster_noise_sfx via=bpl@$9D9C
@@ -2499,28 +2499,28 @@ data 5 $9E45 $9EDF stage4_space_dir_and_tile_table kind=graphics naming=reviewed
 code 5 $9EE0 $9F07 update_stage3_shaft_entity_collision_buffer naming=reviewed end=rts src=carve cdl=40/40 conf=verified
 code 5 $9F08 $A003 prep_nametable_scroll_strip naming=reviewed end=fall src=carve cdl=252/252 conf=verified
 entry 5 $9F0C e_9f0c in=prep_nametable_scroll_strip via=jmp@$8003
-code 5 $A004 $A14F loc_a004 naming=auto end=fall src=carve cdl=332/332 conf=verified notes=code_read_as_data
-entry 5 $A06C e_a06c in=loc_a004 via=jmp@$A046
-entry 5 $A0DF e_a0df in=loc_a004 via=jmp@$A18B
-entry 5 $A12A e_a12a in=loc_a004 via=jmp@$FF5A
-code 5 $A150 $A158 loc_a150 naming=auto end=fall src=carve cdl=9/9 conf=verified notes=code_read_as_data
-code 5 $A159 $A18D sub_a159 naming=auto end=jmp src=carve cdl=53/53 conf=verified
-entry 5 $A164 e_a164 in=sub_a159 via=jmp@$A092
-entry 5 $A189 e_a189 in=sub_a159 via=bne@$A13E
+code 5 $A004 $A14F build_nametable_scroll_strip_tiles naming=reviewed end=fall src=carve cdl=332/332 conf=verified notes=code_read_as_data
+entry 5 $A06C e_a06c in=build_nametable_scroll_strip_tiles via=jmp@$A046
+entry 5 $A0DF e_a0df in=build_nametable_scroll_strip_tiles via=jmp@$A18B
+entry 5 $A12A e_a12a in=build_nametable_scroll_strip_tiles via=jmp@$FF5A
+code 5 $A150 $A158 advance_scroll_strip_map_page naming=reviewed end=fall src=carve cdl=9/9 conf=verified notes=code_read_as_data
+code 5 $A159 $A18D fetch_scroll_strip_metatile_ptr naming=reviewed end=jmp src=carve cdl=53/53 conf=verified
+entry 5 $A164 e_a164 in=fetch_scroll_strip_metatile_ptr via=jmp@$A092
+entry 5 $A189 e_a189 in=fetch_scroll_strip_metatile_ptr via=bne@$A13E
 code 5 $A18E $A1DA update_attack_id_and_process_entity_state naming=reviewed end=bra src=carve cdl=77/77 conf=verified notes=code_read_as_data
 code 5 $A1DB $A214 update_entity_attack_id_and_timer_bits naming=reviewed end=rts src=carve cdl=58/58 conf=verified
-code 5 $A215 $A21D loc_a215 naming=auto end=rts src=carve cdl=9/9 conf=verified proposed=check_9e_value_and_call_subroutine notes=code_read_as_data
-entry 5 $A21D e_a21d in=loc_a215 via=beq@$A229,beq@$A24D
-code 5 $A21E $A26F loc_a21e naming=auto end=bra src=carve cdl=82/82 conf=verified notes=code_read_as_data
-entry 5 $A236 e_a236 in=loc_a21e via=beq@$A1D7
-entry 5 $A24F e_a24f in=loc_a21e via=bne@$A1D9
+code 5 $A215 $A21D check_scroll_strip_attr_bounds naming=reviewed end=rts src=carve cdl=9/9 conf=verified notes=code_read_as_data
+entry 5 $A21D e_a21d in=check_scroll_strip_attr_bounds via=beq@$A229,beq@$A24D
+code 5 $A21E $A26F merge_scroll_strip_attr_nibbles naming=reviewed end=bra src=carve cdl=82/82 conf=verified notes=code_read_as_data
+entry 5 $A236 e_a236 in=merge_scroll_strip_attr_nibbles via=beq@$A1D7
+entry 5 $A24F e_a24f in=merge_scroll_strip_attr_nibbles via=bne@$A1D9
 data 5 $A270 $A273 data_a270 kind=table naming=auto src=datacarve cdl_read=4/4 cdl_exec=0
-code 5 $A274 $A2E0 sub_a274 naming=auto end=rts src=carve cdl=109/109 conf=verified proposed=update_stage3_shaft_entity_z_threshold_wrapper
-entry 5 $A2C8 e_a2c8 in=sub_a274 via=jmp@$A2DD
+code 5 $A274 $A2E0 pack_scroll_strip_attr_buffer naming=reviewed end=rts src=carve cdl=109/109 conf=verified
+entry 5 $A2C8 e_a2c8 in=pack_scroll_strip_attr_buffer via=jmp@$A2DD
 code 5 $A2E1 $A304 update_stage3_shaft_entity_z_threshold naming=reviewed end=rts src=carve cdl=36/36 conf=verified
 entry 5 $A2E3 e_a2e3 in=update_stage3_shaft_entity_z_threshold via=jsr@$A1B9
 code 5 $A305 $A35D calc_metatile_map_ptr naming=reviewed end=rts src=carve cdl=89/89 conf=verified
-code 5 $A35E $A38C unknown_a35e naming=reviewed end=rts src=carve cdl=47/47 conf=verified
+code 5 $A35E $A38C calc_wrapped_nametable_tile_addr naming=reviewed end=rts src=carve cdl=47/47 conf=verified
 data 5 $A38D $A39A data_a38d kind=table naming=auto src=datacarve cdl_read=14/14 cdl_exec=0 fmt=start_idx
 data 5 $A39B $A39B orphan_a39b kind=table naming=reviewed src=orphan cdl_read=0/1 cdl_exec=0 fmt=start_pos
 data 5 $A39C $A3BF data_a39c kind=table naming=auto src=datacarve cdl_read=36/36 cdl_exec=0 fmt=start_pos
@@ -2571,28 +2571,28 @@ entry 5 $AC6C e_ac6c in=check_stage5_entity_state_and_call_handler via=jmp@$B7B8
 data 5 $ACDA $ACDF data_acda kind=table naming=auto src=datacarve cdl_read=6/6 cdl_exec=0
 data 5 $ACE0 $ACE0 data_ace0 kind=unknown naming=auto src=datacarve cdl_read=0/1 cdl_exec=0
 code 5 $ACE1 $ACF9 calc_stage2_ship_entity_z_diff naming=reviewed end=jmp src=carve cdl=25/25 conf=verified
-code 5 $ACFA $ACFA sub_acfa naming=auto end=rts src=carve cdl=0/1 conf=static
-code 5 $ACFB $AD51 sub_acfb naming=auto end=rts src=carve cdl=87/87 conf=verified
-entry 5 $AD1D e_ad1d in=sub_acfb via=jsr@$ADA1,jsr@$B248
-entry 5 $AD23 e_ad23 in=sub_acfb via=jsr@$AD39
-entry 5 $AD31 e_ad31 in=sub_acfb via=jmp@$AF75
-entry 5 $AD44 e_ad44 in=sub_acfb via=jmp@$ACD7,jsr@$AFA4
+code 5 $ACFA $ACFA stage2_ship_z_check_noop naming=reviewed end=rts src=carve cdl=0/1 conf=static
+code 5 $ACFB $AD51 update_stage2_ship_entity_z_state naming=reviewed end=rts src=carve cdl=87/87 conf=verified
+entry 5 $AD1D e_ad1d in=update_stage2_ship_entity_z_state via=jsr@$ADA1,jsr@$B248
+entry 5 $AD23 e_ad23 in=update_stage2_ship_entity_z_state via=jsr@$AD39
+entry 5 $AD31 e_ad31 in=update_stage2_ship_entity_z_state via=jmp@$AF75
+entry 5 $AD44 e_ad44 in=update_stage2_ship_entity_z_state via=jmp@$ACD7,jsr@$AFA4
 code 5 $AD52 $AD6A load_entity_z_and_x_ptrs naming=reviewed end=rts src=carve cdl=25/25 conf=verified
 entry 5 $AD55 e_ad55 in=load_entity_z_and_x_ptrs via=jsr@$ACE9
-code 5 $AD6B $AD7F loc_ad6b naming=auto end=fall src=carve cdl=21/21 conf=verified notes=code_read_as_data
-code 5 $AD80 $AD93 loc_ad80 naming=auto end=fall src=carve cdl=20/20 conf=verified notes=code_read_as_data
-code 5 $AD94 $ADA3 loc_ad94 naming=auto end=fall src=carve cdl=16/16 conf=verified
-code 5 $ADA4 $AE2E sub_ada4 naming=auto end=rts src=carve cdl=139/139 conf=verified
-entry 5 $ADAF e_adaf in=sub_ada4 via=bcs@$AD6D
+code 5 $AD6B $AD7F clamp_player_y_on_stage2_ledge naming=reviewed end=fall src=carve cdl=21/21 conf=verified notes=code_read_as_data
+code 5 $AD80 $AD93 snap_stage2_entity_x_and_vel_y naming=reviewed end=fall src=carve cdl=20/20 conf=verified notes=code_read_as_data
+code 5 $AD94 $ADA3 toggle_stage2_entity_climb_flag naming=reviewed end=fall src=carve cdl=16/16 conf=verified
+code 5 $ADA4 $AE2E update_stage2_slope_and_scroll_gate naming=reviewed end=rts src=carve cdl=139/139 conf=verified
+entry 5 $ADAF e_adaf in=update_stage2_slope_and_scroll_gate via=bcs@$AD6D
 code 5 $AE2F $AE60 check_stage3_shaft_entity_z_and_call_handler naming=reviewed end=jmp src=carve cdl=50/50 conf=verified
 entry 5 $AE5E e_ae5e in=check_stage3_shaft_entity_z_and_call_handler via=bcc@$AED6,bcs@$AE72
-code 5 $AE61 $AEC8 loc_ae61 naming=auto end=fall src=carve cdl=104/104 conf=verified notes=code_read_as_data
-entry 5 $AEC7 e_aec7 in=loc_ae61 via=jmp@$AEBF
-code 5 $AEC9 $AED0 loc_aec9 naming=auto end=fall src=carve cdl=8/8 conf=verified
-code 5 $AED1 $AF48 loc_aed1 naming=auto end=fall src=carve cdl=120/120 conf=verified notes=code_read_as_data
-entry 5 $AF2C e_af2c in=loc_aed1 via=jmp@$AF17
-entry 5 $AF42 e_af42 in=loc_aed1 via=jmp@$AE5E
-code 5 $AF49 $AF5D loc_af49 naming=auto end=fall src=carve cdl=21/21 conf=verified notes=code_read_as_data
+code 5 $AE61 $AEC8 clamp_entity_x_for_boss_tether naming=reviewed end=fall src=carve cdl=104/104 conf=verified notes=code_read_as_data
+entry 5 $AEC7 e_aec7 in=clamp_entity_x_for_boss_tether via=jmp@$AEBF
+code 5 $AEC9 $AED0 nudge_entity_x_from_left_bound naming=reviewed end=fall src=carve cdl=8/8 conf=verified
+code 5 $AED1 $AF48 enforce_boss_tether_distance naming=reviewed end=fall src=carve cdl=120/120 conf=verified notes=code_read_as_data
+entry 5 $AF2C e_af2c in=enforce_boss_tether_distance via=jmp@$AF17
+entry 5 $AF42 e_af42 in=enforce_boss_tether_distance via=jmp@$AE5E
+code 5 $AF49 $AF5D clear_entity_climb_on_tether_land naming=reviewed end=fall src=carve cdl=21/21 conf=verified notes=code_read_as_data
 code 5 $AF5E $B09A update_stage3_stage5_metatile_collision naming=reviewed end=jmp src=carve cdl=317/317 conf=verified
 entry 5 $AF5F e_af5f in=update_stage3_stage5_metatile_collision via=beq@$AF47
 entry 5 $AF78 e_af78 in=update_stage3_stage5_metatile_collision via=jsr@$AF70
@@ -2603,33 +2603,33 @@ entry 5 $AFCB e_afcb in=update_stage3_stage5_metatile_collision via=jmp@$B0F1
 entry 5 $B080 e_b080 in=update_stage3_stage5_metatile_collision via=jmp@$B25B
 entry 5 $B086 e_b086 in=update_stage3_stage5_metatile_collision via=bcs@$B0BC,bne@$B0A7,bne@$B0AC,jmp@$B032
 code 5 $B09B $B0E8 land_entity_on_stage_metatile_floor naming=reviewed end=jmp src=carve cdl=78/78 conf=verified notes=code_read_as_data
-code 5 $B0E9 $B0F3 sub_b0e9 naming=auto end=jmp src=carve cdl=11/11 conf=verified proposed=increment_y_and_call_subroutine
-entry 5 $B0EF e_b0ef in=sub_b0e9 via=jmp@$B02F,jmp@$B086,jmp@$B1CD,jmp@$B25E
-entry 5 $B0F0 e_b0f0 in=sub_b0e9 via=jmp@$B195
+code 5 $B0E9 $B0F3 record_floor_contact_and_advance naming=reviewed end=jmp src=carve cdl=11/11 conf=verified
+entry 5 $B0EF e_b0ef in=record_floor_contact_and_advance via=jmp@$B02F,jmp@$B086,jmp@$B1CD,jmp@$B25E
+entry 5 $B0F0 e_b0f0 in=record_floor_contact_and_advance via=jmp@$B195
 code 5 $B0F4 $B11F update_stage3_shaft_entity_data naming=reviewed end=rts src=carve cdl=44/44 conf=verified
-code 5 $B120 $B130 loc_b120 naming=auto end=open_into_data src=carve cdl=17/17 conf=suspect notes=code_read_as_data
+code 5 $B120 $B130 snap_entity_z_to_next_tile_row naming=reviewed end=open_into_data src=carve cdl=17/17 conf=suspect notes=code_read_as_data
 data 5 $B131 $B13C data_b131 kind=unknown naming=auto src=datacarve cdl_read=12/12 cdl_exec=9
 xcode 5 $B131 $B139 in=data_b131 whole=yes
-code 5 $B13D $B142 sub_b13d naming=auto end=jmp src=carve cdl=6/6 conf=verified
-code 5 $B143 $B150 sub_b143 naming=auto end=rts src=carve cdl=14/14 conf=verified
-entry 5 $B147 e_b147 in=sub_b143 via=jsr@$B095
+code 5 $B13D $B142 step_metatile_row_up_and_continue naming=reviewed end=jmp src=carve cdl=6/6 conf=verified
+code 5 $B143 $B150 sub_row_stride_from_metatile_ptr naming=reviewed end=rts src=carve cdl=14/14 conf=verified
+entry 5 $B147 e_b147 in=sub_row_stride_from_metatile_ptr via=jsr@$B095
 code 5 $B151 $B181 lookup_stage_metatile_collision_type naming=reviewed end=rts src=carve cdl=49/49 conf=verified
 entry 5 $B17E e_b17e in=lookup_stage_metatile_collision_type via=jmp@$B175
 entry 5 $B181 e_b181 in=lookup_stage_metatile_collision_type via=beq@$B1C2
 code 5 $B182 $B197 update_stage3_shaft_entity_x_and_call_handler naming=reviewed end=jmp src=carve cdl=22/22 conf=verified
 code 5 $B198 $B1CC check_stage3_shaft_entity_flags_and_call_handler naming=reviewed end=fall src=carve cdl=53/53 conf=verified notes=code_read_as_data
-code 5 $B1CD $B1CF sub_b1cd naming=auto end=jmp src=carve cdl=3/3 conf=verified
-code 5 $B1D0 $B1D2 sub_b1d0 naming=auto end=jmp src=carve cdl=3/3 conf=verified
-code 5 $B1D3 $B208 loc_b1d3 naming=auto end=fall src=carve cdl=54/54 conf=verified notes=code_read_as_data
-code 5 $B209 $B24A loc_b209 naming=auto end=fall src=carve cdl=66/66 conf=verified notes=code_read_as_data
+code 5 $B1CD $B1CF continue_metatile_collision_scan naming=reviewed end=jmp src=carve cdl=3/3 conf=verified
+code 5 $B1D0 $B1D2 jump_check_stage_floor_drop naming=reviewed end=jmp src=carve cdl=3/3 conf=verified
+code 5 $B1D3 $B208 check_stage_climbable_tile_entry naming=reviewed end=fall src=carve cdl=54/54 conf=verified notes=code_read_as_data
+code 5 $B209 $B24A toggle_climbable_tile_grab naming=reviewed end=fall src=carve cdl=66/66 conf=verified notes=code_read_as_data
 code 5 $B24B $B260 check_stage5_entity_flag_and_call_handler naming=reviewed end=jmp src=carve cdl=22/22 conf=verified
 entry 5 $B254 e_b254 in=check_stage5_entity_flag_and_call_handler via=bne@$B1F6
-code 5 $B261 $B2D1 loc_b261 naming=auto end=open_into_data src=carve cdl=113/113 conf=suspect notes=code_read_as_data
+code 5 $B261 $B2D1 check_stage2_stage8_floor_drop naming=reviewed end=open_into_data src=carve cdl=113/113 conf=suspect notes=code_read_as_data
 data 5 $B2D2 $B2DB data_b2d2 kind=unknown naming=auto src=datacarve cdl_read=10/10 cdl_exec=10
 xcode 5 $B2D2 $B2DB in=data_b2d2 whole=yes
-code 5 $B2DC $B2DC sub_b2dc naming=auto end=rts src=carve cdl=1/1 conf=verified
-code 5 $B2DD $B2F4 loc_b2dd naming=auto end=jmp src=carve cdl=24/24 conf=verified
-code 5 $B2F5 $B312 sub_b2f5 naming=auto end=rts src=carve cdl=30/30 conf=verified
+code 5 $B2DC $B2DC check_stage_floor_drop_done naming=reviewed end=rts src=carve cdl=1/1 conf=verified
+code 5 $B2DD $B2F4 trigger_stage8_floor_drop naming=reviewed end=jmp src=carve cdl=24/24 conf=verified
+code 5 $B2F5 $B312 begin_entity_pit_fall naming=reviewed end=rts src=carve cdl=30/30 conf=verified
 code 5 $B313 $B352 init_entity_z_and_x_from_camera naming=reviewed end=rts src=carve cdl=64/64 conf=verified
 entry 5 $B337 e_b337 in=init_entity_z_and_x_from_camera via=jmp@$8015
 entry 5 $B352 e_b352 in=init_entity_z_and_x_from_camera via=jmp@$B3DF
@@ -2640,16 +2640,16 @@ data 5 $B38F $B3CE data_b38f kind=unknown naming=auto src=datacarve cdl_read=0/6
 xref 5 $B393 data from=$B40E in=data_b38f
 data 5 $B3CF $B3DE data_b3cf kind=unknown naming=auto src=datacarve cdl_read=16/16 cdl_exec=0
 code 5 $B3DF $B411 stage_floor_check_b3df naming=reviewed end=rts src=carve cdl=0/51 conf=static
-code 5 $B412 $B46A sub_b412 naming=auto end=rts src=carve cdl=89/89 conf=verified
+code 5 $B412 $B46A calc_stage_floor_table_ptr naming=reviewed end=rts src=carve cdl=89/89 conf=verified
 data 5 $B46B $B46F data_b46b kind=table naming=auto src=datacarve cdl_read=4/5 cdl_exec=0
 data 5 $B470 $B477 stage1_table_b470 kind=table naming=reviewed src=datacarve cdl_read=8/8 cdl_exec=0 fmt=coll_stage1_segments
 data 5 $B478 $B478 data_b478 kind=table naming=auto src=datacarve cdl_read=1/1 cdl_exec=0 fmt=coll_stage1_segments
 data 5 $B479 $B4A6 stage1_table_b479 kind=table naming=reviewed src=datacarve cdl_read=46/46 cdl_exec=0 fmt=coll_stage1_segments
 data 5 $B4A7 $B4AB data_b4a7 kind=unknown naming=auto src=datacarve cdl_read=3/5 cdl_exec=0
 code 5 $B4AC $B4C2 clamp_stage1_ship_entity_x_and_speed naming=reviewed end=rts src=carve cdl=23/23 conf=verified
-code 5 $B4C3 $B4EA sub_b4c3 naming=auto end=rts src=carve cdl=40/40 conf=verified
-code 5 $B4EB $B4FD loc_b4eb naming=auto end=fall src=carve cdl=19/19 conf=verified notes=code_read_as_data
-code 5 $B4FE $B500 loc_b4fe naming=auto end=fall src=carve cdl=3/3 conf=verified
+code 5 $B4C3 $B4EA nudge_stage1_entity_near_center naming=reviewed end=rts src=carve cdl=40/40 conf=verified
+code 5 $B4EB $B4FD clamp_stage1_player_min_x naming=reviewed end=fall src=carve cdl=19/19 conf=verified notes=code_read_as_data
+code 5 $B4FE $B500 store_clamped_stage1_player_x naming=reviewed end=fall src=carve cdl=3/3 conf=verified
 code 5 $B501 $B5EB update_stage1_floor_collision naming=reviewed end=fall src=carve cdl=233/235 conf=verified
 entry 5 $B54C e_b54c in=update_stage1_floor_collision via=jmp@$B5E6
 entry 5 $B5DC e_b5dc in=update_stage1_floor_collision via=jmp@$B557
@@ -2660,8 +2660,8 @@ entry 5 $B6BC e_b6bc in=apply_stage1_floor_height via=bcs@$B66C,jmp@$B61D
 code 5 $B77B $B792 update_stage6_entity_x_and_clamp_y naming=reviewed end=jmp src=carve cdl=24/24 conf=verified
 data 5 $B793 $B79E data_b793 kind=table naming=auto src=datacarve cdl_read=12/12 cdl_exec=0 proposed=stage2_5_6_7_address_table
 code 5 $B79F $B7B7 clamp_entity_y_to_table_bounds naming=reviewed end=rts src=carve cdl=25/25 conf=verified
-code 5 $B7B8 $B7C2 sub_b7b8 naming=auto end=jmp src=carve cdl=11/11 conf=verified
-entry 5 $B7BB e_b7bb in=sub_b7b8 via=jmp@$B872
+code 5 $B7B8 $B7C2 dispatch_stage6_hall_collision naming=reviewed end=jmp src=carve cdl=11/11 conf=verified
+entry 5 $B7BB e_b7bb in=dispatch_stage6_hall_collision via=jmp@$B872
 code 5 $B7C3 $B83B update_stage6_red_hall_entity_x_and_move_dir naming=reviewed end=fall src=carve cdl=121/121 conf=verified
 entry 5 $B7C6 e_b7c6 in=update_stage6_red_hall_entity_x_and_move_dir via=jmp@$B862
 code 5 $B83C $B855 check_entity_z_threshold_and_call_handler naming=reviewed end=jmp src=carve cdl=26/26 conf=verified notes=code_read_as_data
@@ -2680,7 +2680,7 @@ entry 5 $BA27 e_ba27 in=check_entity_floor_and_pit via=jmp@$B982
 data 5 $BA36 $BA59 orphan_ba36 kind=table naming=reviewed src=orphan cdl_read=6/36 cdl_exec=0 fmt=coll_ptrs
 code 5 $BA5A $BA8B eval_stage_slope_offset naming=reviewed end=fall src=carve cdl=50/50 conf=verified notes=code_read_as_data
 entry 5 $BA7F e_ba7f in=eval_stage_slope_offset via=jmp@$BA79
-code 5 $BA8C $BA8D loc_ba8c naming=auto end=fall src=carve cdl=2/2 conf=verified
+code 5 $BA8C $BA8D eval_stage_slope_carry_hi naming=reviewed end=fall src=carve cdl=2/2 conf=verified
 code 5 $BA8E $BB48 check_stage4_asteroid_wall_collision naming=reviewed end=rts src=carve cdl=187/187 conf=verified
 entry 5 $BA99 e_ba99 in=check_stage4_asteroid_wall_collision via=jmp@$8018,jmp@$B85F
 data 5 $BB49 $BB4C data_bb49 kind=table naming=auto src=datacarve cdl_read=4/4 cdl_exec=0 fmt=coll_bands
@@ -2883,9 +2883,9 @@ data 5 $FDB7 $FDB7 orphan_fdb7 kind=unknown naming=reviewed src=orphan cdl_read=
 data 5 $FDB8 $FDBB data_fdb8 kind=unknown naming=auto src=datacarve cdl_read=4/4 cdl_exec=0
 data 5 $FDBC $FDF7 data_fdbc kind=unknown naming=auto src=datacarve cdl_read=60/60 cdl_exec=0
 data 5 $FDF8 $FE1C data_fdf8 kind=unknown naming=auto src=datacarve cdl_read=37/37 cdl_exec=0
-code 5 $FE1D $FE25 sub_fe1d naming=auto end=rts src=carve cdl=9/9 conf=verified
-code 5 $FE26 $FF2B sub_fe26 naming=auto end=rts src=carve cdl=262/262 conf=verified proposed=player_entity_movement_handler
-entry 5 $FF1B e_ff1b in=sub_fe26 via=jmp@$FE48
+code 5 $FE1D $FE25 decelerate_entity_speed naming=reviewed end=rts src=carve cdl=9/9 conf=verified
+code 5 $FE26 $FF2B update_stage4_ship_physics naming=reviewed end=rts src=carve cdl=262/262 conf=verified
+entry 5 $FF1B e_ff1b in=update_stage4_ship_physics via=jmp@$FE48
 data 5 $FF2C $FF30 data_ff2c kind=table naming=auto src=datacarve cdl_read=2/5 cdl_exec=0
 code 5 $FF31 $FF31 irq naming=reviewed end=rti src=carve cdl=1/1 conf=verified
 data 5 $FF32 $FF4F bank5_pad_ff32 kind=unknown naming=reviewed src=datacarve cdl_read=0/30 cdl_exec=0
@@ -2899,14 +2899,14 @@ timing 5 $FF69 idle_loop
 data 5 $FF6C $FF77 bank5_pad_ff6c kind=unknown naming=reviewed src=datacarve cdl_read=2/12 cdl_exec=0
 code 5 $FF78 $FF7A bank5_trampoline_ff78 naming=reviewed end=fall src=carve cdl=0/3 conf=static
 timing 5 $FF78 bank_switch store=$FFB3 mode=absy
-code 5 $FF7B $FF83 sub_ff7b naming=auto end=rts src=carve cdl=9/9 conf=verified
+code 5 $FF7B $FF83 call_vram_blit_and_return_bank0 naming=reviewed end=rts src=carve cdl=9/9 conf=verified
 timing 5 $FF80 bank_switch store=$FFB3 mode=abs
 data 5 $FF84 $FF97 data_ff84 kind=unknown naming=auto src=datacarve cdl_read=20/20 cdl_exec=0
 code 5 $FF98 $FFA5 nmi naming=reviewed end=jmp src=carve cdl=11/14 conf=verified
 timing 5 $FFA0 bank_switch store=$FFB3 mode=abs
 code 5 $FFA6 $FFAD orphan_ffa6 naming=reviewed end=fall src=orphan cdl=0/8 conf=static
 timing 5 $FFAB bank_switch store=$FFB3 mode=absy
-code 5 $FFAE $FFB2 sub_ffae naming=auto end=rti src=carve cdl=5/5 conf=verified
+code 5 $FFAE $FFB2 bank5_irq_restore_and_rti naming=reviewed end=rti src=carve cdl=5/5 conf=verified
 data 5 $FFB3 $FFCA orphan_ffb3 kind=table naming=reviewed src=orphan cdl_read=3/24 cdl_exec=0
 code 5 $FFCB $FFEA far_call_trampoline naming=reviewed end=rts src=carve cdl=32/32 conf=verified
 timing 5 $FFD9 bank_switch store=$FFB3 mode=absy
@@ -3519,7 +3519,7 @@ data 6 $E34C $E393 data_e34c kind=table naming=auto src=datacarve cdl_read=72/72
 data 6 $E394 $E45D stage1_table_e394 kind=table naming=reviewed src=datacarve cdl_read=202/202 cdl_exec=0 fmt=spr_frame
 code 6 $E45E $E470 update_intro_cast_text_timer naming=reviewed end=rts src=carve cdl=19/19 conf=verified
 code 6 $E471 $E479 sub_e471 naming=auto end=jmp src=carve cdl=9/9 conf=verified
-farcall 6 $E477 bank=5 slot=$800C target=$8323 loc_8323 tail
+farcall 6 $E477 bank=5 slot=$800C target=$8323 decompress_chr_rle_table_entry tail
 code 6 $E47A $E482 sub_e47a naming=auto end=jmp src=carve cdl=9/9 conf=verified
 farcall 6 $E480 bank=2 slot=$800C target=$F66E spawn_stage_wave_entity_to_06da tail
 code 6 $E483 $E496 sub_e483 naming=auto end=rts src=carve cdl=20/20 conf=verified

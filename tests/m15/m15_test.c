@@ -28,8 +28,8 @@ int main(int argc, char **argv)
 
     printf("M15 native C engine: %d / %d routines linked (%d pure) across 8 banks\n", rc, tot, pure);
     check(tot >= 1200, "all 8 PRG banks registered in M15 dispatch table");
-    check(rc >= 1070, "at least 1070 routines compiled into native C");
-    check(pure >= 240, "at least 240 transitively pure C routines");
+    check(rc >= 1100, "at least 1100 routines compiled into native C");
+    check(pure >= 280, "at least 280 transitively pure C routines");
 
     memset(&nes, 0, sizeof nes);
     check(!m15_is_attached(&nes), "m15_is_attached is false before attach");

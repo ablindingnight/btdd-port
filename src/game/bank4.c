@@ -78,6 +78,8 @@ void b4_loc_b72f(M6 *m);
 void b4_process_entity_render_data(M6 *m);
 void b4_rle_chr_upload_done_rts_b4(M6 *m);
 void b4_stage2_camera_noop_rts(M6 *m);
+void b4_stage5_metasprite_noop_rts(M6 *m);
+void b4_step_camera_y_toward_target(M6 *m);
 void b4_sub_800f(M6 *m);
 void b4_sub_802a(M6 *m);
 void b4_sub_802b(M6 *m);
@@ -2213,6 +2215,42 @@ void b4_load_metasprite_b987(M6 *m)
     m->z = 1u;
     m->n = 0u;
     m15_delay_cycles(m, 950);
+}
+
+/* ---- Native C hardware shell (b4_wave14.c) ---- */
+/* M15_SHELL: bank 4 GAMEPLAY $B8BE $B979 */
+/* Wave 14: Completes 100% of real non-polling Bank 4 gameplay code in native C11:
+ *   - $B8BE step_camera_y_toward_target (1-pixel signed vertical camera step -> b4_e_b8d5)
+ *   - $B979 stage5_metasprite_noop_rts */
+
+void b4_step_camera_y_toward_target(M6 *m)
+{
+    uint8_t cy = RAM(0x008Fu);
+    uint8_t tgt = RAM(0x00A8u);
+    unsigned diff = (unsigned)cy - (unsigned)tgt;
+    uint8_t a = (uint8_t)diff;
+    uint8_t c = (diff < 0x100u) ? 1u : 0u;
+    uint8_t v = (((cy ^ tgt) & (cy ^ a)) & 0x80u) ? 1u : 0u;
+    if (a == 0) {
+        m->a = 0; m->c = c; m->z = 1; m->n = 0; m->v = v;
+        return;
+    }
+    uint8_t nc = (a >> 7) & 1u;
+    a = (uint8_t)((a << 1) | c);
+    m->a = a; m->c = nc; m->v = v;
+    if (!nc) {
+        m->x = 0xFFu;
+        m->y = 0xFFu;
+    } else {
+        m->x = 0x01u;
+        m->y = 0x00u;
+    }
+    b4_e_b8d5(m);
+}
+
+void b4_stage5_metasprite_noop_rts(M6 *m)
+{
+    (void)m;
 }
 
 /* ---- Native C hardware shell (b4_wave9_camera.c) ---- */
