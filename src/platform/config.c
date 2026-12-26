@@ -36,6 +36,9 @@ void config_defaults(Config *c)
     c->shader = GPU_PRESET_SHARP;
     c->rewind_seconds = 60;
     c->ff_speed = 4;
+    c->pad_hold_start_ms = 1500;
+    c->pad_handheld_shortcuts = 1;
+    c->pad_layout = 0;
     c->net_port = 7845;
     c->net_delay = 1;
     snprintf(c->net_stun, sizeof c->net_stun, "stun.l.google.com:19302");
@@ -134,6 +137,12 @@ static void apply(Config *c, const char *key, const char *val)
         snprintf(c->net_join, sizeof c->net_join, "%s", val);
     else if (!strcmp(key, "ff_speed"))
         c->ff_speed = SDL_clamp(atoi(val), 2, 16);
+    else if (!strcmp(key, "pad_hold_start_ms"))
+        c->pad_hold_start_ms = SDL_clamp(atoi(val), 0, 5000);
+    else if (!strcmp(key, "pad_handheld_shortcuts"))
+        c->pad_handheld_shortcuts = atoi(val) != 0;
+    else if (!strcmp(key, "pad_layout"))
+        c->pad_layout = (!SDL_strcasecmp(val, "deck") || !SDL_strcasecmp(val, "xbox") || atoi(val) == 1) ? 1 : 0;
     else if (mods_apply_setting(key, val))
         ; /* mod_<id> (src/mods) */
     else
@@ -194,8 +203,11 @@ static int write_file(const Config *c, const char *path)
     fprintf(f, "# CRT presets: crt_scanlines, crt_mask 0-100; crt_brightness 50-200; crt_curvature 0-2; crt_corners 0|1\n");
     fprintf(f, "crt_scanlines = %d\ncrt_mask = %d\ncrt_brightness = %d\ncrt_curvature = %d\ncrt_corners = %d\n",
             c->crt_scanlines, c->crt_mask, c->crt_bright, c->crt_curve, c->crt_corners);
-    fprintf(f, "# rewind_seconds = how far Backspace can rewind (0 = off; ~1 MB per second); ff_speed = Tab speed\n");
+    fprintf(f, "# rewind_seconds = how far Backspace / L1 can rewind (0 = off; ~1 MB per second); ff_speed = Tab / R1 speed\n");
     fprintf(f, "rewind_seconds = %d\nff_speed = %d\n", c->rewind_seconds, c->ff_speed);
+    fprintf(f, "# handheld / gamepad ergonomics: hold Start (ms, 0 = off) for menu, L1/R1 shortcuts, face layout (nes | deck)\n");
+    fprintf(f, "pad_hold_start_ms = %d\npad_handheld_shortcuts = %d\npad_layout = %s\n",
+            c->pad_hold_start_ms, c->pad_handheld_shortcuts, c->pad_layout ? "deck" : "nes");
     fprintf(f, "# online 2-player (docs/M13_NETPLAY.md): host on net_port (forward it on your router), join net_join\n");
     fprintf(f, "net_port = %d\nnet_delay = %d\nnet_join = %s\n", c->net_port, c->net_delay, c->net_join);
     fprintf(f, "# net_stun: STUN server used to make join codes (it sees your public IP; empty = off)\n");

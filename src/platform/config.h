@@ -29,8 +29,11 @@ typedef struct Config {
     int crt_bright;       /* CRT presets: brightness 50-200 % */
     int crt_curve;        /* CRT presets: 0 flat, 1 light, 2 strong curvature */
     int crt_corners;      /* CRT presets: rounded corners */
-    int rewind_seconds;   /* rewind history (Backspace), 0 = off */
-    int ff_speed;         /* frames per frame while Tab is held */
+    int rewind_seconds;   /* rewind history (Backspace / L1), 0 = off */
+    int ff_speed;         /* frames per frame while Tab / R1 is held */
+    int pad_hold_start_ms;/* hold Start on a gamepad to open in-game menu: 0 = off, 1000/1500/2000 ms (default 1500) */
+    int pad_handheld_shortcuts; /* 1 = L1 rewind, R1 fast-forward, L1+R1 open menu (local play) */
+    int pad_layout;       /* 0 = NES (A=East, B=South), 1 = Xbox/Deck (A=South, B=West) */
     int net_port;         /* M13 netplay: UDP port to host on */
     int net_delay;        /* input delay in frames (0-3) */
     char net_join[128];   /* address to join, "IP:port" */

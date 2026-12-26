@@ -16,7 +16,7 @@ Both `btdd_play` (the game executable) and `PondToPavement` (the launcher) suppo
 | `BTDD_ROM=<path>` | Fallback ROM path if none is given on the command line or in `btdd.cfg`. |
 | `portable.txt` (next to exe) | Drop an empty `portable.txt` (or an existing `btdd.cfg`) next to the executable to keep all settings, logs, and save states inside the app folder. |
 | `--fullscreen` | Launch directly into fullscreen (ideal for Batocera, Steam Big Picture, and handhelds). |
-| `--mod <id>[=N]` | Override mods from the command line (e.g. `--mod widescreen=1 --mod noflicker=1 --mod softlockfix=1`). |
+| `--mod <id>[=N]` | Override mods from the command line (e.g. `--mod widescreen=1 --mod nolimit=1 --mod softlockfix=1`). |
 
 ---
 
@@ -28,14 +28,25 @@ export BTDD_CONFIG_DIR="/userdata/saves/ports/btdd"
 exec /userdata/roms/ports/btdd/btdd_play \
   "/userdata/roms/ports/btdd/Battletoads-Double Dragon (USA).nes" \
   --fullscreen \
-  --mod noflicker=1 \
+  --mod nolimit=1 \
   --mod softlockfix=1
 ```
 
 ### Gamepad-First Controls (Zero Keyboard Needed)
-- **Player 1 / Player 2**: First two connected SDL gamepads bind automatically (D-pad / Left Stick = Move, East = A, South = B, Back = Select, Start = Start).
-- **In-Game Menu**: Press **Guide** or **Back + Start** to open the in-game settings menu (save/load states, widescreen, shaders, softlock fix, sound test, and **Quit**).
-- **16:9 / 16:10 Handheld Displays**: Enable **Native 16:9 Widescreen** (`--mod widescreen=1` or **Esc → Mods**) for full-width gameplay on Steam Deck, ROG Ally, Odin, and similar handhelds.
+- **Player 1 / Player 2**: First two connected SDL gamepads bind automatically (D-pad / Left Stick = Move, Back = Select, Start = Start).
+- **Face Button Layout** (`pad_layout = nes | deck`, configurable in **Controls**):
+  - **NES (`nes`, default)**: East = A (Jump), South = B (Attack)
+  - **Xbox / Steam Deck (`deck`)**: South = A (Jump), West = B (Attack)
+- **In-Game Menu (Every Handheld & Retro Pad)**:
+  - **Hold Start (1.5s)** — works on *every* controller (even 2-button pads) and never collides with Batocera's `Select+Start` emulator-exit hotkey! Configurable (`Off / 1.0s / 1.5s / 2.0s` via `pad_hold_start_ms`).
+  - **L1 + R1** (when `pad_handheld_shortcuts = 1`), **Guide**, or **Back + Start** also open the in-game menu immediately.
+  - Both **D-Pad** and **Left Analog Stick** navigate the entire in-game menu (save/load states, widescreen, shaders, softlock fix, sound test, controls, and **Quit**).
+- **Handheld Shoulder Shortcuts** (`pad_handheld_shortcuts = 1`, default ON in local play):
+  - **Hold L1**: Rewind gameplay
+  - **Hold R1**: Fast-Forward gameplay
+  - **L1 + R1**: Open In-Game Menu
+- **Launcher Gamepad Navigation**: D-Pad / Left Stick moves focus, South confirms, East goes back, L1/R1 switches tabs, Start launches the game, and the Home screen includes a dedicated **QUIT** button for Batocera / Steam Deck Game Mode.
+- **16:9 / 16:10 Handheld Displays**: Enable **Native 16:9 Widescreen** (`--mod widescreen=1` or **Hold Start → Display → Widescreen 16:9**) for full-width gameplay on Steam Deck, ROG Ally, Odin, and similar handhelds.
 
 ---
 

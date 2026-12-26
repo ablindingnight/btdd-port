@@ -312,7 +312,17 @@ static void draw_home(void)
         kit_text(FONT_LABEL, 19, x + 12, 650, fl, C_INK, 1, ALIGN_LEFT);
         if (ff.activate)
             go(SCR_FACTS);
-        x += fw + 16;
+        x += fw + 10;
+    }
+    {
+        const char *ql = "QUIT";
+        float qw = kit_text_width(FONT_LABEL, 19, ql) + 22;
+        It q = item(x, 644, qw, 38);
+        theme_box(x, 644, qw, 38, q.focused ? C_YELLOW : C_RED, 3, 3);
+        kit_text(FONT_LABEL, 19, x + 11, 650, ql, q.focused ? C_INK : C_PAPER, 1, ALIGN_LEFT);
+        if (q.activate)
+            a->quit = 1;
+        x += qw + 12;
     }
     {
         int play_idx = U.n;
@@ -1011,60 +1021,100 @@ static void draw_controls(void)
 {
     App *a = U.a;
     static const char *const names[BTN_COUNT] = {"A", "B", "SELECT", "START", "UP", "DOWN", "LEFT", "RIGHT"};
-    static const char *const pad[BTN_COUNT] = {"East", "South", "Back", "Start", "D-pad up", "D-pad down", "D-pad left", "D-pad right"};
+    static const char *const pad_nes[BTN_COUNT] = {"East", "South", "Back", "Start", "D-pad up", "D-pad down", "D-pad left", "D-pad right"};
+    static const char *const pad_deck[BTN_COUNT] = {"South", "West", "Back", "Start", "D-pad up", "D-pad down", "D-pad left", "D-pad right"};
+    const char *const *pad = a->cfg.pad_layout ? pad_deck : pad_nes;
     int p, b;
     for (p = 0; p < 2; p++) {
         float x = PX + (float)p * 446, y = RY, w = 430;
-        theme_box(x, y, w, 420, C_WHITE, 3, 0);
-        kit_text(FONT_DISPLAY, 28, x + 14, y + 6, p ? "PLAYER 2" : "PLAYER 1", C_INK, 1, ALIGN_LEFT);
-        kit_text(FONT_LABEL, 14, x + w - 14, y + 16, p ? "keyboard · pad 2" : "keyboard · pad 1", C_INK_DIM, 1, ALIGN_RIGHT);
-        kit_text(FONT_LABEL, 13, x + 130, y + 46, "KEY", C_RED, 1, ALIGN_LEFT);
-        kit_text(FONT_LABEL, 13, x + 290, y + 46, "GAMEPAD", C_RED, 1, ALIGN_LEFT);
+        theme_box(x, y, w, 366, C_WHITE, 3, 0);
+        kit_text(FONT_DISPLAY, 26, x + 14, y + 5, p ? "PLAYER 2" : "PLAYER 1", C_INK, 1, ALIGN_LEFT);
+        kit_text(FONT_LABEL, 14, x + w - 14, y + 14, p ? "keyboard · pad 2" : "keyboard · pad 1", C_INK_DIM, 1, ALIGN_RIGHT);
+        kit_text(FONT_LABEL, 13, x + 130, y + 40, "KEY", C_RED, 1, ALIGN_LEFT);
+        kit_text(FONT_LABEL, 13, x + 290, y + 40, "GAMEPAD", C_RED, 1, ALIGN_LEFT);
         for (b = 0; b < BTN_COUNT; b++) {
-            float ry = y + 66 + (float)b * 43;
+            float ry = y + 58 + (float)b * 37;
             int id = p * 16 + b + 1;
-            It it = item(x + 6, ry, w - 12, 40);
+            It it = item(x + 6, ry, w - 12, 34);
             const char *kn = SDL_GetScancodeName(a->cfg.keys[p][b]);
             if (it.focused)
-                kit_rect(x + 6, ry, w - 12, 40, C_YELLOW, 0.4f);
-            kit_text(FONT_LABEL, 18, x + 16, ry + 9, names[b], C_INK, 1, ALIGN_LEFT);
+                kit_rect(x + 6, ry, w - 12, 34, C_YELLOW, 0.4f);
+            kit_text(FONT_LABEL, 17, x + 16, ry + 7, names[b], C_INK, 1, ALIGN_LEFT);
             if (a->capture == id) {
-                kit_rect(x + 128, ry + 6, 140, 28, ((int)(T() * 2.5) & 1) ? C_YELLOW : C_WHITE, 1);
-                kit_frame(x + 128, ry + 6, 140, 28, 2, C_INK, 1);
-                kit_text(FONT_LABEL, 16, x + 198, ry + 11, "PRESS A KEY", C_INK, 1, ALIGN_CENTER);
+                kit_rect(x + 128, ry + 4, 140, 26, ((int)(T() * 2.5) & 1) ? C_YELLOW : C_WHITE, 1);
+                kit_frame(x + 128, ry + 4, 140, 26, 2, C_INK, 1);
+                kit_text(FONT_LABEL, 15, x + 198, ry + 9, "PRESS A KEY", C_INK, 1, ALIGN_CENTER);
             } else
-                theme_key(x + 128, ry + 6, kn && kn[0] ? kn : "none", 28);
-            kit_text(FONT_LABEL, 16, x + 290, ry + 11, pad[b], C_INK_DIM, 1, ALIGN_LEFT);
+                theme_key(x + 128, ry + 4, kn && kn[0] ? kn : "none", 26);
+            kit_text(FONT_LABEL, 15, x + 290, ry + 9, pad[b], C_INK_DIM, 1, ALIGN_LEFT);
             if (b < BTN_COUNT - 1)
-                kit_rect(x + 10, ry + 41, w - 20, 1, C_INK, 0.15f);
+                kit_rect(x + 10, ry + 35, w - 20, 1, C_INK, 0.15f);
             if (it.activate && !a->capture) {
                 a->capture = id;
                 U.in->key = 0; /* do not immediately capture the Enter key that started rebinding */
             }
         }
     }
-    RY += 432;
+    RY += 378;
     {
-        It it = item(PX, RY, 240, 38);
-        theme_button(PX, RY, 240, 38, "RESET TO DEFAULTS", C_PAPER, C_INK, it.focused, 0);
+        /* Handheld & gamepad ergonomics bar (Hold Start for menu, L1/R1 shortcuts, NES vs Deck face layout) */
+        static const int hs_vals[4] = {0, 1000, 1500, 2000};
+        char hs_lbl[40], sh_lbl[40], fl_lbl[40];
+        It hs = item(PX, RY, 286, 38);
+        It sh = item(PX + 298, RY, 286, 38);
+        It fl = item(PX + 596, RY, 280, 38);
+        if (a->cfg.pad_hold_start_ms > 0)
+            snprintf(hs_lbl, sizeof hs_lbl, "HOLD START MENU: %.1fs", (double)a->cfg.pad_hold_start_ms / 1000.0);
+        else
+            snprintf(hs_lbl, sizeof hs_lbl, "HOLD START MENU: OFF");
+        snprintf(sh_lbl, sizeof sh_lbl, "L1/R1 SHORTCUTS: %s", a->cfg.pad_handheld_shortcuts ? "ON" : "OFF");
+        snprintf(fl_lbl, sizeof fl_lbl, "PAD FACE: %s", a->cfg.pad_layout ? "DECK (X/A)" : "NES (B/A)");
+        theme_button(PX, RY, 286, 38, hs_lbl, a->cfg.pad_hold_start_ms > 0 ? C_YELLOW : C_PAPER, C_INK, hs.focused, 0);
+        theme_button(PX + 298, RY, 286, 38, sh_lbl, a->cfg.pad_handheld_shortcuts ? C_YELLOW : C_PAPER, C_INK, sh.focused, 0);
+        theme_button(PX + 596, RY, 280, 38, fl_lbl, a->cfg.pad_layout ? C_CYAN : C_PAPER, C_INK, fl.focused, 0);
+        if (hs.activate || hs.dx) {
+            int k = 2, i;
+            for (i = 0; i < 4; i++)
+                if (hs_vals[i] == a->cfg.pad_hold_start_ms)
+                    k = i;
+            k = (k + (hs.dx ? hs.dx : 1) + 4) % 4;
+            a->cfg.pad_hold_start_ms = hs_vals[k];
+            app_save_settings(a);
+        }
+        if (sh.activate || sh.dx) {
+            a->cfg.pad_handheld_shortcuts = !a->cfg.pad_handheld_shortcuts;
+            app_save_settings(a);
+        }
+        if (fl.activate || fl.dx) {
+            a->cfg.pad_layout = !a->cfg.pad_layout;
+            app_save_settings(a);
+        }
+    }
+    RY += 48;
+    {
+        It it = item(PX, RY, 232, 38);
+        theme_button(PX, RY, 232, 38, "RESET TO DEFAULTS", C_PAPER, C_INK, it.focused, 0);
         if (it.activate) {
             Config d;
             config_defaults(&d);
             memcpy(a->cfg.keys, d.keys, sizeof d.keys);
+            a->cfg.pad_hold_start_ms = d.pad_hold_start_ms;
+            a->cfg.pad_handheld_shortcuts = d.pad_handheld_shortcuts;
+            a->cfg.pad_layout = d.pad_layout;
             app_save_settings(a);
-            app_toast(a, "Keys reset");
+            app_toast(a, "Controls reset");
         }
         {
-            It pc = item(PX + 254, RY, 240, 38);
-            theme_button(PX + 254, RY, 240, 38, "CONTROLLER CHECK", C_CYAN, C_INK, pc.focused, 0);
+            It pc = item(PX + 244, RY, 232, 38);
+            theme_button(PX + 244, RY, 232, 38, "CONTROLLER CHECK", C_CYAN, C_INK, pc.focused, 0);
             if (pc.activate) {
                 a->pad_return = SCR_CONTROLS;
                 go(SCR_PADCHECK);
             }
         }
-        kit_text_wrap(FONT_BODY, 15, PX + 510, RY - 2, 376, 18,
-                      "Enter on a key, then press the new key (Esc keeps the old one). In game: F6/F7 save/load, "
-                      "Backspace rewind, Tab fast forward.", C_INK_DIM, 1);
+        kit_text_wrap(FONT_BODY, 14, PX + 490, RY - 2, 396, 17,
+                      "Handheld/pad: Hold Start or L1+R1 opens in-game menu; L1 rewinds, R1 fast-forwards. "
+                      "Keyboard: F6/F7 save/load, Backspace rewind, Tab fast-forward.", C_INK_DIM, 1);
     }
     /* key capture */
     if (a->capture && U.in->key) {

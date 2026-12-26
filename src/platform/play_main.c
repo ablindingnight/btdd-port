@@ -536,10 +536,17 @@ static uint8_t read_pad(const Config *cfg, int port, SDL_Gamepad *gp)
     if (gp) {
         Sint16 lx = SDL_GetGamepadAxis(gp, SDL_GAMEPAD_AXIS_LEFTX);
         Sint16 ly = SDL_GetGamepadAxis(gp, SDL_GAMEPAD_AXIS_LEFTY);
-        if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_EAST))
-            v |= PAD_A;
-        if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_SOUTH))
-            v |= PAD_B;
+        if (cfg->pad_layout == 1) { /* Xbox / Steam Deck ergonomics: South = A (Jump), West = B (Attack) */
+            if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_SOUTH))
+                v |= PAD_A;
+            if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_WEST))
+                v |= PAD_B;
+        } else { /* NES / Nintendo layout: East = A, South = B */
+            if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_EAST))
+                v |= PAD_A;
+            if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_SOUTH))
+                v |= PAD_B;
+        }
         if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_BACK))
             v |= PAD_SELECT;
         if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_START))
@@ -627,6 +634,18 @@ static uint8_t read_local_online(const Config *cfg, SDL_Gamepad *gp[2])
     if ((v & (PAD_LEFT | PAD_RIGHT)) == (PAD_LEFT | PAD_RIGHT))
         v &= (uint8_t)~(PAD_LEFT | PAD_RIGHT);
     return v;
+}
+
+static int any_pad_btn(SDL_Gamepad *gp[2], SDL_GamepadButton btn)
+{
+    int i;
+    for (i = 0; i < 2; i++)
+        if (gp[i] && SDL_GetGamepadButton(gp[i], btn))
+            return 1;
+    for (i = 0; i < MAX_EXTRA_PADS; i++)
+        if (extra_pads[i] && SDL_GetGamepadButton(extra_pads[i], btn))
+            return 1;
+    return 0;
 }
 
 /* ---- on-screen messages and key rebinding ---- */
@@ -1297,7 +1316,8 @@ enum {
 };
 enum {
     ID_RESUME = 1, ID_RESET, ID_POWER, ID_QUIT, ID_SLOT, ID_SAVE, ID_LOAD, ID_SCALE, ID_FULLSCREEN, ID_ASPECT,
-    ID_FILTER, ID_SCANLINES, ID_VIDEO, ID_SHADER, ID_HDPACK, ID_VOLUME, ID_AUDIO_TONE, ID_REBIND_ALL, ID_RESET_KEYS, ID_REWIND, ID_FF, ID_BACK,
+    ID_FILTER, ID_SCANLINES, ID_VIDEO, ID_SHADER, ID_HDPACK, ID_VOLUME, ID_AUDIO_TONE, ID_REBIND_ALL, ID_RESET_KEYS,
+    ID_HOLD_START, ID_HANDHELD_SHORTCUTS, ID_PAD_LAYOUT, ID_REWIND, ID_FF, ID_BACK,
     ID_EVEN, ID_CROP, ID_CRT_CURVE, ID_CRT_CORNERS, ID_CRT_SCAN, ID_CRT_MASK, ID_CRT_BRIGHT,
     ID_NET_HOST, ID_NET_ADDR, ID_NET_JOIN, ID_NET_DELAY, ID_NET_LEAVE, ID_NET_RESYNC, ID_NET_JOINCODE,
     ID_NET_COPY, ID_NET_PEERCODE, ID_NET_CHECK, ID_NET_SHOWCODE,
@@ -1351,6 +1371,7 @@ static void jb_feed(SDL_AudioStream *audio)
     }
 }
 static const int rewind_choices[] = {0, 10, 30, 60, 120, 300, 600};
+static const int hold_start_choices[] = {0, 1000, 1500, 2000};
 
 static const char *onoff(int v)
 {
@@ -1513,6 +1534,16 @@ static void build_page(Menu *m, PlayCtx *c)
     }
     case PG_CONTROLS:
         menu_begin(m, "CONTROLS");
+        if (c->cfg->pad_hold_start_ms > 0)
+            snprintf(v, sizeof v, "%.1fs", (double)c->cfg->pad_hold_start_ms / 1000.0);
+        else
+            snprintf(v, sizeof v, "off");
+        menu_add(m, ITEM_CHOICE, ID_HOLD_START, "Hold Start: menu", v, "hold Start on gamepad to open this menu");
+        menu_add(m, ITEM_CHOICE, ID_HANDHELD_SHORTCUTS, "Shoulder shortcuts", onoff(c->cfg->pad_handheld_shortcuts),
+                 "L1 rewind, R1 fast-fwd, L1+R1 menu");
+        menu_add(m, ITEM_CHOICE, ID_PAD_LAYOUT, "Gamepad face btns",
+                 c->cfg->pad_layout ? "Deck (X/A)" : "NES (B/A)",
+                 c->cfg->pad_layout ? "A=South (jump), B=West (attack)" : "A=East (jump), B=South (attack)");
         menu_add(m, ITEM_PAGE, PG_KEYS1, "Player 1 keys", "", "");
         menu_add(m, ITEM_PAGE, PG_KEYS2, "Player 2 keys", "", "");
         menu_add(m, ITEM_ACTION, ID_REBIND_ALL, "Redefine all keys", "", "prompts for every key (F5)");
@@ -1963,6 +1994,23 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         say("default keys restored");
         break;
     }
+    case ID_HOLD_START: {
+        int n = (int)(sizeof hold_start_choices / sizeof hold_start_choices[0]), k = 2;
+        for (i = 0; i < n; i++)
+            if (hold_start_choices[i] == cfg->pad_hold_start_ms)
+                k = i;
+        cfg->pad_hold_start_ms = hold_start_choices[wrap(k + (dir ? dir : 1), 0, n - 1)];
+        c->dirty = 1;
+        break;
+    }
+    case ID_HANDHELD_SHORTCUTS:
+        cfg->pad_handheld_shortcuts = !cfg->pad_handheld_shortcuts;
+        c->dirty = 1;
+        break;
+    case ID_PAD_LAYOUT:
+        cfg->pad_layout = !cfg->pad_layout;
+        c->dirty = 1;
+        break;
     case ID_REWIND: {
         int n = (int)(sizeof rewind_choices / sizeof rewind_choices[0]), k = 0;
         for (i = 0; i < n; i++)
@@ -2425,6 +2473,9 @@ int main(int argc, char **argv)
     {
         int audio_paused = 1, minimized = 0;
         uint64_t audio_underruns = 0;
+        Uint64 start_hold_ns = 0;
+        int start_hold_fired = 0;
+        int menu_stick_x = 0, menu_stick_y = 0;
 
     while (!quit) {
         SDL_Event ev;
@@ -2469,12 +2520,32 @@ int main(int argc, char **argv)
             case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
                 if (menu.open) {
                     menu_pad(&ctx, ev.gbutton.button);
-                } else if (!rb.active) { /* Guide, or Start while Back is held: settings */
+                } else if (!rb.active) { /* Guide, Back+Start, or L1+R1 (handheld shortcut): settings */
                     SDL_Gamepad *pad = SDL_GetGamepadFromID(ev.gbutton.which);
-                    if (ev.gbutton.button == SDL_GAMEPAD_BUTTON_GUIDE ||
+                    int l1r1 = cfg.pad_handheld_shortcuts && pad &&
+                               ((ev.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER &&
+                                 SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) ||
+                                (ev.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER &&
+                                 SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)));
+                    if (ev.gbutton.button == SDL_GAMEPAD_BUTTON_GUIDE || l1r1 ||
                         (ev.gbutton.button == SDL_GAMEPAD_BUTTON_START && pad &&
                          SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK)))
                         menu_open(&menu, PG_MAIN);
+                }
+                break;
+            case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+                if (menu.open && !ctx.capture) {
+                    if (ev.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX) {
+                        int d = ev.gaxis.value > 20000 ? 1 : ev.gaxis.value < -20000 ? -1 : 0;
+                        if (d && d != menu_stick_x)
+                            menu_do(&ctx, d > 0 ? MENU_RIGHT : MENU_LEFT);
+                        menu_stick_x = d;
+                    } else if (ev.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY) {
+                        int d = ev.gaxis.value > 20000 ? 1 : ev.gaxis.value < -20000 ? -1 : 0;
+                        if (d && d != menu_stick_y)
+                            menu_do(&ctx, d > 0 ? MENU_DOWN : MENU_UP);
+                        menu_stick_y = d;
+                    }
                 }
                 break;
             case SDL_EVENT_TEXT_INPUT:
@@ -2590,6 +2661,8 @@ int main(int argc, char **argv)
             }
         }
         if (hold) { /* paused, redefining keys or in the settings: keep drawing the last picture with the overlay */
+            start_hold_ns = 0;
+            start_hold_fired = 0;
             if (menu.open && menu.page == PG_EXTRAS && jb_playing) {
                 if (audio && audio_paused) {
                     SDL_ResumeAudioStreamDevice(audio);
@@ -2638,9 +2711,37 @@ int main(int argc, char **argv)
         {
             const bool *keys = SDL_GetKeyboardState(NULL);
             int was_rewinding = rewinding, was_ff = ff;
-            rewinding = !states_test && rw_on && keys[SDL_SCANCODE_BACKSPACE] &&
-                        !key_is_bound(&cfg, SDL_SCANCODE_BACKSPACE);
-            ff = !states_test && keys[SDL_SCANCODE_TAB] && !key_is_bound(&cfg, SDL_SCANCODE_TAB);
+            int pad_l1 = (!net_on && !states_test && !vjoy && cfg.pad_handheld_shortcuts &&
+                          any_pad_btn(gp, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) &&
+                          !any_pad_btn(gp, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER));
+            int pad_r1 = (!net_on && !states_test && !vjoy && cfg.pad_handheld_shortcuts &&
+                          any_pad_btn(gp, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) &&
+                          !any_pad_btn(gp, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER));
+            /* Handheld-friendly Hold Start to open in-game menu (works on every pad, never collides with Batocera Select+Start) */
+            if (!vjoy && !movie.frames && !rb.active && cfg.pad_hold_start_ms > 0) {
+                if (any_pad_btn(gp, SDL_GAMEPAD_BUTTON_START)) {
+                    Uint64 now_ns = SDL_GetTicksNS();
+                    if (!start_hold_ns) {
+                        start_hold_ns = now_ns;
+                        start_hold_fired = 0;
+                    } else if (!start_hold_fired) {
+                        Uint64 held_ms = (now_ns - start_hold_ns) / 1000000ULL;
+                        if (held_ms >= (Uint64)cfg.pad_hold_start_ms) {
+                            start_hold_fired = 1;
+                            menu_open(&menu, PG_MAIN);
+                            continue;
+                        } else if (held_ms >= 350ULL) {
+                            say("Hold Start for menu...");
+                        }
+                    }
+                } else {
+                    start_hold_ns = 0;
+                    start_hold_fired = 0;
+                }
+            }
+            rewinding = !states_test && rw_on &&
+                        ((keys[SDL_SCANCODE_BACKSPACE] && !key_is_bound(&cfg, SDL_SCANCODE_BACKSPACE)) || pad_l1);
+            ff = !states_test && ((keys[SDL_SCANCODE_TAB] && !key_is_bound(&cfg, SDL_SCANCODE_TAB)) || pad_r1);
             if (rewinding != was_rewinding)
                 SDL_Log("rewind %s at frame %ld", rewinding ? "start" : "stop", frame);
             if (ff != was_ff)
