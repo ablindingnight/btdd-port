@@ -187,11 +187,13 @@ static void on_line(Ppu *p, int y, void *user)
     if (p->model == PPU_MODEL_OLD) {
         compose_old(s, p, y, s->idx[y]);
     } else {
+        const uint8_t *lbg = ppu_new_line_bg();
+        const uint8_t *lspr = ppu_new_line_spr_vis();
         int x;
         for (x = 0; x < PPU_W; x++) {
             s->idx[y][x] = p->fb[y * PPU_W + x] & 0x3F;
-            s->bg_idx[y][x] = p->line_bg[x];
-            s->spr_mask[y][x] = p->line_spr_vis[x];
+            s->bg_idx[y][x] = lbg[x];
+            s->spr_mask[y][x] = lspr[x];
         }
         if (no_limit)
             add_extra_sprites_new(s, p, y, s->idx[y]);

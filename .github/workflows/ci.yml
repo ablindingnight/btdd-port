@@ -71,6 +71,7 @@ jobs:
           python tools/m6/test_m6_lint.py
           python tools/m6/test_m6_lift.py
           python tools/m6/test_m6_clean.py
+          python tests/update/test_win_apply.py
 
   build-posix:
     name: Build ${{ matrix.label }}

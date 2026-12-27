@@ -60,7 +60,7 @@ typedef struct Update {
     uint64_t bytes_total;
     char status[160];     /* live status / error message */
     char exe_dir[512];    /* launcher directory (for platform detection & upgrade target) */
-#ifdef __linux__
+#if defined(__linux__) || defined(_WIN32)
     char pending_install[600]; /* published by upgrade worker, consumed only after joining it */
 #endif
 } Update;

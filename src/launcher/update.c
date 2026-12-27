@@ -475,18 +475,18 @@ static int dl_progress(uint64_t done, uint64_t total, void *ctx)
     return 0;
 }
 
-static int make_temp_dir(const Update *u, const char *tag, char *out, size_t cap)
+static int make_temp_dir(const Update *u, UpdatePlatform plat, const char *tag, char *out, size_t cap)
 {
 #ifdef __linux__
     /* Extract alongside the install so activation and rollback need no further copies. */
     int len = snprintf(out, cap, "%s/.btdd-upgrade-XXXXXX", u->exe_dir);
+    (void)plat;
     (void)tag;
     return len > 0 && (size_t)len < cap && mkdtemp(out) != NULL;
 #else
     static unsigned seq = 0;
     char clean[32];
     size_t i, n = 0;
-    (void)u;
     seq++;
     for (i = 0; tag[i] && n + 1 < sizeof clean; i++) {
         char c = tag[i];
@@ -494,6 +494,20 @@ static int make_temp_dir(const Update *u, const char *tag, char *out, size_t cap
     }
     clean[n] = 0;
 #ifdef _WIN32
+    if (plat == UPD_PLAT_WIN_PORTABLE) {
+        /* Stage inside the install folder (same volume) so transactional MoveFileExW + rollback work atomically. */
+        int attempt;
+        for (attempt = 0; attempt < 16; attempt++) {
+            wchar_t wout[600];
+            int len = snprintf(out, cap, "%s\\.btdd-upgrade-%lu-%u", u->exe_dir,
+                               (unsigned long)GetCurrentProcessId(), seq++);
+            if (len <= 0 || (size_t)len >= cap)
+                return 0;
+            if (MultiByteToWideChar(CP_UTF8, 0, out, -1, wout, 600) > 0 && CreateDirectoryW(wout, NULL))
+                return 1;
+        }
+        return 0;
+    }
     {
         char tmp[512];
         DWORD len = GetTempPathA((DWORD)sizeof tmp, tmp);
@@ -505,6 +519,8 @@ static int make_temp_dir(const Update *u, const char *tag, char *out, size_t cap
         return _mkdir(out) == 0;
     }
 #else
+    (void)u;
+    (void)plat;
     snprintf(out, cap, "/tmp/btdd-upgrade-%s-%ld-%u", clean, (long)getpid(), seq);
     return mkdir(out, 0700) == 0;
 #endif
@@ -554,7 +570,7 @@ static int SDLCALL run_upgrade(void *p)
         return 0;
     }
 
-    if (!make_temp_dir(u, rel.tag, work, sizeof work)) {
+    if (!make_temp_dir(u, plat, rel.tag, work, sizeof work)) {
         set_state(u, UPD_ERROR, 0, 0, "Could not create a private staging folder");
         SDL_SetAtomicInt(&u->done, 1);
         return 0;
@@ -630,14 +646,11 @@ static int SDLCALL run_upgrade(void *p)
         SDL_SetAtomicInt(&u->done, 1);
         return 0;
     } else if (plat == UPD_PLAT_WIN_PORTABLE) {
-        char stage[768], check_exe[900], check_play[900], bat[768], cmd_utf8[1024];
-        wchar_t cmd_w[1024];
+        char stage[768], check_exe[900], check_play[900];
         FILE *f = fopen(final_path, "rb");
         uint8_t *zbuf = NULL;
         long zlen = 0;
         int nfiles;
-        STARTUPINFOW si;
-        PROCESS_INFORMATION pi;
         if (!f || fseek(f, 0, SEEK_END) != 0 || (zlen = ftell(f)) <= 0 || zlen > 64L * 1024 * 1024 ||
             fseek(f, 0, SEEK_SET) != 0 || !(zbuf = (uint8_t *)malloc((size_t)zlen)) ||
             fread(zbuf, 1, (size_t)zlen, f) != (size_t)zlen) {
@@ -658,56 +671,9 @@ static int SDLCALL run_upgrade(void *p)
             SDL_SetAtomicInt(&u->done, 1);
             return 0;
         }
-        snprintf(bat, sizeof bat, "%s\\apply.cmd", work);
-        f = fopen(bat, "wb");
-        if (!f) {
-            set_state(u, UPD_ERROR, 0, 0, "Could not create update script");
-            SDL_SetAtomicInt(&u->done, 1);
-            return 0;
-        }
-        fprintf(f,
-                "@echo off\r\n"
-                "setlocal\r\n"
-                "set \"PID=%lu\"\r\n"
-                "set \"SRC=%s\\PondToPavement\"\r\n"
-                "set \"DST=%s\"\r\n"
-                "set \"BAK=%s\\.btdd_prev_%%PID%%\"\r\n"
-                "for /L %%%%i in (1,1,30) do (\r\n"
-                "  tasklist /FI \"PID eq %%PID%%\" 2>nul | find \"%%PID%%\" >nul || goto :copy\r\n"
-                "  ping -n 2 127.0.0.1 >nul\r\n"
-                ")\r\n"
-                "echo Timed out waiting for launcher PID %%PID%% > \"%s\\apply_failed.log\"\r\n"
-                "exit /b 1\r\n"
-                ":copy\r\n"
-                "mkdir \"%%BAK%%\" 2>nul\r\n"
-                "if exist \"%%DST%%\\PondToPavement.exe\" copy /Y \"%%DST%%\\PondToPavement.exe\" \"%%BAK%%\\PondToPavement.exe\" >nul\r\n"
-                "if exist \"%%DST%%\\btdd_play.exe\" copy /Y \"%%DST%%\\btdd_play.exe\" \"%%BAK%%\\btdd_play.exe\" >nul\r\n"
-                "robocopy \"%%SRC%%\" \"%%DST%%\" /E /IS /IT /R:5 /W:1 /NFL /NDL /NJH /NJS /NC /NS /NP > \"%s\\robocopy.log\"\r\n"
-                "if errorlevel 8 (\r\n"
-                "  set \"RC=%%ERRORLEVEL%%\"\r\n"
-                "  if exist \"%%BAK%%\\PondToPavement.exe\" copy /Y \"%%BAK%%\\PondToPavement.exe\" \"%%DST%%\\PondToPavement.exe\" >nul\r\n"
-                "  if exist \"%%BAK%%\\btdd_play.exe\" copy /Y \"%%BAK%%\\btdd_play.exe\" \"%%DST%%\\btdd_play.exe\" >nul\r\n"
-                "  echo Robocopy failed with exit code %%RC%%; prior executables restored > \"%s\\apply_failed.log\"\r\n"
-                "  exit /b %%RC%%\r\n"
-                ")\r\n"
-                "rmdir /S /Q \"%%BAK%%\" 2>nul\r\n"
-                "start \"\" /D \"%%DST%%\" \"%%DST%%\\PondToPavement.exe\"\r\n"
-                "rmdir /S /Q \"%s\" 2>nul\r\n",
-                (unsigned long)GetCurrentProcessId(), stage, u->exe_dir, u->exe_dir, work, work, work, work);
-        fclose(f);
-        snprintf(cmd_utf8, sizeof cmd_utf8, "cmd.exe /C \"%s\"", bat);
-        MultiByteToWideChar(CP_UTF8, 0, cmd_utf8, -1, cmd_w, 1024);
-        memset(&si, 0, sizeof si);
-        memset(&pi, 0, sizeof pi);
-        si.cb = sizeof si;
-        if (!CreateProcessW(NULL, cmd_w, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
-            set_state(u, UPD_ERROR, 0, 0, "Could not start portable updater");
-            SDL_SetAtomicInt(&u->done, 1);
-            return 0;
-        }
-        CloseHandle(pi.hThread);
-        CloseHandle(pi.hProcess);
-        set_state(u, UPD_READY_TO_QUIT, rel.asset_size, rel.asset_size, "Applying portable update...");
+        /* The main thread joins this worker and closes SDL before applying transactionally via update_win_apply. */
+        SDL_snprintf(u->pending_install, sizeof u->pending_install, "%s", work);
+        set_state(u, UPD_READY_TO_QUIT, rel.asset_size, rel.asset_size, "Applying portable update & relaunching...");
         SDL_SetAtomicInt(&u->done, 1);
         return 0;
     }

@@ -245,6 +245,21 @@ static void fetch_tile(Ppu *p, PpuBgTile *t)
     run(p, 1);
 }
 
+/* Display-only scanline buffers for the active new-PPU line_done callback (outside struct Ppu
+ * so save-state layout and nes_state_fingerprint() stay unchanged across display updates). */
+static uint8_t cur_line_bg[PPU_W];
+static uint8_t cur_line_spr_vis[PPU_W];
+
+const uint8_t *ppu_new_line_bg(void)
+{
+    return cur_line_bg;
+}
+
+const uint8_t *ppu_new_line_spr_vis(void)
+{
+    return cur_line_spr_vis;
+}
+
 static void draw_tile(Ppu *p, int yp, int xt, int renderslot)
 {
     int oamcount = p->oam_counts[renderslot];
@@ -289,8 +304,8 @@ static void draw_tile(Ppu *p, int yp, int xt, int renderslot)
         /* Tag top two unused bits for display-only nolimit composition (masked to 0x3F by Screen):
          * bit 6 = background pixel was transparent, bit 7 = a first-8 sprite occupied this pixel. */
         out[xp] = (uint8_t)(color | (!(pixel & 3) ? 0x40 : 0) | (have ? 0x80 : 0));
-        p->line_bg[x] = (uint8_t)(bg_color & grey);
-        p->line_spr_vis[x] = (uint8_t)spr_vis;
+        cur_line_bg[x] = (uint8_t)(bg_color & grey);
+        cur_line_spr_vis[x] = (uint8_t)spr_vis;
     }
 }
 

@@ -44,8 +44,6 @@ void nes_state_clear_host(Nes *n)
     n->ppu.cpu = NULL;
     n->ppu.line_done = NULL;
     n->ppu.line_done_user = NULL;
-    memset(n->ppu.line_bg, 0, sizeof n->ppu.line_bg);
-    memset(n->ppu.line_spr_vis, 0, sizeof n->ppu.line_spr_vis);
     memset(n->ppu.fb, 0, sizeof n->ppu.fb);
     n->apu_hook = NULL;
     n->apu_user = NULL;
@@ -77,8 +75,6 @@ void nes_state_adopt_host(Nes *n, const Nes *host)
     n->ppu.cpu = host->ppu.cpu;
     n->ppu.line_done = host->ppu.line_done;
     n->ppu.line_done_user = host->ppu.line_done_user;
-    memcpy(n->ppu.line_bg, host->ppu.line_bg, sizeof n->ppu.line_bg);
-    memcpy(n->ppu.line_spr_vis, host->ppu.line_spr_vis, sizeof n->ppu.line_spr_vis);
     memcpy(n->ppu.fb, host->ppu.fb, sizeof n->ppu.fb);
     n->apu_hook = host->apu_hook;
     n->apu_user = host->apu_user;

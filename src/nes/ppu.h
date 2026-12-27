@@ -98,12 +98,6 @@ typedef struct Ppu {
      * this model (old model: background only, line_sprites hold that line's sprites). */
     void (*line_done)(struct Ppu *ppu, int y, void *user);
     void *line_done_user;
-    /* Display-only scanline metadata from new PPU draw_tile (no effect on emulation or p->fb):
-     * line_bg holds pure background palette indices (0..63, greyscale applied), and line_spr_vis is 1
-     * iff a first-8 sprite pixel actually won over the background (unlike p->fb bit 7 which marks
-     * sprite occupancy even when occluded behind opaque BG for nolimit priority). */
-    uint8_t line_bg[PPU_W];
-    uint8_t line_spr_vis[PPU_W];
 } Ppu;
 
 void ppu_power(Ppu *ppu, struct Cpu *cpu, PpuModel model);
@@ -111,5 +105,9 @@ uint8_t ppu_read(Ppu *ppu, uint16_t reg);           /* reg = address & 7 */
 void ppu_write(Ppu *ppu, uint16_t reg, uint8_t v);
 void ppu_line_update(Ppu *ppu);                     /* draw up to now (called before mapper changes) */
 void ppu_run_frame(Ppu *ppu);                       /* runs the CPU for one whole frame */
+/* Display-only scanline metadata populated by new PPU draw_tile right before line_done (kept outside
+ * struct Ppu so nes_state_size() and save-state fingerprints stay 100% backward-compatible). */
+const uint8_t *ppu_new_line_bg(void);
+const uint8_t *ppu_new_line_spr_vis(void);
 
 #endif

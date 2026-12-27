@@ -33,7 +33,7 @@ This document captures concrete failure modes uncovered during independent adver
 - **Updater apply scripts & concurrency:**
   - Keep Play and Apply mutually exclusive across **every** upgrade phase (`update_is_upgrading()` covers `mode == 1` even during `UPD_CHECKING` cached-tag fetches!).
   - Always handle `SDL_CreateThread() == NULL` by transitioning to a retryable error state AND ensuring `update_finished()` returns `1` when `u->done` is set even if `u->th == NULL`.
-  - **Never delete existing executables before backing them up and staging replacements**: both Linux `apply.sh` and Windows `apply.cmd` back up `PondToPavement` & `btdd_play` into `.btdd_prev_*`, stage + `mv -f` atomically on Linux, and automatically roll back both working executables on any copy/verify error while preserving `apply_failed.log` + staging diagnostics.
+  - **Never use `cmd.exe` / `robocopy` batch scripts or delete existing executables before backing them up**: BOTH Linux ([`update_linux.c`](../src/launcher/update_linux.c)) and Windows portable ([`update_win.c`](../src/launcher/update_win.c)) run native post-shutdown transactional apply with mandatory backup creation before the first write, reverse-order rollback across every replaced & newly created file/dir, 2-second early-crash verification, explicit `apply_failed.log` diagnostics (never deleted on startup cleanup), and nonzero exit on any fault (`test_linux_apply.py` 9/9 + `test_win_apply.py` 12/12 in CI).
   - Abort on PID-wait timeout; avoid GNU-only flags like `cp --remove-destination` on BusyBox/handheld Linux.
 
 ## 4. Netplay Compatibility & Determinism
@@ -54,7 +54,7 @@ This document captures concrete failure modes uncovered during independent adver
 ## 6. Widescreen Precision & Pixel Ownership
 
 - **Keep visual toggles 100% pure-visual:** Turning on `widescreen` (via `F10`, in-game menu, or launcher) must NEVER silently enable gameplay-mutating `wideplay`. Turning `widescreen` OFF must automatically disable and detach `wideplay`, and `attach_engine_hooks()` must enforce `wideplay` stays OFF whenever `widescreen` is off or online play is active.
-- **Never infer sprite vs background pixel ownership by comparing palette indices, and never conflate new-PPU sprite occupancy with sprite visibility:** `Ppu.fb` bit 7 marks first-8 sprite *occupancy* (needed by `nolimit` priority), whereas `Ppu.line_spr_vis` + `Ppu.line_bg` (`Screen.bg_idx` + `Screen.spr_mask`) give true *visible* sprite winners and sprite-free BG pixels on both old and new PPU (eliminating HUD sprite duplication on new PPU and protecting behind-BG pixels).
+- **Never infer sprite vs background pixel ownership by comparing palette indices, never conflate new-PPU sprite occupancy with sprite visibility, and keep display-only scanline scratch OUTSIDE `struct Ppu`:** `Ppu.fb` bit 7 marks first-8 sprite *occupancy* (needed by `nolimit` priority), while file-local `ppu_new_line_bg()` / `ppu_new_line_spr_vis()` populate `Screen.bg_idx` + `Screen.spr_mask` synchronously during `line_done` without changing `sizeof(Ppu)` or breaking `nes_state_fingerprint()` save-state compatibility (`86439f3c`, `16,552` bytes).
 - **Verify Bank 6 special sprite drawers directly against 6502 execution** before enabling margin extensions (e.g., weapon remap `$26..$28 -> $AE..$B0`; omit unvalidated `spec == 0x1E` `$A2DE` table).
 - **Match 6502 unsigned arithmetic bit-for-bit:** For screen shake (`$DF`), Bank 0 `@L8726` adds unsigned `(256 - $DF)` with carry into the high byte (`$DF=$FA` → `+6`, NEVER `-250`).
 - **Lock horizontal margin scroll to the actual rendered PPU scroll** (`Screen.play_scroll_x` latched at scanline 120), never 1-frame-ahead RAM `$8D` alone.
@@ -67,7 +67,7 @@ This document captures concrete failure modes uncovered during independent adver
   - Track parenthesis depth across multi-line control headers (`if (x &&\n y)`) and mark both header continuations and unbraced bodies as barriers.
   - Always match whitespace-tolerant `m\s*->\s*` in field reads/writes and alias guards.
   - Reject `<<=` and `>>=` (alongside `=`, `++`, `--`, and non-pure calls) in `is_side_effect_free_rhs()`.
-  - Invalidate tracked variable aliases on declaration RHS side effects (`uint8_t u = t++;`), strip parenthesized lvalues (`(t)++`, `++(t)`, `(m->a) = 5`), and clear all tracked aliases on any unmatched mutation operator.
+  - Invalidate tracked variable aliases on declaration RHS side effects (`uint8_t u = t++;`), strip parenthesized lvalues (`(t)++`, `++(t)`, `(m->a) = 5`), **never track any local whose address escapes (`&t`, `&(t)`)**, and clear all tracked aliases immediately on any pointer dereference or non-`RAM(...)` subscript write (`*p = 5`, `p[0] = 5`) or unmatched mutation operator.
 - **Always run `python tools/m6/test_m6_clean.py` + `m15_contracts` + `m15_lockstep`** after touching any cleaner or exporter.
 
 ## 8. Build Hygiene, Metrics & Honest Test Gates

@@ -1,3 +1,6 @@
+#ifdef _WIN32
+#include "update_win.h"
+#endif
 #include "app.h"
 #include "rom/rom.h"
 #include "mods/mods.h"
@@ -230,6 +233,10 @@ void app_init(App *a, const char *argv0, int demo)
             a->exe_dir[n - 1] = 0;
     }
     update_init(&a->upd, a->exe_dir);
+#ifdef _WIN32
+    if (!demo)
+        update_win_cleanup_stale(a->exe_dir);
+#endif
     snprintf(p, sizeof p, "%s" SEP "fonts" SEP "Bangers-Regular.ttf", a->exe_dir);
     if (exists(p))
         snprintf(a->font_dir, sizeof a->font_dir, "%s" SEP "fonts", a->exe_dir);

@@ -124,15 +124,51 @@ def main():
     out9, _ = m6_clean.clean_text(src9, {})
     check("c = 1;" in out9 and "c = 0;" in out9, "preserves local flag stores when address taken via &(c)")
 
-    # Positive sanity: genuinely dead straight-line store is still cleaned
+    # Case 10 (Codex Round-3 counterexample): escaped local modified via pointer `*p = 5;`
     src10 = (
+        "void f(M6 *m) {\n"
+        "    uint8_t t;\n"
+        "    uint8_t *p = &t;\n"
+        "    t = m->a;\n"
+        "    *p = 5;\n"
+        "    m->a = t;\n"
+        "}\n"
+    )
+    out10, _ = m6_clean.clean_text(src10, {})
+    check("m->a = t;" in out10, "preserves m->a = t when t escaped via uint8_t *p = &t; *p = 5")
+
+    # Case 11: escaped local via parenthesized `&(t)` + subscript write `p[0] = 5;`
+    src11 = (
+        "void f(M6 *m) {\n"
+        "    uint8_t t = m->a;\n"
+        "    uint8_t *p = &(t);\n"
+        "    p[0] = 5;\n"
+        "    m->a = t;\n"
+        "}\n"
+    )
+    out11, _ = m6_clean.clean_text(src11, {})
+    check("m->a = t;" in out11, "preserves m->a = t when modified via p[0] = 5")
+
+    # Case 12: indirect dereference write `*(p) = 5;` clears tracked aliases even without visible `&t`
+    src12 = (
+        "void f(M6 *m, uint8_t *p) {\n"
+        "    uint8_t t = m->a;\n"
+        "    *(p) = 5;\n"
+        "    m->a = t;\n"
+        "}\n"
+    )
+    out12, _ = m6_clean.clean_text(src12, {})
+    check("m->a = t;" in out12, "preserves m->a = t across indirect *(p) = 5 write")
+
+    # Positive sanity: genuinely dead straight-line store is still cleaned
+    src13 = (
         "void f(M6 *m) {\n"
         "    m->c = 1;\n"
         "    m->c = 0;\n"
         "}\n"
     )
-    out10, _ = m6_clean.clean_text(src10, {})
-    check("m->c = 1;" not in out10 and "m->c = 0;" in out10, "still eliminates genuinely dead pure store")
+    out13, _ = m6_clean.clean_text(src13, {})
+    check("m->c = 1;" not in out13 and "m->c = 0;" in out13, "still eliminates genuinely dead pure store")
 
     print("test_m6_clean: PASS")
 

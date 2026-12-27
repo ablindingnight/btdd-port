@@ -71,9 +71,18 @@ def _strip_paren_lvalues(expr):
 
 def _invalidate_same_as_for_expr(expr, same_as):
     """Conservatively invalidate tracked `m->field` / local aliases modified in `expr`.
-    Handles parenthesized lvalues (`(t)++`, `++(t)`, `(m->a) = 5`) and clears `same_as`
-    completely if any mutation operator remains unmatched (e.g. pointer dereference write)."""
+    Handles parenthesized lvalues (`(t)++`, `++(t)`, `(m->a) = 5`), clears `same_as` on any
+    indirect/pointer-dereference or subscript write (`*p = 5`, `p[0] = 5`), and clears `same_as`
+    completely if any mutation operator remains unmatched."""
     norm = _strip_paren_lvalues(expr)
+    # Any pointer dereference or non-RAM subscript write can alias an arbitrary local variable.
+    norm_no_ram_lhs = re.sub(r'^\s*RAM\s*\([^()]*\)\s*(?:[+\-*/%&|^]|<<|>>)?=(?!=)', '', norm)
+    if re.search(r'(?:^|[;,(=\s])\*\s*[^;]*(?:[+\-*/%&|^]?=|<<=|>>=|\+\+|--)', norm_no_ram_lhs):
+        same_as.clear()
+        return
+    if re.search(r'\]\s*(?:[+\-*/%&|^]?=|<<=|>>=|\+\+|--)', norm_no_ram_lhs):
+        same_as.clear()
+        return
     for m_fw in M_FIELD_WRITE_RE.finditer(norm):
         fld = m_fw.group(1) or m_fw.group(2) or m_fw.group(3)
         same_as.pop(fld, None)
@@ -82,8 +91,8 @@ def _invalidate_same_as_for_expr(expr, same_as):
         var = m_vw.group(1) or m_vw.group(2) or m_vw.group(3) or m_vw.group(4)
         for k in [k for k, v in same_as.items() if v == var]:
             del same_as[k]
-    # Remove recognized simple mutations; if any mutation operator still remains (e.g. `*p = 1`,
-    # `*(p)++`, complex lvalue), conservatively clear all tracked aliases!
+    # Remove recognized simple mutations; if any mutation operator still remains (e.g. complex lvalue),
+    # conservatively clear all tracked aliases!
     rem = M_FIELD_WRITE_RE.sub('', norm)
     rem_no_m = re.sub(r'\bm\s*->\s*[A-Za-z_]\w*', '', rem)
     rem_clean = VAR_MOD_RE.sub('', rem_no_m)
@@ -787,6 +796,12 @@ def eliminate_redundant_copybacks(text):
     # Forward pass: classify comments, multi-line headers, and unbraced control bodies
     codes, line_has_comment, is_branch_body = _classify_lines(lines)
 
+    # Never track any local variable whose address escapes anywhere in the function (`&t`, `&(t)`)
+    escaped_vars = set()
+    full_norm = _strip_paren_lvalues('\n'.join(codes))
+    for m_esc in re.finditer(r'(?<![&\w])&\s*([A-Za-z_]\w*)\b', full_norm):
+        escaped_vars.add(m_esc.group(1))
+
     same_as = {}  # m-field -> local variable name currently holding identical value
     removed = 0
     new_lines = list(lines)
@@ -817,7 +832,8 @@ def eliminate_redundant_copybacks(text):
                     var, fld = m_init.group(1), m_init.group(2)
                     for k in [k for k, v in same_as.items() if v == var]:
                         del same_as[k]
-                    same_as[fld] = var
+                    if var not in escaped_vars:
+                        same_as[fld] = var
                 else:
                     # Any other initializer invalidates both LHS var AND any side effects on its RHS
                     m_v = re.match(r'^([A-Za-z_]\w*)(?:\s*=\s*(.+))?$', part)
@@ -853,7 +869,10 @@ def eliminate_redundant_copybacks(text):
                     changed_line = True
                     removed += 1
                     continue
-                same_as[fld] = var
+                if var not in escaped_vars:
+                    same_as[fld] = var
+                else:
+                    same_as.pop(fld, None)
                 kept.append(stmt)
                 continue
 
@@ -862,7 +881,8 @@ def eliminate_redundant_copybacks(text):
                 var, fld = m_from.group(1), m_from.group(2)
                 for k in [k for k, v in same_as.items() if v == var]:
                     del same_as[k]
-                same_as[fld] = var
+                if var not in escaped_vars:
+                    same_as[fld] = var
                 kept.append(stmt)
                 continue
 

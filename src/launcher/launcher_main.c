@@ -14,6 +14,8 @@
  * --demo fills example values (verified ROM, used save slots) for screenshots; it never writes settings. */
 #ifdef __linux__
 #include "update_linux.h"
+#elif defined(_WIN32)
+#include "update_win.h"
 #endif
 #include "app.h"
 #include "kit.h"
@@ -557,7 +559,7 @@ int main(int argc, char **argv)
     }
     theme_quit();
     kit_quit();
-#ifdef __linux__
+#if defined(__linux__) || defined(_WIN32)
     const int game_active = a->game != NULL; /* app_quit releases the process handle */
 #endif
     app_quit(a);
@@ -567,6 +569,11 @@ int main(int argc, char **argv)
 #ifdef __linux__
     if (a->upd.pending_install[0]) {
         if (game_active || update_linux_apply(a->upd.exe_dir, a->upd.pending_install) != 0)
+            return 1;
+    }
+#elif defined(_WIN32)
+    if (a->upd.pending_install[0]) {
+        if (game_active || update_win_apply(a->upd.exe_dir, a->upd.pending_install) != 0)
             return 1;
     }
 #endif
