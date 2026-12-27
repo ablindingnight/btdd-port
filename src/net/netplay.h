@@ -76,6 +76,9 @@ typedef struct NetSession {
     uint32_t frame;                     /* next frame to run */
     uint8_t in[2][NET_INPUT_RING];      /* inputs by frame (frame % ring) */
     uint32_t have[2];                   /* frames < have[p] have player p's real input */
+    /* Local UI intent, never serialized or replayed by rollback. */
+    uint32_t pending_start;
+    int last_start;
     uint8_t used_remote[NET_INPUT_RING];/* the remote input each frame ran with */
     uint32_t rollback_from;             /* earliest frame to redo, or UINT32_MAX */
     uint32_t peer_ack;                  /* the peer has our inputs for frames < peer_ack */
@@ -115,6 +118,9 @@ typedef struct NetSession {
 int net_init(NetSession *s, Nes *nes, int local, int delay, const char *summary, NetTransport tr, NetRunFrame run,
              NetConfirmed confirmed, void *ctx);
 void net_free(NetSession *s);
+/* One completed local tap. Keep it until a new input slot can carry a rising edge.
+ * Ordinary held buttons (including raw Start) are still sampled by net_tick. */
+void net_queue_start(NetSession *s);
 /* Call once per display frame with this frame's local pad bits. Returns 1 if a new frame was run, 0 if waiting
  * (handshake, stall, rejected). */
 int net_tick(NetSession *s, uint8_t local_pad);

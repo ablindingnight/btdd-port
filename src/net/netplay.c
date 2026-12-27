@@ -970,6 +970,13 @@ void net_leave(NetSession *s)
     s->state = NET_GONE;
 }
 
+void net_queue_start(NetSession *s)
+{
+    if ((s->state == NET_RUNNING || s->state == NET_RESYNC || s->state == NET_DESYNC) &&
+        s->pending_start != UINT32_MAX)
+        ++s->pending_start;
+}
+
 int net_tick(NetSession *s, uint8_t local_pad)
 {
     int l = s->local;
@@ -997,6 +1004,14 @@ int net_tick(NetSession *s, uint8_t local_pad)
     }
     /* this display frame's local input is for frame `frame + delay` */
     if (s->have[l] <= s->frame + (uint32_t)s->delay && s->have[l] - s->peer_ack < NET_INPUT_RING / 2) {
+        /* This write alone commits a local input. A tick may enqueue but not run a
+         * frame, or receive a resync that advances have[] without writing a slot.
+         * Preserve other buttons and separate taps by a committed Start-up frame. */
+        if (s->pending_start && !s->last_start && !(local_pad & PAD_START)) {
+            local_pad |= PAD_START;
+            --s->pending_start;
+        }
+        s->last_start = (local_pad & PAD_START) != 0;
         s->in[l][s->have[l] % NET_INPUT_RING] = local_pad;
         s->have[l]++;
     }

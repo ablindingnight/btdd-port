@@ -664,22 +664,14 @@ static void pad_arb_reset_for_menu(SDL_Gamepad *gp[2])
     }
 }
 
-/* Online: the local player's input from the keyboard (player 1 keys) and every open pad.
- * Sets *tap_mask with the bitmask of pad_arb slots whose pending Start tap was injected so the caller
- * clears them ONLY after net_tick() actually enqueues the frame (never lost on stall/resync). */
-static uint8_t read_local_online(const Config *cfg, SDL_Gamepad *gp[2], int suppress_start, unsigned *tap_mask)
+/* Only continuous input is sampled here. Online Start taps belong to the session. */
+static uint8_t read_local_online(const Config *cfg, SDL_Gamepad *gp[2], int suppress_start)
 {
     uint8_t v = 0;
-    int i;
-    if (tap_mask)
-        *tap_mask = 0;
-    for (i = 0; i < MAX_TOTAL_PADS; i++) {
+    for (int i = 0; i < MAX_TOTAL_PADS; i++) {
         SDL_Gamepad *g = pad_slot(gp, i);
-        int inj = pad_arb[i].start_tap_emit;
-        if (inj && tap_mask)
-            *tap_mask |= (1u << i);
-        if (i == 0 || g || inj)
-            v |= read_pad_ex(cfg, 0, g, suppress_start, inj);
+        if (i == 0 || g)
+            v |= read_pad_ex(cfg, 0, g, suppress_start, 0);
     }
     if ((v & (PAD_UP | PAD_DOWN)) == (PAD_UP | PAD_DOWN))
         v &= (uint8_t)~(PAD_UP | PAD_DOWN);
@@ -837,6 +829,39 @@ static const SelfTest selftest[] = {
 #define NETPAD_START 120
 static const uint8_t netpad_bits[SELFTEST_STEPS] = {PAD_START, PAD_A, PAD_B, PAD_DOWN, PAD_RIGHT};
 
+/* Verify the entire committed press/release sequence on both peers. Delay and
+ * retransmission change arrival time, never the input index. */
+static void netpad_check(const NetSession *s, int player, int buffered, int results[SELFTEST_STEPS])
+{
+    for (int k = 0; k < SELFTEST_STEPS; ++k) {
+        uint32_t first = NETPAD_START + 30u * (unsigned)k;
+        uint32_t end = first + (k == 0 ? 27u : 12u);
+        int ok = 1;
+        if (results[k] || s->have[player] < end || s->have[player] - first >= NET_INPUT_RING)
+            continue;
+        /* The other player can have a different hold preference. Its local test
+         * knows that preference, and we require a complete valid pattern here. */
+        if (k == 0 && player != s->local)
+            buffered = !(s->in[player][first % NET_INPUT_RING] & PAD_START);
+        for (uint32_t f = first - 1; f < end; ++f) {
+            int pressed = f >= first && f < first + 8;
+            if (k == 0 && buffered)
+                pressed = f == first + 8 || f == first + 16 || f == first + 18;
+            uint8_t want = pressed ? netpad_bits[k] : 0;
+            uint8_t got = s->in[player][f % NET_INPUT_RING];
+            if (got != want) {
+                SDL_Log("netpad P%d input %u: got $%02X, expected $%02X", player + 1, f, got, want);
+                ok = 0;
+                break;
+            }
+        }
+        if (!k && ok)
+            SDL_Log("netpad P%d Start confirmed: %s", player + 1,
+                    buffered ? "release at 128, rapid taps at 136 and 138" : "raw at 120-127");
+        results[k] = ok ? 1 : -1;
+    }
+}
+
 static SDL_Joystick *make_virtual_pad(void)
 {
     SDL_VirtualJoystickDesc d;
@@ -894,6 +919,41 @@ static int states_script(int phase, long *frame, const char *sha1, uint8_t *ram_
 /* ---- M13 online 2-player (src/net/netplay.c over src/platform/udp.c; docs/M13_NETPLAY.md) ---- */
 
 static NetSession net;
+
+/* Use SDL transitions for buffered online Start. Both edges may have arrived between
+ * polls. A consumed hold or menu-close edge must never create a tap on release. */
+static int online_start_edge(SDL_Gamepad *gp[2], const SDL_GamepadButtonEvent *ev, int hold_ms)
+{
+    SDL_Gamepad *pad = SDL_GetGamepadFromID(ev->which);
+    Uint64 when = ev->timestamp ? ev->timestamp : SDL_GetTicksNS();
+    if (!pad)
+        return 0;
+    for (int i = 0; i < MAX_TOTAL_PADS; ++i) {
+        PadArb *a = &pad_arb[i];
+        if (pad_slot(gp, i) != pad)
+            continue;
+        if (ev->down) {
+            if (!a->start_down) {
+                a->start_down = 1;
+                a->start_down_ns = when;
+                a->start_hold_consumed = 0;
+            }
+        } else {
+            int tap = a->start_down && !a->start_hold_consumed;
+            Uint64 start = a->start_down_ns;
+            a->start_down = a->start_hold_consumed = 0;
+            a->start_down_ns = 0;
+            if (tap) {
+                if (when >= start && when - start >= (Uint64)hold_ms * 1000000ULL)
+                    return 1; /* crossed the threshold during a long display frame */
+                net_queue_start(&net);
+            }
+        }
+        break;
+    }
+    return 0;
+}
+
 static Udp *net_udp;
 #define NET_NO_REWIND "Rewind is off during online play"
 static char net_code_path[1200]; /* <settings>/netplay/joincode.txt while hosting (see net_code_file) */
@@ -2305,6 +2365,7 @@ int main(int argc, char **argv)
     Uint64 start_ns = SDL_GetTicksNS();
     int jukebox_start = 0;
     int netsave_test = 0, ns_step = 0; /* --selftest-netsave: save / load / transfer online (two instances) */
+    uint32_t netpad_frame = UINT32_MAX;
     int netpad_test = 0, loops = 0, np_local[SELFTEST_STEPS] = {0}, np_remote[SELFTEST_STEPS] = {0};
     char hash[41], msg[1400];
     Fm2 movie = {0};
@@ -2589,6 +2650,27 @@ int main(int argc, char **argv)
         }
         int run_frame, hold = paused || rb.active || menu.open || (minimized && !net_on && !movie.frames && !states_test && !vjoy);
         const char *lines[4];
+        /* Update virtual hardware before event processing and arbitration, just like a real pad. */
+        if (netpad_test && net_on && net.state == NET_RUNNING) {
+            uint32_t f = net.have[net.local];
+            if (netpad_test == 2 && !netpad && f >= 60)
+                netpad = make_virtual_pad();
+            if (netpad && f != netpad_frame) {
+                netpad_frame = f;
+                for (int k = 0; k < SELFTEST_STEPS; ++k) {
+                    uint32_t first = NETPAD_START + 30u * (unsigned)k;
+                    SDL_SetJoystickVirtualButton(netpad, selftest[k].button, f >= first && f < first + 8);
+                }
+                SDL_UpdateJoysticks();
+                /* Two complete taps before the next poll must survive as two rising edges. */
+                if (cfg.pad_hold_start_ms > 0 && f == NETPAD_START + 16) {
+                    for (int edge = 0; edge < 4; ++edge) {
+                        SDL_SetJoystickVirtualButton(netpad, SDL_GAMEPAD_BUTTON_START, !(edge & 1));
+                        SDL_UpdateJoysticks();
+                    }
+                }
+            }
+        }
         while (SDL_PollEvent(&ev)) {
             switch (ev.type) {
             case SDL_EVENT_QUIT:
@@ -2630,7 +2712,16 @@ int main(int argc, char **argv)
                         say("gamepad connected");
                 }
                 break;
+            case SDL_EVENT_GAMEPAD_BUTTON_UP:
             case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+                if (ev.gbutton.button == SDL_GAMEPAD_BUTTON_START && net_on && !vjoy && !movie.frames &&
+                    !hold && !menu.open && !rb.active && cfg.pad_hold_start_ms > 0 &&
+                    online_start_edge(gp, &ev.gbutton, cfg.pad_hold_start_ms)) {
+                    menu_open(&menu, PG_MAIN);
+                    pad_arb_reset_for_menu(gp);
+                }
+                if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_UP)
+                    break;
                 if (menu.open) {
                     menu_pad(&ctx, ev.gbutton.button);
                     if (!menu.open) {
@@ -2800,7 +2891,7 @@ int main(int argc, char **argv)
             menu_stick_x = menu_stick_y = 0;
             menu_stick_x_ns = menu_stick_y_ns = 0;
         }
-        if (hold) { /* paused, redefining keys or in the settings: keep drawing the last picture with the overlay */
+        if (hold || menu.open) { /* paused, redefining keys or in the settings: keep drawing the last picture with the overlay */
             pad_arb_reset_for_menu(gp);
             if (menu.open && !ctx.capture && !ctx.text_edit) {
                 Uint64 now_ns = SDL_GetTicksNS();
@@ -2863,7 +2954,7 @@ int main(int argc, char **argv)
             int was_rewinding = rewinding, was_ff = ff;
             int pad_l1 = 0, pad_r1 = 0, opened_menu = 0, pi;
             Uint64 now_ns = SDL_GetTicksNS();
-            int hold_start_en = (!vjoy && !netpad && !movie.frames && !rb.active && cfg.pad_hold_start_ms > 0);
+            int hold_start_en = (!vjoy && !movie.frames && !rb.active && cfg.pad_hold_start_ms > 0);
             int sh_en = (!net_on && !states_test && !vjoy && !netpad && cfg.pad_handheld_shortcuts);
 
             /* Per-pad Start buffering (zero pause leak on hold) & 50ms same-pad L1/R1 chord grace period */
@@ -2875,13 +2966,13 @@ int main(int argc, char **argv)
                     continue;
                 }
                 if (hold_start_en) {
-                    int s = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_START);
+                    int s = net_on ? a->start_down : SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_START);
                     if (s) {
                         if (!a->start_down) {
                             a->start_down = 1;
                             a->start_down_ns = now_ns;
                             a->start_hold_consumed = 0;
-                        } else if (!a->start_hold_consumed && a->start_down_ns) {
+                        } else if (!a->start_hold_consumed && a->start_down_ns && now_ns >= a->start_down_ns) {
                             Uint64 held_ms = (now_ns - a->start_down_ns) / 1000000ULL;
                             if (held_ms >= (Uint64)cfg.pad_hold_start_ms) {
                                 a->start_hold_consumed = 1;
@@ -2894,7 +2985,7 @@ int main(int argc, char **argv)
                             }
                         }
                     } else {
-                        if (a->start_down && !a->start_hold_consumed)
+                        if (!net_on && a->start_down && !a->start_hold_consumed)
                             a->start_tap_emit = 1; /* short tap: emit 1 clean Start frame on release */
                         a->start_down = 0;
                         a->start_down_ns = 0;
@@ -2963,35 +3054,16 @@ int main(int argc, char **argv)
             next_tick = (now - next_tick > 100000000u) ? now : next_tick + (Uint64)(1e9 / FRAME_HZ);
             net_conn_tick(&cfg);
             {
-                int l = net.local, k;
-                uint8_t pad;
-                unsigned tap_mask = 0;
-                uint32_t have_before = net.have[l];
-                if (netpad_test == 2 && !netpad && net.state == NET_RUNNING && net.have[l] >= 60)
-                    netpad = make_virtual_pad(); /* plugged in mid-session: found through SDL_EVENT_GAMEPAD_ADDED */
-                if (netpad) { /* --selftest-netpad: press the script's button for this input frame */
-                    for (k = 0; k < SELFTEST_STEPS; k++)
-                        SDL_SetJoystickVirtualButton(netpad, selftest[k].button,
-                                                     net.have[l] >= (uint32_t)(NETPAD_START + 30 * k) &&
-                                                         net.have[l] < (uint32_t)(NETPAD_START + 30 * k + 8));
-                    SDL_UpdateJoysticks();
-                }
-                pad = movie.frames
-                          ? (net.have[l] < (uint32_t)movie.count ? movie.frames[net.have[l]].pad[l] : 0)
-                          : read_local_online(&cfg, gp, (!vjoy && !netpad && !rb.active && cfg.pad_hold_start_ms > 0),
-                                              &tap_mask);
-                if (netpad)
-                    for (k = 0; k < SELFTEST_STEPS; k++)
-                        if (net.have[l] == (uint32_t)(NETPAD_START + 30 * k + 2) && pad == netpad_bits[k])
-                            np_local[k] = 1;
+                int l = net.local;
+                int buffered = !vjoy && !rb.active && cfg.pad_hold_start_ms > 0;
+                uint8_t pad = movie.frames
+                                  ? (net.have[l] < (uint32_t)movie.count ? movie.frames[net.have[l]].pad[l] : 0)
+                                  : read_local_online(&cfg, gp, buffered);
                 if (net_tick(&net, pad))
                     frame = (long)net.frame;
-                /* Clear pending Start taps ONLY when net_tick actually committed this input frame */
-                if (tap_mask && net.have[l] != have_before) {
-                    int ti;
-                    for (ti = 0; ti < MAX_TOTAL_PADS; ti++)
-                        if (tap_mask & (1u << ti))
-                            pad_arb[ti].start_tap_emit = 0;
+                if (netpad) {
+                    netpad_check(&net, l, buffered, np_local);
+                    netpad_check(&net, !l, buffered, np_remote);
                 }
                 if (netsave_test && net.state == NET_RUNNING) { /* host saves 7 at 600; guest loads 7 at 1200; host
                                                                   * loads its offline 8 (transferred) at 1800 */
@@ -3002,13 +3074,6 @@ int main(int argc, char **argv)
                     else if (ns_step == 1 && l == 0 && net.reported >= 1800 && net_request_load(&net, 8) == 0)
                         ns_step = 2;
                 }
-                if (netpad)
-                    for (k = 0; k < SELFTEST_STEPS; k++) { /* the other side's pad arrived here */
-                        uint32_t f = (uint32_t)(NETPAD_START + 30 * k + 2);
-                        if (net.have[!l] > f && net.have[!l] - f < NET_INPUT_RING / 2 &&
-                            net.in[!l][f % NET_INPUT_RING] == netpad_bits[k])
-                            np_remote[k] = 1;
-                    }
             }
             if (net.state == NET_HANDSHAKE && cfg.lobby_music && audio) { /* lobby music: the sandboxed driver */
                 if (!jb_ready)
@@ -3054,7 +3119,7 @@ int main(int argc, char **argv)
                 SDL_SetWindowTitle(video.win, st);
             }
             if ((movie.frames && (long)net.reported >= movie.count) || (max_frames >= 0 && (long)net.reported >= max_frames) ||
-                (netsave_test && net.state == NET_GONE)) /* the self-test's other instance finished first */
+                ((netsave_test || netpad_test) && net.state == NET_GONE)) /* the self-test's other instance finished first */
                 quit = 1;
             make_picture(&video, &cfg);
             net_card_update();
@@ -3273,9 +3338,9 @@ int main(int argc, char **argv)
             printf("FAIL: no virtual pad (gamepad init did not run)\n");
         for (k = 0; k < SELFTEST_STEPS; k++) {
             printf("%s: online, gamepad %s -> local input $%02X; %s: it arrived at the other player\n",
-                   np_local[k] ? "ok  " : "FAIL", SDL_GetGamepadStringForButton(selftest[k].button), netpad_bits[k],
-                   np_remote[k] ? "ok  " : "FAIL");
-            ok &= np_local[k] && np_remote[k];
+                   np_local[k] == 1 ? "ok  " : "FAIL", SDL_GetGamepadStringForButton(selftest[k].button), netpad_bits[k],
+                   np_remote[k] == 1 ? "ok  " : "FAIL");
+            ok &= np_local[k] == 1 && np_remote[k] == 1;
         }
         if (netpad)
             SDL_CloseJoystick(netpad);

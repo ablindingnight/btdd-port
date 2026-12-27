@@ -44,8 +44,9 @@ This document captures concrete failure modes uncovered during independent adver
 ## 5. Controller, Handheld & Focus UX
 
 - **Never trap a controller-only user inside keyboard capture or text edit.** Every capture/edit mode (launcher & in-game) must give `EAST`, `GUIDE`, and `START` first refusal to cancel cleanly without saving, stop text input, and consume the closing button; `SDL_EVENT_GAMEPAD_REMOVED` must also cancel capture/edit cleanly.
-- **Never leak Hold-Start into NES pause or single-shoulder presses into chords:**
+- **Never leak Hold-Start into NES pause, lose taps on stalls, or coalesce rapid taps:**
   - When `pad_hold_start_ms > 0`, buffer Start per pad: release before threshold emits 1 clean `PAD_START` frame; reaching threshold opens the menu with zero `PAD_START` emitted.
+  - **Online buffered Start must use timestamped SDL button events (`online_start_edge`) + a session-owned pending counter (`net_queue_start` / `NetSession.pending_start`)** — never compare `net.have[]` before/after `net_tick()` (resync can advance `have[]` without writing a local slot, and a boolean flag coalesces rapid consecutive taps). Spend a queued tap ONLY inside `net_tick()`'s local input-slot write, separated by a committed Start-up frame (`!s->last_start`).
   - Enforce a per-pad **50 ms shoulder grace window** before engaging `L1` rewind or `R1` fast-forward so `L1+R1` never leaks a rewind frame and Pad 2 never interferes with Pad 1.
   - Require fresh button edges after menu transitions or pad disconnects.
 - **Keep diagnostics & gameplay mappers unified:** Controller Check must honor `cfg.pad_layout` (Deck vs NES) identically to `read_pad()`, never rely on system-reserved `START + SELECT`, keep visible focus outlines on every primary button (including `PLAY!`), and use stick hysteresis (`±20000` enter / `±10000` release) + timed repeat (`350 ms` / `120 ms`).
@@ -73,4 +74,4 @@ This document captures concrete failure modes uncovered during independent adver
 
 - **Never blanket-suppress warnings (`/w` or `-w`) on our own C code**, including all 8 `src/game/bank*.c` files. Isolate genuine third-party headers (`stb_impl.c`) into their own static target (`btdd_stb`) so `BTDD_WERROR=ON` logs stay clean with zero warnings and zero `D9025` overrides on project targets.
 - **Keep published counts reconciled to exact denominators:** report exact carve headers (`1,284`), verified RAM symbols (`243`), linked vs contract-dispatched M15 routines (`1,210/1,307` linked, per-bank missing C counts, reviewed exact entries), and `src/header.s` separately from PRG `.incbin` (`0`).
-- **Exercise live production configurations in tests** (e.g. `clamp_edges = 1` in `mods_test`, strict `--oracle` in `m15_test`, real loopback mismatch checks for netplay).
+- **Exercise live production configurations in tests** (e.g. `clamp_edges = 1` in `mods_test`, strict `--oracle` in `m15_test`, real loopback mismatch checks for netplay, and **never disable production controller arbitration in self-tests** — drive virtual hardware before event polling and verify both peers' committed input rings in buffered + raw modes, plus forced stall/resync checks via `nettest --start-stall`).

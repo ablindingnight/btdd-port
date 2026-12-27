@@ -24,6 +24,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -253,35 +254,32 @@ def gate_joincode(build):
 
 
 def gate_netpad(build):
-    """M13: two btdd_play windows (muted, 1x) on 127.0.0.1, each with a virtual gamepad plugged in at startup: every
-    scripted button must reach the local input and the other player (online sessions once ignored gamepads)."""
+    """Real UDP and virtual pads. Test both release-buffered and raw Start."""
     def g():
         play = exe(build, 'btdd_play')
-        cfg = os.path.join(os.path.dirname(play), 'btdd.cfg')  # next to the exe: the user's settings stay untouched
-        if os.path.exists(cfg):
-            return 'SKIP', 'a btdd.cfg is next to btdd_play already'
-        with open(cfg, 'w') as f:
-            f.write('rom = %s\nvolume = 0.00\nscale = 1\nnet_port = 7853\nnet_stun =\n' % ROM)
-        try:
-            host = subprocess.Popen([play, '--host-loopback', '7853', '--selftest-netpad'], stdout=subprocess.PIPE,
-                                    stderr=subprocess.STDOUT, text=True)
-            time.sleep(2)
-            guest = subprocess.Popen([play, '--join', '127.0.0.1:7853', '--selftest-netpad', 'late'], stdout=subprocess.PIPE,
-                                     stderr=subprocess.STDOUT, text=True)
-            try:
-                oh, _ = host.communicate(timeout=120)
-                og, _ = guest.communicate(timeout=30)
-            except subprocess.TimeoutExpired:
-                host.kill()
-                guest.kill()
-                return 'FAIL', 'timed out'
-        finally:
-            os.remove(cfg)
-        oks = (oh + og).count('ok  : online')
-        if host.returncode or guest.returncode or 'FAIL' in oh + og or oks != 10:
-            bad = [l for l in (oh + og).splitlines() if 'FAIL' in l]
-            return 'FAIL', (bad[0] if bad else 'exit %s/%s' % (host.returncode, guest.returncode))[:200]
-        return 'PASS', 'host (pad at startup) and joiner (dead pad at startup, live pad plugged in mid-session): 5 buttons each reach both sides'
+        env = dict(os.environ, SDL_VIDEO_DRIVER='dummy', SDL_AUDIO_DRIVER='dummy',
+                   SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_RENDER_DRIVER='software')
+        with tempfile.TemporaryDirectory(prefix='btdd-netpad-') as root, cf.ThreadPoolExecutor(2) as pool:
+            for hold in (1500, 0):
+                peers = []
+                for side, args in (('host', ['--host-loopback', '7853', '--selftest-netpad']),
+                                   ('guest', ['--join', '127.0.0.1:7853', '--selftest-netpad', 'late'])):
+                    folder = os.path.join(root, side + str(hold))
+                    os.mkdir(folder)
+                    with open(os.path.join(folder, 'btdd.cfg'), 'w') as f:
+                        f.write('scale = 1\nnet_stun =\npad_hold_start_ms = %d\n' % hold)
+                    cmd = [play, '--no-audio', '--no-log', '--config-dir', folder, *args, ROM]
+                    peers.append(pool.submit(run, cmd, timeout=40, env=env, cwd=folder))
+                    if side == 'host':
+                        time.sleep(0.4)
+                for side, peer in zip(('host', 'guest'), peers):
+                    rc, log = peer.result()
+                    mode = 'release at 128' if hold else 'raw at 120-127'
+                    if rc or 'FAIL' in log or log.count('ok  : online') != 5 or log.count('Start confirmed: ' + mode) != 2:
+                        bad = [line for line in log.splitlines() if 'FAIL' in line or 'expected $' in line]
+                        return 'FAIL', '%s hold=%d: %s' % (side, hold, (bad or [log[-160:]])[0])
+        return 'PASS', 'startup and late pads, buffered and raw Start, rapid taps, both committed input rings'
+
     return g
 
 
@@ -306,6 +304,11 @@ def gate_netplay(build):
         lines = o.strip().splitlines()
         if code != 0 or not lines or lines[-1] != 'PASS':
             return 'FAIL', (lines[-1] if lines else 'no output')[:200]
+        for delay in (0, 3):
+            rc, stall = run([exe(build, 'nettest'), ROM, M2P, '--start-stall', '--frames', '1600',
+                             '--delay', str(delay), '--ping', '100', '--jitter', '20', '--loss', '5'])
+            if rc or not stall.rstrip().endswith('PASS'):
+                return 'FAIL', 'Start stall/resync delay %d: %s' % (delay, stall[-180:])
         rb = re.findall(r'rollbacks (\d+)', o)
         return 'PASS', 'whole 2P movie, 100 ms + 20 ms jitter + 5 %% loss: both peers == solo run (rollbacks %s)' % \
             '/'.join(rb)

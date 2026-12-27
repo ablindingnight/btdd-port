@@ -3,7 +3,7 @@
  * run's RAM for that frame, for the whole movie, and both finish.
  *
  *   nettest ROM MOVIE.fm2 [--ping MS] [--jitter MS] [--loss PCT] [--dup PCT] [--delay N] [--frames N] [--seed N]
- *                         [--ppu old|new] [--desync-at F]
+ *                         [--ppu old|new] [--desync-at F] [--start-stall]
  *                         [--save-at A] [--load-at B] [--requester host|guest] [--offline-slot S]
  *                         [--cancel-load-at C] [--block-chunks]
  *
@@ -193,6 +193,8 @@ int main(int argc, char **argv)
     Fm2 movie = {0};
     long frames = -1, ticks = 0, i;
     int delay = 1, k, model = -1;
+    int start_stall = 0, checked[3] = {0};
+    uint32_t tap_at[3] = {0};
     long resync_frame = 0;
     long save_at = -1, load_at = -1, offline_at = -1, cancel_at = -1, cancel_tick = -1;
     int requester = 1, saved_req = 0, load_req = 0, load_slot = 1, n_ev = 0, j;
@@ -227,6 +229,8 @@ int main(int argc, char **argv)
             cancel_at = strtol(argv[++i], NULL, 10);
         else if (!strcmp(argv[i], "--requester") && i + 1 < argc)
             requester = strcmp(argv[++i], "host") != 0;
+        else if (!strcmp(argv[i], "--start-stall"))
+            start_stall = 1;
         else if (!strcmp(argv[i], "--block-chunks"))
             block_chunks = 1;
         else if (!strcmp(argv[i], "--ppu") && i + 1 < argc)
@@ -250,6 +254,14 @@ int main(int argc, char **argv)
     if (frames < 0 || frames > movie.count)
         frames = movie.count;
 
+    if (start_stall) {
+        /* A separate synthetic scenario. Keep the full movie gate unmodified. */
+        if (frames < 1000)
+            return 2;
+        for (i = 0; i < frames; ++i)
+            for (k = 0; k < 2; ++k)
+                movie.frames[i].pad[k] &= (uint8_t)~PAD_START;
+    }
     solo_frames = frames;
     if (offline_at >= 0) { /* the host's slot 2, saved before the session: the solo state at the start of frame S */
         nes_init(&solo_nes, &rom);
@@ -299,7 +311,52 @@ int main(int argc, char **argv)
             NetSession *s = &peer[k].s;
             long f = (long)s->have[k]; /* the frame this tick's local input is for */
             uint8_t pad = f < movie.count ? movie.frames[f].pad[k] : 0;
+            if (start_stall) {
+                /* Freeze the opposite peer until our input lead fills. Two releases
+                 * during the same stall must survive, separated by a low frame. */
+                long pause = 120 + 200 * k, other = 120 + 200 * (1 - k);
+                if (ticks >= other && ticks < other + 60)
+                    continue;
+                if (ticks == pause + 40 || ticks == pause + 48) {
+                    if (s->state != NET_RUNNING || f <= (long)s->frame + s->delay ||
+                        (tap_at[k] && tap_at[k] != (uint32_t)f)) {
+                        printf("FAIL: did not force a sustained input stall for P%d\n", k + 1);
+                        return 1;
+                    }
+                    tap_at[k] = (uint32_t)f;
+                    net_queue_start(s);
+                }
+                if (ticks == 600 && !k) {
+                    if (net_resync(s) != 0)
+                        return 1;
+                    tap_at[2] = (uint32_t)f;
+                    net_queue_start(s);
+                }
+            }
             net_tick(s, pad);
+        }
+        if (start_stall) {
+            for (j = 0; j < 3; ++j) {
+                int player = j == 1;
+                uint32_t f = tap_at[j];
+                if (!f || checked[j] || peer[0].s.have[player] < f + 6 || peer[1].s.have[player] < f + 6)
+                    continue;
+                for (uint32_t p = f - 1; p < f + 6; ++p) {
+                    uint8_t want = movie.frames[p].pad[player];
+                    if (p == f || (j != 2 && p == f + 2))
+                        want |= PAD_START;
+                    for (k = 0; k < 2; ++k) {
+                        if (peer[k].s.in[player][p % NET_INPUT_RING] != want) {
+                            printf("FAIL: peer %d P%d input %u, expected $%02X\n", k, player + 1, p, want);
+                            return 1;
+                        }
+                    }
+                    /* Set up the solo reference only after checking both real rings. */
+                    movie.frames[p].pad[player] = want;
+                }
+                printf("Start %s: P%d, input %u, both rings match\n", j == 2 ? "resync" : "stall", player + 1, f);
+                checked[j] = 1;
+            }
         }
         { /* scripted save / load requests, as the players would press F6 / F7 */
             NetSession *r = &peer[requester].s;
@@ -336,6 +393,11 @@ int main(int argc, char **argv)
             return 1;
         }
     }
+    if (start_stall && (!checked[0] || !checked[1] || !checked[2] || !guest_resynced ||
+                        peer[0].s.pending_start || peer[1].s.pending_start)) {
+        printf("FAIL: incomplete Start scenario\n");
+        return 1;
+    }
     /* the solo reference, with the saves and the applied loads at the frames the session chose */
     nes_init(&solo_nes, &rom);
     nes_power(&solo_nes, (PpuModel)model);
@@ -371,7 +433,7 @@ int main(int argc, char **argv)
                ev[j].slot, (unsigned long)ev[j].frame);
     for (k = 0; k < 2; k++) { /* frames that differ from the solo run (after a resync: only from its frame on) */
         long f;
-        for (f = resync_frame; f < frames; f++)
+        for (f = start_stall ? 0 : resync_frame; f < frames; f++)
             if (peer[k].crc[f] != 1) {
                 if (!peer[k].bad)
                     peer[k].first_bad = f + 1;
