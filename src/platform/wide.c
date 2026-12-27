@@ -126,19 +126,39 @@ static int top_k_avg(int v[SAMPLES], int k)
 static int frame_match(const Nes *n, const Level *L, int camx, int camy, int dy)
 {
     int i, v[SAMPLES];
-    /* Average the top 5 of 7 sample lines so Stage 7's bottom parallax pipe strip (y=196..239)
-     * never blocks calibration while still requiring 5 full-width playfield rows to match >= 900. */
+    /* Stage 7 ($10 == 6) has a 44px bottom parallax pipe split (y=196..239), so average its top 5 of 7
+     * sample lines; all other horizontal stages average all 7 lines so solid black sky rows never mask a
+     * 1px vertical shift on the detailed playfield below. */
+    int k = (n->ram[0x10] == 0x06) ? 5 : SAMPLES;
     for (i = 0; i < SAMPLES; i++)
         v[i] = line_match(n, L, camx, camy + sample_lines[i] + dy, sample_lines[i], 8);
-    return top_k_avg(v, 5);
+    return top_k_avg(v, k);
 }
 
 static int frame_match_fine(const Nes *n, const Level *L, int camx, int camy, int dy)
 {
     int i, v[SAMPLES];
+    int k = (n->ram[0x10] == 0x06) ? 5 : SAMPLES;
     for (i = 0; i < SAMPLES; i++)
         v[i] = line_match(n, L, camx, camy + sample_lines[i] + dy, sample_lines[i], 4);
-    return top_k_avg(v, 5);
+    return top_k_avg(v, k);
+}
+
+/* Count non-background-color pixels matching the map so a mostly-black fade-in screen cannot falsely lock
+ * onto a wrong vertical offset (e.g. dy=-25 on Stage 1 start). */
+static int frame_nonbg_hits(const Nes *n, const Level *L, int camx, int camy, int dy)
+{
+    int i, x, hits = 0;
+    uint8_t bg0 = n->ppu.pal[0] & 0x3F;
+    for (i = 0; i < SAMPLES; i++) {
+        int y = sample_lines[i], wy = camy + y + dy;
+        for (x = 16; x < 240; x += 8) {
+            int p = ppu_bg(n, x, y);
+            if (p != bg0 && map_pixel(n, L, camx + x, wy) == p)
+                hits++;
+        }
+    }
+    return hits;
 }
 
 static int compute_viewport(const WideState *ws, const Level *L, int camx, int *out_win_x)
@@ -177,8 +197,8 @@ void wide_reset(WideState *ws)
     ws->win_x = WIDE_MARGIN;
 }
 
-static int draw_margin_sprites(WideState *ws, const Nes *n, uint8_t out[PPU_H][WIDE_W], const uint8_t *widened,
-                               const uint8_t *bg_opaque);
+static int draw_margin_sprites(WideState *ws, const Nes *n, int camx, uint8_t out[PPU_H][WIDE_W],
+                               const uint8_t *widened, const uint8_t *bg_opaque);
 
 void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H][WIDE_W])
 {
@@ -189,6 +209,15 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
     int y, x, best = -1, best_dy = 0, best_dx = 0, dy, hud_end;
     int win_x = WIDE_MARGIN, view_x = camx - WIDE_MARGIN;
     int hide_left8 = !(n->ppu.mask & 0x02);
+
+    /* Align camx to the exact horizontal scroll X the PPU actually rendered on scanline 120 (RAM $8D/$8E
+     * is updated mid-frame for the NEXT frame, so using raw RAM lags/leads s->idx by 1-2px while walking
+     * and causes horizontal tearing at x=win_x and x=win_x+256). */
+    if (s->play_scroll_valid) {
+        int diff = (int)(int8_t)((s->play_scroll_x - (camx & 0xFF)) & 0xFF);
+        if (diff >= -8 && diff <= 8)
+            camx += diff;
+    }
 
     ws->lines_widened = 0;
     ws->margin_entities = 0;
@@ -222,27 +251,27 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
         return;
     }
 
-    /* Fast calibration: check last frame's (dx, dy) first, then tiny shake window (±16px) so power-punch screen
-     * shake (RAM[$DF]) never drops widescreen for even a single frame, then coarse-to-fine search. */
+    /* Fast calibration: check last frame's (dx, dy) first, always refining ±1px vertically when below 995
+     * (so a 1px vertical drift during stage-start scroll or screen shake snaps immediately to 1000/1000),
+     * then wider shake window (±16px), then full coarse-to-fine search. */
     if (ws->have_dy) {
         best = frame_match_fine(n, &L, camx + ws->dx, camy, ws->dy);
         best_dy = ws->dy;
         best_dx = ws->dx;
-        if (best < 950) {
+        if (best < 995) {
             int sh;
-            for (sh = 1; sh <= 16 && best < 950; sh++) {
+            int lim = (best < 960) ? 16 : 2;
+            for (sh = 1; sh <= lim && best < 998; sh++) {
                 int m1 = frame_match_fine(n, &L, camx + ws->dx, camy, ws->dy + sh);
                 if (m1 > best) { best = m1; best_dy = ws->dy + sh; best_dx = ws->dx; }
-                if (best < 950) {
-                    int m2 = frame_match_fine(n, &L, camx + ws->dx, camy, ws->dy - sh);
-                    if (m2 > best) { best = m2; best_dy = ws->dy - sh; best_dx = ws->dx; }
-                }
+                int m2 = frame_match_fine(n, &L, camx + ws->dx, camy, ws->dy - sh);
+                if (m2 > best) { best = m2; best_dy = ws->dy - sh; best_dx = ws->dx; }
             }
         }
     }
-    if (best < 950 && (!ws->retry_wait || --ws->retry_wait == 0)) {
+    if (best < 960 && (!ws->retry_wait || --ws->retry_wait == 0)) {
         int dx;
-        for (dx = 0; dx <= 4 && best < 950; dx = dx > 0 ? -dx : -dx + 1) {
+        for (dx = 0; dx <= 4 && best < 990; dx = dx > 0 ? -dx : -dx + 1) {
             int cbest = -1, cdy = 0;
             for (dy = -288; dy <= 288; dy += 8) {
                 int m = frame_match(n, &L, camx + dx, camy, dy);
@@ -267,6 +296,8 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
         if (best < 900)
             ws->retry_wait = ws->have_dy ? 1 : 15; /* already calibrated on this level: recover on the very next frame */
     }
+    if (!ws->have_dy && best >= 900 && frame_nonbg_hits(n, &L, camx + best_dx, camy, best_dy) < 25)
+        best = 0; /* wait for visible playfield art before locking initial dy (avoids black-fade false lock) */
     ws->calib_match = best;
     if (best < 900) {
         for (y = 0; y < PPU_H; y++) {
@@ -415,7 +446,7 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
         }
     }
     if (ws->sprites)
-        ws->margin_entities = draw_margin_sprites(ws, n, out, widened, bg_opaque);
+        ws->margin_entities = draw_margin_sprites(ws, n, camx, out, widened, bg_opaque);
     if (ws->hud && ws->lines_widened) { /* status bar lines at the top: pure BG HUD halves out to the edges */
         for (y = 0; y < hud_end; y++) {
             const uint8_t *bg = (n->ppu.model == PPU_MODEL_OLD) ? (n->ppu.fb + y * PPU_W) : s->idx[y];
@@ -817,11 +848,11 @@ static int entity_screen_y(const Nes *n, int slot, int camy)
     return sy;
 }
 
-static int draw_margin_sprites(WideState *ws, const Nes *n, uint8_t out[PPU_H][WIDE_W], const uint8_t *widened,
-                               const uint8_t *bg_opaque)
+static int draw_margin_sprites(WideState *ws, const Nes *n, int camx, uint8_t out[PPU_H][WIDE_W],
+                               const uint8_t *widened, const uint8_t *bg_opaque)
 {
     int drawn = 0;
-    int slot, k, camx = n->ram[0x8D] | (n->ram[0x8E] << 8), camy = (int16_t)(n->ram[0x8F] | (n->ram[0x90] << 8));
+    int slot, k, camy = (int16_t)(n->ram[0x8F] | (n->ram[0x90] << 8));
     int win_x = ws->win_x, view_x = ws->view_x;
     int hide_left8 = !(n->ppu.mask & 0x02);
     int votes[5] = {0}, ddy = 0;

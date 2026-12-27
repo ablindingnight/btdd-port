@@ -184,6 +184,13 @@ static void on_line(Ppu *p, int y, void *user)
             add_extra_sprites_new(s, p, y, s->idx[y]);
     }
     s->emph[y] = (uint8_t)(p->mask >> 5);
+    /* Capture exact horizontal playfield scroll X that rendered scanline 120 (after Sprite-0 HUD split) */
+    if (y == 120) {
+        s->play_scroll_x = (p->model == PPU_MODEL_OLD)
+                               ? (int)(((p->t & 0x1Fu) << 3) | (p->fine_x & 7u))
+                               : (int)(((p->sc.lht & 0x1Fu) << 3) | (p->sc.fh & 7u));
+        s->play_scroll_valid = 1;
+    }
     /* Snapshot CHR-RAM after an untorn frame finishes rendering (post-NMI!) so it matches lag_oam 1:1. */
     if (y == PPU_H - 1 && s->lag_valid && !s->lag_use) {
         memcpy(s->lag_chr, p->chr, sizeof s->lag_chr);

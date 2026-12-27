@@ -23,6 +23,10 @@ typedef struct Screen {
     uint8_t lag_valid, lag_chr_valid, lag_use;
     uint32_t lag_frames;        /* frames whose OAM was torn (counted whether or not the fix is on) */
     uint32_t lag_frames_fixed;  /* frames drawn from the last complete table */
+    /* Playfield horizontal scroll X (0..255) latched by the PPU at mid-frame (scanline 120) so
+     * widescreen margins lock to the exact scroll that rendered idx[][] instead of 1-frame-ahead RAM. */
+    int play_scroll_x;
+    int play_scroll_valid;
 } Screen;
 
 void screen_attach(Screen *s, Ppu *ppu);      /* call after nes_power (power clears the hook) */
