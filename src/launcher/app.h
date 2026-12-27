@@ -73,6 +73,9 @@ typedef struct App {
     double toast_until;
     int capture;          /* key rebinding: player*16 + button + 1, 0 = none */
     int edit;             /* text field being edited (screens.c ids), 0 = none */
+    int sidebar_focus;    /* 1 = controller/keyboard focus is on the left settings sidebar */
+    int sidebar_idx;      /* highlighted sidebar slot while sidebar_focus == 1 */
+    int osk_idx;          /* on-screen pad keypad cursor while edit != 0 */
     char join_code[160];
     int demo;             /* example values for screenshots */
     int fact_idx;         /* current card on the Did You Know? / Fun Facts screen */

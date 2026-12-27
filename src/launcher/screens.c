@@ -26,6 +26,8 @@ static struct {
     UiIn *in;
     int scr, n;
     int n_prev[SCR_COUNT];
+    int nav_x_used;
+    int sidebar_cur;
     SDL_Window *win;
 } U;
 
@@ -56,15 +58,18 @@ static It item(float x, float y, float w, float h)
 {
     It it;
     int *f = &U.a->focus[U.scr];
+    int blocked = U.a->sidebar_focus || (U.a->edit != 0);
     it.idx = U.n++;
     it.hot = inside(x, y, w, h);
-    if (it.hot && U.in->mouse_moved && !U.a->capture && !U.a->edit)
+    if (it.hot && U.in->mouse_moved && !U.a->capture && !U.a->edit && !blocked)
         *f = it.idx;
-    it.focused = *f == it.idx;
+    it.focused = !blocked && *f == it.idx;
     it.clicked = it.hot && U.in->click;
     it.activate = (it.focused && U.in->accept) || it.clicked;
     it.dx = it.focused ? U.in->nav_x : 0;
     if (it.activate) {
+        if (it.clicked)
+            U.a->sidebar_focus = 0;
         U.in->accept = 0;
         U.in->click = 0;
         *f = it.idx;
@@ -77,6 +82,8 @@ static void go(Screen s)
     U.a->screen = s;
     U.a->capture = 0;
     U.a->edit = 0;
+    U.a->sidebar_focus = 0;
+    U.a->osk_idx = -1;
     SDL_StopTextInput(U.win);
 }
 
@@ -89,7 +96,25 @@ static void hints(const char *a_word)
     const char *k_a = U.in->pad ? "A" : "ENTER", *k_b = U.in->pad ? "B" : "ESC";
     const char *k_l = U.in->pad ? "LB" : "PGUP", *k_r = U.in->pad ? "RB" : "PGDN";
     float w;
-    if (U.scr >= SCR_FIRST_SETTINGS) {
+    if (U.in->pad && U.scr != SCR_PADCHECK) {
+        w = kit_text_width(FONT_LABEL, 18, "quit");
+        x -= w;
+        kit_text(FONT_LABEL, 18, x, y + 1, "quit", C_PAPER, 0.95f, ALIGN_LEFT);
+        x -= theme_key_width("SEL+START", 24) + 6;
+        theme_key(x, y, "SEL+START", 24);
+        x -= 16;
+    }
+    if (U.scr >= SCR_FIRST_SETTINGS && U.scr != SCR_PADCHECK) {
+        if (U.in->pad) {
+            const char *sw = U.a->sidebar_focus ? "content" : "sidebar";
+            const char *sk = U.a->sidebar_focus ? "RIGHT" : "X";
+            w = kit_text_width(FONT_LABEL, 18, sw);
+            x -= w;
+            kit_text(FONT_LABEL, 18, x, y + 1, sw, C_PAPER, 0.95f, ALIGN_LEFT);
+            x -= theme_key_width(sk, 24) + 6;
+            theme_key(x, y, sk, 24);
+            x -= 16;
+        }
         w = kit_text_width(FONT_LABEL, 18, "page");
         x -= w;
         kit_text(FONT_LABEL, 18, x, y + 1, "page", C_PAPER, 0.95f, ALIGN_LEFT);
@@ -97,14 +122,14 @@ static void hints(const char *a_word)
         theme_key(x, y, k_r, 24);
         x -= theme_key_width(k_l, 24) + 4;
         theme_key(x, y, k_l, 24);
-        x -= 18;
+        x -= 16;
     }
-    w = kit_text_width(FONT_LABEL, 18, "back");
+    w = kit_text_width(FONT_LABEL, 18, "home");
     x -= w;
-    kit_text(FONT_LABEL, 18, x, y + 1, "back", C_PAPER, 0.95f, ALIGN_LEFT);
+    kit_text(FONT_LABEL, 18, x, y + 1, "home", C_PAPER, 0.95f, ALIGN_LEFT);
     x -= theme_key_width(k_b, 24) + 6;
     theme_key(x, y, k_b, 24);
-    x -= 18;
+    x -= 16;
     w = kit_text_width(FONT_LABEL, 18, a_word);
     x -= w;
     kit_text(FONT_LABEL, 18, x, y + 1, a_word, C_PAPER, 0.95f, ALIGN_LEFT);
@@ -158,9 +183,10 @@ static void home_row(float y, float deg, const char *label, const char *value, c
         }
         kit_text(FONT_BODY, 17, x + 172, y + 34, s, C_INK, 0.80f, ALIGN_LEFT);
     }
-    it = item(x + w - 120, y, 120, h);
     {
         float aw = kit_text_width(FONT_DISPLAY, 20, action), ax = x + w - 18 - aw;
+        float hit_w = aw + 32 > 120 ? aw + 32 : 120;
+        it = item(x + w - hit_w, y, hit_w, h);
         if (it.focused)
             kit_rect(ax - 6, y + 14, aw + 12, 34, C_YELLOW, 1);
         kit_text(FONT_DISPLAY, 20, ax, y + 18, action, C_INK, 1, ALIGN_LEFT);
@@ -277,7 +303,7 @@ static void draw_home(void)
 #endif
     }
     home_row(406, 0, "YOUR BUILD", "Pond to Pavement " LAUNCHER_VERSION, NULL, 0, build_small, app_ready(a) ? "CHECK" : "SET UP", &act[1]);
-    home_row(482, 0, "ONLINE", "2-player online", NULL, 0, "host a game, or paste a friend's join code", "HOST", &act[2]);
+    home_row(482, 0, "ONLINE", "2-player online", NULL, 0, "host a game, or join a friend by code or LAN IP", "HOST / JOIN", &act[2]);
     if (act[0])
         open_rom_dialog();
     if (act[1]) {
@@ -348,6 +374,12 @@ static void draw_home(void)
             theme_key(hx0, 654, U.in->pad ? "A" : "ENTER", 24);
             kit_text(FONT_LABEL, 18, hx, 655, U.a->focus[SCR_HOME] == play_idx ? "play" : "select", C_PAPER, 0.95f,
                      ALIGN_LEFT);
+            if (U.in->pad) {
+                float qx = 922;
+                theme_key(qx, 694, "SEL+START", 20);
+                kit_text(FONT_LABEL, 16, qx + theme_key_width("SEL+START", 20) + 6, 695, "quit launcher", C_PAPER,
+                         0.90f, ALIGN_LEFT);
+            }
         }
     }
     game_running_banner();
@@ -567,35 +599,74 @@ static void settings_shell(void)
     int i;
     theme_backdrop(T(), 1);
     theme_titlebar("SETTINGS", "launcher " LAUNCHER_VERSION);
-    /* simple mode: a few big settings; advanced: every page. The last entry switches between them. */
+    /* simple mode: a few big settings; advanced: every page. Followed by Simple/All toggle and QUIT. */
     static const Screen simple_pages[] = {SCR_HOME, SCR_SIMPLE, SCR_CONTROLS, SCR_FACTS, SCR_ABOUT};
     static const Screen adv_pages[] = {SCR_HOME, SCR_DISPLAY, SCR_GRAPHICS, SCR_AUDIO, SCR_CONTROLS, SCR_GAMEPLAY,
                                        SCR_MODS, SCR_ONLINE, SCR_BUILDS, SCR_LOGS, SCR_FACTS, SCR_ABOUT};
     const Screen *pages = U.a->advanced ? adv_pages : simple_pages;
     int n_pages = U.a->advanced ? (int)(sizeof adv_pages / sizeof adv_pages[0]) : (int)(sizeof simple_pages / sizeof simple_pages[0]);
+    int total_sb = n_pages + 2; /* pages + Simple/All toggle + QUIT */
     int cur = -1;
-    float step_y = U.a->advanced ? 44.0f : 47.0f;
-    float btn_h = U.a->advanced ? 38.0f : 40.0f;
-    for (i = 0; i <= n_pages; i++) {
-        int last = i == n_pages, s = last ? -1 : (int)pages[i];
-        float y = 74 + (float)i * step_y + (s >= SCR_BUILDS && s <= SCR_ABOUT && U.a->advanced ? 6 : 0) + (last ? 12 : 0), x = 34;
-        int on = s == U.scr;
-        const char *t = last ? (U.a->advanced ? "SIMPLE MODE" : "ALL SETTINGS") : s == SCR_HOME ? "HOME" : PAGE_TITLE[s];
-        int hot = inside(x, y, 236, btn_h);
-        if (on)
+    float step_y = U.a->advanced ? 40.0f : 47.0f;
+    float btn_h = U.a->advanced ? 34.0f : 40.0f;
+    for (i = 0; i < n_pages; i++)
+        if ((int)pages[i] == U.scr)
             cur = i;
+    U.sidebar_cur = cur >= 0 ? cur : 0;
+
+    if (U.a->sidebar_focus && !U.a->capture && !U.a->edit && U.scr != SCR_PADCHECK) {
+        if (U.a->sidebar_idx < 0 || U.a->sidebar_idx >= total_sb)
+            U.a->sidebar_idx = U.sidebar_cur;
+        if (U.in->nav_y) {
+            U.a->sidebar_idx = (U.a->sidebar_idx + U.in->nav_y + total_sb) % total_sb;
+            U.in->nav_y = 0;
+        }
+        if (U.in->nav_x > 0) {
+            U.a->sidebar_focus = 0;
+            U.in->nav_x = 0;
+        }
+    }
+
+    for (i = 0; i < total_sb; i++) {
+        int is_mode = i == n_pages, is_quit = i == n_pages + 1;
+        int s = (is_mode || is_quit) ? -1 : (int)pages[i];
+        float y = 74 + (float)i * step_y + (s >= SCR_BUILDS && s <= SCR_ABOUT && U.a->advanced ? 4 : 0) +
+                  (is_mode ? 8 : is_quit ? 12 : 0), x = 34;
+        int on = s == U.scr;
+        int sb_foc = U.a->sidebar_focus && U.a->sidebar_idx == i;
+        const char *t = is_quit ? "QUIT"
+                        : is_mode ? (U.a->advanced ? "SIMPLE MODE" : "ALL SETTINGS")
+                        : s == SCR_HOME ? "HOME" : PAGE_TITLE[s];
+        int hot = inside(x, y, 236, btn_h);
+        int activate = 0;
+        Rgb fill = sb_foc ? C_YELLOW
+                   : is_quit ? (hot ? C_YELLOW : C_RED)
+                   : on ? C_YELLOW
+                   : is_mode ? (hot ? 0xfff0b0 : C_PAPER)
+                   : hot ? 0x1f7a29 : C_GREEN_DEEP;
+        Rgb fg = (sb_foc || on || is_mode || (is_quit && hot)) ? C_INK : C_PAPER;
         kit_push();
-        if (on)
+        if (on || sb_foc)
             kit_translate(10, 0);
-        theme_box(x, y, 236, btn_h, on ? C_YELLOW : last ? (hot ? 0xfff0b0 : C_PAPER) : hot ? 0x1f7a29 : C_GREEN_DEEP, 3,
-                  on ? 5.0f : 3.0f);
-        theme_icon(last ? (U.a->advanced ? ICON_HOME : ICON_MODS) : PAGE_ICON[s], x + 14, y + (btn_h - 20) * 0.5f, 20,
-                   on || last ? C_INK : C_PAPER);
-        kit_text(FONT_LABEL, 18, x + 46, y + (btn_h - 22) * 0.5f, t, on || last ? C_INK : C_PAPER, 1, ALIGN_LEFT);
+        theme_box(x, y, 236, btn_h, fill, 3, (on || sb_foc) ? 5.0f : 3.0f);
+        if (sb_foc)
+            kit_frame(x - 4, y - 4, 244, btn_h + 8, 3, C_RED, 1);
+        theme_icon(is_quit ? ICON_HOME : is_mode ? (U.a->advanced ? ICON_HOME : ICON_MODS) : PAGE_ICON[s],
+                   x + 14, y + (btn_h - 18) * 0.5f, 18, fg);
+        kit_text(FONT_LABEL, U.a->advanced ? 17.0f : 18.0f, x + 44, y + (btn_h - 20) * 0.5f, t, fg, 1, ALIGN_LEFT);
         kit_pop();
         if (hot && U.in->click) {
             U.in->click = 0;
-            if (last) {
+            activate = 1;
+        } else if (sb_foc && U.in->accept) {
+            U.in->accept = 0;
+            activate = 1;
+        }
+        if (activate) {
+            U.a->sidebar_focus = 0;
+            if (is_quit)
+                U.a->quit = 1;
+            else if (is_mode) {
                 app_set_advanced(U.a, !U.a->advanced);
                 go(U.a->advanced ? SCR_DISPLAY : SCR_SIMPLE);
             } else
@@ -680,6 +751,8 @@ static int ctl_choice(It it, float cy, const char *value, int disabled)
     kit_pop();
     if (disabled)
         return 0;
+    if (it.focused && it.dx)
+        U.nav_x_used = 1;
     if (it.clicked) /* the row took the click: only a click on the box changes the value, by its half */
         d = inside(x, y, w, 32) ? (U.in->mx < x + w / 2 ? -1 : 1) : 0;
     else if (it.activate)
@@ -700,6 +773,8 @@ static int ctl_toggle(It it, float cy, int on, int disabled)
     kit_pop();
     if (disabled)
         return 0;
+    if (it.focused && it.dx)
+        U.nav_x_used = 1;
     if (it.clicked && inside(x, y, 112, 30)) {
         int want_on = U.in->mx < x + 56;
         return want_on != on;
@@ -976,9 +1051,10 @@ static void draw_audio(void)
     snprintf(v, sizeof v, "%d%%", pct);
     kit_text(FONT_LABEL, 18, PR - 10, y, v, C_INK, 1, ALIGN_RIGHT);
     if (it.dx || (it.clicked && inside(x, y - 6, w, 34))) {
-        if (it.dx)
+        if (it.dx) {
+            U.nav_x_used = 1;
             pct = SDL_clamp(pct + 5 * it.dx, 0, 100);
-        else {
+        } else {
             pct = (int)((U.in->mx - x) / w * 100 + 0.5f);
             pct = SDL_clamp(pct, 0, 100);
         }
@@ -1272,7 +1348,7 @@ static void paste_code(App *a, const char *text)
     joincode_encode(&e, a->join_code);
 }
 
-static void text_field(int id, float x, float y, float w, char *buf, size_t len, const char *placeholder)
+static It text_field(int id, float x, float y, float w, char *buf, size_t len, const char *placeholder)
 {
     App *a = U.a;
     It it = item(x, y, w, 44);
@@ -1288,12 +1364,15 @@ static void text_field(int id, float x, float y, float w, char *buf, size_t len,
         kit_text(FONT_LABEL, 18, x + 14, y + 11, placeholder, 0x8a8a92, 1, ALIGN_LEFT);
     if (it.activate && !editing) {
         a->edit = id;
+        a->osk_idx = U.in->pad ? 0 : -1;
+        if (id == EDIT_CODE && !buf[0] && U.in->pad)
+            snprintf(buf, len, "BT1-");
         SDL_StartTextInput(U.win);
     } else if (editing) {
         size_t n = strlen(buf);
         if (U.in->text[0] && n + strlen(U.in->text) < len - 1)
             strcat(buf, U.in->text);
-        if (U.in->backspace && n)
+        if ((U.in->backspace || U.in->west) && n)
             buf[n - 1] = 0;
         if (U.in->paste) {
             char *clip = SDL_GetClipboardText();
@@ -1306,13 +1385,116 @@ static void text_field(int id, float x, float y, float w, char *buf, size_t len,
             }
             SDL_free(clip);
         }
-        if (U.in->enter || U.in->back) {
+        if ((U.in->enter && a->osk_idx < 0) || U.in->back) {
             a->edit = 0;
+            a->osk_idx = -1;
             SDL_StopTextInput(U.win);
             U.in->back = 0;
             U.in->accept = 0;
+            U.in->enter = 0;
         }
     }
+    return it;
+}
+
+/* Pad-friendly compact on-screen keypad for BT1 join codes (Crockford base32: zero look-alikes I/L/O/U)
+ * and IP:port addresses (digits, '.', ':', plus 1-tap ':7845'). Returns 1 when DONE was pressed. */
+static int draw_osk(int id, char *buf, size_t len, float x, float y)
+{
+    static const char *const code_keys[] = {
+        "0", "1", "2", "3", "4", "5", "6", "7", "8",
+        "9", "A", "B", "C", "D", "E", "F", "G", "H",
+        "J", "K", "M", "N", "P", "Q", "R", "S", "T",
+        "V", "W", "X", "Y", "Z", "-", "DEL", "CLR", "DONE",
+    };
+    static const char *const addr_keys[] = {
+        "1", "2", "3", "DEL",
+        "4", "5", "6", "CLR",
+        "7", "8", "9", ":7845",
+        "0", ".", ":", "DONE",
+    };
+    App *a = U.a;
+    const char *const *keys = (id == EDIT_CODE) ? code_keys : addr_keys;
+    int cols = (id == EDIT_CODE) ? 9 : 4;
+    int rows = 4;
+    int total = cols * rows;
+    float bw = (id == EDIT_CODE) ? 42.0f : 96.0f;
+    float bh = 44.0f, gap = 5.0f;
+    float pad = 12.0f;
+    float pw = pad * 2 + (float)cols * bw + (float)(cols - 1) * gap;
+    float ph = 64.0f + (float)rows * bh + (float)(rows - 1) * gap + 28.0f;
+    int i, pressed = -1;
+
+    if (a->osk_idx < 0 && (U.in->pad || U.in->nav_x || U.in->nav_y))
+        a->osk_idx = 0;
+    if (a->osk_idx < 0)
+        return 0;
+
+    if (U.in->nav_x) {
+        int r = a->osk_idx / cols, c = (a->osk_idx % cols + U.in->nav_x + cols) % cols;
+        a->osk_idx = r * cols + c;
+        U.in->nav_x = 0;
+    }
+    if (U.in->nav_y) {
+        int r = (a->osk_idx / cols + U.in->nav_y + rows) % rows, c = a->osk_idx % cols;
+        a->osk_idx = r * cols + c;
+        U.in->nav_y = 0;
+    }
+    if (U.in->accept) {
+        pressed = a->osk_idx;
+        U.in->accept = 0;
+        U.in->enter = 0;
+    }
+    if (U.in->play) {
+        pressed = total - 1; /* Start = DONE */
+        U.in->play = 0;
+    }
+
+    theme_box(x, y, pw, ph, C_PAPER, 3, 6);
+    kit_text(FONT_DISPLAY, 18, x + pad, y + 10,
+             id == EDIT_CODE ? "PAD KEYPAD (0=ZERO, NO I/L/O/U)" : "PAD KEYPAD (LAN IP:PORT)", C_RED, 1, ALIGN_LEFT);
+    kit_text(FONT_BODY, 14, x + pad, y + 34, "A type · X delete · Start done · B cancel", C_INK_DIM, 1, ALIGN_LEFT);
+
+    for (i = 0; i < total; i++) {
+        int r = i / cols, c = i % cols;
+        float kx = x + pad + (float)c * (bw + gap);
+        float ky = y + 58.0f + (float)r * (bh + gap);
+        int hot = inside(kx, ky, bw, bh);
+        int foc = (i == a->osk_idx);
+        const char *lbl = keys[i];
+        int special = strlen(lbl) > 1;
+        Rgb fill = foc ? C_YELLOW : (!strcmp(lbl, "DONE") ? C_GREEN : special ? C_CYAN : C_WHITE);
+        theme_box(kx, ky, bw, bh, fill, 2, 0);
+        if (foc)
+            kit_frame(kx - 2, ky - 2, bw + 4, bh + 4, 2, C_RED, 1);
+        kit_text(special ? FONT_LABEL : FONT_MONO, special ? 14.0f : 19.0f, kx + bw * 0.5f, ky + (special ? 13.0f : 11.0f),
+                 lbl, C_INK, 1, ALIGN_CENTER);
+        if (hot && U.in->mouse_moved)
+            a->osk_idx = i;
+        if (hot && U.in->click) {
+            U.in->click = 0;
+            pressed = i;
+        }
+    }
+
+    if (pressed >= 0 && pressed < total) {
+        const char *k = keys[pressed];
+        size_t n = strlen(buf);
+        if (!strcmp(k, "DEL")) {
+            if (n)
+                buf[n - 1] = 0;
+        } else if (!strcmp(k, "CLR")) {
+            buf[0] = 0;
+        } else if (!strcmp(k, "DONE")) {
+            a->edit = 0;
+            a->osk_idx = -1;
+            SDL_StopTextInput(U.win);
+            return 1;
+        } else if (n + strlen(k) < len - 1) {
+            strcat(buf, k);
+        }
+    }
+    return 0;
 }
 
 /* The code of the game this launcher is hosting: written by btdd_play to <settings>/netplay/joincode.txt while it
@@ -1345,7 +1527,7 @@ static void draw_online(void)
     Config *c = &a->cfg;
     float lx = PX, rx = PX + 470, y0 = RY;
     char port[16], v[32], code[40];
-    int d;
+    int d, addr_join_idx = -1;
     It it;
     /* left: host / join */
     kit_text(FONT_DISPLAY, 20, lx + 2, y0, "HOST", C_RED, 1, ALIGN_LEFT);
@@ -1369,7 +1551,7 @@ static void draw_online(void)
         kit_text(FONT_DISPLAY, 18, lx + 14, y0 + 102, "YOUR JOIN CODE: SEND IT TO PLAYER 2", C_YELLOW, 1, ALIGN_LEFT);
         kit_text(FONT_MONO, 30, lx + 220, y0 + 132, l1, C_PAPER, 1, ALIGN_CENTER);
         kit_text(FONT_MONO, 30, lx + 220, y0 + 168, l2, C_PAPER, 1, ALIGN_CENTER);
-        kit_text(FONT_BODY, 14, lx + 14, y0 + 208, "copy the latest code", C_GREY, 1, ALIGN_LEFT);
+        kit_text(FONT_BODY, 13, lx + 14, y0 + 208, "0 = zero (never O) · dashes optional", C_GREY, 1, ALIGN_LEFT);
         it = item(lx + 300, y0 + 198, 126, 28);
         theme_button(lx + 300, y0 + 198, 126, 28, "COPY", C_CYAN, C_INK, it.focused, 0);
         if (it.activate) {
@@ -1378,16 +1560,26 @@ static void draw_online(void)
         goto address;
     }
     kit_text(FONT_DISPLAY, 20, lx + 2, y0 + 92, "JOIN WITH A CODE", C_RED, 1, ALIGN_LEFT);
-    text_field(EDIT_CODE, lx, y0 + 122, 440, a->join_code, sizeof a->join_code, "Enter, then Ctrl+V the host's code");
-    it = item(lx, y0 + 178, 140, 38);
-    theme_button(lx, y0 + 178, 140, 38, "JOIN", C_YELLOW, C_INK, it.focused, !a->join_code[0]);
-    if (it.activate && a->join_code[0] && app_ready(a)) {
-        const char *ex[] = {"--join-code", a->join_code, NULL};
-        app_launch_game(a, "Play · 2P online (join code)", ex);
-    }
     {
-        It p = item(lx + 152, y0 + 178, 140, 38);
-        theme_button(lx + 152, y0 + 178, 140, 38, "PASTE", C_CYAN, C_INK, p.focused, 0);
+        It tf = text_field(EDIT_CODE, lx, y0 + 118, 440, a->join_code, sizeof a->join_code,
+                           U.in->pad ? "Press A for keypad (0=zero, dashes optional)" : "Enter, then Ctrl+V (dashes optional)");
+        It j = item(lx, y0 + 186, 140, 38);
+        It p = item(lx + 152, y0 + 186, 140, 38);
+        (void)tf;
+        kit_text(FONT_BODY, 13, lx + 2, y0 + 166, "0 = zero (never letter O) · dashes optional", C_INK_DIM, 1, ALIGN_LEFT);
+        theme_button(lx, y0 + 186, 140, 38, "JOIN", C_YELLOW, C_INK, j.focused, !a->join_code[0]);
+        theme_button(lx + 152, y0 + 186, 140, 38, "PASTE", C_CYAN, C_INK, p.focused, 0);
+        if (j.focused && U.in->nav_x > 0) {
+            a->focus[SCR_ONLINE] = p.idx;
+            U.nav_x_used = 1;
+        } else if (p.focused && U.in->nav_x < 0) {
+            a->focus[SCR_ONLINE] = j.idx;
+            U.nav_x_used = 1;
+        }
+        if (j.activate && a->join_code[0] && app_ready(a)) {
+            const char *ex[] = {"--join-code", a->join_code, NULL};
+            app_launch_game(a, "Play · 2P online (join code)", ex);
+        }
         if (p.activate) {
             char *clip = SDL_GetClipboardText();
             paste_code(a, clip);
@@ -1395,14 +1587,25 @@ static void draw_online(void)
         }
     }
 address:
-    kit_text(FONT_DISPLAY, 20, lx + 2, y0 + 240, "OR JOIN AN ADDRESS", C_RED, 1, ALIGN_LEFT);
-    text_field(EDIT_ADDR, lx, y0 + 270, 300, c->net_join, sizeof c->net_join, "IP:port");
-    it = item(lx + 312, y0 + 273, 128, 38);
-    theme_button(lx + 312, y0 + 273, 128, 38, "JOIN", C_PAPER, C_INK, it.focused, !c->net_join[0]);
-    if (it.activate && c->net_join[0] && app_ready(a)) {
-        const char *ex[] = {"--join", c->net_join, NULL};
-        app_save_settings(a);
-        app_launch_game(a, "Play · 2P online (address)", ex);
+    kit_text(FONT_DISPLAY, 20, lx + 2, y0 + 248, "OR JOIN AN ADDRESS", C_RED, 1, ALIGN_LEFT);
+    {
+        It af = text_field(EDIT_ADDR, lx, y0 + 278, 300, c->net_join, sizeof c->net_join,
+                           U.in->pad ? "Press A for IP:port keypad" : "IP:port");
+        It aj = item(lx + 312, y0 + 281, 128, 38);
+        addr_join_idx = aj.idx;
+        theme_button(lx + 312, y0 + 281, 128, 38, "JOIN", C_PAPER, C_INK, aj.focused, !c->net_join[0]);
+        if (af.focused && U.in->nav_x > 0) {
+            a->focus[SCR_ONLINE] = aj.idx;
+            U.nav_x_used = 1;
+        } else if (aj.focused && U.in->nav_x < 0) {
+            a->focus[SCR_ONLINE] = af.idx;
+            U.nav_x_used = 1;
+        }
+        if (aj.activate && c->net_join[0] && app_ready(a)) {
+            const char *ex[] = {"--join", c->net_join, NULL};
+            app_save_settings(a);
+            app_launch_game(a, "Play · 2P online (address)", ex);
+        }
     }
 
     /* right: settings + how it connects */
@@ -1457,6 +1660,13 @@ address:
         RY = save_px;
     }
     choice_w = 230;
+    if (a->edit == EDIT_CODE) {
+        if (draw_osk(EDIT_CODE, a->join_code, sizeof a->join_code, rx - 24, y0 + 50))
+            a->focus[SCR_ONLINE] = 2; /* jump straight to JOIN (code) */
+    } else if (a->edit == EDIT_ADDR && addr_join_idx >= 0) {
+        if (draw_osk(EDIT_ADDR, c->net_join, sizeof c->net_join, rx - 16, y0 + 50))
+            a->focus[SCR_ONLINE] = addr_join_idx; /* jump straight to JOIN (address) */
+    }
 }
 
 /* ---------------------------------------------------------------- BUILDS */
@@ -2064,13 +2274,15 @@ void screens_poll(App *a)
 void screens_draw(App *a, UiIn *in)
 {
     int *f;
+    int entered_sidebar = 0;
     U.a = a;
     U.in = in;
     U.scr = a->screen;
     U.n = 0;
+    U.nav_x_used = 0;
     f = &a->focus[U.scr];
-    /* keyboard / pad focus moves (not while typing or capturing a key) */
-    if (!a->capture && !a->edit && U.n_prev[U.scr] > 0) {
+    /* keyboard / pad focus moves (not while typing, capturing a key, or navigating the sidebar) */
+    if (!a->capture && !a->edit && !a->sidebar_focus && U.n_prev[U.scr] > 0) {
         int n = U.n_prev[U.scr], step = in->nav_y;
         if ((U.scr == SCR_HOME || U.scr == SCR_FIRST_RUN) && in->nav_x)
             step = in->nav_x;
@@ -2092,7 +2304,7 @@ void screens_draw(App *a, UiIn *in)
         if (*f >= n)
             *f = n - 1;
     }
-    if (a->capture || a->edit)
+    if (a->capture)
         in->nav_x = in->nav_y = 0;
     if (a->screen == SCR_PADCHECK) { /* buttons are being tested: no play, no page keys, no pad "back" */
         in->play = 0;
@@ -2101,17 +2313,27 @@ void screens_draw(App *a, UiIn *in)
         if (in->pad)
             in->back = 0;
     }
-    if (in->play && app_ready(a) && !a->edit && !a->capture)
+    if (in->play && app_ready(a) && !a->edit && !a->capture && !a->sidebar_focus)
         app_launch_game(a, "Play", NULL);
     switch (a->screen) {
     case SCR_HOME:
+        a->sidebar_focus = 0;
         if (in->back)
             in->back = 0; /* nothing above home */
         draw_home();
         break;
-    case SCR_FIRST_RUN: draw_first_run(); break;
+    case SCR_FIRST_RUN:
+        a->sidebar_focus = 0;
+        draw_first_run();
+        break;
     case SCR_INGAME: draw_ingame(); break;
     default:
+        if (!a->sidebar_focus && !a->capture && !a->edit && U.scr != SCR_PADCHECK && in->west) {
+            a->sidebar_focus = 1;
+            a->sidebar_idx = -1; /* settings_shell syncs to current page */
+            entered_sidebar = 1;
+            in->west = 0;
+        }
         settings_shell();
         if ((int)a->screen != U.scr) /* page changed in the shell */
             break;
@@ -2131,7 +2353,13 @@ void screens_draw(App *a, UiIn *in)
         case SCR_PADCHECK: draw_padcheck(); break;
         default: break;
         }
-        hints(U.scr == SCR_CONTROLS ? "rebind" : U.scr == SCR_FACTS ? "browse" : "change");
+        /* Pressing Left on any non-stepper content item smoothly hands focus to the left sidebar */
+        if (!entered_sidebar && !a->sidebar_focus && !a->capture && !a->edit && U.scr != SCR_PADCHECK &&
+            in->nav_x < 0 && !U.nav_x_used) {
+            a->sidebar_focus = 1;
+            a->sidebar_idx = U.sidebar_cur;
+        }
+        hints(U.a->sidebar_focus ? "open" : U.scr == SCR_CONTROLS ? "rebind" : U.scr == SCR_FACTS ? "browse" : "change");
         game_running_banner();
         break;
     }

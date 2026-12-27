@@ -786,7 +786,7 @@ static void receive(NetSession *s)
             }
             if (s->state != NET_IDLE && s->state != NET_REJECTED && s->state != NET_GONE) {
                 s->state = NET_GONE;
-                snprintf(s->message, sizeof s->message, "player %d left the game (Esc: menu -> Leave)", 2 - s->local);
+                snprintf(s->message, sizeof s->message, "player %d left the game (Esc / Start: menu -> Leave)", 2 - s->local);
             }
             break;
         case PK_STATE_DONE: /* host: the guest has our state */
@@ -936,7 +936,7 @@ static int check_timeout(NetSession *s)
         now(s) - s->last_rx_ms > NET_TIMEOUT_MS) {
         s->state = NET_GONE;
         snprintf(s->message, sizeof s->message,
-                 "lost the connection: nothing from player %d for %d s (Esc: menu -> Leave)", 2 - s->local,
+                 "lost the connection: nothing from player %d for %d s (Esc / Start: menu -> Leave)", 2 - s->local,
                  NET_TIMEOUT_MS / 1000);
         return 1;
     }

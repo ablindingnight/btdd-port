@@ -195,6 +195,68 @@ static int ui_test(App *a)
     f += check("first-run: Up returns to Drop ROM", a->focus[SCR_FIRST_RUN], 0);
     ui_frame(a, -1, -1, 0, 1, 0);
     f += check("first-run: Right moves to Look For It", a->focus[SCR_FIRST_RUN], 1);
+    /* Settings sidebar pad navigation & Quit reachable from any settings page */
+    a->demo = 1;
+    a->advanced = 1;
+    a->screen = SCR_DISPLAY;
+    a->focus[SCR_DISPLAY] = 0;
+    a->sidebar_focus = 0;
+    a->quit = 0;
+    ui_frame(a, -1, -1, 0, 0, 0);
+    {
+        UiIn in;
+        memset(&in, 0, sizeof in);
+        in.mx = in.my = -1;
+        in.pad = 1;
+        in.west = 1;
+        screens_draw(a, &in);
+    }
+    f += check("sidebar: West (X) focuses sidebar", a->sidebar_focus, 1);
+    ui_frame(a, -1, -1, 0, 1, 0);
+    f += check("sidebar: Right returns to content", a->sidebar_focus, 0);
+    /* Sidebar Quit item (last entry: adv_pages has 12 pages, idx 12 = Simple Mode, idx 13 = QUIT) */
+    a->sidebar_focus = 1;
+    a->sidebar_idx = 13;
+    ui_frame(a, -1, -1, 0, 0, 1);
+    f += check("sidebar: Accept on QUIT sets quit", a->quit, 1);
+    a->quit = 0;
+    a->sidebar_focus = 0;
+    /* Online: Right from IP:port field lands directly on adjacent JOIN, and pad OSK types + closes cleanly */
+    a->screen = SCR_ONLINE;
+    a->cfg.net_join[0] = 0;
+    a->focus[SCR_ONLINE] = 4; /* EDIT_ADDR when not hosting */
+    ui_frame(a, -1, -1, 0, 0, 0);
+    ui_frame(a, -1, -1, 0, 1, 0);
+    f += check("online: Right from IP field lands on JOIN", a->focus[SCR_ONLINE], 5);
+    ui_frame(a, -1, -1, 0, -1, 0);
+    f += check("online: Left from JOIN returns to IP field", a->focus[SCR_ONLINE], 4);
+    {
+        UiIn in;
+        memset(&in, 0, sizeof in);
+        in.mx = in.my = -1;
+        in.pad = 1;
+        in.accept = 1;
+        screens_draw(a, &in);
+    }
+    f += check("online: pad A opens OSK on IP field", a->edit, 2);
+    {
+        UiIn in;
+        memset(&in, 0, sizeof in);
+        in.mx = in.my = -1;
+        in.pad = 1;
+        in.accept = 1; /* key 0 = '1' */
+        screens_draw(a, &in);
+    }
+    f += check("online: OSK types '1'", a->cfg.net_join[0] == '1' && a->cfg.net_join[1] == 0, 1);
+    {
+        UiIn in;
+        memset(&in, 0, sizeof in);
+        in.mx = in.my = -1;
+        in.pad = 1;
+        in.play = 1; /* Start = DONE */
+        screens_draw(a, &in);
+    }
+    f += check("online: OSK Start finishes and focuses JOIN", a->edit == 0 && a->focus[SCR_ONLINE] == 5, 1);
     printf("%s\n", f ? "FAIL" : "PASS");
     return f ? 1 : 0;
 }
@@ -486,14 +548,32 @@ int main(int argc, char **argv)
                     held_x = held_y = 0;
                     break;
                 }
-                case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+                case SDL_EVENT_GAMEPAD_BUTTON_DOWN: {
+                    int pi, chord_quit = 0;
                     pad = in.pad = 1;
+                    /* Back (Select) + Start pressed together exits the launcher cleanly (Batocera / handhelds) */
+                    if (a->screen != SCR_PADCHECK && !a->game &&
+                        (e.gbutton.button == SDL_GAMEPAD_BUTTON_START || e.gbutton.button == SDL_GAMEPAD_BUTTON_BACK)) {
+                        for (pi = 0; pi < 8; pi++) {
+                            if (pads[pi] && SDL_GetGamepadID(pads[pi]) == e.gbutton.which &&
+                                SDL_GetGamepadButton(pads[pi], SDL_GAMEPAD_BUTTON_BACK) &&
+                                SDL_GetGamepadButton(pads[pi], SDL_GAMEPAD_BUTTON_START)) {
+                                chord_quit = 1;
+                                break;
+                            }
+                        }
+                    }
+                    if (chord_quit) {
+                        a->quit = 1;
+                        break;
+                    }
                     switch (e.gbutton.button) {
                     case SDL_GAMEPAD_BUTTON_DPAD_UP: in.nav_y = -1; break;
                     case SDL_GAMEPAD_BUTTON_DPAD_DOWN: in.nav_y = 1; break;
                     case SDL_GAMEPAD_BUTTON_DPAD_LEFT: in.nav_x = -1; break;
                     case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: in.nav_x = 1; break;
                     case SDL_GAMEPAD_BUTTON_SOUTH: in.accept = 1; in.enter = 1; break;
+                    case SDL_GAMEPAD_BUTTON_WEST: in.west = 1; break;
                     case SDL_GAMEPAD_BUTTON_EAST:
                     case SDL_GAMEPAD_BUTTON_GUIDE: in.back = 1; break;
                     case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: in.page = -1; break;
@@ -502,6 +582,7 @@ int main(int argc, char **argv)
                     default: break;
                     }
                     break;
+                }
                 case SDL_EVENT_GAMEPAD_AXIS_MOTION:
                     if (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX)
                         stick(&in, e.gaxis.axis, e.gaxis.value, &held_x, &rep_x_ms, SDL_GetTicks());
@@ -523,7 +604,7 @@ int main(int argc, char **argv)
             }
             {
                 Uint64 now_ms = SDL_GetTicks();
-                if (!a->capture && !a->edit) {
+                if (!a->capture) {
                     if (held_y && now_ms >= rep_y_ms) {
                         in.nav_y = held_y;
                         rep_y_ms = now_ms + 120ULL;

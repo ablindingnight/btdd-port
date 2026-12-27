@@ -205,14 +205,22 @@ static Uint64 log_start_ns;
 
 static void SDLCALL session_log_output(void *userdata, int category, SDL_LogPriority priority, const char *message)
 {
+    double secs = log_start_ns ? (double)(SDL_GetTicksNS() - log_start_ns) / 1e9 : 0.0;
     (void)userdata;
     if (default_log_fn)
         default_log_fn(default_log_ud, category, priority, message);
     if (session_log) {
-        double secs = log_start_ns ? (double)(SDL_GetTicksNS() - log_start_ns) / 1e9 : 0.0;
         fprintf(session_log, "[+%08.3fs] %s\n", secs, message ? message : "");
         fflush(session_log);
     }
+#ifdef _WIN32
+    /* WIN32 subsystem apps do not route SDL_Log to stderr by default; mirror to stderr so the launcher's
+     * per-run logs/run-*.log captures the full session log and summary just like Linux. */
+    if (stderr) {
+        fprintf(stderr, "[+%08.3fs] %s\n", secs, message ? message : "");
+        fflush(stderr);
+    }
+#endif
 }
 
 static void session_log_open(const Config *cfg)
@@ -1182,15 +1190,19 @@ static void net_card_update(void)
 {
     /* the host waiting; the joiner after 20 s without an answer (then the host pastes the joiner's code) */
     int waiting = net_on && net.state == NET_HANDSHAKE && (net.local == 0 || net_help_shown);
-    /* player 2 on the title (game_mode $16: $00 intro logos, $80 title and attract demo; the host's Start makes
-     * it $FE/$FF, then 1 or 2): display only, the same RAM on both sides */
-    if (net_on && net.local == 1 && net.state == NET_RUNNING && (nes.ram[0x16] == 0x00 || nes.ram[0x16] == 0x80)) {
-        video_set_card_lines("ONLINE: YOU ARE PLAYER 2", "WAITING FOR", "THE HOST", "to press Start");
+    /* title/attract reminder (game_mode $16: $00 intro logos, $80 title/attract demo): display-only, same RAM */
+    if (net_on && net.state == NET_RUNNING && (nes.ram[0x16] == 0x00 || nes.ram[0x16] == 0x80)) {
+        if (net.local == 1)
+            video_set_card_lines("ONLINE: YOU ARE PLAYER 2", "WAITING FOR", "THE HOST", "to press Start");
+        else
+            video_set_card_lines("ONLINE: YOU ARE PLAYER 1", "PICK 2-PLAYER", "MODE A OR B", "then press Start");
         return;
     }
     if (net_on && net_code[0] && (waiting || SDL_GetTicksNS() < net_card_until))
         video_set_card(net.local == 0 ? "PLAYER 2 JOIN CODE" : "MY CODE: SEND IT TO PLAYER 1", net_code,
-                       !endpoints.public_ip ? "LAN only" : code_copied ? "copied to clipboard" : "Online menu: Copy");
+                       !endpoints.public_ip ? "LAN · 0=zero(no O) · no -"
+                                            : code_copied ? "copied · 0=zero · no -"
+                                                          : "0=zero(no O) · dashes opt");
     else
         video_set_card(NULL, NULL, NULL);
 }

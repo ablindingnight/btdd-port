@@ -45,7 +45,8 @@ exec /userdata/roms/ports/btdd/btdd_play \
   - **Hold L1**: Rewind gameplay
   - **Hold R1**: Fast-Forward gameplay
   - **L1 + R1**: Open In-Game Menu
-- **Launcher Gamepad Navigation**: D-Pad / Left Stick moves focus, South confirms, East goes back, L1/R1 switches tabs, Start launches the game, and the Home screen includes a dedicated **QUIT** button for Batocera / Steam Deck Game Mode.
+- **Launcher Gamepad Navigation**: D-Pad / Left Stick moves focus, South (`A`) confirms, East (`B`) goes Home, West (`X`) or Left on a button/field jumps straight to the left sidebar (which includes every tab plus **QUIT**), `L1`/`R1` switches tabs, **Select + Start** exits the launcher cleanly back to Batocera / Steam Deck Game Mode, and pressing `A` on the Online IP or BT1 join-code field opens a built-in pad-friendly on-screen keypad (no keyboard required).
+- **Third-Party Controllers on Batocera**: If a third-party pad (e.g., certain PowerA Xbox-style USB controllers) sends the wrong buttons inside EmulationStation or the launcher, map it once in Batocera first: **Start → Controller & Bluetooth settings → Controller mapping**.
 - **16:9 / 16:10 Handheld Displays**: Enable **Native 16:9 Widescreen** (`--mod widescreen=1` or **Hold Start → Display → Widescreen 16:9**) for full-width gameplay on Steam Deck, ROG Ally, Odin, and similar handhelds.
 
 ---

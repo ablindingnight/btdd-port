@@ -42,6 +42,11 @@ static SDL_Texture *build(SDL_Renderer *r)
                 if (ox >= 0 && ox < 8 && oy >= 0 && oy < 8 && g[gy * 8 + gx] >= 128)
                     px[oy * COUNT * 8 + i * 8 + ox] = 0xffffffffu;
             }
+        /* Slashed/dotted zero ('0') so join codes are unmistakable from letter 'O' */
+        if (FIRST + i == '0') {
+            px[3 * COUNT * 8 + i * 8 + 4] = 0xffffffffu;
+            px[4 * COUNT * 8 + i * 8 + 3] = 0xffffffffu;
+        }
     }
     SDL_free(ttf);
     s = SDL_CreateSurfaceFrom(COUNT * 8, 8, SDL_PIXELFORMAT_ARGB8888, px, COUNT * 8 * 4);

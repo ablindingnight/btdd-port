@@ -6,6 +6,7 @@
 typedef struct UiIn {
     int nav_x, nav_y;   /* -1 / +1 from arrows, d-pad, stick */
     int accept, back;   /* Enter/Space/A, Esc/B */
+    int west;           /* Gamepad West (X): sidebar jump / keypad backspace */
     int page;           /* -1 / +1: LB/RB, PageUp/PageDown, Q/E */
     int play;           /* Start button / F5: play from anywhere */
     float mx, my;       /* mouse in 1280x720 space */
