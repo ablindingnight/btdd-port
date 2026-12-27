@@ -365,6 +365,10 @@ static int unpack_zip(App *a, const char *zip_path, char *out, size_t len)
 void app_set_rom(App *a, const char *path)
 {
     size_t pl = strlen(path);
+    if (a->worker) { /* wait for any in-flight first-run worker before mutating ROM state */
+        SDL_WaitThread(a->worker, NULL);
+        a->worker = NULL;
+    }
     if (pl > 4 && !SDL_strcasecmp(path + pl - 4, ".zip")) {
         char unpacked[1300];
         if (romcheck_file(path, a->rom_msg, sizeof a->rom_msg, a->rom_hint, sizeof a->rom_hint) != RC_OK ||

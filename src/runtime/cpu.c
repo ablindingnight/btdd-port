@@ -277,6 +277,7 @@ static void interrupt(Cpu *c, uint16_t vector)
     push(c, (uint8_t)c->pc);
     push(c, (uint8_t)((c->p & ~CPU_B) | CPU_U));
     c->p |= CPU_I;
+    c->p_before = c->p;
     if (c->vector_hook)
         c->vector_hook(c->ctx, c, vector);
     c->pc = rd(c, vector);
@@ -307,7 +308,7 @@ static void poll_interrupts(Cpu *c)
         }
         return;
     }
-    if (!(c->p_before & CPU_I) && !c->jammed)
+    if ((c->irq & CPU_IRQ_MASK) && !(c->p_before & CPU_I) && !c->jammed)
         interrupt(c, 0xFFFE);
 }
 

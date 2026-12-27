@@ -293,7 +293,7 @@ static void got_ctl(NetSession *s, const uint8_t *c)
             s->ev_kind = NET_EV_CANCEL;
             s->ev_status = NET_ST_CANCELLED;
         }
-    } else if (a && a == s->ev_seq && c[2] > s->ev_kind && c[2] <= NET_EV_CANCEL) {
+    } else if (a && a == s->ev_seq && s->ev_kind == NET_EV_LOAD && c[2] > s->ev_kind && c[2] <= NET_EV_CANCEL) {
         s->ev_kind = c[2]; /* LOAD -> GO or CANCEL */
     }
     if (b && b == s->req_id && b != s->req_shown && c[14]) {
@@ -353,12 +353,13 @@ static void got_load_chunk(NetSession *s, const uint8_t *p, int len)
         s->ld_got += n;
     }
     if (s->ld_got == total) {
-        if (net_crc32(s->ld_buf, s->state_size) == s->ev_crc) {
+        if (net_crc32(s->ld_buf, s->state_size) == s->ev_crc &&
+            nes_state_validate_blob(s->ld_buf) == NES_STATE_OK) {
             s->ld_ok = 1;
             s->stats.transfers++;
             if (s->slots.put) /* keep it as our online copy of the slot: next time no transfer */
                 s->slots.put(s->slots.ctx, s->ev_slot, s->ld_buf, s->ev_frame);
-        } else { /* damaged on the way (should not get past the checks): start over */
+        } else { /* damaged or invalid state: reject and start over */
             memset(s->ld_have, 0, s->state_size / CHUNK + 1);
             s->ld_got = 0;
         }
@@ -532,11 +533,16 @@ static void got_input(NetSession *s, const uint8_t *p, int len)
     /* plausibility: within a window of what we know */
     if (start > s->have[r] + NET_INPUT_RING / 2 || ack > s->have[s->local] || start + (uint32_t)count < start)
         goto bad;
-    s->peer_frame = get32(p + HDR);
     if (ack > s->peer_ack)
         s->peer_ack = ack;
-    s->echo_ts = get32(p + HDR + 13);
-    s->peer_adv = (int8_t)p[HDR + 21];
+    {
+        uint32_t ts = get32(p + HDR + 13);
+        if (ts && (!s->echo_ts || (int32_t)(ts - s->echo_ts) >= 0)) {
+            s->peer_frame = get32(p + HDR);
+            s->echo_ts = ts;
+            s->peer_adv = (int8_t)p[HDR + 21];
+        }
+    }
     {
         uint32_t echoed = get32(p + HDR + 17), t = now(s);
         if (echoed && (uint32_t)(t - echoed) < 5000u) /* round trip, smoothed (wrap-safe) */
@@ -625,7 +631,14 @@ static void got_state(NetSession *s, const uint8_t *p, int len)
         s->rs_have[off / CHUNK] = 1;
         s->rs_got += (uint32_t)n;
     }
-    if (s->rs_got == total && s->state == NET_RESYNC) { /* complete: continue from the host's state */
+    if (s->rs_got == total && s->state == NET_RESYNC) { /* complete: validate before restoring */
+        if (nes_state_validate_blob(s->rs_buf) != NES_STATE_OK) {
+            s->rs_active = 0;
+            s->rs_got = 0;
+            memset(s->rs_have, 0, s->state_size / CHUNK + 1);
+            s->stats.bad_packets++;
+            return;
+        }
         nes_state_restore(s->nes, s->rs_buf);
         s->frame = f;
         s->reported = f;
@@ -636,6 +649,10 @@ static void got_state(NetSession *s, const uint8_t *p, int len)
             s->have[!s->local] = f; /* never roll back into pre-resync frames */
         s->ev_busy = 0;
         s->ev_kind = NET_EV_NONE;
+        s->ev_status = NET_ST_NONE;
+        s->ev_saved = 0;
+        if (s->slots.loaded)
+            s->slots.loaded(s->slots.ctx, -1, f);
         clear_checks(s);
         s->state = NET_RUNNING;
         s->stats.resyncs++;
@@ -667,6 +684,10 @@ int net_resync(NetSession *s)
     }
     s->ev_busy = 0;
     s->ev_kind = NET_EV_NONE;
+    s->ev_status = NET_ST_NONE;
+    s->ev_saved = 0;
+    if (s->slots.loaded)
+        s->slots.loaded(s->slots.ctx, -1, s->rs_frame);
     s->rs_next = 0;
     s->rs_active = 1;
     s->state = NET_RESYNC;
@@ -784,7 +805,7 @@ static void receive(NetSession *s)
                 s->stats.bad_packets++;
                 break;
             }
-            if (s->state != NET_IDLE && s->state != NET_REJECTED && s->state != NET_GONE) {
+            if (s->state == NET_RUNNING || s->state == NET_DESYNC || s->state == NET_RESYNC) {
                 s->state = NET_GONE;
                 snprintf(s->message, sizeof s->message, "player %d left the game (Esc / Hold Start: menu -> Leave)", 2 - s->local);
             }
@@ -947,14 +968,41 @@ void net_idle(NetSession *s)
 {
     uint32_t t;
     receive(s);
-    if (check_timeout(s) || (s->state != NET_RUNNING && s->state != NET_DESYNC))
+    if (check_timeout(s))
+        return;
+    t = now(s);
+    if (s->state == NET_HANDSHAKE) {
+        if (s->local == 1 && t - s->last_hello_ms >= 250) {
+            send_hello(s);
+            s->last_hello_ms = t;
+        }
+        return;
+    }
+    if (s->state == NET_RESYNC) {
+        if (s->local == 0 && t - s->last_idle_ms >= 20) {
+            s->last_idle_ms = t;
+            send_state_chunks(s);
+        }
+        return;
+    }
+    if (s->state != NET_RUNNING && s->state != NET_DESYNC)
         return;
     if (s->state == NET_RUNNING)
         ctl_tick(s, 0);
-    t = now(s);
     if (t - s->last_idle_ms >= 50) { /* inputs + acks, 20 per second, so the other side sees we are still here */
         s->last_idle_ms = t;
         send_inputs(s);
+        if (s->state == NET_DESYNC && s->stats.desync_frame >= 0) {
+            uint32_t df = (uint32_t)s->stats.desync_frame;
+            int idx = (int)((df / 30) % 8);
+            if (s->my_crc_frame[idx] == df + 1) {
+                uint8_t p[CHECK_SIZE];
+                header(p, PK_CHECK);
+                put32(p + HDR, df);
+                put32(p + HDR + 4, s->my_crc[idx]);
+                send_packet(s, p, sizeof p);
+            }
+        }
     }
 }
 

@@ -83,6 +83,9 @@ void nes_enable_apu(Nes *n, int sample_rate)
 {
     ApuHost host = {n, apu_host_read, apu_host_stall, apu_host_irq};
     apu_power(&n->apu, sample_rate, &host);
+    /* Keep APU cycle counters synced with CPU cycles so soft_reset() never catches up billions of cycles. */
+    n->apu.last_tick = n->cpu.cycles;
+    n->apu.synth_cycle = n->cpu.cycles;
     n->apu_on = 1;
     n->cpu.tick_hook = apu_tick_hook;
 }

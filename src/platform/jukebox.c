@@ -77,6 +77,9 @@ int jukebox_next_song(int id, int dir, unsigned long heard)
 static void call(Jukebox *j, uint16_t entry)
 {
     j->nes.prg_bank = DRIVER_BANK;
+    j->nes.cpu.p |= CPU_I;
+    j->nes.cpu.p_before = j->nes.cpu.p;
+    j->nes.cpu.irq = 0;
     cpu_call(&j->nes.cpu, entry, 200000);
 }
 
@@ -135,15 +138,23 @@ void jukebox_stop(Jukebox *j)
 
 size_t jukebox_frame(Jukebox *j, float *buf, size_t cap)
 {
-    uint64_t start;
+    uint64_t start, target;
+    size_t got;
     if (!j->ready)
         return 0;
     apu_set_buffer(&j->nes.apu, buf, cap);
     start = j->nes.cpu.cycles;
+    target = start + FRAME_CYCLES;
     call(j, E_UPDATE);
-    if (j->nes.cpu.cycles - start < FRAME_CYCLES)
-        cpu_add_cycles(&j->nes.cpu, (int)(FRAME_CYCLES - (j->nes.cpu.cycles - start)));
+    while (j->nes.cpu.cycles < target) {
+        uint64_t rem = target - j->nes.cpu.cycles;
+        int chunk = rem > 256 ? 256 : (int)rem;
+        cpu_add_cycles(&j->nes.cpu, chunk);
+        apu_tick(&j->nes.apu, j->nes.cpu.cycles);
+    }
     apu_render(&j->nes.apu, j->nes.cpu.cycles);
     j->song_frames++;
-    return apu_take(&j->nes.apu);
+    got = apu_take(&j->nes.apu);
+    apu_set_buffer(&j->nes.apu, NULL, 0); /* never retain caller's stack/temporary buffer after return */
+    return got;
 }

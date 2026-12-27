@@ -169,7 +169,7 @@ python tools/check_all.py            # full suite (--list, --only, --skip, --no-
 <details>
 <summary><strong>Reference interpreter, TAS parity & CI details</strong></summary>
 
-- **CI (`.github/workflows/ci.yml`)**: Runs 6 ROM-free jobs (Windows MSVC + Clang, Linux GCC + Clang, macOS Clang, and tracked-file ROM-policy guard) executing `m15_test`, `hdpack_test`, `apu_synth_test`, `cpu_call_test`, `rewind_test`, `joincode_test`, `rejoin_test`, and `nettest`.
+- **CI (`.github/workflows/ci.yml`)**: Runs 8 ROM-free jobs (Windows MSVC + Clang, Linux GCC + Clang, Linux SDL3 `x86_64` + `aarch64` packaging, macOS Clang, and tracked-file ROM-policy guard) executing `m15_test`, `hdpack_test`, `apu_synth_test`, `cpu_call_test`, `update_test`, `update_flow_test`, `discovery_test`, `test_win_apply.py`, `test_linux_apply.py`, and `PondToPavement --ui-test`.
 - **Local ROM Audit**: [`tools/release_audit.py`](tools/release_audit.py) runs automatically on every `git commit` (pre-commit hook) and inside [`tools/package.py`](tools/package.py).
 - **Reference TAS & CPU Checks**:
   ```powershell

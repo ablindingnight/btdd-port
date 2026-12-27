@@ -23,9 +23,16 @@ static SDL_Texture *build(SDL_Renderer *r)
     SDL_Texture *t = NULL;
     SDL_snprintf(path, sizeof path, "%sfonts/PressStart2P-Regular.ttf", SDL_GetBasePath() ? SDL_GetBasePath() : "");
     ttf = SDL_LoadFile(path, &len);
-    if (!ttf || !stbtt_InitFont(&f, ttf, stbtt_GetFontOffsetForIndex(ttf, 0))) {
+    if (!ttf || len < 64) {
         SDL_free(ttf);
         return NULL;
+    }
+    {
+        int font_off = stbtt_GetFontOffsetForIndex(ttf, 0);
+        if (font_off < 0 || !stbtt_InitFont(&f, ttf, font_off)) {
+            SDL_free(ttf);
+            return NULL;
+        }
     }
     scale = stbtt_ScaleForMappingEmToPixels(&f, 8);
     stbtt_GetFontVMetrics(&f, &asc, NULL, NULL);

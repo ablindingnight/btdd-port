@@ -55,3 +55,10 @@ Name: "{autodesktop}\Pond to Pavement"; Filename: "{app}\PondToPavement.exe"; Wo
 
 [Run]
 Filename: "{app}\PondToPavement.exe"; Description: "Start Pond to Pavement"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\PondToPavement.exe"; Flags: nowait skipifnotsilent; Check: WantAutostart
+
+[Code]
+function WantAutostart: Boolean;
+begin
+  Result := ExpandConstant('{param:AUTOSTART|0}') = '1';
+end;

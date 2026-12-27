@@ -196,7 +196,19 @@ def main():
                             checked += 1
                             scan_blob('%s::%s' % (name, info.filename), zf.read(info.filename))
             except zipfile.BadZipFile:
-                pass
+                hits.append('%s: corrupt ZIP archive' % name)
+        elif name.lower().endswith(('.tar.gz', '.tgz', '.tar')):
+            import io, tarfile
+            try:
+                with tarfile.open(fileobj=io.BytesIO(data), mode='r:*') as tf:
+                    for member in tf.getmembers():
+                        if member.isfile():
+                            fobj = tf.extractfile(member)
+                            if fobj is not None:
+                                checked += 1
+                                scan_blob('%s::%s' % (name, member.name), fobj.read())
+            except tarfile.TarError:
+                hits.append('%s: corrupt tar archive' % name)
 
     for h in hits:
         print('ROM CONTENT: ' + h)

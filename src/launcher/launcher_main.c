@@ -371,6 +371,29 @@ static int ui_test(App *a)
     }
     screens_cancel_edit(a);
     f += check("online: pad unplug cancels edit without saving", a->edit == 0 && strcmp(a->cfg.net_join, "1") == 0, 1);
+    /* Online: clicking an OSK key over right-column STUN toggle must NOT toggle STUN underneath (Carbon P1.3) */
+    snprintf(a->cfg.net_stun, sizeof a->cfg.net_stun, "stun.l.google.com:19302");
+    a->join_code[0] = 0;
+    a->focus[SCR_ONLINE] = 1; /* EDIT_CODE */
+    {
+        UiIn in;
+        memset(&in, 0, sizeof in);
+        in.mx = in.my = -1;
+        in.pad = 1;
+        in.accept = 1; /* opens EDIT_CODE OSK */
+        screens_draw(a, &in);
+    }
+    {
+        UiIn in;
+        memset(&in, 0, sizeof in);
+        in.mx = 1150; /* over right-column STUN toggle & top row of OSK */
+        in.my = 262;
+        in.pad = 1;
+        in.click = 1;
+        screens_draw(a, &in);
+    }
+    f += check("online: OSK click does not toggle STUN underneath", a->cfg.net_stun[0] != 0, 1);
+    screens_cancel_edit(a);
     printf("%s\n", f ? "FAIL" : "PASS");
     return f ? 1 : 0;
 }
@@ -598,7 +621,7 @@ int main(int argc, char **argv)
                 case SDL_EVENT_QUIT: a->quit = 1; break;
                 case SDL_EVENT_KEY_DOWN: {
                     SDL_Scancode sc = e.key.scancode;
-                    pad = 0;
+                    pad = in.pad = 0;
                     if (!e.key.repeat)
                         in.key = sc;
                     if (a->capture)
@@ -627,6 +650,7 @@ int main(int argc, char **argv)
                     break;
                 }
                 case SDL_EVENT_TEXT_INPUT:
+                    pad = in.pad = 0;
                     if (strlen(in.text) + strlen(e.text.text) < sizeof in.text)
                         strcat(in.text, e.text.text);
                     break;
@@ -634,8 +658,11 @@ int main(int argc, char **argv)
                     in.mouse_moved = 1;
                     break;
                 case SDL_EVENT_MOUSE_BUTTON_DOWN:
-                    if (e.button.button == SDL_BUTTON_LEFT)
+                    if (e.button.button == SDL_BUTTON_LEFT) {
                         in.click = 1;
+                        if (!a->edit) /* keep pad OSK active if user clicks an OSK key with mouse */
+                            pad = in.pad = 0;
+                    }
                     break;
                 case SDL_EVENT_GAMEPAD_ADDED: {
                     int pi;
@@ -657,6 +684,14 @@ int main(int argc, char **argv)
                     a->capture = 0;
                     screens_cancel_edit(a);
                     held_x = held_y = 0;
+                    {
+                        int any_pad = 0;
+                        for (pi = 0; pi < 8; pi++)
+                            if (pads[pi])
+                                any_pad = 1;
+                        if (!any_pad)
+                            pad = in.pad = 0;
+                    }
                     break;
                 }
                 case SDL_EVENT_GAMEPAD_BUTTON_DOWN: {
@@ -694,12 +729,16 @@ int main(int argc, char **argv)
                     }
                     break;
                 }
-                case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+                case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
+                    int prev_nx = in.nav_x, prev_ny = in.nav_y;
                     if (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX)
                         stick(&in, e.gaxis.axis, e.gaxis.value, &held_x, &rep_x_ms, SDL_GetTicks());
                     else if (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY)
                         stick(&in, e.gaxis.axis, e.gaxis.value, &held_y, &rep_y_ms, SDL_GetTicks());
+                    if (in.nav_x != prev_nx || in.nav_y != prev_ny)
+                        pad = in.pad = 1;
                     break;
+                }
                 case SDL_EVENT_DROP_FILE:
                     if (e.drop.data)
                         screens_drop_file(a, e.drop.data);

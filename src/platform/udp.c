@@ -135,8 +135,12 @@ Udp *udp_open(int port, int loopback, char *err, size_t errlen)
 int udp_resolve(const char *host_port, int default_port, UdpAddress *out)
 {
     char host[256], port[16];
-    const char *colon = strrchr(host_port, ':');
+    const char *colon = host_port ? strrchr(host_port, ':') : NULL;
     struct addrinfo hints, *res = NULL;
+    char *ep = NULL;
+    long pnum;
+    if (!host_port || !host_port[0] || !out)
+        return -1;
     if (colon && (size_t)(colon - host_port) < sizeof host) {
         memcpy(host, host_port, (size_t)(colon - host_port));
         host[colon - host_port] = 0;
@@ -145,6 +149,11 @@ int udp_resolve(const char *host_port, int default_port, UdpAddress *out)
         snprintf(host, sizeof host, "%s", host_port);
         snprintf(port, sizeof port, "%d", default_port);
     }
+    if (!host[0] || !port[0])
+        return -1;
+    pnum = strtol(port, &ep, 10);
+    if (!ep || *ep != 0 || pnum <= 0 || pnum > 65535)
+        return -1;
     memset(&hints, 0, sizeof hints);
     hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_DGRAM;
@@ -154,7 +163,7 @@ int udp_resolve(const char *host_port, int default_port, UdpAddress *out)
     out->ip = ntohl(a->sin_addr.s_addr);
     out->port = ntohs(a->sin_port);
     freeaddrinfo(res);
-    return 0;
+    return (out->ip && out->port) ? 0 : -1;
 }
 
 static void set_address(struct sockaddr_in *a, UdpAddress value)
@@ -259,18 +268,25 @@ static int u_recv(void *ctx, uint8_t *buf, int cap)
             got_stun(u, buf, n); /* our public endpoint, not a game packet */
             continue;
         }
-        if (n < 4 || buf[0] != 'B' || buf[1] != 'N' || buf[3] < 1 || buf[3] > 10)
+        if (n < 4 || buf[0] != 'B' || buf[1] != 'N' || buf[2] != NET_PROTOCOL || buf[3] < 1 || buf[3] > 10)
             continue;
         if (u->peer_known) {
             if (!same_addr(&from, &u->peer))
                 continue; /* not our peer */
             return n;
         }
-        /* not locked yet: the host accepts its first peer; otherwise only a candidate's IP (its port may differ
-         * behind a NAT) */
-        ok = u->host;
-        for (i = 0; i < u->ncand && !ok; i++)
-            ok = same_ip(&from, &u->cand[i]);
+        /* not locked yet: host locks only on PK_HELLO (1); guest locks on peer IP with HELLO/REJECT/PUNCH */
+        if (u->host) {
+            if (buf[3] != 1)
+                continue;
+            ok = 1;
+        } else {
+            if (buf[3] != 1 && buf[3] != 2 && buf[3] != 8)
+                continue;
+            ok = 0;
+            for (i = 0; i < u->ncand && !ok; i++)
+                ok = same_ip(&from, &u->cand[i]);
+        }
         if (!ok)
             continue;
         u->peer = from;

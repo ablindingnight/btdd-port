@@ -2303,7 +2303,7 @@ void b4_e_b8d5(M6 *m)
 
 void b4_e_b622(M6 *m)
 {
-    uint8_t a, x, y, c;
+    uint8_t a, x, y = m->y, c;
     unsigned sum;
 
     a = RAM(scroll_gate);

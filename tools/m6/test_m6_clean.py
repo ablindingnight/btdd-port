@@ -170,6 +170,38 @@ def main():
     out13, _ = m6_clean.clean_text(src13, {})
     check("m->c = 1;" not in out13 and "m->c = 0;" in out13, "still eliminates genuinely dead pure store")
 
+    # Case 14 (Carbon P0.3): `x>c` comparison without spaces must recognize `c` as read (not `->c`)
+    src14 = (
+        "void f(M6 *m, uint8_t x) {\n"
+        "    uint8_t c;\n"
+        "    c = 1;\n"
+        "    if (x>c) m->a = 2;\n"
+        "    c = 0;\n"
+        "}\n"
+    )
+    out14, _ = m6_clean.clean_text(src14, {})
+    check("c = 1;" in out14, "preserves `c = 1;` when read via `x>c` without spaces")
+
+    # Case 15 (Carbon P0.3): `val>>shift` without spaces must keep `shift` live in prune_write_only_locals
+    src15 = (
+        "void f(M6 *m, uint8_t val) {\n"
+        "    uint8_t shift = 2;\n"
+        "    m->a = (uint8_t)(val>>shift);\n"
+        "}\n"
+    )
+    out15, _ = m6_clean.clean_text(src15, {})
+    check("shift = 2" in out15, "preserves `shift` when read via `val>>shift` without spaces")
+
+    # Case 16 (Carbon P0.3): spaced `m ->v` read must block eliminate_dead_flag_passthroughs
+    src16 = (
+        "void f(M6 *m) {\n"
+        "    m->v = 1;\n"
+        "    m->a = m ->v;\n"
+        "}\n"
+    )
+    out16, _ = m6_clean.eliminate_dead_flag_passthroughs(src16, bank=0, callee_reads={}, dead_exit_flags={'v'})
+    check("m->v = 1;" in out16, "preserves `m->v = 1;` when read via spaced `m ->v`")
+
     print("test_m6_clean: PASS")
 
 

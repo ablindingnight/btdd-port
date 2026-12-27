@@ -148,28 +148,36 @@ int hdpack_load(HdPack *hp, const char *dir, HdPackImageLoader loader, void *use
         base = strrchr(dir, '\\');
     snprintf(hp->name, sizeof hp->name, "%s", base ? base + 1 : dir);
 
-    while (fgets(line, sizeof line, f)) {
-        char *comment;
-        trim_ws(line);
-        /* strip UTF-8 BOM on line 1 if present */
-        if ((unsigned char)line[0] == 0xEF && (unsigned char)line[1] == 0xBB && (unsigned char)line[2] == 0xBF)
-            memmove(line, line + 3, strlen(line + 3) + 1);
-        comment = strchr(line, '#');
-        if (comment) {
-            *comment = '\0';
+    {
+        int seen_scale = 0;
+        while (fgets(line, sizeof line, f)) {
+            char *comment;
             trim_ws(line);
-        }
-        if (!line[0])
-            continue;
-        if (strncmp(line, "<scale>", 7) == 0) {
-            int sc = atoi(line + 7);
-            if (sc < 1 || sc > HDPACK_MAX_SCALE) {
-                if (err && err_len)
-                    snprintf(err, err_len, "unsupported HD pack scale %d (must be 1..%d)", sc, HDPACK_MAX_SCALE);
-                goto fail;
+            /* strip UTF-8 BOM on line 1 if present */
+            if ((unsigned char)line[0] == 0xEF && (unsigned char)line[1] == 0xBB && (unsigned char)line[2] == 0xBF)
+                memmove(line, line + 3, strlen(line + 3) + 1);
+            comment = strchr(line, '#');
+            if (comment) {
+                *comment = '\0';
+                trim_ws(line);
             }
-            hp->scale = sc;
-        } else if (strncmp(line, "<img>", 5) == 0) {
+            if (!line[0])
+                continue;
+            if (strncmp(line, "<scale>", 7) == 0) {
+                int sc = atoi(line + 7);
+                if (seen_scale || n_sheets > 0 || hp->count > 0) {
+                    if (err && err_len)
+                        snprintf(err, err_len, "<scale> must appear once before <img>/<tile> lines");
+                    goto fail;
+                }
+                if (sc < 1 || sc > HDPACK_MAX_SCALE) {
+                    if (err && err_len)
+                        snprintf(err, err_len, "unsupported HD pack scale %d (must be 1..%d)", sc, HDPACK_MAX_SCALE);
+                    goto fail;
+                }
+                hp->scale = sc;
+                seen_scale = 1;
+            } else if (strncmp(line, "<img>", 5) == 0) {
             char img_path[1200];
             int w = 0, h = 0;
             uint32_t *px;
@@ -185,6 +193,12 @@ int hdpack_load(HdPack *hp, const char *dir, HdPackImageLoader loader, void *use
                 free(px);
                 if (err && err_len)
                     snprintf(err, err_len, "failed to load HD pack image: %s", rel);
+                goto fail;
+            }
+            if (n_sheets >= 256) {
+                free(px);
+                if (err && err_len)
+                    snprintf(err, err_len, "too many HD pack sprite sheets");
                 goto fail;
             }
             if (n_sheets == cap_sheets) {
@@ -221,14 +235,21 @@ int hdpack_load(HdPack *hp, const char *dir, HdPackImageLoader loader, void *use
             double bright = nf >= 6 && fields[5][0] ? atof(fields[5]) : 1.0;
             int is_def = nf >= 7 && (fields[6][0] == 'Y' || fields[6][0] == 'y' || fields[6][0] == '1');
             int tw = 8 * hp->scale;
+            if (!(bright >= 0.0))
+                bright = 0.0;
+            else if (bright > 10.0)
+                bright = 10.0;
             if (img_idx < 0 || img_idx >= n_sheets)
                 continue;
             if (parse_hex_bytes(fields[1], chr, 16) != 0)
                 continue;
             if (parse_hex_bytes(fields[2], pal, 4) != 0)
                 continue;
-            if (sx < 0 || sy < 0 || sx + tw > sheets[img_idx].w || sy + tw > sheets[img_idx].h)
+            if (sx < 0 || sy < 0 || sheets[img_idx].w < tw || sheets[img_idx].h < tw ||
+                sx > sheets[img_idx].w - tw || sy > sheets[img_idx].h - tw)
                 continue;
+            if (hp->count >= 65536)
+                goto fail;
             if (hp->count == hp->cap) {
                 int nc = hp->cap ? hp->cap * 2 : 128;
                 HdPackEntry *ne = realloc(hp->entries, (size_t)nc * sizeof(HdPackEntry));
@@ -255,6 +276,7 @@ int hdpack_load(HdPack *hp, const char *dir, HdPackImageLoader loader, void *use
             e->hash = fnv1a_chr(chr);
             if (e->is_bg)
                 hp->has_bg_tiles = 1;
+        }
         }
     }
     fclose(f);

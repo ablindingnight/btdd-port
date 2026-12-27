@@ -215,8 +215,24 @@ int update_parse(const char *json, char *tag, size_t len)
     return 0;
 }
 
+static int safe_asset_name(const char *name)
+{
+    const char *p;
+    if (!name || !name[0] || strstr(name, "..") != NULL)
+        return 0;
+    for (p = name; *p; p++) {
+        unsigned char c = (unsigned char)*p;
+        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+              c == '.' || c == '_' || c == '-'))
+            return 0;
+    }
+    return 1;
+}
+
 static int asset_matches(const char *name, UpdatePlatform plat)
 {
+    if (!safe_asset_name(name))
+        return 0;
     switch (plat) {
     case UPD_PLAT_WIN_SETUP:
         return str_starts(name, "PondToPavement-setup-") && str_ends(name, ".exe");
@@ -543,10 +559,10 @@ static int SDLCALL run_upgrade(void *p)
 
     /* If triggered from a cached tag in launcher.ini, fetch fresh release asset metadata first */
     if (!rel.asset_url[0]) {
-        char *body = (char *)malloc(128 * 1024);
+        char *body = (char *)malloc(256 * 1024);
         set_state(u, UPD_FETCHING, 0, 0, "Fetching release info from GitHub...");
         if (body) {
-            if (http_get(UPDATE_HOST, UPDATE_PATH, UPDATE_AGENT, body, 128 * 1024, 10000) == 200)
+            if (http_get(UPDATE_HOST, UPDATE_PATH, UPDATE_AGENT, body, 256 * 1024, 10000) == 200)
                 (void)update_parse_release(body, plat, &rel);
             free(body);
         }
@@ -556,6 +572,11 @@ static int SDLCALL run_upgrade(void *p)
             if (rel.tag[0])
                 SDL_snprintf(u->tag, sizeof u->tag, "%s", rel.tag);
             SDL_UnlockMutex(u->lock);
+        }
+        if (rel.tag[0] && !update_newer(rel.tag, LAUNCHER_VERSION)) {
+            set_state(u, UPD_IDLE, 0, 0, "Already on the latest version");
+            SDL_SetAtomicInt(&u->done, 1);
+            return 0;
         }
     }
 
@@ -625,17 +646,22 @@ static int SDLCALL run_upgrade(void *p)
 #ifdef _WIN32
     if (plat == UPD_PLAT_WIN_SETUP) {
         char cmd_utf8[1600];
-        wchar_t cmd_w[1600];
+        wchar_t exe_w[768], cmd_w[1600];
         STARTUPINFOW si;
         PROCESS_INFORMATION pi;
         snprintf(cmd_utf8, sizeof cmd_utf8,
-                 "\"%s\" /SP- /SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS /CURRENTUSER /DIR=\"%s\"",
+                 "\"%s\" /SP- /SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS /AUTOSTART=1 /CURRENTUSER /DIR=\"%s\"",
                  final_path, u->exe_dir);
-        MultiByteToWideChar(CP_UTF8, 0, cmd_utf8, -1, cmd_w, 1600);
+        if (MultiByteToWideChar(CP_UTF8, 0, final_path, -1, exe_w, 768) <= 0 ||
+            MultiByteToWideChar(CP_UTF8, 0, cmd_utf8, -1, cmd_w, 1600) <= 0) {
+            set_state(u, UPD_ERROR, 0, 0, "Could not prepare installer command — use the Releases page");
+            SDL_SetAtomicInt(&u->done, 1);
+            return 0;
+        }
         memset(&si, 0, sizeof si);
         memset(&pi, 0, sizeof pi);
         si.cb = sizeof si;
-        if (!CreateProcessW(NULL, cmd_w, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
+        if (!CreateProcessW(exe_w, cmd_w, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
             set_state(u, UPD_ERROR, 0, 0, "Could not launch installer — use the Releases page");
             SDL_SetAtomicInt(&u->done, 1);
             return 0;

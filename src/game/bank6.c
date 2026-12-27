@@ -9391,6 +9391,7 @@ void b6_update_stage5_entity_collision_flags(M6 *m) {
 /* update_sprite_buffer_and_process_level_load_step (bank 6 $FD45-$FDD7) */
 void b6_update_sprite_buffer_and_process_level_load_step(M6 *m) {
     uint8_t y = RAM(level_load_step);
+    int iters = 0, rnd_calls = 0;
     m->y = y;
     if (y == 0) goto LFD56;
     if (y == 3) goto LFD54;
@@ -9401,7 +9402,6 @@ LFD54:
     y = 0;
     m->y = y;
 
-    int iters = 0, rnd_calls = 0;
 LFD56:
     iters++;
     m->a = 0x7F;

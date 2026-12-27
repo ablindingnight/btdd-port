@@ -324,29 +324,36 @@ static Atlas *atlas_for(KitFont f, float size)
     over = px < 40 ? 2 : 1;
     tw = px * over < 48 ? 512 : px * over < 100 ? 1024 : 2048;
     th = tw;
-    bits = (unsigned char *)calloc((size_t)tw * (size_t)th, 1);
-    if (!bits)
-        return NULL;
-    if (!stbtt_PackBegin(&pc, bits, tw, th, 0, 1, NULL)) {
+    for (;;) {
+        bits = (unsigned char *)calloc((size_t)tw * (size_t)th, 1);
+        if (!bits)
+            return NULL;
+        if (!stbtt_PackBegin(&pc, bits, tw, th, 0, 1, NULL)) {
+            free(bits);
+            return NULL;
+        }
+        stbtt_PackSetOversampling(&pc, (unsigned)over, (unsigned)over);
+        memset(rg, 0, sizeof rg);
+        rg[0].font_size = (float)px;
+        rg[0].first_unicode_codepoint_in_range = 32;
+        rg[0].num_chars = 95;
+        rg[0].chardata_for_range = A->ascii;
+        rg[1].font_size = (float)px;
+        rg[1].first_unicode_codepoint_in_range = 160;
+        rg[1].num_chars = 96;
+        rg[1].chardata_for_range = A->latin;
+        rg[2].font_size = (float)px;
+        rg[2].array_of_unicode_codepoints = extra_cp;
+        rg[2].num_chars = N_EXTRA;
+        rg[2].chardata_for_range = A->extra;
+        if (stbtt_PackFontRanges(&pc, K.ttf[f], 0, rg, 3) || th >= 4096) {
+            stbtt_PackEnd(&pc);
+            break;
+        }
+        stbtt_PackEnd(&pc);
         free(bits);
-        return NULL;
+        th *= 2; /* 4K high-DPI headings can exceed 2048x2048 */
     }
-    stbtt_PackSetOversampling(&pc, (unsigned)over, (unsigned)over);
-    memset(rg, 0, sizeof rg);
-    rg[0].font_size = (float)px;
-    rg[0].first_unicode_codepoint_in_range = 32;
-    rg[0].num_chars = 95;
-    rg[0].chardata_for_range = A->ascii;
-    rg[1].font_size = (float)px;
-    rg[1].first_unicode_codepoint_in_range = 160;
-    rg[1].num_chars = 96;
-    rg[1].chardata_for_range = A->latin;
-    rg[2].font_size = (float)px;
-    rg[2].array_of_unicode_codepoints = extra_cp;
-    rg[2].num_chars = N_EXTRA;
-    rg[2].chardata_for_range = A->extra;
-    stbtt_PackFontRanges(&pc, K.ttf[f], 0, rg, 3);
-    stbtt_PackEnd(&pc);
     {
         float scale = stbtt_ScaleForPixelHeight(&K.info[f], (float)px);
         int asc, desc, gap;

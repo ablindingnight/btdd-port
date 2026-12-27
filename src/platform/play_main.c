@@ -1181,6 +1181,7 @@ static void net_stop(void)
     net_udp = NULL;
     net_on = 0;
     net_p1_title_hint = 0;
+    video_set_card(NULL, NULL, NULL);
     attach_engine_hooks();
 }
 
@@ -1565,6 +1566,7 @@ typedef struct PlayCtx {
     int have_cfg, dirty;
     int capture; /* key being rebound: ID_KEY_BASE + ..., 0 = none */
     int text_edit; /* typing the join address */
+    char text_backup[128];
     char status[64];
 } PlayCtx;
 
@@ -1812,7 +1814,7 @@ static void build_page(Menu *m, PlayCtx *c)
                     menu_add(m, ITEM_ACTION, ID_NET_PEERCODE, "Paste player 2's code", "",
                              "if they sent theirs back (strict routers)");
             }
-            if (net.state == NET_DESYNC && net.local == 0)
+            if ((net.state == NET_DESYNC || net.state == NET_RUNNING) && net.local == 0)
                 menu_add(m, ITEM_ACTION, ID_NET_RESYNC, "Resync", "", "send your game to player 2; both continue");
             menu_add(m, ITEM_ACTION, ID_NET_LEAVE, "Leave online game", "", "back to playing alone");
         } else {
@@ -1943,6 +1945,13 @@ static void menu_closed(PlayCtx *c)
         SDL_Log("settings saved: %s", c->cfg->path);
     c->dirty = 0;
     c->capture = 0;
+    if (c->text_edit) {
+        snprintf(c->cfg->net_join, sizeof c->cfg->net_join, "%s", c->text_backup);
+        c->text_edit = 0;
+        SDL_StopTextInput(c->video->win);
+    }
+    if (c->gp)
+        pad_arb_reset_for_menu(c->gp);
 }
 
 static void menu_leave(PlayCtx *c)
@@ -2284,6 +2293,7 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         break;
     }
     case ID_NET_ADDR:
+        snprintf(c->text_backup, sizeof c->text_backup, "%s", cfg->net_join);
         c->text_edit = 1;
         SDL_StartTextInput(c->video->win);
         break;
@@ -2328,7 +2338,11 @@ static void menu_key(PlayCtx *c, SDL_Scancode sc, SDL_Keycode key)
         size_t n = strlen(c->cfg->net_join);
         if (key == SDLK_BACKSPACE && n)
             c->cfg->net_join[n - 1] = 0;
-        else if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_ESCAPE) {
+        else if (key == SDLK_ESCAPE) {
+            snprintf(c->cfg->net_join, sizeof c->cfg->net_join, "%s", c->text_backup);
+            c->text_edit = 0;
+            SDL_StopTextInput(c->video->win);
+        } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER) {
             c->text_edit = 0;
             c->dirty = 1;
             SDL_StopTextInput(c->video->win);
@@ -2368,6 +2382,7 @@ static void menu_pad(PlayCtx *c, Uint8 button)
     if (c->text_edit) {
         if (button == SDL_GAMEPAD_BUTTON_EAST || button == SDL_GAMEPAD_BUTTON_GUIDE ||
             button == SDL_GAMEPAD_BUTTON_START) {
+            snprintf(c->cfg->net_join, sizeof c->cfg->net_join, "%s", c->text_backup);
             c->text_edit = 0;
             SDL_StopTextInput(c->video->win);
         }
@@ -2783,8 +2798,14 @@ int main(int argc, char **argv)
                     if (ctx.capture)
                         ctx.capture = 0;
                     if (ctx.text_edit) {
+                        snprintf(cfg.net_join, sizeof cfg.net_join, "%s", ctx.text_backup);
                         ctx.text_edit = 0;
                         SDL_StopTextInput(video.win);
+                    }
+                    if (rb.active) {
+                        memcpy(cfg.keys, rb.backup, sizeof rb.backup);
+                        rb.active = 0;
+                        say("key setup cancelled");
                     }
                     menu_stick_x = menu_stick_y = 0;
                     menu_stick_x_ns = menu_stick_y_ns = 0;
@@ -2813,16 +2834,28 @@ int main(int argc, char **argv)
                         menu_stick_x = menu_stick_y = 0;
                         menu_stick_x_ns = menu_stick_y_ns = 0;
                     }
-                } else if (!rb.active) { /* Guide, Back+Start, or same-pad L1+R1 (handheld shortcut): settings */
+                } else if (rb.active) {
+                    if (ev.gbutton.button == SDL_GAMEPAD_BUTTON_EAST ||
+                        ev.gbutton.button == SDL_GAMEPAD_BUTTON_GUIDE ||
+                        ev.gbutton.button == SDL_GAMEPAD_BUTTON_START) {
+                        memcpy(cfg.keys, rb.backup, sizeof rb.backup);
+                        rb.active = 0;
+                        pad_arb_reset_for_menu(gp);
+                        say("key setup cancelled");
+                    }
+                } else { /* Guide, symmetric Back+Start, or same-pad L1+R1 (handheld shortcut): settings */
                     SDL_Gamepad *pad = SDL_GetGamepadFromID(ev.gbutton.which);
                     int l1r1 = cfg.pad_handheld_shortcuts && pad &&
                                ((ev.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER &&
                                  SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) ||
                                 (ev.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER &&
                                  SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)));
-                    if (ev.gbutton.button == SDL_GAMEPAD_BUTTON_GUIDE || l1r1 ||
-                        (ev.gbutton.button == SDL_GAMEPAD_BUTTON_START && pad &&
-                         SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK))) {
+                    int back_start = pad &&
+                                     ((ev.gbutton.button == SDL_GAMEPAD_BUTTON_START &&
+                                       SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK)) ||
+                                      (ev.gbutton.button == SDL_GAMEPAD_BUTTON_BACK &&
+                                       SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START)));
+                    if (ev.gbutton.button == SDL_GAMEPAD_BUTTON_GUIDE || l1r1 || back_start) {
                         menu_open(&menu, PG_MAIN);
                         menu_stick_x = menu_stick_y = 0;
                         menu_stick_x_ns = menu_stick_y_ns = 0;
@@ -2880,8 +2913,12 @@ int main(int argc, char **argv)
                 if (ev.key.key == SDLK_ESCAPE) {
                     menu_open(&menu, PG_MAIN); /* settings; Quit is in there */
                 } else if (ev.key.key == SDLK_P) {
-                    paused = !paused;
-                    SDL_SetWindowTitle(video.win, paused ? TITLE " (paused)" : TITLE);
+                    if (net_on) {
+                        say("Pause is off during online play; use Start");
+                    } else {
+                        paused = !paused;
+                        SDL_SetWindowTitle(video.win, paused ? TITLE " (paused)" : TITLE);
+                    }
                 } else if (ev.key.key == SDLK_F1) {
                     if (net_on) {
                         say("Reset is off during online play");
@@ -2969,6 +3006,10 @@ int main(int argc, char **argv)
             default:
                 break;
             }
+        }
+        if (net_on && paused) {
+            paused = 0;
+            SDL_SetWindowTitle(video.win, TITLE);
         }
         /* Re-evaluate hold after processing events so menu opens take effect on this frame */
         hold = paused || rb.active || menu.open || (minimized && !net_on && !movie.frames && !states_test && !vjoy);

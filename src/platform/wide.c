@@ -85,21 +85,20 @@ static int map_pixel(const Nes *n, const Level *L, int wx, int wy)
     return map_pixel_o(n, L, wx, wy, &o);
 }
 
-/* The background the PPU drew at (x, y), palette index (old model: sprites are not in fb; new model: fb is the
- * final picture, sprites included, so a few mismatches are expected there). */
-static int ppu_bg(const Nes *n, int x, int y)
+/* The background the PPU drew at (x, y), palette index (from Screen.bg_idx so rewind frames calibrate cleanly too). */
+static int ppu_bg(const Screen *s, int x, int y)
 {
-    return n->ppu.fb[y * PPU_W + x] & 0x3F;
+    return s->bg_idx[y][x] & 0x3F;
 }
 
 /* Per mille of pixels in [16, 240) of line y that match the map with offsets (camX, wy0). */
-static int line_match(const Nes *n, const Level *L, int camx, int wy, int y, int step)
+static int line_match(const Nes *n, const Screen *s, const Level *L, int camx, int wy, int y, int step)
 {
     int x, hit = 0, all = 0;
     for (x = 16; x < 240; x += step) {
         int m = map_pixel(n, L, camx + x, wy);
         all++;
-        if (m >= 0 && m == ppu_bg(n, x, y))
+        if (m >= 0 && m == ppu_bg(s, x, y))
             hit++;
     }
     return all ? hit * 1000 / all : 0;
@@ -123,7 +122,7 @@ static int top_k_avg(int v[SAMPLES], int k)
     return sum / k;
 }
 
-static int frame_match(const Nes *n, const Level *L, int camx, int camy, int dy)
+static int frame_match(const Nes *n, const Screen *s, const Level *L, int camx, int camy, int dy)
 {
     int i, v[SAMPLES];
     /* Stage 7 ($10 == 6) has a 44px bottom parallax pipe split (y=196..239), so average its top 5 of 7
@@ -131,29 +130,29 @@ static int frame_match(const Nes *n, const Level *L, int camx, int camy, int dy)
      * 1px vertical shift on the detailed playfield below. */
     int k = (n->ram[0x10] == 0x06) ? 5 : SAMPLES;
     for (i = 0; i < SAMPLES; i++)
-        v[i] = line_match(n, L, camx, camy + sample_lines[i] + dy, sample_lines[i], 8);
+        v[i] = line_match(n, s, L, camx, camy + sample_lines[i] + dy, sample_lines[i], 8);
     return top_k_avg(v, k);
 }
 
-static int frame_match_fine(const Nes *n, const Level *L, int camx, int camy, int dy)
+static int frame_match_fine(const Nes *n, const Screen *s, const Level *L, int camx, int camy, int dy)
 {
     int i, v[SAMPLES];
     int k = (n->ram[0x10] == 0x06) ? 5 : SAMPLES;
     for (i = 0; i < SAMPLES; i++)
-        v[i] = line_match(n, L, camx, camy + sample_lines[i] + dy, sample_lines[i], 4);
+        v[i] = line_match(n, s, L, camx, camy + sample_lines[i] + dy, sample_lines[i], 4);
     return top_k_avg(v, k);
 }
 
 /* Count non-background-color pixels matching the map so a mostly-black fade-in screen cannot falsely lock
  * onto a wrong vertical offset (e.g. dy=-25 on Stage 1 start). */
-static int frame_nonbg_hits(const Nes *n, const Level *L, int camx, int camy, int dy)
+static int frame_nonbg_hits(const Nes *n, const Screen *s, const Level *L, int camx, int camy, int dy)
 {
     int i, x, hits = 0;
     uint8_t bg0 = n->ppu.pal[0] & 0x3F;
     for (i = 0; i < SAMPLES; i++) {
         int y = sample_lines[i], wy = camy + y + dy;
         for (x = 16; x < 240; x += 8) {
-            int p = ppu_bg(n, x, y);
+            int p = ppu_bg(s, x, y);
             if (p != bg0 && map_pixel(n, L, camx + x, wy) == p)
                 hits++;
         }
@@ -247,6 +246,7 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
             memset(out[y] + WIDE_MARGIN + PPU_W, 0x0F, WIDE_MARGIN);
         }
         ws->calib_match = 0;
+        memset(ws->track, 0, sizeof ws->track);
         memset(ws->ghosts, 0, sizeof ws->ghosts);
         return;
     }
@@ -255,16 +255,16 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
      * (so a 1px vertical drift during stage-start scroll or screen shake snaps immediately to 1000/1000),
      * then wider shake window (±16px), then full coarse-to-fine search. */
     if (ws->have_dy) {
-        best = frame_match_fine(n, &L, camx + ws->dx, camy, ws->dy);
+        best = frame_match_fine(n, s, &L, camx + ws->dx, camy, ws->dy);
         best_dy = ws->dy;
         best_dx = ws->dx;
         if (best < 995) {
             int sh;
             int lim = (best < 960) ? 16 : 2;
             for (sh = 1; sh <= lim && best < 998; sh++) {
-                int m1 = frame_match_fine(n, &L, camx + ws->dx, camy, ws->dy + sh);
+                int m1 = frame_match_fine(n, s, &L, camx + ws->dx, camy, ws->dy + sh);
                 if (m1 > best) { best = m1; best_dy = ws->dy + sh; best_dx = ws->dx; }
-                int m2 = frame_match_fine(n, &L, camx + ws->dx, camy, ws->dy - sh);
+                int m2 = frame_match_fine(n, s, &L, camx + ws->dx, camy, ws->dy - sh);
                 if (m2 > best) { best = m2; best_dy = ws->dy - sh; best_dx = ws->dx; }
             }
         }
@@ -274,7 +274,7 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
         for (dx = 0; dx <= 4 && best < 990; dx = dx > 0 ? -dx : -dx + 1) {
             int cbest = -1, cdy = 0;
             for (dy = -288; dy <= 288; dy += 8) {
-                int m = frame_match(n, &L, camx + dx, camy, dy);
+                int m = frame_match(n, s, &L, camx + dx, camy, dy);
                 if (m > cbest) {
                     cbest = m;
                     cdy = dy;
@@ -284,7 +284,7 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
                 int lo = cdy - 8 < -288 ? -288 : cdy - 8;
                 int hi = cdy + 8 > 288 ? 288 : cdy + 8;
                 for (dy = lo; dy <= hi; dy++) {
-                    int m = frame_match_fine(n, &L, camx + dx, camy, dy);
+                    int m = frame_match_fine(n, s, &L, camx + dx, camy, dy);
                     if (m > best) {
                         best = m;
                         best_dy = dy;
@@ -296,7 +296,7 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
         if (best < 900)
             ws->retry_wait = ws->have_dy ? 1 : 15; /* already calibrated on this level: recover on the very next frame */
     }
-    if (!ws->have_dy && best >= 900 && frame_nonbg_hits(n, &L, camx + best_dx, camy, best_dy) < 25)
+    if (!ws->have_dy && best >= 900 && frame_nonbg_hits(n, s, &L, camx + best_dx, camy, best_dy) < 25)
         best = 0; /* wait for visible playfield art before locking initial dy (avoids black-fade false lock) */
     ws->calib_match = best;
     if (best < 900) {
@@ -305,6 +305,7 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
             memcpy(out[y] + WIDE_MARGIN, s->idx[y], PPU_W);
             memset(out[y] + WIDE_MARGIN + PPU_W, 0x0F, WIDE_MARGIN);
         }
+        memset(ws->track, 0, sizeof ws->track);
         memset(ws->ghosts, 0, sizeof ws->ghosts);
         return;
     }
@@ -330,7 +331,7 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
      * staying strictly above LEVEL banners at y >= 40) */
     hud_end = 0;
     for (y = 0; y < 36; y++)
-        if (line_match(n, &L, camx, camy + y + best_dy, y, 2) < 850)
+        if (line_match(n, s, &L, camx, camy + y + best_dy, y, 2) < 850)
             hud_end = y + 1;
     ws->hud_lines = hud_end;
 
@@ -346,7 +347,7 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
         memset(skip_row, 0, sizeof skip_row);
         memset(parallax_row, 0, sizeof parallax_row);
         for (y = hud_end; y < PPU_H; y++)
-            rmatch[y] = line_match(n, &L, camx, camy + y + best_dy, y, 4);
+            rmatch[y] = line_match(n, s, &L, camx, camy + y + best_dy, y, 4);
         for (y = hud_end; y < PPU_H; ) {
             int thresh = (is_parallax_stage && y >= 188) ? 750 : 120;
             if (rmatch[y] < thresh) {
@@ -411,8 +412,8 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
                 bg_opaque[y * WIDE_W + x] = (uint8_t)(m >= 0 && o);
             }
             /* Record inner NES window background opacity for seamless behind-BG sprites straddling x=256 */
-            if (n->ppu.model == PPU_MODEL_OLD) {
-                const uint8_t *bg = n->ppu.fb + y * PPU_W;
+            {
+                const uint8_t *bg = s->bg_idx[y];
                 for (x = 0; x < PPU_W; x++)
                     bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)!(bg[x] & 0x40u);
             }

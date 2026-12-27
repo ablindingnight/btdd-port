@@ -63,7 +63,7 @@ def run(cmd, **kw):
 def build():
     b = os.path.join(REPO, 'build-pkg')
     cfg = [VS_CMAKE, '-S', REPO, '-B', b, '-DBTDD_LIBTCC=OFF', '-DBTDD_RELEASE_PATHS=ON',
-           '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded']
+           '-DBTDD_WERROR=ON', '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded']
     if run(cfg, stdout=subprocess.DEVNULL).returncode:
         sys.exit('configure failed')
     targets = ['btdd_launcher', 'btdd_play']

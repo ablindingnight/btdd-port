@@ -58,10 +58,11 @@ static It item(float x, float y, float w, float h)
 {
     It it;
     int *f = &U.a->focus[U.scr];
-    int blocked = U.a->sidebar_focus || (U.a->edit != 0);
+    int modal = (U.a->edit != 0 || U.a->capture != 0);
+    int blocked = U.a->sidebar_focus || modal;
     it.idx = U.n++;
-    it.hot = inside(x, y, w, h);
-    if (it.hot && U.in->mouse_moved && !U.a->capture && !U.a->edit && !blocked)
+    it.hot = !modal && inside(x, y, w, h);
+    if (it.hot && U.in->mouse_moved && !blocked)
         *f = it.idx;
     it.focused = !blocked && *f == it.idx;
     it.clicked = it.hot && U.in->click;
@@ -1565,6 +1566,7 @@ static void draw_online(void)
     theme_button(lx, y0 + 30, 200, 40, "HOST GAME", C_YELLOW, C_INK, it.focused, a->game != NULL);
     if (it.activate && app_ready(a)) {
         const char *ex[] = {"--host", port, NULL};
+        screens_cancel_edit(a);
         if (app_launch_game(a, "Play · 2P online (host)", ex) == 0)
             app_toast(a, "Hosting: the join code is copied in the game");
     } else if (it.activate)
@@ -1572,6 +1574,8 @@ static void draw_online(void)
     kit_text_wrap(FONT_BODY, 15, lx + 214, y0 + 32, 230, 20, "You are player 1. Your join code then shows below and in the game: send it to player 2.", C_INK_DIM, 1);
 
     if (host_code(a, code, sizeof code)) { /* hosting: the code, large and grouped, instead of the join fields */
+        if (a->edit == EDIT_CODE)
+            screens_cancel_edit(a);
         size_t n = strlen(code);
         char l1[24], l2[24];
         snprintf(l1, sizeof l1, "%.15s", code);
@@ -2206,6 +2210,15 @@ static void draw_padcheck(void)
         if (a->demo && p == 0) /* screenshots: show a press */
             on[BTN_A] = on[BTN_RIGHT] = 1;
         pad_drawing(PX + (float)p * 466, y, on, p ? "PLAYER 2" : "PLAYER 1", dev);
+    }
+    /* Allow any connected gamepad (not just slots 0-1) to exit Controller Check cleanly. */
+    for (p = 0; ids && p < count; p++) {
+        SDL_Gamepad *gp = SDL_GetGamepadFromID(ids[p]);
+        if (gp)
+            held_exit |= SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_START) ||
+                         SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_GUIDE) ||
+                         (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) &&
+                          SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER));
     }
     SDL_free(ids);
     {

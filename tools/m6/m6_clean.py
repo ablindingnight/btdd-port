@@ -48,7 +48,14 @@ CONTROL_RE = re.compile(
 LABEL_RE = re.compile(r'^\s*[A-Za-z_]\w*\s*:(?!:)')
 PURE_M_ASSIGN_RE = re.compile(r'^m\s*->\s*([cznvaxy])\s*=\s*(.+)$')
 PURE_LOCAL_FLAG_RE = re.compile(r'^([cznv])\s*=\s*(.+)$')
-LOCAL_FLAG_READ_RE = re.compile(r'(?<![.\w>])([cznv])\b')
+LOCAL_FLAG_READ_RE = re.compile(r'\b([cznv])\b')
+MEMBER_ACCESS_RE = re.compile(r'(?:\.|->)\s*[A-Za-z_]\w*')
+
+
+def _strip_member_accesses(expr):
+    """Strip `.field` and `->field` member tokens so standalone identifier checks never confuse
+    comparisons/shifts like `x>c` or `val>>shift` with `m->c`."""
+    return MEMBER_ACCESS_RE.sub(' ', expr)
 SIMPLE_FROM_M_RE = re.compile(r'^([A-Za-z_]\w*)\s*=\s*m\s*->\s*([cznvaxy])$')
 SIMPLE_TO_M_RE = re.compile(r'^m\s*->\s*([cznvaxy])\s*=\s*([A-Za-z_]\w*)$')
 VAR_MOD_RE = re.compile(r'\b([A-Za-z_]\w*)\s*(?:[+\-*/%&|^]|<<|>>)?=(?!=)|\b([A-Za-z_]\w*)\s*(?:\+\+|--)|(?:\+\+|--)\s*([A-Za-z_]\w*)\b|&\s*([A-Za-z_]\w*)\b')
@@ -975,12 +982,12 @@ def eliminate_dead_local_flags(text):
                         continue
                     kept.append(stmt)
                     killed.add(fld)
-                    for r in LOCAL_FLAG_READ_RE.findall(rhs):
+                    for r in LOCAL_FLAG_READ_RE.findall(_strip_member_accesses(rhs)):
                         killed.discard(r)
                     continue
 
             # Any other statement revives every local flag identifier it references
-            for r in LOCAL_FLAG_READ_RE.findall(stmt):
+            for r in LOCAL_FLAG_READ_RE.findall(_strip_member_accesses(stmt)):
                 killed.discard(r)
             kept.append(stmt)
 
@@ -1050,16 +1057,16 @@ def prune_write_only_locals(text):
                     continue
                 if not var_re.search(c):
                     continue
-                # Must NOT be preceded by `.` or `->` (only check standalone identifier uses)
-                standalone_re = re.compile(r'(?<![.\w>])' + re.escape(var) + r'\b')
-                if not standalone_re.search(c):
+                # Strip member accesses first so `x>var` / `val>>var` are recognized as live reads
+                standalone_re = re.compile(r'\b' + re.escape(var) + r'\b')
+                if not standalone_re.search(_strip_member_accesses(c)):
                     continue
                 # Check if this entire line is a single pure assignment `var = <rhs>;`
                 m_w = pure_lhs_re.match(c)
                 if (m_w and not is_barrier_line[i] and not CONTROL_RE.search(c)
                         and '{' not in c and '}' not in c
                         and is_side_effect_free_rhs(m_w.group(1))
-                        and not standalone_re.search(m_w.group(1))):
+                        and not standalone_re.search(_strip_member_accesses(m_w.group(1)))):
                     wlines.add(i)
                 else:
                     is_dead = False
@@ -1119,28 +1126,9 @@ def eliminate_dead_flag_passthroughs(text, bank=None, callee_reads=None, dead_ex
         return text, 0
 
     lines = text.splitlines(keepends=True)
-    n = len(lines)
-    codes = []
-    in_block = False
-    line_has_comment = []
-    is_branch_body = [False] * n
-    prev_was_unbraced = False
-    for i, raw in enumerate(lines):
-        code, next_block = strip_comments_line(raw.rstrip('\r\n'), in_block)
-        had_comment = (in_block or next_block or '//' in raw or '/*' in raw)
-        in_block = next_block
-        codes.append(code)
-        line_has_comment.append(had_comment)
-        s = code.strip()
-        if not s:
-            continue
-        if prev_was_unbraced:
-            is_branch_body[i] = True
-            prev_was_unbraced = False
-        if is_unbraced_ctrl_header(s):
-            prev_was_unbraced = True
-
+    codes, line_has_comment, is_branch_body = _classify_lines(lines)
     full_code = '\n'.join(codes)
+    full_code_unwrapped = _strip_paren_lvalues(full_code)
 
     # Check what flags callees may read
     any_call_reads = set()
@@ -1163,16 +1151,17 @@ def eliminate_dead_flag_passthroughs(text, bank=None, callee_reads=None, dead_ex
     # and the only reads of f are `m->f = f` and the only reads of m->f are `f = m->f` or decl init `f = m->f`).
     dead_component = set()
     for f in cand_flags:
-        if re.search(r'&\s*' + f + r'\b', full_code):
+        if re.search(r'&\s*' + f + r'\b', full_code_unwrapped):
             continue
-        f_re = re.compile(r'(?<![.\w>])' + f + r'\b')
-        mf_re = re.compile(r'\bm->' + f + r'\b')
+        f_re = re.compile(r'\b' + f + r'\b')
+        mf_re = re.compile(r'\bm\s*->\s*' + f + r'\b')
         ok = True
         for i, c in enumerate(codes):
             cs = c.strip()
             if not cs:
                 continue
-            if not f_re.search(cs) and not mf_re.search(cs):
+            cs_nomem = _strip_member_accesses(cs)
+            if not f_re.search(cs_nomem) and not mf_re.search(cs):
                 continue
             # Allow declaration line if `f` only appears as `f`, `f = 0`, `f = 1`, or `f = m->f`
             m_decl = MULTI_DECL_RE.match(cs) or SINGLE_DECL_RE.match(cs)
@@ -1182,8 +1171,8 @@ def eliminate_dead_flag_passthroughs(text, bank=None, callee_reads=None, dead_ex
                 if m_m:
                     parts = [p.strip() for p in m_m.group(2).split(',')]
                     for p in parts:
-                        if f_re.search(p) or mf_re.search(p):
-                            if not re.match(r'^' + f + r'(?:\s*=\s*(?:0|1|0u|1u|m->' + f + r'))?$', p):
+                        if f_re.search(_strip_member_accesses(p)) or mf_re.search(p):
+                            if not re.match(r'^' + f + r'(?:\s*=\s*(?:0|1|0u|1u|m\s*->\s*' + f + r'))?$', p):
                                 ok = False
                                 break
                     if not ok:
@@ -1200,10 +1189,10 @@ def eliminate_dead_flag_passthroughs(text, bank=None, callee_reads=None, dead_ex
                 ok = False
                 break
             for stmt in stmts:
-                if not f_re.search(stmt) and not mf_re.search(stmt):
+                if not f_re.search(_strip_member_accesses(stmt)) and not mf_re.search(stmt):
                     continue
                 # Allowed: `m->f = <pure_rhs>` (rhs may read f, not other non-pure calls)
-                mm_w = re.match(r'^m->' + f + r'\s*=\s*(.+)$', stmt)
+                mm_w = re.match(r'^m\s*->\s*' + f + r'\s*=\s*(.+)$', stmt)
                 if mm_w and is_side_effect_free_rhs(mm_w.group(1)):
                     continue
                 # Allowed: `f = <pure_rhs>` (rhs may be `m->f` or pure expr not reading f)

@@ -1,5 +1,6 @@
 /* Machine state (see state.h). */
 #include "state.h"
+#include <math.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -94,10 +95,9 @@ void nes_state_adopt_host(Nes *n, const Nes *host)
         n->apu.out_cap = host->apu.out_cap;
         n->apu.out_len = host->apu.out_len;
         n->apu.samples_dropped = host->apu.samples_dropped;
-        if (n->apu.sample_rate != host->apu.sample_rate) { /* output stage of the host's rate */
-            n->apu.sample_rate = host->apu.sample_rate;
-            n->apu.out_step = host->apu.out_step;
-        }
+        /* Always adopt the host's output sample rate and step so a loaded state cannot inject <=0 or NaN. */
+        n->apu.sample_rate = host->apu.sample_rate;
+        n->apu.out_step = host->apu.out_step;
         n->apu.hp1_k = host->apu.hp1_k;
         n->apu.hp2_k = host->apu.hp2_k;
         n->apu.lp_k = host->apu.lp_k;
@@ -141,6 +141,59 @@ void nes_state_capture(const Nes *nes, uint8_t *blob)
     memcpy(&t, nes, sizeof t);
     nes_state_clear_host(&t);
     pack_state(&t, blob);
+}
+
+int nes_state_validate_blob(const uint8_t *blob)
+{
+    static Nes t;
+    const Ppu *p;
+    const Apu *a;
+    int i;
+    if (!blob)
+        return NES_STATE_FORMAT;
+    unpack_state(blob, &t);
+    if (t.prg_bank >= 8)
+        return NES_STATE_FORMAT;
+    p = &t.ppu;
+    if (p->model != PPU_MODEL_OLD && p->model != PPU_MODEL_NEW)
+        return NES_STATE_FORMAT;
+    if (p->nt_page >= 2 || p->fine_x > 7)
+        return NES_STATE_FORMAT;
+    if (p->line_active != 0 || p->line_sprite_count < 0 || p->line_sprite_count > 8)
+        return NES_STATE_FORMAT;
+    if (p->line_base < 0 || p->line_base > (PPU_H + 1) * PPU_W || p->line_pos < 0 ||
+        p->line_pos > (PPU_H + 2) * PPU_W)
+        return NES_STATE_FORMAT;
+    if ((p->oam_slot != 0 && p->oam_slot != 1) || p->oam_counts[0] < 0 || p->oam_counts[0] > 64 ||
+        p->oam_counts[1] < 0 || p->oam_counts[1] > 64)
+        return NES_STATE_FORMAT;
+    if (p->end_dot != 340 && p->end_dot != 341)
+        return NES_STATE_FORMAT;
+    if (p->dot < 0 || p->dot > p->end_dot || p->sl < -1 || p->sl > 262)
+        return NES_STATE_FORMAT;
+    if (p->sc.fh > 7 || p->sc.fv > 7 || p->sc.vt > 31 || p->sc.ht > 31 || p->sc.v > 1 || p->sc.h > 1 ||
+        p->sc.lfv > 7 || p->sc.lvt > 31 || p->sc.lht > 31 || p->sc.lv > 1 || p->sc.lh > 1)
+        return NES_STATE_FORMAT;
+    if (t.apu_on != 0 && t.apu_on != 1)
+        return NES_STATE_FORMAT;
+    if (t.apu_on) {
+        a = &t.apu;
+        if (a->dmc_period <= 0 || a->dmc_period > 512)
+            return NES_STATE_FORMAT;
+        if (a->pulse_pos[0] >= 8 || a->pulse_pos[1] >= 8 || a->tri_pos >= 32 || a->dmc_level >= 128 || a->step > 3)
+            return NES_STATE_FORMAT;
+        for (i = 0; i < 3; i++)
+            if (a->env[i].speed > 15 || a->env[i].decay > 15)
+                return NES_STATE_FORMAT;
+        if (!isfinite(a->out_step) || a->out_step <= 0.0 || !isfinite(a->out_acc) || !isfinite(a->sum) ||
+            !isfinite(a->hp1_prev_in) || !isfinite(a->hp1_prev_out) || !isfinite(a->hp2_prev_in) ||
+            !isfinite(a->hp2_prev_out) || !isfinite(a->lp_prev))
+            return NES_STATE_FORMAT;
+        if (a->last_tick > t.cpu.cycles + 64 || t.cpu.cycles > a->last_tick + 60000 ||
+            a->synth_cycle > t.cpu.cycles + 64 || t.cpu.cycles > a->synth_cycle + 60000)
+            return NES_STATE_FORMAT;
+    }
+    return NES_STATE_OK;
 }
 
 void nes_state_restore(Nes *nes, const uint8_t *blob)
@@ -245,7 +298,7 @@ int nes_state_read_blob(uint8_t *out, uint64_t *frame, const char *rom_sha1, con
     }
     ok = ok && fread(blob, 1, STATE_BYTES, f) == STATE_BYTES;
     fclose(f);
-    if (!ok)
+    if (!ok || nes_state_validate_blob(blob) != NES_STATE_OK)
         return NES_STATE_FORMAT;
     memcpy(out, blob, STATE_BYTES);
     if (frame)

@@ -52,11 +52,20 @@ static int default_launch_and_check(const wchar_t *exe, const wchar_t *dir)
     STARTUPINFOW si;
     PROCESS_INFORMATION pi;
     DWORD wr, code = 1;
+    wchar_t *cmd;
+    size_t clen = wcslen(exe) + 3;
     memset(&si, 0, sizeof si);
     memset(&pi, 0, sizeof pi);
     si.cb = sizeof si;
-    if (!CreateProcessW(exe, NULL, NULL, NULL, FALSE, 0, NULL, dir, &si, &pi))
+    cmd = (wchar_t *)malloc(clen * sizeof(wchar_t));
+    if (!cmd)
         return -1;
+    _snwprintf_s(cmd, clen, _TRUNCATE, L"\"%s\"", exe);
+    if (!CreateProcessW(exe, cmd, NULL, NULL, FALSE, 0, NULL, dir, &si, &pi)) {
+        free(cmd);
+        return -1;
+    }
+    free(cmd);
     /* Catch loader errors and immediate crashes within 2 seconds; clean exit 0 is also OK. */
     wr = WaitForSingleObject(pi.hProcess, 2000);
     if (wr == WAIT_TIMEOUT) {
@@ -388,6 +397,7 @@ int update_win_apply_ops(const char *dir_utf8, const char *work_utf8, const Upda
     write_marker(ok_marker, "ok\n");
     free_changes(done);
     remove_tree_best_effort(payload, 0);
+    remove_tree_best_effort(backup, 0);
     free(payload);
     free(backup);
     free(launcher_in);

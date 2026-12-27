@@ -33,6 +33,8 @@ size_t nes_state_size(void);
 void nes_state_capture(const Nes *nes, uint8_t *blob);
 /* Replaces the machine state of `nes` with blob, keeping nes's host fields (hooks, buffers, picture). */
 void nes_state_restore(Nes *nes, const uint8_t *blob);
+/* Validates internal array indices, bounds, and finite floats of a state blob (NES_STATE_OK or NES_STATE_FORMAT). */
+int nes_state_validate_blob(const uint8_t *blob);
 /* Pointer to the 2 KB CPU RAM inside a captured state blob. */
 const uint8_t *nes_state_ram(const uint8_t *blob);
 

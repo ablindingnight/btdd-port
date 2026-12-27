@@ -16934,7 +16934,7 @@ void b0_shake_entity_x_by_1_on_game_timer(M6 *m) {
 /* update_stage3_shaft_entity_z_and_move_dir (bank 0 $DC84-$DD24) */
 void b0_update_stage3_shaft_entity_z_and_move_dir(M6 *m)
 {
-    uint8_t a, x = m->x, y, c = m->c, z = 0, n = 0, tmp;
+    uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, tmp;
     unsigned sum;
     RAM(ent_move_dir + x) = 0x80;
     a = RAM(ent_sprite_frame + x);
