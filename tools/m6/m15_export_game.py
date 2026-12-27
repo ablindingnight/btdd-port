@@ -252,7 +252,7 @@ void m15_attach(Nes *nes);
 void m15_detach(Nes *nes);
 int m15_is_attached(const Nes *nes);
 
-/* Modes: 0 = pure/RAM-only C routines (safe exact timing), 1 = all non-polling C routines (default live play). */
+/* Modes: 0 = reviewed pure paths only, 1 = all reviewed paths (default). Counts below describe linkage. */
 void m15_set_mode(int mode);
 /* Optional 64 KB watch map of addresses owned by active M7 logic mods (M15 defers C->C calls on non-zero entries). */
 void m15_set_mod_watch(const uint8_t *pc_map);
@@ -690,6 +690,15 @@ extern const int m15_extra_hook_count;
                         return 'RAM(%s' % rnm
                     return m_rh.group(0)
                 clean = re.sub(r'\bRAM\(0x([0-9a-fA-F]{1,4})u?\b', _repl_ram_hex, clean)
+                # The final ADC's V survives DEX and RTS. Keep the live-out in the lift,
+                # where both operands are still available. Fail closed on lift changes.
+                if (bank, r['start']) == (0, 0x8609) and 'm->v' not in clean:
+                    anchor = 'tmp = RAM(game_timer);\n        sum = (unsigned)a + tmp + c;'
+                    pos = clean.rfind(anchor)
+                    if pos < 0 or 'RAM((uint8_t)(rng_state + x)) = a;' not in clean[pos:]:
+                        raise ValueError('Review b0:$8609 overflow flag before exporting M15')
+                    pos += len(anchor)
+                    clean = clean[:pos] + '\n        m->v = (uint8_t)((~(a ^ tmp) & (a ^ sum) & 0x80u) != 0);' + clean[pos:]
                 # Check for any local variable colliding with a RAM macro name
                 colliding = sorted(decls & ram_syms)
                 rout_bodies.append((r, sym, rname, clean, colliding))

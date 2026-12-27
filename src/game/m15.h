@@ -13,7 +13,7 @@ void m15_attach(Nes *nes);
 void m15_detach(Nes *nes);
 int m15_is_attached(const Nes *nes);
 
-/* Modes: 0 = pure/RAM-only C routines (safe exact timing), 1 = all non-polling C routines (default live play). */
+/* Modes: 0 = reviewed pure paths only, 1 = all reviewed paths (default). Counts below describe linkage. */
 void m15_set_mode(int mode);
 /* Optional 64 KB watch map of addresses owned by active M7 logic mods (M15 defers C->C calls on non-zero entries). */
 void m15_set_mod_watch(const uint8_t *pc_map);

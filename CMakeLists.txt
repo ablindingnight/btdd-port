@@ -84,6 +84,7 @@ btdd_warnings(btdd_core)
 # M15: standalone native C game engine (8 PRG banks, zero ROM data; graphics/music/tables read from ROM at runtime)
 add_library(btdd_game STATIC
     src/game/m15_runtime.c
+    src/game/m15_exact.c
     src/game/m15_dispatch.c
     src/game/bank0.c
     src/game/bank1.c
@@ -100,6 +101,12 @@ btdd_warnings(btdd_game)
 add_executable(m15_test tests/m15/m15_test.c)
 target_link_libraries(m15_test PRIVATE btdd_game)
 btdd_warnings(m15_test)
+add_executable(m15_lockstep tests/m15/lockstep.c)
+target_link_libraries(m15_lockstep PRIVATE btdd_game)
+btdd_warnings(m15_lockstep)
+add_executable(m15_contracts tests/m15/contracts.c)
+target_link_libraries(m15_contracts PRIVATE btdd_game)
+btdd_warnings(m15_contracts)
 
 # Launcher Check & Upgrade unit test (no SDL, no ROM: SHA-256, host allowlist, JSON release parser, Zip-Slip guard)
 add_executable(update_test tests/update/update_test.c src/launcher/update.c src/launcher/unzip.c src/platform/http_get.c)

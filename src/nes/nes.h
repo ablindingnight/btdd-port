@@ -55,6 +55,8 @@ void nes_run_frame(Nes *nes);         /* one frame, from the end of line 239 to 
 /* Attaches the APU (after nes_power): ticks it every instruction, routes $4000-$4017 to it, connects its
  * IRQ lines and DMC fetches. Audio goes to nes->apu (apu_set_buffer / apu_render / apu_take). */
 void nes_enable_apu(Nes *nes, int sample_rate);
+/* May a RAM-only CPU leaf tick once at its final RTS without skipping an APU event? */
+int nes_can_batch_ticks(const Nes *nes, unsigned cycles);
 uint8_t nes_peek(Nes *nes, uint16_t addr); /* side-effect-free read for tools */
 
 #endif

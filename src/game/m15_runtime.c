@@ -6,13 +6,14 @@
  * and M8/M13 save-state/rewind/netplay compatible. */
 #include "m15.h"
 #include "m15_api.h"
+#include "m15_exact.h"
 #include "rom/rom.h"
 #include "runtime/cpu.h"
 #include <stddef.h>
 #include <string.h>
 
 static int g_tables_ready = 0;
-static int g_m15_mode = 1; /* 0 = pure C only, 1 = all non-polling C routines (default live play) */
+static int g_m15_mode = 1; /* 0 = reviewed pure paths, 1 = all reviewed paths */
 static M15Fn g_dispatch[8][0x8000];
 static int16_t g_entry_id[8][0x8000];
 static uint8_t g_hook_map_pure[65536];
@@ -83,6 +84,8 @@ static void init_tables(void)
             g_entry_id[b_i][ri->start - 0x8000u] = (int16_t)i;
             if ((ri->flags & M15_FLAG_HAS_C) && ri->fn) {
                 g_dispatch[b_i][ri->start - 0x8000u] = ri->fn;
+                if (!m15_has_contract(ri))
+                    continue;
                 if (ri->flags & M15_FLAG_PURE)
                     g_hook_map_pure[ri->start] = 1;
                 if (ri->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE))
@@ -97,7 +100,7 @@ static void init_tables(void)
             g_entry_id[b_i][ri->start - 0x8000u] < 0) {
             g_entry_id[b_i][ri->start - 0x8000u] = (int16_t)(m15_rout_count + i);
             g_dispatch[b_i][ri->start - 0x8000u] = ri->fn;
-            if (ri->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE))
+            if (m15_has_contract(ri) && (ri->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE)))
                 g_hook_map_all[ri->start] = 1;
         }
     }
@@ -286,13 +289,10 @@ static int on_m15_hook(void *ctx, Cpu *cpu)
     int bank, eid;
     const M15RoutInfo *ri;
     M6 m;
-    uint64_t cyc_before;
+    M15Path path;
     uint8_t lo, hi;
 
-    if (pc < 0x8000u)
-        return 0;
-    /* Defer to M7 mod hooks (e.g. starting lives, cheats) on watched addresses */
-    if (cpu->exec_hook && cpu->exec_watch[pc])
+    if (pc < 0x8000u || cpu->insn_hook || nes->watch_hook || cpu->jammed || cpu->irq)
         return 0;
     bank = nes->prg_bank & 7;
     eid = g_entry_id[bank][pc - 0x8000u];
@@ -308,68 +308,39 @@ static int on_m15_hook(void *ctx, Cpu *cpu)
     if (g_m15_mode != 0 && !(ri->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE)))
         return 0;
 
-    /* Guard b0:$8688 update_all_entities: defer to 6502 whenever any active slot holds a stage-transition
-     * boss type ($33/$3C/$3D/$4A/$4F/$5A) or a player is dead/dying/0-lives (Game Over / stage clear needs PPU). */
-    if (bank == 0 && pc == 0x8688u) {
-        if ((nes->ram[0x03C2u] != 0 && (nes->ram[0x0011u] == 0 || (nes->ram[0x0011u] & 0x80u) || (nes->ram[0x0575u] & 0x80u))) ||
-            (nes->ram[0x03C3u] != 0 && (nes->ram[0x0012u] == 0 || (nes->ram[0x0012u] & 0x80u) || (nes->ram[0x0576u] & 0x80u))))
-            return 0;
-        for (int s = 2; s < 15; s++) {
-            uint8_t t = nes->ram[0x03C2u + s];
-            if ((t == 0x33u && nes->ram[0x0584u + s] >= 0xF0u) ||
-                t == 0x3Cu || t == 0x3Du || t == 0x4Au || t == 0x4Fu || t == 0x5Au)
-                return 0;
-        }
-    }
-
-    int est = ri->est_cycles ? (int)ri->est_cycles : 12;
-    int in_gp_window = (nes->ppu.model == PPU_MODEL_OLD && nes->ram[0x14] == 0x80 &&
-                        (nes->ppu.status & 0x40) && nes->ppu.scanline >= 32 && nes->ppu.scanline < 195);
-    /* Stage 2 ($10 == 5) puts its Sprite-0 scroll split near scanline 155 ($855F), AFTER nametable
-     * prep ($9F08), CHR sprite staging ($FD6C), and OAM rendering ($80D9) on scanlines 44..125. */
-    int in_s2_pre_split = (nes->ppu.model == PPU_MODEL_OLD && nes->ram[0x10] == 5 &&
-                           nes->ram[0x14] == 0x80 && !(nes->ppu.status & 0x40) &&
-                           nes->ppu.scanline >= 32 && nes->ppu.scanline < 120);
-    if ((ri->flags & M15_FLAG_LIVE_SAFE) && (int32_t)(est * CPU_CYCLE_UNITS) <= cpu->budget) {
-        /* Straight-line routine fits inside the current scanline budget: safe anywhere (title, HUD, New PPU). */
-    } else if ((ri->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE)) && in_gp_window) {
-        /* Safe post-Sprite-0 active gameplay window (scanlines 32..194, well before VBlank). */
-        int32_t max_units = (int32_t)(215 - nes->ppu.scanline) * (341 * 16);
-        if ((int32_t)(est * CPU_CYCLE_UNITS) > max_units)
-            return 0;
-    } else if ((ri->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE)) && in_s2_pre_split) {
-        /* Safe Stage 2 pre-Sprite-0 window (must finish well before scanline ~155 scroll split). */
-        int32_t max_units = (int32_t)(138 - nes->ppu.scanline) * (341 * 16);
-        if ((int32_t)(est * CPU_CYCLE_UNITS) > max_units)
-            return 0;
-    } else {
+    /* Whole-path replacement is valid only for a reviewed input domain. All
+     * other paths run normally and can still call reviewed native children. */
+    if (!m15_plan(nes, ri, &path))
         return 0;
+    if (cpu->exec_hook || g_mod_watch_map) {
+        for (unsigned addr = pc; addr <= ri->end; ++addr)
+            if (is_mod_watched(cpu, (uint16_t)addr))
+                return 0;
     }
 
     sync_from_cpu(&m, cpu);
     m.ram = nes->ram;
     m.ctx = nes;
-    cyc_before = cpu->cycles;
     g_m15_aborted = 0;
-    g_stat_c_calls++;
     ri->fn(&m);
+    m15_live_out(&m, &path);
     sync_to_cpu(&m, cpu);
 
-    /* If a nested interpreter fallback unwound the stack, jammed, or hit its instruction limit,
-     * propagate that abnormal state directly instead of popping over the caller's stack frame. */
     if (g_m15_aborted) {
         g_m15_aborted = 0;
         return 1;
     }
 
-    /* Simulate RTS: pop return address from 6502 stack and advance PC by 1 */
-    lo = nes->ram[0x100u + (++cpu->s)];
-    hi = nes->ram[0x100u + (++cpu->s)];
+    /* RTS ends each admitted path. Its two reads leave the high byte on the bus. */
+    cpu_add_cycles(cpu, path.cycles);
+    if (cpu->tick_hook)
+        cpu->tick_hook(nes, cpu);
+    lo = cpu_bus_read(cpu, (uint16_t)(0x100u | ++cpu->s));
+    hi = cpu_bus_read(cpu, (uint16_t)(0x100u | ++cpu->s));
     cpu->pc = (uint16_t)((((uint16_t)hi << 8) | lo) + 1u);
-
-    /* If routine did not already charge explicit delay cycles, charge its static baseline estimate */
-    if (cpu->cycles == cyc_before)
-        cpu_add_cycles(cpu, est);
+    cpu->last_op = 0x60;
+    cpu->instructions += path.instructions;
+    g_stat_c_calls++;
     return 1;
 }
 

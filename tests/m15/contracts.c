@@ -1,0 +1,120 @@
+/* Local test with a user-supplied ROM. Exercise branch exits, indexed page
+ * crossings, stack wrap and flag live-outs, including paths rare in movies. */
+#include "game/m15.h"
+#include "game/m15_exact.h"
+#include "nes/state.h"
+#include <stdio.h>
+#include <string.h>
+
+static Nes n, ref;
+static Rom rom;
+static uint8_t watch[65536];
+static uint32_t seed = 1;
+
+static uint8_t next_byte(void)
+{
+    seed = seed * 1664525u + 1013904223u;
+    return (uint8_t)(seed >> 24);
+}
+
+static int run(const M15RoutInfo *ri, unsigned i)
+{
+    Cpu *c = &n.cpu;
+    unsigned steps = 0;
+    uint8_t sp;
+    for (unsigned j = 0; j < sizeof n.ram; ++j)
+        n.ram[j] = next_byte();
+    n.prg_bank = ri->bank;
+    c->pc = ri->start;
+    c->cycles = c->instructions = 0;
+    c->budget = 200 * CPU_CYCLE_UNITS;
+    c->irq = 0;
+    c->p = next_byte();
+    c->a = next_byte();
+    c->x = (uint8_t)i;
+    c->y = next_byte();
+    sp = c->s = (uint8_t)(i >> 2);
+    if (i & 1) n.ram[0x18] = n.ram[0x6C5] = 255;
+    if (i & 2) n.ram[0x19] = 255;
+    if (i & 4) n.ram[0x1A] = 255;
+    if (i & 8) n.ram[0x10] = 4;
+    if (i & 16) n.ram[0xBF] = n.ram[0x6A4] = 0;
+    if (i & 32) n.ram[0x6A5] = (uint8_t)((i >> 6) & 1);
+    if (ri->start == 0xEE2D)
+        n.ram[0x566 + c->x] = (uint8_t)(i >> 2);
+
+    ref = n;
+    ref.cpu.ctx = &ref;
+    ref.ppu.cpu = &ref.cpu;
+    if (!c->pc_hook_map[c->pc] || !c->pc_hook(&n, c)) {
+        if (ri->start == 0xEE2D && n.ram[0x566 + c->x] == 255)
+            return 0;
+        fprintf(stderr, "unexpected fallback b%u:%04X case %u\n", ri->bank, ri->start, i);
+        return -1;
+    }
+    do {
+        cpu_step(&ref.cpu);
+        ++steps;
+    } while (steps < 200 && (ref.cpu.last_op != 0x60 || ref.cpu.s != (uint8_t)(sp + 2)));
+    if (memcmp(&ref.cpu, c, offsetof(Cpu, ctx)) || memcmp(ref.ram, n.ram, sizeof n.ram)) {
+        fprintf(stderr, "b%u:%04X case %u cycles %llu/%llu insns %llu/%u P %02X/%02X\n",
+                ri->bank, ri->start, i, (unsigned long long)c->cycles, (unsigned long long)ref.cpu.cycles,
+                (unsigned long long)c->instructions, steps, c->p, ref.cpu.p);
+        return -1;
+    }
+    return 1;
+}
+
+static int guards(void)
+{
+    Cpu *c = &n.cpu;
+    c->pc = 0x83EB;
+    n.prg_bank = 0;
+    c->budget = 1;
+    if (c->pc_hook(&n, c)) return 1;
+    c->budget = 200 * CPU_CYCLE_UNITS;
+    c->irq = CPU_INT_NMI;
+    if (c->pc_hook(&n, c)) return 1;
+    c->irq = 0;
+    watch[0x83F9] = 1;
+    m15_set_mod_watch(watch);
+    if (c->pc_hook(&n, c)) return 1;
+    m15_set_mod_watch(NULL);
+    nes_enable_apu(&n, 48000);
+    n.apu.step_timer = 1;
+    if (c->pc_hook(&n, c)) return 1;
+    n.apu.step_timer = 100000;
+    n.apu.dmc_remaining = 1;
+    if (c->pc_hook(&n, c)) return 1;
+    n.apu.dmc_remaining = 0;
+    return !c->pc_hook(&n, c);
+}
+
+int main(int argc, char **argv)
+{
+    char hash[41];
+    int entries = 0, failures = 0, calls = 0;
+    if (argc != 2 || rom_load(argv[1], &rom, hash) != ROM_OK) {
+        fprintf(stderr, "usage: m15_contracts ROM\n");
+        return 2;
+    }
+    nes_init(&n, &rom);
+    nes_power(&n, PPU_MODEL_OLD);
+    m15_attach(&n);
+    for (int k = 0; k < m15_rout_count; ++k) {
+        if (!m15_has_contract(&m15_routs[k]))
+            continue;
+        ++entries;
+        for (unsigned i = 0; i < 1024; ++i) {
+            int result = run(&m15_routs[k], i);
+            if (result < 0) {
+                ++failures;
+                break;
+            }
+            calls += result;
+        }
+    }
+    failures += guards();
+    printf("%d entries, %d native comparisons, %d failures\n", entries, calls, failures);
+    return failures || !entries || !calls;
+}

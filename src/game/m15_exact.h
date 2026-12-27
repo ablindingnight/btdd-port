@@ -1,0 +1,17 @@
+/* Internal contract for atomic RAM-only leaves. No changes to the save-state layout. */
+#ifndef BTDD_M15_EXACT_H
+#define BTDD_M15_EXACT_H
+#include "m15_api.h"
+#include "nes/nes.h"
+
+typedef struct M15Path {
+    unsigned cycles, instructions; /* including RTS */
+    enum { NZ_LIFT, NZ_A, NZ_VALUE } nz_source;
+    uint8_t nz_value;
+    int carry, overflow; /* -1 = use the lift's flag */
+} M15Path;
+
+int m15_has_contract(const M15RoutInfo *ri);
+int m15_plan(const Nes *n, const M15RoutInfo *ri, M15Path *path);
+void m15_live_out(M6 *m, const M15Path *path);
+#endif

@@ -75,7 +75,7 @@ static int net_on;
 static int (*chained_mods_hook)(void *, Cpu *);
 static const uint8_t *chained_mods_map;
 #ifdef BTDD_HAVE_M15
-static int use_m15 = 0; /* Reference interpreter is fidelity default; pass --m15 for experimental native C */
+static int use_m15 = 1; /* Cycle-exact reviewed M15 native C dispatch (pass --no-m15 for pure interpreter) */
 static int (*chained_m15_hook)(void *, Cpu *);
 static const uint8_t *chained_m15_map;
 static uint8_t chained_pc_map[65536];
@@ -1053,7 +1053,7 @@ static void net_summary(const Config *cfg, const char *sha1_hex, char *out, size
         char cpu_tag[24];
 #ifdef BTDD_HAVE_M15
         if (use_m15)
-            snprintf(cpu_tag, sizeof cpu_tag, "m15-%d", m15_routine_count());
+            snprintf(cpu_tag, sizeof cpu_tag, "m15-exact1-%d", m15_routine_count());
         else
 #endif
             snprintf(cpu_tag, sizeof cpu_tag, "interp");
@@ -2532,9 +2532,9 @@ int main(int argc, char **argv)
     power_on(cfg.ppu_new ? PPU_MODEL_NEW : PPU_MODEL_OLD);
 #ifdef BTDD_HAVE_M15
     if (use_m15)
-        SDL_Log("M15 native C engine active (--m15; %d/%d routines across 8 banks)", m15_routine_count(), m15_total_routines());
+        SDL_Log("M15 exact dispatch active (%d/%d routines linked, reviewed paths only)", m15_routine_count(), m15_total_routines());
     else
-        SDL_Log("engine: reference interpreter (cycle-exact; pass --m15 for experimental native C)");
+        SDL_Log("M15 native C engine disabled (--no-m15); using reference interpreter");
 #endif
     rewind_record(0);
     net_audio = audio;

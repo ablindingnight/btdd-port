@@ -2270,6 +2270,7 @@ void b0_stir_random_seed(M6 *m)
         a = (uint8_t)sum;
         tmp = RAM(game_timer);
         sum = (unsigned)a + tmp + c;
+        m->v = (uint8_t)((~(a ^ tmp) & (a ^ sum) & 0x80u) != 0);
         c = (sum > 0xFF);
         a = (uint8_t)sum;
         RAM((uint8_t)(rng_state + x)) = a;

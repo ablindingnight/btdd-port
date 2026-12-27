@@ -103,7 +103,7 @@ int main(int argc, char **argv)
 
         m15_get_stats(&c_calls, &far_calls);
         printf("M15 live run (%ld frames, mode=%d): %llu native C calls, %llu native far_calls, "
-               "%llu interpreter insns, %d active-OAM frames, %llu traps, m15_level=$%02X ref_level=$%02X, "
+               "%llu CPU insns, %d active-OAM frames, %llu traps, m15_level=$%02X ref_level=$%02X, "
                "oracle_ram_diffs=%ld (first_frame=%ld)\n",
                nframes, mode, (unsigned long long)c_calls, (unsigned long long)far_calls,
                (unsigned long long)nes.cpu.instructions, nonzero_oam_frames,

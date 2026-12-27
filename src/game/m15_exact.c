@@ -1,0 +1,179 @@
+/* A lifted routine can preserve game logic but omit flags, branches and bus
+ * timing. Admit only reviewed paths with no nested calls, I/O, stack scratch,
+ * polling or changes to I/D. The lift still computes all game RAM and A/X/Y.
+ * Never use est_cycles as elapsed time or as an admission bound. */
+#include "m15_exact.h"
+#include "m15_ram.h"
+
+#define ENTRY(b, addr) (((unsigned)(b) << 16) | (addr))
+
+int m15_has_contract(const M15RoutInfo *ri)
+{
+    /* Check the extent as well as the bank, including after re-export. */
+    static const struct { unsigned key, end; } reviewed[] = {
+        {ENTRY(0, 0x83EB), 0x83F9}, {ENTRY(0, 0x84A6), 0x84BF},
+        {ENTRY(0, 0x8550), 0x855E}, {ENTRY(0, 0x8609), 0x8623},
+        {ENTRY(0, 0x8624), 0x8637}, {ENTRY(0, 0xA702), 0xA705},
+        {ENTRY(0, 0xEE2D), 0xEE42}, {ENTRY(3, 0x8C4A), 0x8C5D},
+        {ENTRY(3, 0x910F), 0x911F}, {ENTRY(6, 0x9A09), 0x9A20},
+        {ENTRY(6, 0x9A21), 0x9A53}, {ENTRY(6, 0xA0A3), 0xA0B6},
+        {ENTRY(6, 0xE59A), 0xE5A0}
+    };
+    for (unsigned i = 0; i < sizeof reviewed / sizeof reviewed[0]; ++i)
+        if (reviewed[i].key == ENTRY(ri->bank, ri->start))
+            return reviewed[i].end == ri->end;
+    return 0;
+}
+
+static void cost(M15Path *p, unsigned cycles, unsigned instructions)
+{
+    p->cycles = cycles;
+    p->instructions = instructions;
+}
+
+static void timing(const Nes *n, const M15RoutInfo *ri, M15Path *p)
+{
+    const uint8_t *r = n->ram;
+    unsigned x = n->cpu.x;
+    p->carry = p->overflow = -1;
+    p->nz_source = NZ_A;
+    p->nz_value = 0;
+    cost(p, 0, 0);
+    switch (ENTRY(ri->bank, ri->start)) {
+    case ENTRY(0, 0x83EB): { /* each low-byte wrap replaces a taken BNE with fall-through */
+        unsigned i = 0;
+        while (i < 3 && r[irq_frame_counter + i] == 255)
+            ++i;
+        p->nz_source = NZ_VALUE;
+        p->nz_value = i == 3 ? 255 : (uint8_t)(r[irq_frame_counter + i] + 1);
+        if (i == 3)
+            cost(p, 32, 8); /* DEC high byte on overflow */
+        else
+            cost(p, 14 + 7 * i, 3 + 2 * i);
+        break;
+    }
+    case ENTRY(0, 0x84A6):
+        if (r[game_timer] & 3)
+            cost(p, 14, 4);
+        else if (!r[unknown_00bf]) {
+            p->carry = 1; /* CMP #0 */
+            cost(p, 21, 7);
+        } else {
+            p->carry = r[unknown_00bf] >= 0x10;
+            p->overflow = r[unknown_00bf] >= 0x80 && r[unknown_00bf] < 0x90;
+            cost(p, 37, 14);
+        }
+        break;
+    case ENTRY(0, 0x8550):
+        if (r[level_load_step] == 4)
+            cost(p, 25, 8);
+        else {
+            p->nz_source = NZ_VALUE;
+            p->nz_value = (uint8_t)(r[level_load_step] - 4);
+            cost(p, 14, 4);
+        }
+        break;
+    case ENTRY(0, 0x8609):
+        p->nz_source = NZ_VALUE;
+        p->nz_value = 255; /* final DEX */
+        cost(p, 163, 46);
+        break;
+    case ENTRY(0, 0x8624):
+    case ENTRY(3, 0x8C4A):
+    case ENTRY(6, 0xA0A3): {
+        /* The final EOR preserves SBC overflow. Use the pre-rotation byte
+         * before the lift overwrites it. */
+        unsigned v = r[player1_vel_y], sub = r[unknown_002f];
+        unsigned carry = ((r[rng_state] ^ sub) + v + (n->cpu.p & CPU_C)) >> 8;
+        unsigned lhs = (v << 1) | carry;
+        unsigned diff = lhs - sub - (1u - (v >> 7));
+        p->overflow = ((lhs ^ sub) & (lhs ^ diff) & 128) != 0;
+        cost(p, 35, 11);
+        break;
+    }
+    case ENTRY(0, 0xA702):
+        p->nz_source = NZ_LIFT; /* store leaves flags untouched */
+        cost(p, 11, 2);
+        break;
+    case ENTRY(0, 0xEE2D): {
+        unsigned speed = r[ent_speed + x];
+        if (speed != 255) { /* otherwise jumps to a separate movement routine */
+            unsigned val = n->cpu.a;
+            unsigned carry = (speed + val) >> 8;
+            p->overflow = (~(speed ^ val) & (speed ^ (speed + val)) & 128) != 0;
+            cost(p, 29 - carry + (((ent_speed & 255) + x) >> 8), 9 - carry);
+        }
+        break;
+    }
+    case ENTRY(3, 0x910F): {
+        unsigned page = ((unknown_0371 & 255) + x) >> 8;
+        if (r[unknown_0371 + x] & 128)
+            cost(p, 28 + page + (((music_ch_vol & 255) + x) >> 8), 7);
+        else
+            cost(p, 18 + page, 4);
+        break;
+    }
+    case ENTRY(6, 0x9A09):
+        if (r[cutscene_active_flag])
+            cost(p, 13, 3);
+        else
+            cost(p, 36, 10);
+        break;
+    case ENTRY(6, 0x9A21): {
+        unsigned timer = r[unknown_06a5];
+        if (!timer)
+            cost(p, 22, 5);
+        else if (timer > 1) {
+            p->nz_source = NZ_VALUE;
+            p->nz_value = (uint8_t)(timer - 1); /* DEC, not A */
+            cost(p, 30, 7);
+        } else {
+            unsigned a = r[unknown_06a8], b = r[unknown_06a7];
+            p->carry = a + b > 255;
+            p->overflow = (~(a ^ b) & (a ^ (a + b)) & 128) != 0;
+            if ((a + b) & 0x30)
+                cost(p, 54, 15);
+            else
+                cost(p, 69, 20);
+        }
+        if (r[cutscene_timer_lo] == 255)
+            cost(p, p->cycles + 5, p->instructions + 1);
+        break;
+    }
+    case ENTRY(6, 0xE59A):
+        cost(p, 14, 4);
+        break;
+    }
+}
+
+int m15_plan(const Nes *n, const M15RoutInfo *ri, M15Path *path)
+{
+    int32_t budget = n->cpu.budget;
+    if (budget <= 0 || !m15_has_contract(ri))
+        return 0;
+    timing(n, ri, path);
+    if (!path->cycles)
+        return 0;
+    /* The dot scheduler often grants just one dot. During visible new-PPU
+     * lines it never reads CPU time or CPU RAM and cannot assert NMI. Count
+     * only complete future visible lines before the frame boundary. Overshoot
+     * is carried by cpu_run. The old PPU observes CPU time in begin_line,
+     * so there we require the entire leaf to fit the current slice. */
+    if (n->ppu.model == PPU_MODEL_NEW && n->ppu.sl >= 1 && n->ppu.sl < 240)
+        budget += (240 - n->ppu.sl) * 341 * 16;
+    return path->cycles * CPU_CYCLE_UNITS <= (unsigned)budget &&
+           nes_can_batch_ticks(n, path->cycles);
+}
+
+void m15_live_out(M6 *m, const M15Path *path)
+{
+    if (path->nz_source != NZ_LIFT) {
+        uint8_t value = path->nz_source == NZ_A ? m->a : path->nz_value;
+        m->z = value == 0;
+        m->n = value >> 7;
+    }
+    if (path->carry >= 0)
+        m->c = (uint8_t)path->carry;
+    if (path->overflow >= 0)
+        m->v = (uint8_t)path->overflow;
+}

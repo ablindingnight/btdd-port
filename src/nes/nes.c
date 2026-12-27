@@ -47,6 +47,21 @@ static void apu_tick_hook(void *ctx, Cpu *cpu)
     apu_tick(&((Nes *)ctx)->apu, cpu->cycles);
 }
 
+int nes_can_batch_ticks(const Nes *n, unsigned cycles)
+{
+    const Apu *a = &n->apu;
+    uint64_t elapsed;
+    if (!n->cpu.tick_hook)
+        return 1;
+    if (n->cpu.tick_hook != apu_tick_hook || !n->apu_on || a->dmc_remaining ||
+        a->dmc_playing || a->dmc_buffer_full || a->step_timer <= 0)
+        return 0;
+    /* The preceding instruction may have charged a branch or indexing penalty
+     * after its tick. Count that time too. No frame IRQ, DMA or DAC change. */
+    elapsed = n->cpu.cycles - a->last_tick + cycles;
+    return elapsed < ((uint64_t)a->step_timer + 47) / 48;
+}
+
 static uint8_t apu_host_read(void *ctx, uint16_t addr)
 {
     return cpu_bus_read(&((Nes *)ctx)->cpu, addr);
