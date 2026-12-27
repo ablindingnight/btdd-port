@@ -1859,7 +1859,7 @@ const M15RoutInfo m15_routs[] = {
     { 0, 0xFF9Cu, 0xFFA5u, 0x00u, 11, "nmi_select_bank0_and_dispatch", NULL },
     { 0, 0xFFA6u, 0xFFB2u, 0x00u, 25, "nmi_restore_bank_regs_and_rti", NULL },
     { 0, 0xFFCBu, 0xFFEAu, 0x00u, 56, "far_call_trampoline", NULL },
-    { 0, 0xFFEBu, 0xFFF1u, 0x03u, 14, "delay_xy_busy_wait", b0_delay_xy_busy_wait },
+    { 0, 0xFFEBu, 0xFFF1u, 0x33u, 14, "delay_xy_busy_wait", b0_delay_xy_busy_wait },
     { 0, 0xFFF2u, 0xFFF9u, 0x00u, 9, "reset", NULL },
     { 1, 0x8000u, 0x8002u, 0x00u, 6, "bank_entry_dispatch", NULL },
     { 1, 0x8003u, 0x8005u, 0x01u, 6, "dispatch_b1_slot03_load_chr_set", b1_dispatch_b1_slot03_load_chr_set },

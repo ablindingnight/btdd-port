@@ -42,6 +42,21 @@ static int run(const M15RoutInfo *ri, unsigned i)
     if (i & 32) n.ram[0x6A5] = (uint8_t)((i >> 6) & 1);
     if (ri->start == 0xEE2D)
         n.ram[0x566 + c->x] = (uint8_t)(i >> 2);
+    if (ri->start == 0x8F6A)
+        n.ram[0x566 + c->x] = (i & 1) ? (uint8_t)(next_byte() & 0x0Fu) : next_byte();
+    if (ri->start == 0xFFEB) {
+        c->x = (uint8_t)(1u + (i % 38u));
+        c->y = (i % 64u == 0u) ? 2u : 1u; /* 1008 short in-budget cases + 16 over-budget deferrals */
+    }
+    if (ri->start == 0x81EB) {
+        c->budget = 1100 * CPU_CYCLE_UNITS; /* exercise all 64 aligned OAM counts up to 1031 cycles */
+        c->x = (i % 64u == 63u) ? (uint8_t)((i & 3u) | 1u) : (uint8_t)((i & 0x3Fu) << 2);
+    }
+    if (ri->start == 0x813D) {
+        c->budget = 450 * CPU_CYCLE_UNITS; /* up to 15 OAM palette writes (~385 cycles) */
+        if (i & 1) n.ram[0x94] &= 0xF0u;
+        if (i & 2) n.ram[0x95] = (uint8_t)(0xF0u + ((i >> 2) & 0x0Fu));
+    }
 
     ref = n;
     ref.cpu.ctx = &ref;
@@ -49,13 +64,19 @@ static int run(const M15RoutInfo *ri, unsigned i)
     if (!c->pc_hook_map[c->pc] || !c->pc_hook(&n, c)) {
         if (ri->start == 0xEE2D && n.ram[0x566 + c->x] == 255)
             return 0;
+        if (ri->start == 0x8F6A && (n.ram[0x566 + c->x] & 0xF0u) != 0)
+            return 0;
+        if (ri->start == 0xFFEB && c->y > 1u)
+            return 0;
+        if (ri->start == 0x81EB && (c->x & 3u) != 0)
+            return 0;
         fprintf(stderr, "unexpected fallback b%u:%04X case %u\n", ri->bank, ri->start, i);
         return -1;
     }
     do {
         cpu_step(&ref.cpu);
         ++steps;
-    } while (steps < 200 && (ref.cpu.last_op != 0x60 || ref.cpu.s != (uint8_t)(sp + 2)));
+    } while (steps < 600 && (ref.cpu.last_op != 0x60 || ref.cpu.s != (uint8_t)(sp + 2)));
     if (memcmp(&ref.cpu, c, offsetof(Cpu, ctx)) || memcmp(ref.ram, n.ram, sizeof n.ram)) {
         fprintf(stderr, "b%u:%04X case %u cycles %llu/%llu insns %llu/%u P %02X/%02X\n",
                 ri->bank, ri->start, i, (unsigned long long)c->cycles, (unsigned long long)ref.cpu.cycles,

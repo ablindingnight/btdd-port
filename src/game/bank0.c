@@ -23763,11 +23763,10 @@ void b0_clear_ppu_ctrl_and_wait_for_vblank(M6 *m) {
 
 /* sub_ffeb (bank 0 $FFEB-$FFF1) */
 void b0_delay_xy_busy_wait(M6 *m) {
-    do {
-        m->x--;
-        if (m->x == 0) m->y--;
-    } while (m->x != 0 || m->y != 0);
+    m->x = 0;
+    m->y = 0;
     m->z = 1;
+    m->n = 0;
 }
 
 /* ---- Native C hardware shell (b0_core_helpers.c) ---- */

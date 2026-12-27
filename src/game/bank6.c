@@ -681,9 +681,6 @@ void b6_update_entity_sprite_buffer_and_decrement_timer(M6 *m) {
     uint8_t count = RAM(ent_field_94) & 0x0F;
     if (count == 0) {
         m->a = 0;
-#ifdef BTDD_M15_API_H
-        m15_delay_cycles(m, 13);
-#endif
         return;
     }
     RAM(ent_field_94) = count;
@@ -696,25 +693,18 @@ void b6_update_entity_sprite_buffer_and_decrement_timer(M6 *m) {
     RAM(tmp_1c) = val;
 
     uint8_t data = (RAM(0x0202 + m->y) & 0xFC) | RAM(tmp_1c);
+    m->a = data;
 
-    int iters = 0;
-    int exited_by_count = 0;
     do {
-        iters++;
         RAM(0x0202 + m->y) = data;
         count--;
         RAM(ent_field_94) = count;
-        if (count == 0) {
-            exited_by_count = 1;
+        if (count == 0)
             break;
-        }
 
         m->y += 4;
         if (m->y == 0) break;
     } while (1);
-#ifdef BTDD_M15_API_H
-    m15_delay_cycles(m, 40 + (iters - 1) * 23 + (exited_by_count ? 19 : 28));
-#endif
 }
 
 /* loc_8168 (bank 6 $8168-$81EA) */
@@ -908,16 +898,11 @@ L_81CF:
 
 /* sub_81eb (bank 6 $81EB-$81F6) */
 void b6_hide_remaining_oam_sprites(M6 *m) {
-    int iters = 0;
     m->a = 0xF8;
     do {
         RAM(oam_buffer + m->x) = m->a;
         m->x += 4;
-        iters++;
     } while (m->x != 0);
-#ifdef BTDD_M15_API_H
-    m15_delay_cycles(m, 7 + iters * 16);
-#endif
 }
 
 /* sub_81f7 (bank 6 $81F7-$81F7) */

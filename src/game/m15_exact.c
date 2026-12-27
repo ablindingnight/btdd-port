@@ -13,11 +13,13 @@ int m15_has_contract(const M15RoutInfo *ri)
     static const struct { unsigned key, end; } reviewed[] = {
         {ENTRY(0, 0x83EB), 0x83F9}, {ENTRY(0, 0x84A6), 0x84BF},
         {ENTRY(0, 0x8550), 0x855E}, {ENTRY(0, 0x8609), 0x8623},
-        {ENTRY(0, 0x8624), 0x8637}, {ENTRY(0, 0xA702), 0xA705},
-        {ENTRY(0, 0xEE2D), 0xEE42}, {ENTRY(3, 0x8C4A), 0x8C5D},
-        {ENTRY(3, 0x910F), 0x911F}, {ENTRY(6, 0x9A09), 0x9A20},
-        {ENTRY(6, 0x9A21), 0x9A53}, {ENTRY(6, 0xA0A3), 0xA0B6},
-        {ENTRY(6, 0xE59A), 0xE5A0}
+        {ENTRY(0, 0x8624), 0x8637}, {ENTRY(0, 0x8F6A), 0x9039},
+        {ENTRY(0, 0xA702), 0xA705}, {ENTRY(0, 0xEE2D), 0xEE42},
+        {ENTRY(0, 0xFFEB), 0xFFF1}, {ENTRY(3, 0x8C4A), 0x8C5D},
+        {ENTRY(3, 0x910F), 0x911F}, {ENTRY(6, 0x813D), 0x8167},
+        {ENTRY(6, 0x81EB), 0x81F6}, {ENTRY(6, 0x81F7), 0x81F7},
+        {ENTRY(6, 0x9A09), 0x9A20}, {ENTRY(6, 0x9A21), 0x9A53},
+        {ENTRY(6, 0xA0A3), 0xA0B6}, {ENTRY(6, 0xE59A), 0xE5A0}
     };
     for (unsigned i = 0; i < sizeof reviewed / sizeof reviewed[0]; ++i)
         if (reviewed[i].key == ENTRY(ri->bank, ri->start))
@@ -91,6 +93,14 @@ static void timing(const Nes *n, const M15RoutInfo *ri, M15Path *p)
         cost(p, 35, 11);
         break;
     }
+    case ENTRY(0, 0x8F6A):
+        if ((r[ent_speed + x] & 0xF0u) == 0) {
+            /* Zero-speed early exit: lda ent_speed,x (4+pg) + and #$F0 (2) + beq $8F67 (3) + rts (6) */
+            p->nz_source = NZ_VALUE;
+            p->nz_value = 0;
+            cost(p, 15 + (((ent_speed & 255) + x) >> 8), 4);
+        }
+        break;
     case ENTRY(0, 0xA702):
         p->nz_source = NZ_LIFT; /* store leaves flags untouched */
         cost(p, 11, 2);
@@ -105,6 +115,16 @@ static void timing(const Nes *n, const M15RoutInfo *ri, M15Path *p)
         }
         break;
     }
+    case ENTRY(0, 0xFFEB): {
+        /* Exact closed-form for dex; bne @; dey; bne @; rts (same page $FF). */
+        unsigned x0 = x ? x : 256u;
+        unsigned y0 = n->cpu.y ? (unsigned)n->cpu.y : 256u;
+        unsigned nx = x0 + (y0 - 1u) * 256u;
+        p->nz_source = NZ_VALUE;
+        p->nz_value = 0;
+        cost(p, 5u * nx + 4u * y0 + 5u, 2u * nx + 2u * y0 + 1u);
+        break;
+    }
     case ENTRY(3, 0x910F): {
         unsigned page = ((unknown_0371 & 255) + x) >> 8;
         if (r[unknown_0371 + x] & 128)
@@ -113,6 +133,55 @@ static void timing(const Nes *n, const M15RoutInfo *ri, M15Path *p)
             cost(p, 18 + page, 4);
         break;
     }
+    case ENTRY(6, 0x813D): {
+        unsigned cnt = r[ent_field_94] & 0x0Fu;
+        p->nz_source = NZ_VALUE;
+        p->nz_value = 0; /* every exit ends on beq taken or bne not taken -> Z=1, N=0 */
+        if (!cnt) {
+            cost(p, 14, 4);
+        } else {
+            unsigned y1 = (r[tmp_1c] + 1u) & 0xFFu;
+            unsigned pg1 = ((player_char_id & 255u) + y1) >> 8;
+            unsigned y2 = r[player_char_id + y1];
+            unsigned pg2 = (0x38u + y2) >> 8;
+            unsigned y3 = r[tmp_95];
+            unsigned pg3 = (0x02u + y3) >> 8;
+            unsigned cyc = 40u + pg1 + pg2 + pg3;
+            unsigned ins = 14u;
+            unsigned y = y3;
+            for (;;) {
+                if (cnt == 1u) {
+                    cyc += 19u;
+                    ins += 4u;
+                    break;
+                }
+                cnt--;
+                y = (y + 4u) & 0xFFu;
+                if (y == 0u) {
+                    cyc += 28u;
+                    ins += 9u;
+                    break;
+                }
+                cyc += 23u;
+                ins += 8u;
+            }
+            cost(p, cyc, ins);
+        }
+        break;
+    }
+    case ENTRY(6, 0x81EB): {
+        if ((x & 3u) == 0u) {
+            unsigned iters = x ? ((256u - x) >> 2) : 64u;
+            p->nz_source = NZ_VALUE;
+            p->nz_value = 0; /* exits on 4x inx wrapping X to 0 */
+            cost(p, 7u + iters * 16u, 2u + iters * 6u);
+        }
+        break;
+    }
+    case ENTRY(6, 0x81F7):
+        p->nz_source = NZ_LIFT; /* bare rts */
+        cost(p, 6, 1);
+        break;
     case ENTRY(6, 0x9A09):
         if (r[cutscene_active_flag])
             cost(p, 13, 3);
