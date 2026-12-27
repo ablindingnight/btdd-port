@@ -268,20 +268,21 @@ static int u_recv(void *ctx, uint8_t *buf, int cap)
             got_stun(u, buf, n); /* our public endpoint, not a game packet */
             continue;
         }
-        if (n < 4 || buf[0] != 'B' || buf[1] != 'N' || buf[2] != NET_PROTOCOL || buf[3] < 1 || buf[3] > 10)
+        if (n < 4 || buf[0] != 'B' || buf[1] != 'N' || buf[2] != NET_PROTOCOL || buf[3] < NET_PK_HELLO ||
+            buf[3] > NET_PK_LOAD_CHUNK)
             continue;
         if (u->peer_known) {
             if (!same_addr(&from, &u->peer))
                 continue; /* not our peer */
             return n;
         }
-        /* not locked yet: host locks only on PK_HELLO (1); guest locks on peer IP with HELLO/REJECT/PUNCH */
+        /* Not locked yet: host locks only on NET_PK_HELLO; guest admits ACCEPT/REJECT/PUNCH from a candidate IP. */
         if (u->host) {
-            if (buf[3] != 1)
+            if (buf[3] != NET_PK_HELLO)
                 continue;
             ok = 1;
         } else {
-            if (buf[3] != 1 && buf[3] != 2 && buf[3] != 8)
+            if (buf[3] != NET_PK_ACCEPT && buf[3] != NET_PK_REJECT && buf[3] != NET_PK_PUNCH)
                 continue;
             ok = 0;
             for (i = 0; i < u->ncand && !ok; i++)
@@ -357,7 +358,7 @@ int udp_add_candidate(Udp *u, uint32_t ip, uint16_t port)
 
 void udp_punch(Udp *u)
 {
-    static const uint8_t punch[4] = {'B', 'N', NET_PROTOCOL, 9}; /* type 9: ignored by the session */
+    static const uint8_t punch[4] = {'B', 'N', NET_PROTOCOL, NET_PK_PUNCH}; /* ignored by the session */
     uint32_t t;
     int i;
     if (u->peer_known || !u->ncand)

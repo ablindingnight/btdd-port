@@ -17,10 +17,12 @@ def run(player, rom, root):
                SDL_AUDIO_DRIVER="dummy", SDL_AUDIODRIVER="dummy", SDL_RENDER_DRIVER="software")
     sessions = []
 
-    def start(name, *args, raw=False):
+    def start(name, *args, raw=False, ppu=None):
         d = root / name
         d.mkdir()
+        ppu_line = f"ppu = {ppu}\n" if ppu else ""
         (d / "btdd.cfg").write_text("net_stun = \nscale = 1\nfilter = nearest\n"
+                                    f"{ppu_line}"
                                     f"pad_hold_start_ms = {0 if raw else 1500}\n", encoding="ascii")
         with (d / "log").open("wb") as log:
             proc = subprocess.Popen([player, "--no-audio", "--no-log", "--config-dir", str(d),
@@ -75,7 +77,23 @@ def run(player, rom, root):
         dh = start("direct host", "--host-loopback", "19843")
         ch = start("code host", "--host-loopback", "19841")
         finish([direct, coded, dh, ch])
-        print("PASS direct and code help at 20 s, both late hosts connected")
+        print("PASS direct and code help at 20 s, both late hosts connected", flush=True)
+
+        # Codex Round-6 P2 / Carbon P1: both direct and join-code guests must receive prompt PPU mismatch refusal.
+        mh_dir = start("mismatch direct host", "--host-loopback", "19844", ppu="old")
+        mh_cod = start("mismatch code host", "--host-loopback", "19845", ppu="old")
+        mc = code(mh_cod)
+        mg_dir = start("mismatch direct guest", "--join", "127.0.0.1:19844", ppu="new")
+        mg_cod = start("mismatch code guest", "--net-loopback", "--join-code", mc, ppu="new")
+        want_msg = "Cannot play together: different PPU setting"
+        wait_for(lambda: log_has(mg_dir, want_msg), 12, "direct guest missed PPU mismatch refusal")
+        wait_for(lambda: log_has(mg_cod, want_msg), 12, "code guest missed PPU mismatch refusal")
+        check(not log_has(mg_cod, "Send your code below"), "code guest showed timeout advice after PPU refusal")
+        for proc, _ in (mh_dir, mh_cod, mg_dir, mg_cod):
+            if proc.poll() is None:
+                proc.terminate()
+                proc.wait(timeout=10)
+        print("PASS direct and join-code PPU mismatch refusal", flush=True)
     finally:
         for proc in sessions:
             if proc.poll() is None:

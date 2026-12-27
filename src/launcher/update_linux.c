@@ -15,10 +15,19 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+enum {
+    LN_NONE = 0,
+    LN_DIR_CREATED,
+    LN_EXCHANGED,
+    LN_BACKED_UP,
+    LN_BACKUP_INSTALLED,
+    LN_NEW_INSTALLED
+};
+
 typedef struct Change {
     struct Change *next;
     char *incoming, *installed, *backup;
-    int directory, exists, used_backup;
+    int directory, exists, step;
 } Change;
 
 /* nftw has no context argument. This shutdown-only transaction is single-threaded. */
@@ -69,42 +78,72 @@ static void free_changes(Change *c)
     }
 }
 
-static int change_one(Change *c, int undo)
+static int apply_one(Change *c)
 {
     if (c->directory) {
         if (c->exists)
             return 0;
-        return undo ? rmdir(c->installed) : mkdir(c->installed, 0755);
+        if (mkdir(c->installed, 0755) != 0)
+            return -1;
+        c->step = LN_DIR_CREATED;
+        return 0;
     }
     if (c->exists) {
-        if (!undo) {
-            if (renameat2(AT_FDCWD, c->incoming, AT_FDCWD, c->installed, RENAME_EXCHANGE) == 0)
-                return 0;
-            /* Fallback for exFAT / FAT32 / FUSE handheld SD cards where RENAME_EXCHANGE is unsupported. */
-            if (errno != EINVAL && errno != ENOSYS && errno != EOPNOTSUPP)
-                return -1;
-            if (rename(c->installed, c->backup) != 0)
-                return -1;
-            if (rename(c->incoming, c->installed) != 0) {
-                (void)rename(c->backup, c->installed);
-                return -1;
-            }
-            c->used_backup = 1;
+        if (renameat2(AT_FDCWD, c->incoming, AT_FDCWD, c->installed, RENAME_EXCHANGE) == 0) {
+            c->step = LN_EXCHANGED;
             return 0;
         }
-        if (c->used_backup) {
-            int r1 = rename(c->installed, c->incoming);
-            int r2 = rename(c->backup, c->installed);
-            return (r1 == 0 && r2 == 0) ? 0 : -1;
-        }
-        return renameat2(AT_FDCWD, c->incoming, AT_FDCWD, c->installed, RENAME_EXCHANGE);
-    }
-    if (renameat2(AT_FDCWD, undo ? c->installed : c->incoming, AT_FDCWD,
-                  undo ? c->incoming : c->installed, RENAME_NOREPLACE) == 0)
+        /* Fallback for exFAT / FAT32 / FUSE handheld SD cards where RENAME_EXCHANGE is unsupported. */
+        if (errno != EINVAL && errno != ENOSYS && errno != EOPNOTSUPP)
+            return -1;
+        if (rename(c->installed, c->backup) != 0)
+            return -1;
+        /* Old copy is now moved to backup; record immediately so fail: rollback always restores it. */
+        c->step = LN_BACKED_UP;
+        if (rename(c->incoming, c->installed) != 0)
+            return -1;
+        c->step = LN_BACKUP_INSTALLED;
         return 0;
-    if (errno == EINVAL || errno == ENOSYS || errno == EOPNOTSUPP)
-        return rename(undo ? c->installed : c->incoming, undo ? c->incoming : c->installed);
+    }
+    if (renameat2(AT_FDCWD, c->incoming, AT_FDCWD, c->installed, RENAME_NOREPLACE) == 0) {
+        c->step = LN_NEW_INSTALLED;
+        return 0;
+    }
+    if (errno == EINVAL || errno == ENOSYS || errno == EOPNOTSUPP) {
+        if (rename(c->incoming, c->installed) == 0) {
+            c->step = LN_NEW_INSTALLED;
+            return 0;
+        }
+    }
     return -1;
+}
+
+static int undo_one(const Change *c)
+{
+    switch (c->step) {
+    case LN_NONE:
+        return 0;
+    case LN_DIR_CREATED:
+        return rmdir(c->installed);
+    case LN_EXCHANGED:
+        return renameat2(AT_FDCWD, c->incoming, AT_FDCWD, c->installed, RENAME_EXCHANGE);
+    case LN_BACKED_UP:
+        /* Destination is empty (promotion failed); restore the backed-up original directly. */
+        return rename(c->backup, c->installed);
+    case LN_BACKUP_INSTALLED: {
+        int r1 = rename(c->installed, c->incoming);
+        int r2 = rename(c->backup, c->installed);
+        return (r1 == 0 && r2 == 0) ? 0 : -1;
+    }
+    case LN_NEW_INSTALLED:
+        if (renameat2(AT_FDCWD, c->installed, AT_FDCWD, c->incoming, RENAME_NOREPLACE) == 0)
+            return 0;
+        if (errno == EINVAL || errno == ENOSYS || errno == EOPNOTSUPP)
+            return rename(c->installed, c->incoming);
+        return -1;
+    default:
+        return -1;
+    }
 }
 
 static int restart(const char *exe)
@@ -177,12 +216,22 @@ int update_linux_apply(const char *dir, const char *work)
     error = "Could not prepare executable permissions";
     if (chmod(launcher, 0755) || chmod(player, 0755) || access(launcher, X_OK) || access(player, X_OK))
         goto fail;
-    error = "Install failed (filesystem must support atomic rename exchange)";
+    error = "Install failed while replacing files";
     while (plan) {
         Change *c = plan;
-        if (change_one(c, 0))
-            goto fail;
         plan = c->next;
+        c->next = NULL;
+        if (apply_one(c) != 0) {
+            if (c->step != LN_NONE) {
+                /* Partially mutated entry (e.g. LN_BACKED_UP): include in rollback! */
+                c->next = done;
+                done = c;
+            } else {
+                c->next = plan;
+                plan = c;
+            }
+            goto fail;
+        }
         c->next = done;
         done = c;
     }
@@ -194,10 +243,18 @@ int update_linux_apply(const char *dir, const char *work)
         fprintf(stderr, "Update installed, could not clean %s\n", work);
     return 0;
 
-fail:
-    for (Change *c = done; c; c = c->next)
-        if (change_one(c, 1))
+fail: {
+    char failed_info[PATH_MAX * 2 + 64];
+    failed_info[0] = 0;
+    for (Change *c = done; c; c = c->next) {
+        if (undo_one(c) != 0) {
             rollback_failed = 1;
+            if (!failed_info[0]) {
+                snprintf(failed_info, sizeof failed_info, "Failed to restore %s (backup: %s)", c->installed,
+                         c->step == LN_BACKED_UP || c->step == LN_BACKUP_INSTALLED ? c->backup : c->incoming);
+            }
+        }
+    }
     free_changes(done);
     free_changes(plan);
     f = fopen(log, "w");
@@ -205,8 +262,11 @@ fail:
         fprintf(f, "%s\n%s\n", error,
                 rollback_failed ? "Rollback incomplete, keep this folder for recovery"
                                 : "Previous installation preserved");
+        if (failed_info[0])
+            fprintf(f, "%s\n", failed_info);
         fclose(f);
     }
     fprintf(stderr, "%s. See %s\n", error, log);
     return -1;
+}
 }

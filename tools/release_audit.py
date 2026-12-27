@@ -181,20 +181,20 @@ def main():
                 break
 
     checked = 0
-    for name, load in items:
-        data = load()
-        if not data:
-            continue
+
+    def scan_container(name, data, depth=0):
+        nonlocal checked
         checked += 1
         scan_blob(name, data)
+        if depth >= 3:
+            return
         if name.lower().endswith('.zip') and data[:4] == b'PK\x03\x04':
             import io
             try:
                 with zipfile.ZipFile(io.BytesIO(data)) as zf:
                     for info in zf.infolist():
                         if not info.is_dir():
-                            checked += 1
-                            scan_blob('%s::%s' % (name, info.filename), zf.read(info.filename))
+                            scan_container('%s::%s' % (name, info.filename), zf.read(info.filename), depth + 1)
             except zipfile.BadZipFile:
                 hits.append('%s: corrupt ZIP archive' % name)
         elif name.lower().endswith(('.tar.gz', '.tgz', '.tar')):
@@ -205,10 +205,15 @@ def main():
                         if member.isfile():
                             fobj = tf.extractfile(member)
                             if fobj is not None:
-                                checked += 1
-                                scan_blob('%s::%s' % (name, member.name), fobj.read())
+                                scan_container('%s::%s' % (name, member.name), fobj.read(), depth + 1)
             except tarfile.TarError:
                 hits.append('%s: corrupt tar archive' % name)
+
+    for name, load in items:
+        data = load()
+        if not data:
+            continue
+        scan_container(name, data, 0)
 
     for h in hits:
         print('ROM CONTENT: ' + h)

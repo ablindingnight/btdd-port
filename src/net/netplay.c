@@ -7,9 +7,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* ---- packets (little-endian); every one starts with 'B' 'N', protocol, type ---- */
-enum { PK_HELLO = 1, PK_ACCEPT = 2, PK_REJECT = 3, PK_INPUT = 4, PK_CHECK = 5, PK_STATE = 6, PK_STATE_DONE = 7, PK_BYE = 8,
-       PK_PUNCH = 9, PK_LOAD_CHUNK = 10 };
+/* ---- packets (little-endian); every one starts with 'B' 'N', protocol, type (shared enum in netplay.h) ---- */
+enum { PK_HELLO = NET_PK_HELLO, PK_ACCEPT = NET_PK_ACCEPT, PK_REJECT = NET_PK_REJECT, PK_INPUT = NET_PK_INPUT,
+       PK_CHECK = NET_PK_CHECK, PK_STATE = NET_PK_STATE, PK_STATE_DONE = NET_PK_STATE_DONE, PK_BYE = NET_PK_BYE,
+       PK_PUNCH = NET_PK_PUNCH, PK_LOAD_CHUNK = NET_PK_LOAD_CHUNK };
 #define HDR 4
 #define MAX_INPUTS_PER_PACKET 64
 #define CTL_AT (HDR + 4 + 4 + 4 + 1 + 4 + 4 + 1) /* frame, ack, start, count, ts, echo, frame advantage */
@@ -982,6 +983,9 @@ void net_idle(NetSession *s)
         if (s->local == 0 && t - s->last_idle_ms >= 20) {
             s->last_idle_ms = t;
             send_state_chunks(s);
+        } else if (s->local == 1 && t - s->last_idle_ms >= 50) {
+            s->last_idle_ms = t;
+            send_inputs(s);
         }
         return;
     }

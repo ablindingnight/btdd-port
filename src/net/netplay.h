@@ -12,6 +12,19 @@
 #include <stdint.h>
 
 #define NET_PROTOCOL 2 /* 2: save states online (control block in every input packet) */
+/* Shared packet-type IDs (wire byte 3 after 'B', 'N', NET_PROTOCOL) used by both netplay.c and udp.c. */
+enum NetPacketType {
+    NET_PK_HELLO = 1,
+    NET_PK_ACCEPT = 2,
+    NET_PK_REJECT = 3,
+    NET_PK_INPUT = 4,
+    NET_PK_CHECK = 5,
+    NET_PK_STATE = 6,
+    NET_PK_STATE_DONE = 7,
+    NET_PK_BYE = 8,
+    NET_PK_PUNCH = 9,
+    NET_PK_LOAD_CHUNK = 10
+};
 #define NET_MAX_PACKET 1200
 #define NET_INPUT_RING 128  /* frames of inputs kept */
 #define NET_STATE_RING 16   /* frames of machine states kept (>= NET_MAX_ROLLBACK + 1) */

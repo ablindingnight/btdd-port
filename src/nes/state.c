@@ -178,7 +178,7 @@ int nes_state_validate_blob(const uint8_t *blob)
         return NES_STATE_FORMAT;
     if (t.apu_on) {
         a = &t.apu;
-        if (a->dmc_period <= 0 || a->dmc_period > 512)
+        if (a->dmc_period <= 0 || a->dmc_period > 512 || a->dmc_timer < -10000 || a->sum_n < 0 || a->noise_lfsr == 0)
             return NES_STATE_FORMAT;
         if (a->pulse_pos[0] >= 8 || a->pulse_pos[1] >= 8 || a->tri_pos >= 32 || a->dmc_level >= 128 || a->step > 3)
             return NES_STATE_FORMAT;
