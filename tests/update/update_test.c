@@ -228,6 +228,10 @@ int main(int argc, char **argv)
     check(unzip_extract_all(zbuf, zlen, ".") == -3, "unzip_extract_all rejects leading slash");
     zlen = make_tiny_zip(zbuf, "C:drive.txt", "bad");
     check(unzip_extract_all(zbuf, zlen, ".") == -3, "unzip_extract_all rejects drive colon");
+    zlen = make_tiny_zip(zbuf, "trailing_dot./file.txt", "bad");
+    check(unzip_extract_all(zbuf, zlen, ".") == -3, "unzip_extract_all rejects Windows trailing-dot segment");
+    zlen = make_tiny_zip(zbuf, "file.txt ", "bad");
+    check(unzip_extract_all(zbuf, zlen, ".") == -3, "unzip_extract_all rejects Windows trailing-space filename");
 
     /* Optional live GitHub Releases API check */
     if (argc > 1 && strcmp(argv[1], "--live") == 0) {

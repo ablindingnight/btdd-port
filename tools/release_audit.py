@@ -18,6 +18,7 @@ import os
 import re
 import subprocess
 import sys
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -27,6 +28,12 @@ MIN_DISTINCT = 5     # windows with fewer distinct byte values are fill/patterns
 HEX_WINDOW = 12      # hex-spelled runs are shorter in practice (tables in docs/code)
 MIN_STRING = 8
 FORBIDDEN_DIRS = {'private', 'generated', 'assets'}  # ROM-derived by definition (only their README.md is allowed)
+# Short ROM tables that must be read from the user's ROM at runtime, never embedded in source or binaries
+# (specified strictly by (bank, cpu_addr, length) - zero ROM bytes stored here).
+SHORT_ROM_TABLES = [
+    ('Bank 6 $9872 cheat sequence 1', 6, 0x9872, 6),
+    ('Bank 6 $9879 cheat sequence 2', 6, 0x9879, 8),
+]
 
 HEX_TOKEN = re.compile(r'(?:0x|\$)?([0-9A-Fa-f]{2})(?![0-9A-Fa-f])')
 
@@ -131,6 +138,11 @@ def main():
     raw_w = windows(prg, WINDOW)
     hex_w = windows(prg, HEX_WINDOW)
     strings = rom_strings(prg)
+    short_tables = []
+    for label, bank, addr, slen in SHORT_ROM_TABLES:
+        off = bank * 0x8000 + (addr - 0x8000)
+        if 0 <= off and off + slen <= len(prg):
+            short_tables.append((label, prg[off:off + slen]))
 
     if a.paths:
         items = [(f, (lambda f=f: open(f, 'rb').read())) for f in walk(a.paths)]
@@ -145,13 +157,18 @@ def main():
             top = name.replace('\\', '/').split('/')[0]
             if top in FORBIDDEN_DIRS and not name.endswith('README.md'):
                 hits.append('%s: files under %s/ must never be committed' % (name, top))
-    for name, load in items:
-        data = load()
+
+    def scan_blob(name, data):
         if not data:
-            continue
+            return
         for i in range(len(data) - WINDOW + 1):
             if data[i:i + WINDOW] in raw_w:
                 hits.append('%s: %d-byte ROM run at file offset %d' % (name, WINDOW, i))
+                break
+        for label, seq in short_tables:
+            pos = data.find(seq)
+            if pos >= 0:
+                hits.append('%s: matches %s at offset %d' % (name, label, pos))
                 break
         text = data.decode('utf-8', 'ignore')
         for run in hex_runs(text):
@@ -163,9 +180,27 @@ def main():
                 hits.append('%s: ROM string %r' % (name, s.decode()))
                 break
 
+    checked = 0
+    for name, load in items:
+        data = load()
+        if not data:
+            continue
+        checked += 1
+        scan_blob(name, data)
+        if name.lower().endswith('.zip') and data[:4] == b'PK\x03\x04':
+            import io
+            try:
+                with zipfile.ZipFile(io.BytesIO(data)) as zf:
+                    for info in zf.infolist():
+                        if not info.is_dir():
+                            checked += 1
+                            scan_blob('%s::%s' % (name, info.filename), zf.read(info.filename))
+            except zipfile.BadZipFile:
+                pass
+
     for h in hits:
         print('ROM CONTENT: ' + h)
-    print('release_audit: %d file(s) checked, %s' % (len(items), 'CLEAN' if not hits else '%d problem(s)' % len(hits)))
+    print('release_audit: %d file(s) checked, %s' % (checked, 'CLEAN' if not hits else '%d problem(s)' % len(hits)))
     return 1 if hits else 0
 
 

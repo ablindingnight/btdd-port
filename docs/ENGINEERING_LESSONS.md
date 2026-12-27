@@ -1,0 +1,73 @@
+# Engineering Lessons & Non-Negotiable Guardrails (`btdd-port`)
+
+This document captures concrete failure modes uncovered during independent adversarial release audits (starting with `v0.4.1`) and our own follow-up sweeps. Every rule here exists because an earlier shortcut actually failed in production or testing. **Do not revert to the old patterns.**
+
+---
+
+## 1. ROM Policy & Provenance (Zero-Tolerance Gate)
+
+- **Never embed even short (6–8 byte) ROM tables in source or binaries** — not even symbolically spelled as button macros (`PAD_B, PAD_A, ...`) that evaluate to a ROM table. Always read game tables from the verified user ROM at runtime via `rom_read(n->rom, bank, addr)` (keep only bank, CPU address, and length in code).
+- **Audit compiled binaries AND compressed release archives**, not just tracked text files. `tools/release_audit.py` now checks `SHORT_ROM_TABLES` dynamically from the local ROM and recurses into `.zip` members. Never embed expected ROM bytes inside tests, fixtures, or reports.
+
+## 2. Cycle-Exact Native Execution (`M15`)
+
+- **Never bill static `est_cycles` sums as elapsed CPU time or admission bounds.** Static sums count untaken branches, miss page crossings, and cause subtle timing drift (e.g. `+58` cycles on 2P frame 9 shifting RNG `$002C` before any visible RAM error).
+- **Admit native C routines ONLY through reviewed exact contracts (`src/game/m15_exact.c`)**:
+  - Compute exact branch, carry, rollover, and indexed page-cross cycle & instruction counts **before** the C lift mutates RAM.
+  - Preserve every observable 6502 exit contract: `A/X/Y`, `N/Z/C/V` flags (even flags unused by translated C callers can be read by the interpreter after return!), `cpu->instructions`, `cpu->last_op = 0x60`, RTS bus reads, and `nes_can_batch_ticks()`.
+  - Never re-enable broad gameplay-window heuristics without exact timing + resumable interrupt/PPU boundaries.
+- **Required gates for every `src/game/` change:**
+  1. `m15_contracts` (direct per-entry randomized + edge-case comparison vs 6502 interpreter — `0` failures).
+  2. `m15_lockstep` on **both** complete TAS movies (`83,576` 1P new-PPU + `59,351` 2P old-PPU) checking every RAM byte against FCEUX AND full normalized machine state + PPU framebuffer byte-for-byte against the interpreter (`0` diffs).
+  3. Never treat "0 traps" or "sprites on screen" as proof of gameplay fidelity.
+
+## 3. Updater, HTTP, Archives & Atomic File I/O
+
+- **Never probe directory writability by opening/deleting a fixed filename** (like `.btdd_upgrade_test`). Always create a unique file exclusively (`CREATE_NEW` / `O_CREAT | O_EXCL`) and delete only the exact file you created.
+- **Always write user state files atomically** (`config.c`, `state.c`, `app.c` `ini_write`): write to `<path>.tmp`, check `ferror()` + `fclose() == 0`, then `MoveFileExA(..., MOVEFILE_REPLACE_EXISTING)` / `rename()`; remove `.tmp` on failure.
+- **Never use automatic HTTP redirects when enforcing a host allowlist** (`WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS` allows HTTPS→HTTP downgrade and off-allowlist hosts). Disable auto-redirects (`REDIRECT_POLICY_NEVER`), enforce HTTPS-only + `http_url_allowed()` on every hop (max 5 hops, reject scheme-relative `//`), and fail closed on short reads (`Content-Length` mismatch) or buffer truncation.
+- **Never parse JSON with substring scans (`strstr`)** — nested objects (`uploader.name`) break field-order assumptions and truncated payloads appear valid. Always use depth-aware direct-child parsing and validate balanced root/array closure.
+- **Harden every archive and asset path (`unzip.c`, `hdpack.c`)**:
+  - Reject leading `/`/`\`, drive colons `:`, `..`, `.`, empty segments `//`, control chars `< 0x20`, and Windows trailing dots/spaces.
+  - Enforce both per-entry AND total expanded archive byte caps (`128 MiB`), overflow-safe offset math, CRC-32 verification, and `fclose() == 0` checks.
+- **Updater apply scripts & concurrency:**
+  - Keep Play and Apply mutually exclusive (`app_launch_game()` blocks during download/verify/apply).
+  - Always handle `SDL_CreateThread() == NULL` by transitioning to a retryable error state (never leave a permanent busy phase).
+  - Abort on PID-wait timeout; check `robocopy` (`errorlevel 8`) and POSIX `cp` status; never relaunch or delete staging diagnostics after a failed copy; avoid GNU-only flags like `cp --remove-destination` on BusyBox/handheld Linux.
+
+## 4. Netplay Compatibility & Determinism
+
+- **Never format compatibility handshakes into truncating string buffers.** Hash the canonical sorted list of **all** enabled `MOD_LOGIC` `id=value` pairs + full 40-char ROM SHA-1 via streaming SHA-256 (`src/rom/sha256.h`), and tag the exact CPU dispatch revision (`m15-exact1-<count>` vs `interp`).
+- **Keep experimental/local gameplay mods (`wideplay`) offline-only** — disable them explicitly before `net_summary()` and `attach_engine_hooks()` in `net_start()`.
+
+## 5. Controller, Handheld & Focus UX
+
+- **Never trap a controller-only user inside keyboard capture or text edit.** Every capture/edit mode (launcher & in-game) must give `EAST`, `GUIDE`, and `START` first refusal to cancel cleanly without saving, stop text input, and consume the closing button; `SDL_EVENT_GAMEPAD_REMOVED` must also cancel capture/edit cleanly.
+- **Never leak Hold-Start into NES pause or single-shoulder presses into chords:**
+  - When `pad_hold_start_ms > 0`, buffer Start per pad: release before threshold emits 1 clean `PAD_START` frame; reaching threshold opens the menu with zero `PAD_START` emitted.
+  - Enforce a per-pad **50 ms shoulder grace window** before engaging `L1` rewind or `R1` fast-forward so `L1+R1` never leaks a rewind frame and Pad 2 never interferes with Pad 1.
+  - Require fresh button edges after menu transitions or pad disconnects.
+- **Keep diagnostics & gameplay mappers unified:** Controller Check must honor `cfg.pad_layout` (Deck vs NES) identically to `read_pad()`, never rely on system-reserved `START + SELECT`, keep visible focus outlines on every primary button (including `PLAY!`), and use stick hysteresis (`±20000` enter / `±10000` release) + timed repeat (`350 ms` / `120 ms`).
+
+## 6. Widescreen Precision & Pixel Ownership
+
+- **Never infer sprite vs background pixel ownership by comparing palette indices.** Always use `Screen.spr_mask[y][x]` (exact per-pixel sprite winner flag from both old and new PPU) for right-seam repair, HUD sprite preservation, and `clip_mode == 2` sprite protection.
+- **Match 6502 unsigned arithmetic bit-for-bit:** For screen shake (`$DF`), Bank 0 `@L8726` adds unsigned `(256 - $DF)` with carry into the high byte (`$DF=$FA` → `+6`, NEVER `-250`).
+- **Lock horizontal margin scroll to the actual rendered PPU scroll** (`Screen.play_scroll_x` latched at scanline 120), never 1-frame-ahead RAM `$8D` alone.
+- **Guard visual ghosts strictly:** Only spawn a left-exit glide ghost when a slot actually emptied (`t == 0`), was not dying (`!(st575 & 0x80)`), and was genuinely moving/scrolled left (`vx < 0 || cam_dx > 0`), preserving `etype` for alt-table entities.
+- **Omit speculative margin draws** for any special Bank 6 drawer whose clip predicate is active (e.g. `spec $24` when `ent_timer_584 & 0x80`).
+
+## 7. Automated Code Cleaners (`tools/m6/m6_clean.py`)
+
+- **Treat anything outside explicitly recognized single-line straight-line C as a strict barrier:**
+  - Track parenthesis depth across multi-line control headers (`if (x &&\n y)`) and mark both header continuations and unbraced bodies as barriers.
+  - Always match whitespace-tolerant `m\s*->\s*` in field reads/writes and alias guards.
+  - Reject `<<=` and `>>=` (alongside `=`, `++`, `--`, and non-pure calls) in `is_side_effect_free_rhs()`.
+  - Invalidate tracked variable aliases on declaration RHS side effects (`uint8_t u = t++;`).
+- **Always run `python tools/m6/test_m6_clean.py` + `m15_contracts` + `m15_lockstep`** after touching any cleaner or exporter.
+
+## 8. Build Hygiene, Metrics & Honest Test Gates
+
+- **Never blanket-suppress warnings (`/w` or `-w`) on our own C code**, including all 8 `src/game/bank*.c` files. Isolate genuine third-party headers (`stb_impl.c`) into their own static target (`btdd_stb`) so `BTDD_WERROR=ON` logs stay clean with zero warnings and zero `D9025` overrides on project targets.
+- **Keep published counts reconciled to exact denominators:** report exact carve headers (`1,284`), verified RAM symbols (`243`), linked vs contract-dispatched M15 routines (`1,210/1,307` linked, per-bank missing C counts, reviewed exact entries), and `src/header.s` separately from PRG `.incbin` (`0`).
+- **Exercise live production configurations in tests** (e.g. `clamp_edges = 1` in `mods_test`, strict `--oracle` in `m15_test`, real loopback mismatch checks for netplay).

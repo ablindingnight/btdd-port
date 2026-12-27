@@ -174,7 +174,7 @@ int hdpack_load(HdPack *hp, const char *dir, HdPackImageLoader loader, void *use
             int w = 0, h = 0;
             uint32_t *px;
             const char *rel = line + 5;
-            if (strstr(rel, "..")) {
+            if (!rel[0] || rel[0] == '/' || rel[0] == '\\' || strchr(rel, ':') || strstr(rel, "..")) {
                 if (err && err_len)
                     snprintf(err, err_len, "unsafe image path in hires.txt: %s", rel);
                 goto fail;

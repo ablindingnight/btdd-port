@@ -366,6 +366,19 @@ static void mk_dir_all(const char *path)
     mk_dir_one(tmp);
 }
 
+static uint32_t zip_crc32(const uint8_t *data, size_t len)
+{
+    uint32_t crc = 0xFFFFFFFFu;
+    size_t i;
+    for (i = 0; i < len; i++) {
+        int b;
+        crc ^= data[i];
+        for (b = 0; b < 8; b++)
+            crc = (crc >> 1) ^ (0xEDB88320u & (uint32_t)(-(int32_t)(crc & 1u)));
+    }
+    return ~crc;
+}
+
 static int safe_rel_entry(const uint8_t *nm, size_t nlen, char *rel, size_t cap)
 {
     size_t i, seg_start = 0;
@@ -375,10 +388,18 @@ static int safe_rel_entry(const uint8_t *nm, size_t nlen, char *rel, size_t cap)
         return 0;
     for (i = 0; i < nlen; i++) {
         uint8_t c = nm[i];
-        if (c == 0 || c == ':')
+        if (c < 0x20u || c == ':')
             return 0;
         if (c == '/' || c == '\\') {
-            if (i - seg_start == 2 && nm[seg_start] == '.' && nm[seg_start + 1] == '.')
+            size_t slen = i - seg_start;
+            if (slen == 0)
+                return 0; /* empty segment (double slash) */
+            if (slen == 2 && nm[seg_start] == '.' && nm[seg_start + 1] == '.')
+                return 0;
+            if (slen == 1 && nm[seg_start] == '.')
+                return 0;
+            /* Reject Windows trailing dots or spaces on directory segments */
+            if (nm[i - 1] == '.' || nm[i - 1] == ' ')
                 return 0;
             rel[i] = '/';
             seg_start = i + 1;
@@ -386,8 +407,15 @@ static int safe_rel_entry(const uint8_t *nm, size_t nlen, char *rel, size_t cap)
             rel[i] = (char)c;
         }
     }
-    if (nlen - seg_start == 2 && nm[seg_start] == '.' && nm[seg_start + 1] == '.')
-        return 0;
+    if (nlen > seg_start) {
+        size_t slen = nlen - seg_start;
+        if (slen == 2 && nm[seg_start] == '.' && nm[seg_start + 1] == '.')
+            return 0;
+        if (slen == 1 && nm[seg_start] == '.')
+            return 0;
+        if (nm[nlen - 1] == '.' || nm[nlen - 1] == ' ')
+            return 0;
+    }
     rel[nlen] = 0;
     return 1;
 }
@@ -395,6 +423,7 @@ static int safe_rel_entry(const uint8_t *nm, size_t nlen, char *rel, size_t cap)
 int unzip_extract_all(const uint8_t *zip, size_t len, const char *dest_dir)
 {
     size_t eocd, i, cd, n_entries, k;
+    uint64_t total_out = 0;
     int extracted = 0;
     if (!zip || !dest_dir || !dest_dir[0] || len < 22)
         return -1;
@@ -408,22 +437,26 @@ int unzip_extract_all(const uint8_t *zip, size_t len, const char *dest_dir)
     if (n_entries > 512)
         return -1;
     cd = rd32(zip + eocd + 16);
+    if (cd > len)
+        return -1;
     mk_dir_all(dest_dir);
     for (i = cd, k = 0; k < n_entries; k++) {
-        uint32_t method, csize, usize, nlen, xlen, clen, lho;
+        uint32_t method, crc, csize, usize, nlen, xlen, clen, lho;
         char rel[512], full[1024], parent[1024];
-        size_t data, got = 0;
+        size_t data, got = 0, step;
         char *slash;
-        if (i + 46 > len || rd32(zip + i) != 0x02014b50)
+        if (i > len || len - i < 46 || rd32(zip + i) != 0x02014b50)
             return -1;
         method = rd16(zip + i + 10);
+        crc = rd32(zip + i + 16);
         csize = rd32(zip + i + 20);
         usize = rd32(zip + i + 24);
         nlen = rd16(zip + i + 28);
         xlen = rd16(zip + i + 30);
         clen = rd16(zip + i + 32);
         lho = rd32(zip + i + 42);
-        if (i + 46 + nlen > len)
+        step = (size_t)46 + (size_t)nlen + (size_t)xlen + (size_t)clen;
+        if (step > len - i)
             return -1;
         if (!safe_rel_entry(zip + i + 46, nlen, rel, sizeof rel))
             return -3; /* path traversal or unsafe entry */
@@ -434,12 +467,19 @@ int unzip_extract_all(const uint8_t *zip, size_t len, const char *dest_dir)
         } else {
             FILE *fp;
             uint8_t *buf = NULL;
+            size_t lh_extra;
             if (usize > 64u * 1024u * 1024u)
                 return -2;
-            if ((size_t)lho + 30 > len || rd32(zip + lho) != 0x04034b50)
+            total_out += (uint64_t)usize;
+            if (total_out > 128ull * 1024ull * 1024ull)
+                return -2; /* total expanded archive cap */
+            if ((size_t)lho > len || len - (size_t)lho < 30 || rd32(zip + lho) != 0x04034b50)
                 return -1;
-            data = (size_t)lho + 30 + rd16(zip + lho + 26) + rd16(zip + lho + 28);
-            if (data + csize > len)
+            lh_extra = (size_t)30 + (size_t)rd16(zip + lho + 26) + (size_t)rd16(zip + lho + 28);
+            if (lh_extra > len - (size_t)lho)
+                return -1;
+            data = (size_t)lho + lh_extra;
+            if ((size_t)csize > len - data)
                 return -1;
             snprintf(parent, sizeof parent, "%s", full);
             slash = strrchr(parent, '/');
@@ -458,6 +498,10 @@ int unzip_extract_all(const uint8_t *zip, size_t len, const char *dest_dir)
                     free(buf);
                     return -2;
                 }
+                if (crc != 0 && zip_crc32(buf, got) != crc) {
+                    free(buf);
+                    return -2;
+                }
             }
             fp = fopen(full, "wb");
             if (!fp) {
@@ -466,14 +510,19 @@ int unzip_extract_all(const uint8_t *zip, size_t len, const char *dest_dir)
             }
             if (got > 0 && fwrite(buf, 1, got, fp) != got) {
                 fclose(fp);
+                remove(full);
                 free(buf);
                 return -1;
             }
-            fclose(fp);
+            if (fclose(fp) != 0) {
+                remove(full);
+                free(buf);
+                return -1;
+            }
             free(buf);
             extracted++;
         }
-        i += 46 + nlen + xlen + clen;
+        i += step;
     }
     return extracted;
 }

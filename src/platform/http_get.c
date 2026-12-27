@@ -132,7 +132,7 @@ static int winhttp_get_common(const char *host, const char *path, const char *us
                 if (WinHttpQueryHeaders(r, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX, loc_w, &loc_sz,
                                         WINHTTP_NO_HEADER_INDEX) &&
                     WideCharToMultiByte(CP_UTF8, 0, loc_w, -1, loc_u8, (int)sizeof loc_u8, NULL, NULL) > 0) {
-                    if (loc_u8[0] == '/') {
+                    if (loc_u8[0] == '/' && loc_u8[1] != '/') {
                         snprintf(cur_path, sizeof cur_path, "%s", loc_u8);
                         ok_redir = 1;
                     } else if (split_url(loc_u8, cur_host, sizeof cur_host, cur_path, sizeof cur_path) == 0) {
@@ -192,6 +192,8 @@ static int winhttp_get_common(const char *host, const char *path, const char *us
                     n += got;
                 }
                 out[n] = 0;
+                if (!read_err && !truncated && total > 0 && (uint64_t)n != total)
+                    read_err = 1;
                 ret = (read_err || truncated) ? -1 : (int)status;
             }
         }
@@ -233,7 +235,8 @@ int http_download_file(const char *url, const char *user_agent, const char *dest
     if (!fp)
         return -1;
     rc = winhttp_get_common(host, path, user_agent, NULL, NULL, 0, fp, timeout_ms, progress, ctx);
-    fclose(fp);
+    if (fclose(fp) != 0)
+        rc = -1;
     if (rc != 0)
         remove(dest_path);
     return rc;

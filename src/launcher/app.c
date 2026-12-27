@@ -13,6 +13,8 @@
 #include <time.h>
 
 #ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 #define EXE_SUFFIX ".exe"
 #define SEP "\\"
 #else
@@ -117,16 +119,31 @@ static void ini_read(App *a, char *sha, size_t len)
 
 static void ini_write(App *a, const char *sha)
 {
-    char p[1100];
+    char p[1100], tmp[1112];
     FILE *f;
+    int ok = 0;
     ini_path(a, p, sizeof p);
+    if (strlen(p) > sizeof tmp - 6)
+        return;
+    snprintf(tmp, sizeof tmp, "%s.tmp", p);
     if (a->lock)
         SDL_LockMutex(a->lock);
-    if ((f = fopen(p, "w"))) {
+    if ((f = fopen(tmp, "w"))) {
         fprintf(f, "# Pond to Pavement launcher state\nfirst_run_sha1 = %s\nadvanced = %d\n", sha, a->advanced);
         if (a->updates >= 0) /* not written until the player answers "check for updates?" */
             fprintf(f, "updates = %d\nupdate_last = %lld\nupdate_tag = %s\n", a->updates, a->update_last, a->update_tag);
-        fclose(f);
+        ok = !ferror(f) && fclose(f) == 0;
+        if (!ok) {
+            remove(tmp);
+        } else {
+#ifdef _WIN32
+            if (!MoveFileExA(tmp, p, MOVEFILE_REPLACE_EXISTING))
+                remove(tmp);
+#else
+            if (rename(tmp, p) != 0)
+                remove(tmp);
+#endif
+        }
     }
     if (a->lock)
         SDL_UnlockMutex(a->lock);
