@@ -54,6 +54,23 @@ static int ui_shot(App *a, SDL_Renderer *r, const char *name, const char *out, i
     a->now = 0.4; /* a moment into the idle animations */
     memset(&in, 0, sizeof in);
     in.mx = in.my = -1;
+    if (a->demo) {
+        if (SDL_getenv("BTDD_DEMO_PAD"))
+            in.pad = 1;
+        if (SDL_getenv("BTDD_DEMO_SIDEBAR")) {
+            a->sidebar_focus = 1;
+            a->sidebar_idx = 2;
+        }
+        if (SDL_getenv("BTDD_DEMO_OSK")) {
+            a->edit = atoi(SDL_getenv("BTDD_DEMO_OSK"));
+            a->osk_idx = 0;
+            in.pad = 1;
+            if (a->edit == 1 && !a->join_code[0])
+                snprintf(a->join_code, sizeof a->join_code, "BT1-0A8K-");
+            else if (a->edit == 2 && !a->cfg.net_join[0])
+                snprintf(a->cfg.net_join, sizeof a->cfg.net_join, "192.168.1.");
+        }
+    }
     SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
     SDL_RenderClear(r);
     screens_draw(a, &in);
@@ -221,6 +238,31 @@ static int ui_test(App *a)
     f += check("sidebar: Accept on QUIT sets quit", a->quit, 1);
     a->quit = 0;
     a->sidebar_focus = 0;
+    a->screen = SCR_DISPLAY;
+    a->cfg.scale = 3;
+    a->focus[SCR_DISPLAY] = 0;
+    a->sidebar_focus = 0;
+    ui_frame(a, -1, -1, 0, 0, 0);
+    ui_frame(a, -1, -1, 0, -1, 0);
+    f += check("sidebar: Left on display stepper stays in content", a->sidebar_focus == 0 && a->cfg.scale == 2, 1);
+    a->screen = SCR_GRAPHICS;
+    a->cfg.gpu = 1;
+    a->cfg.shader = 2;
+    a->focus[SCR_GRAPHICS] = 1; /* shader preset cards */
+    a->sidebar_focus = 0;
+    ui_frame(a, -1, -1, 0, 0, 0);
+    ui_frame(a, -1, -1, 0, -1, 0);
+    f += check("sidebar: Left on shader preset stays in content", a->sidebar_focus == 0 && a->cfg.shader == 1, 1);
+    a->advanced = 0;
+    a->screen = SCR_SIMPLE;
+    a->cfg.volume = 0.5f;
+    a->focus[SCR_SIMPLE] = 3; /* Volume bar */
+    a->sidebar_focus = 0;
+    ui_frame(a, -1, -1, 0, 0, 0);
+    ui_frame(a, -1, -1, 0, -1, 0);
+    f += check("sidebar: Left on simple volume stays in content",
+               a->sidebar_focus == 0 && (int)(a->cfg.volume * 100 + 0.5f) == 45, 1);
+    a->advanced = 1;
     /* Online: Right from IP:port field lands directly on adjacent JOIN, and pad OSK types + closes cleanly */
     a->screen = SCR_ONLINE;
     a->cfg.net_join[0] = 0;
@@ -257,6 +299,78 @@ static int ui_test(App *a)
         screens_draw(a, &in);
     }
     f += check("online: OSK Start finishes and focuses JOIN", a->edit == 0 && a->focus[SCR_ONLINE] == 5, 1);
+    /* Online: B cancels OSK edit without saving (Codex P1.5 contract) */
+    a->focus[SCR_ONLINE] = 4;
+    {
+        UiIn in;
+        memset(&in, 0, sizeof in);
+        in.mx = in.my = -1;
+        in.pad = 1;
+        in.accept = 1; /* re-enter EDIT_ADDR while net_join == "1" */
+        screens_draw(a, &in);
+    }
+    {
+        UiIn in;
+        memset(&in, 0, sizeof in);
+        in.mx = in.my = -1;
+        in.pad = 1;
+        in.accept = 1; /* types another '1' -> "11" */
+        screens_draw(a, &in);
+    }
+    {
+        UiIn in;
+        memset(&in, 0, sizeof in);
+        in.mx = in.my = -1;
+        in.pad = 1;
+        in.back = 1; /* B cancels and restores "1" */
+        screens_draw(a, &in);
+    }
+    f += check("online: pad B cancels edit without saving", a->edit == 0 && strcmp(a->cfg.net_join, "1") == 0, 1);
+    /* Online: keyboard arrow key inside EDIT_ADDR does NOT open OSK and keyboard Enter commits */
+    {
+        UiIn in;
+        memset(&in, 0, sizeof in);
+        in.mx = in.my = -1;
+        in.accept = 1;
+        in.enter = 1;
+        screens_draw(a, &in);
+    }
+    {
+        UiIn in;
+        memset(&in, 0, sizeof in);
+        in.mx = in.my = -1;
+        in.nav_x = 1; /* keyboard arrow key */
+        screens_draw(a, &in);
+    }
+    f += check("online: keyboard arrow does not open OSK", a->edit == 2 && a->osk_idx == -1, 1);
+    {
+        UiIn in;
+        memset(&in, 0, sizeof in);
+        in.mx = in.my = -1;
+        in.accept = 1;
+        in.enter = 1;
+        screens_draw(a, &in);
+    }
+    f += check("online: keyboard Enter commits edit cleanly", a->edit == 0 && strcmp(a->cfg.net_join, "1") == 0, 1);
+    /* Online: gamepad unplug during edit cancels without saving (Codex P1.5 contract) */
+    {
+        UiIn in;
+        memset(&in, 0, sizeof in);
+        in.mx = in.my = -1;
+        in.pad = 1;
+        in.accept = 1;
+        screens_draw(a, &in);
+    }
+    {
+        UiIn in;
+        memset(&in, 0, sizeof in);
+        in.mx = in.my = -1;
+        in.pad = 1;
+        in.accept = 1; /* "11" */
+        screens_draw(a, &in);
+    }
+    screens_cancel_edit(a);
+    f += check("online: pad unplug cancels edit without saving", a->edit == 0 && strcmp(a->cfg.net_join, "1") == 0, 1);
     printf("%s\n", f ? "FAIL" : "PASS");
     return f ? 1 : 0;
 }
@@ -541,10 +655,7 @@ int main(int argc, char **argv)
                             break;
                         }
                     a->capture = 0;
-                    if (a->edit) {
-                        a->edit = 0;
-                        SDL_StopTextInput(win);
-                    }
+                    screens_cancel_edit(a);
                     held_x = held_y = 0;
                     break;
                 }

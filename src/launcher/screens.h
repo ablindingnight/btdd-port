@@ -22,6 +22,7 @@ void screens_draw(App *a, UiIn *in);
 Screen screen_from_name(const char *name); /* SCR_COUNT if unknown */
 const char *screen_name(Screen s);
 void screens_drop_file(App *a, const char *path);
+void screens_cancel_edit(App *a); /* cancels active text edit without saving (restores pre-edit buffer) */
 void screens_poll(App *a); /* file dialog result */
 
 #endif

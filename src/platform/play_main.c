@@ -206,21 +206,29 @@ static Uint64 log_start_ns;
 static void SDLCALL session_log_output(void *userdata, int category, SDL_LogPriority priority, const char *message)
 {
     double secs = log_start_ns ? (double)(SDL_GetTicksNS() - log_start_ns) / 1e9 : 0.0;
+    const char *msg = message ? message : "";
     (void)userdata;
-    if (default_log_fn)
-        default_log_fn(default_log_ud, category, priority, message);
-    if (session_log) {
-        fprintf(session_log, "[+%08.3fs] %s\n", secs, message ? message : "");
-        fflush(session_log);
-    }
 #ifdef _WIN32
-    /* WIN32 subsystem apps do not route SDL_Log to stderr by default; mirror to stderr so the launcher's
-     * per-run logs/run-*.log captures the full session log and summary just like Linux. */
+    /* On Windows, SDL3's default log output drops redirected stderr whenever the parent is a GUI
+     * process without a console (such as PondToPavement.exe). Write once directly to stderr instead
+     * of calling default_log_fn so both console runs and launcher logs/run-*.log capture every line
+     * without duplicating it. */
+    (void)category;
     if (stderr) {
-        fprintf(stderr, "[+%08.3fs] %s\n", secs, message ? message : "");
+        const char *pfx = priority >= SDL_LOG_PRIORITY_ERROR ? "ERROR: "
+                          : priority == SDL_LOG_PRIORITY_WARN ? "WARN: "
+                                                              : "INFO: ";
+        fprintf(stderr, "%s%s\n", pfx, msg);
         fflush(stderr);
     }
+#else
+    if (default_log_fn)
+        default_log_fn(default_log_ud, category, priority, message);
 #endif
+    if (session_log) {
+        fprintf(session_log, "[+%08.3fs] %s\n", secs, msg);
+        fflush(session_log);
+    }
 }
 
 static void session_log_open(const Config *cfg)
@@ -738,6 +746,8 @@ static int rebind_key(Rebind *rb, Config *cfg, SDL_Scancode sc)
     return 1;
 }
 
+static int net_p1_title_hint;
+
 static int overlay(const Rebind *rb, const Config *cfg, int paused, const char *lines[4])
 {
     static char l0[96], l1[96];
@@ -750,6 +760,9 @@ static int overlay(const Rebind *rb, const Config *cfg, int paused, const char *
         lines[n++] = l1;
     } else if (paused) {
         lines[n++] = "PAUSED (P)";
+    } else if (net_p1_title_hint) {
+        /* Top-edge 1-line reminder for online Player 1 so the NES title mode cursor stays 100% unobstructed. */
+        lines[n++] = "ONLINE P1: PICK 2-PLAYER A OR B";
     }
     if (message_until > SDL_GetTicksNS()) { /* wrap at spaces: one sticker holds 31 characters */
         static char wrap[3][32];
@@ -1167,6 +1180,7 @@ static void net_stop(void)
     udp_close(net_udp);
     net_udp = NULL;
     net_on = 0;
+    net_p1_title_hint = 0;
     attach_engine_hooks();
 }
 
@@ -1190,19 +1204,20 @@ static void net_card_update(void)
 {
     /* the host waiting; the joiner after 20 s without an answer (then the host pastes the joiner's code) */
     int waiting = net_on && net.state == NET_HANDSHAKE && (net.local == 0 || net_help_shown);
-    /* title/attract reminder (game_mode $16: $00 intro logos, $80 title/attract demo): display-only, same RAM */
-    if (net_on && net.state == NET_RUNNING && (nes.ram[0x16] == 0x00 || nes.ram[0x16] == 0x80)) {
-        if (net.local == 1)
-            video_set_card_lines("ONLINE: YOU ARE PLAYER 2", "WAITING FOR", "THE HOST", "to press Start");
-        else
-            video_set_card_lines("ONLINE: YOU ARE PLAYER 1", "PICK 2-PLAYER", "MODE A OR B", "then press Start");
+    /* player 2 on the title (game_mode $16: $00 intro logos, $80 title and attract demo; the host's Start makes
+     * it $FE/$FF, then 1 or 2): display only, the same RAM on both sides. Player 1 gets a top-edge reminder in
+     * overlay() instead so the title screen mode cursor is never covered. */
+    net_p1_title_hint = (net_on && net.local == 0 && net.state == NET_RUNNING &&
+                         (nes.ram[0x16] == 0x00 || nes.ram[0x16] == 0x80));
+    if (net_on && net.local == 1 && net.state == NET_RUNNING && (nes.ram[0x16] == 0x00 || nes.ram[0x16] == 0x80)) {
+        video_set_card_lines("ONLINE: YOU ARE PLAYER 2", "WAITING FOR", "THE HOST", "to press Start");
         return;
     }
     if (net_on && net_code[0] && (waiting || SDL_GetTicksNS() < net_card_until))
         video_set_card(net.local == 0 ? "PLAYER 2 JOIN CODE" : "MY CODE: SEND IT TO PLAYER 1", net_code,
-                       !endpoints.public_ip ? "LAN · 0=zero(no O) · no -"
-                                            : code_copied ? "copied · 0=zero · no -"
-                                                          : "0=zero(no O) · dashes opt");
+                       !endpoints.public_ip ? "LAN | 0=zero (no O)"
+                                            : code_copied ? "copied | 0=zero (no O)"
+                                                          : "0=zero (no O), - optional");
     else
         video_set_card(NULL, NULL, NULL);
 }

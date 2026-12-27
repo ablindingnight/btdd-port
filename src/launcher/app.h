@@ -76,6 +76,7 @@ typedef struct App {
     int sidebar_focus;    /* 1 = controller/keyboard focus is on the left settings sidebar */
     int sidebar_idx;      /* highlighted sidebar slot while sidebar_focus == 1 */
     int osk_idx;          /* on-screen pad keypad cursor while edit != 0 */
+    char edit_backup[160];/* pre-edit text restored on B / Esc / gamepad unplug cancel */
     char join_code[160];
     int demo;             /* example values for screenshots */
     int fact_idx;         /* current card on the Did You Know? / Fun Facts screen */

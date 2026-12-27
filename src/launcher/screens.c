@@ -79,12 +79,10 @@ static It item(float x, float y, float w, float h)
 
 static void go(Screen s)
 {
+    screens_cancel_edit(U.a);
     U.a->screen = s;
     U.a->capture = 0;
-    U.a->edit = 0;
     U.a->sidebar_focus = 0;
-    U.a->osk_idx = -1;
-    SDL_StopTextInput(U.win);
 }
 
 static double T(void) { return U.a->now; }
@@ -935,6 +933,7 @@ static void draw_graphics(void)
             x += w + 10;
         }
         if (it.dx) {
+            U.nav_x_used = 1;
             c->shader = (c->shader + it.dx + GPU_PRESET_COUNT) % GPU_PRESET_COUNT;
             ch = 1;
         }
@@ -1147,6 +1146,8 @@ static void draw_controls(void)
         theme_button(PX + 596, RY, 280, 38, fl_lbl, a->cfg.pad_layout ? C_CYAN : C_PAPER, C_INK, fl.focused, 0);
         if (hs.activate || hs.dx) {
             int k = 2, i;
+            if (hs.dx)
+                U.nav_x_used = 1;
             for (i = 0; i < 4; i++)
                 if (hs_vals[i] == a->cfg.pad_hold_start_ms)
                     k = i;
@@ -1155,10 +1156,14 @@ static void draw_controls(void)
             app_save_settings(a);
         }
         if (sh.activate || sh.dx) {
+            if (sh.dx)
+                U.nav_x_used = 1;
             a->cfg.pad_handheld_shortcuts = !a->cfg.pad_handheld_shortcuts;
             app_save_settings(a);
         }
         if (fl.activate || fl.dx) {
+            if (fl.dx)
+                U.nav_x_used = 1;
             a->cfg.pad_layout = !a->cfg.pad_layout;
             app_save_settings(a);
         }
@@ -1320,6 +1325,7 @@ static void draw_mods(void)
                 mods_set_ui(NULL, i, !on);
                 ch = 1;
             } else if (it.dx && m->value_min != m->value_max && on) {
+                U.nav_x_used = 1;
                 mods_set_value(i, mods_value(i) + it.dx);
                 ch = 1;
             }
@@ -1336,6 +1342,22 @@ static void draw_mods(void)
 
 /* ---------------------------------------------------------------- ONLINE */
 enum { EDIT_CODE = 1, EDIT_ADDR = 2 };
+
+void screens_cancel_edit(App *a)
+{
+    if (!a)
+        return;
+    if (a->edit == EDIT_CODE)
+        snprintf(a->join_code, sizeof a->join_code, "%s", a->edit_backup);
+    else if (a->edit == EDIT_ADDR)
+        snprintf(a->cfg.net_join, sizeof a->cfg.net_join, "%s", a->edit_backup);
+    if (a->edit) {
+        a->edit = 0;
+        a->osk_idx = -1;
+        if (U.win)
+            SDL_StopTextInput(U.win);
+    }
+}
 
 static void paste_code(App *a, const char *text)
 {
@@ -1363,6 +1385,7 @@ static It text_field(int id, float x, float y, float w, char *buf, size_t len, c
     } else
         kit_text(FONT_LABEL, 18, x + 14, y + 11, placeholder, 0x8a8a92, 1, ALIGN_LEFT);
     if (it.activate && !editing) {
+        snprintf(a->edit_backup, sizeof a->edit_backup, "%s", buf);
         a->edit = id;
         a->osk_idx = U.in->pad ? 0 : -1;
         if (id == EDIT_CODE && !buf[0] && U.in->pad)
@@ -1370,6 +1393,8 @@ static It text_field(int id, float x, float y, float w, char *buf, size_t len, c
         SDL_StartTextInput(U.win);
     } else if (editing) {
         size_t n = strlen(buf);
+        if (!U.in->pad && (U.in->text[0] || U.in->backspace || U.in->paste || U.in->enter))
+            a->osk_idx = -1;
         if (U.in->text[0] && n + strlen(U.in->text) < len - 1)
             strcat(buf, U.in->text);
         if ((U.in->backspace || U.in->west) && n)
@@ -1385,11 +1410,15 @@ static It text_field(int id, float x, float y, float w, char *buf, size_t len, c
             }
             SDL_free(clip);
         }
-        if ((U.in->enter && a->osk_idx < 0) || U.in->back) {
+        if (U.in->back) {
+            screens_cancel_edit(a);
+            U.in->back = 0;
+            U.in->accept = 0;
+            U.in->enter = 0;
+        } else if (U.in->enter && a->osk_idx < 0) {
             a->edit = 0;
             a->osk_idx = -1;
             SDL_StopTextInput(U.win);
-            U.in->back = 0;
             U.in->accept = 0;
             U.in->enter = 0;
         }
@@ -1425,7 +1454,7 @@ static int draw_osk(int id, char *buf, size_t len, float x, float y)
     float ph = 64.0f + (float)rows * bh + (float)(rows - 1) * gap + 28.0f;
     int i, pressed = -1;
 
-    if (a->osk_idx < 0 && (U.in->pad || U.in->nav_x || U.in->nav_y))
+    if (a->osk_idx < 0 && U.in->pad)
         a->osk_idx = 0;
     if (a->osk_idx < 0)
         return 0;
@@ -1527,7 +1556,7 @@ static void draw_online(void)
     Config *c = &a->cfg;
     float lx = PX, rx = PX + 470, y0 = RY;
     char port[16], v[32], code[40];
-    int d, addr_join_idx = -1;
+    int d, code_join_idx = -1, addr_join_idx = -1;
     It it;
     /* left: host / join */
     kit_text(FONT_DISPLAY, 20, lx + 2, y0, "HOST", C_RED, 1, ALIGN_LEFT);
@@ -1566,6 +1595,7 @@ static void draw_online(void)
         It j = item(lx, y0 + 186, 140, 38);
         It p = item(lx + 152, y0 + 186, 140, 38);
         (void)tf;
+        code_join_idx = j.idx;
         kit_text(FONT_BODY, 13, lx + 2, y0 + 166, "0 = zero (never letter O) · dashes optional", C_INK_DIM, 1, ALIGN_LEFT);
         theme_button(lx, y0 + 186, 140, 38, "JOIN", C_YELLOW, C_INK, j.focused, !a->join_code[0]);
         theme_button(lx + 152, y0 + 186, 140, 38, "PASTE", C_CYAN, C_INK, p.focused, 0);
@@ -1661,8 +1691,8 @@ address:
     }
     choice_w = 230;
     if (a->edit == EDIT_CODE) {
-        if (draw_osk(EDIT_CODE, a->join_code, sizeof a->join_code, rx - 24, y0 + 50))
-            a->focus[SCR_ONLINE] = 2; /* jump straight to JOIN (code) */
+        if (draw_osk(EDIT_CODE, a->join_code, sizeof a->join_code, rx - 30, y0 + 50) && code_join_idx >= 0)
+            a->focus[SCR_ONLINE] = code_join_idx; /* jump straight to JOIN (code) */
     } else if (a->edit == EDIT_ADDR && addr_join_idx >= 0) {
         if (draw_osk(EDIT_ADDR, c->net_join, sizeof c->net_join, rx - 16, y0 + 50))
             a->focus[SCR_ONLINE] = addr_join_idx; /* jump straight to JOIN (address) */
@@ -2075,6 +2105,8 @@ static void draw_simple(void)
         snprintf(v, sizeof v, "%d%%", pct);
         kit_text(FONT_LABEL, 18, PR - 10, y, v, C_INK, 1, ALIGN_RIGHT);
         if (it.dx || (it.clicked && inside(x, y - 6, w, 34))) {
+            if (it.dx)
+                U.nav_x_used = 1;
             pct = it.dx ? SDL_clamp(pct + 5 * it.dx, 0, 100) : SDL_clamp((int)((U.in->mx - x) / w * 100 + 0.5f), 0, 100);
             c->volume = (float)pct / 100.0f;
             ch = 1;
