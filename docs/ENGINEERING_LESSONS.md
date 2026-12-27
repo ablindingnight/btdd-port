@@ -33,13 +33,19 @@ This document captures concrete failure modes uncovered during independent adver
 - **Updater apply scripts & concurrency:**
   - Keep Play and Apply mutually exclusive across **every** upgrade phase (`update_is_upgrading()` covers `mode == 1` even during `UPD_CHECKING` cached-tag fetches!).
   - Always handle `SDL_CreateThread() == NULL` by transitioning to a retryable error state AND ensuring `update_finished()` returns `1` when `u->done` is set even if `u->th == NULL`.
-  - **Never use `cmd.exe` / `robocopy` batch scripts or delete existing executables before backing them up**: BOTH Linux ([`update_linux.c`](../src/launcher/update_linux.c)) and Windows portable ([`update_win.c`](../src/launcher/update_win.c)) run native post-shutdown transactional apply with mandatory backup creation before the first write, strict `FindNextFileW` exhaustion verification (`GetLastError() == ERROR_NO_MORE_FILES` before `FindClose` so interrupted scans never commit partial plans), reverse-order rollback across every replaced & newly created file/dir, 2-second early-crash verification, explicit `apply_failed.log` diagnostics (never deleted on startup cleanup), and nonzero exit on any fault (`test_linux_apply.py` 9/9 + `test_win_apply.py` 14/14 in CI).
+  - **Never use `cmd.exe` / `robocopy` batch scripts or delete existing executables before backing them up**: BOTH Linux ([`update_linux.c`](../src/launcher/update_linux.c)) and Windows portable ([`update_win.c`](../src/launcher/update_win.c)) run native post-shutdown transactional apply with mandatory backup creation before the first write, reverse-order rollback across every replaced & newly created file/dir, 2-second early-crash verification, explicit `apply_failed.log` diagnostics (never deleted on startup cleanup), and nonzero exit on any fault (`test_linux_apply.py` 9/9 + `test_win_apply.py` 14/14 in CI).
+  - **Always verify directory-enumeration and stream loops terminated cleanly before closing handles:** In `update_win.c`, capture `GetLastError()` immediately after `FindNextFileW` returns `FALSE` and before `FindClose(h)`, failing unless `err == ERROR_NO_MORE_FILES` (and on POSIX, zero `errno` before `readdir()` and check `errno == 0` on `NULL`). Never mistake a mid-scan I/O error for end-of-directory and commit a partial plan.
   - Abort on PID-wait timeout; avoid GNU-only flags like `cp --remove-destination` on BusyBox/handheld Linux.
 
-## 4. Netplay Compatibility & Determinism
+## 4. Netplay Compatibility, Determinism & Real-World Testing
 
-- **Never format compatibility handshakes into truncating string buffers.** Hash the canonical sorted list of **all** enabled `MOD_LOGIC` `id=value` pairs + full 40-char ROM SHA-1 via streaming SHA-256 (`src/rom/sha256.h`), and tag the exact CPU dispatch revision (`m15-exact1-<count>` vs `interp`).
+- **Never format compatibility handshakes into truncating string buffers.** Hash the canonical sorted list of **all** enabled `MOD_LOGIC` `id=value` pairs + full 40-char ROM SHA-1 via streaming SHA-256 (`src/rom/sha256.h`), and tag the exact CPU dispatch revision (`m15-exact1-<count>` vs `interp`). Also size `NetSession.message` (`256` B) so incompatibility refusals aren't silently truncated.
 - **Keep experimental/local gameplay mods (`wideplay`) offline-only** — disable them explicitly before `net_summary()` and `attach_engine_hooks()` in `net_start()`.
+- **Keep cross-platform state layouts bit-identical:** Never put `long` or host-pointer fields inside serialized simulation structs (`Nes`, `Cpu`, `Ppu`, `Apu`); use fixed-width `uint8_t`/`uint16_t`/`uint32_t`/`int32_t` so Windows `x86_64`, Linux `x86_64`, and Linux `aarch64` produce the exact same `nes_state_fingerprint()` (`86439f3c`, `16,552` bytes) for both save states and online resyncs.
+- **Loopback + synthetic loss tests validate the rollback engine, NOT real-world connectivity:** Before calling online play release-ready, exercise all three tiers:
+  1. **Automated engine gates:** `nettest` (simulated loss/jitter/duplication + `--start-stall` 12/12), loopback `--selftest-netpad` (buffered + raw Start), and full 2P TAS over live UDP loopback.
+  2. **Home LAN / Cross-Platform self-test (no outside network required):** Fresh-install host/join between Windows PC and a second machine (e.g., NucBox Batocera `linux-x86_64`) via direct LAN `IP:7845` AND join code, `Test my connection` (UPnP + STUN status), physical controllers on both sides, online `F6`/`F7` save-state transfer & sync, intentional pause/resync, and brief Wi-Fi/cable drop recovery.
+  3. **Known WAN hardening backlog (`v0.5.0`):** Replace synchronous `getaddrinfo()` on STUN fallback (`src/platform/udp.c`) with non-blocking/threaded lookup, add explicit Symmetric NAT / CGNAT diagnostics, and evaluate an optional lightweight UDP relay.
 
 ## 5. Controller, Handheld & Focus UX
 
@@ -73,5 +79,15 @@ This document captures concrete failure modes uncovered during independent adver
 ## 8. Build Hygiene, Metrics & Honest Test Gates
 
 - **Never blanket-suppress warnings (`/w` or `-w`) on our own C code**, including all 8 `src/game/bank*.c` files. Isolate genuine third-party headers (`stb_impl.c`) into their own static target (`btdd_stb`) so `BTDD_WERROR=ON` logs stay clean with zero warnings and zero `D9025` overrides on project targets.
-- **Keep published counts reconciled to exact denominators:** report exact carve headers (`1,284`), verified RAM symbols (`243`), linked vs contract-dispatched M15 routines (`1,210/1,307` linked, per-bank missing C counts, reviewed exact entries), and `src/header.s` separately from PRG `.incbin` (`0`).
+- **Keep published counts reconciled to exact denominators:** report exact carve headers (`1,284`), verified RAM symbols (`256` definitions across `253` distinct addresses), linked vs contract-dispatched M15 routines (`1,210/1,307` linked, per-bank missing C counts, `18` reviewed exact entries), and `src/header.s` separately from PRG `.incbin` (`0`).
 - **Exercise live production configurations in tests** (e.g. `clamp_edges = 1` in `mods_test`, strict `--oracle` in `m15_test`, real loopback mismatch checks for netplay, and **never disable production controller arbitration in self-tests** — drive virtual hardware before event polling and verify both peers' committed input rings in buffered + raw modes, plus forced stall/resync checks via `nettest --start-stall`).
+
+## 9. Release Packaging, Version Identity & Pre-Release Checklist
+
+- **Always bump `VERSION` and rebuild EVERY release binary from the exact final committed SHA** before staging or tagging. Explicitly verify:
+  1. PE `ProductVersion` on both `PondToPavement.exe` and `btdd_play.exe` matches `VERSION`.
+  2. `PondToPavement --update-json` against the target tag reports `ours: <VERSION> / tag: v<VERSION> / newer: 0` (so users aren't immediately prompted to "upgrade" to the version they just installed!).
+  3. `nes_state_size() == 16552` and `nes_state_fingerprint() == 0x86439f3c` (or intentionally documented & migrated if a future major version ever changes layout) — test loading an actual save file captured on the previous release.
+  4. All CI matrix jobs (Windows MSVC/Clang, Linux GCC/Clang, Linux SDL3 `x86_64` & `aarch64`, macOS Clang, ROM audit) are **8 / 8 green** on the exact release commit.
+  5. `tools/release_audit.py` is **CLEAN** on both the repo AND every staged/packed release folder & archive (`setup.exe`, `portable.zip`, `linux-x86_64.tar.gz`, `linux-aarch64.tar.gz`) with matching `SHA256SUMS.txt`.
+  6. Physical hardware & packaging checks completed before flipping the release live: real Windows gamepad + audible audio + Inno Setup install/upgrade, Linux/Batocera run, LAN 2-player session, and portable updater smoke check.
