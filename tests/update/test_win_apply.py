@@ -182,11 +182,12 @@ def run_case(helper: Path, name: str, fail_move=0, fail_restore=0, startup_rc=0,
         print(f"PASS: {name}")
 
 
-def compile_harness(out_dir: Path) -> Path:
+def compile_harness(out_dir: Path, uwin_src: Path = None, exe_name: str = "win_apply_harness.exe") -> Path:
     src = out_dir / "win_apply_harness.c"
-    src.write_text(HARNESS, encoding="utf-8")
-    exe = out_dir / "win_apply_harness.exe"
-    uwin = REPO / "src" / "launcher" / "update_win.c"
+    if not src.exists():
+        src.write_text(HARNESS, encoding="utf-8")
+    exe = out_dir / exe_name
+    uwin = uwin_src or (REPO / "src" / "launcher" / "update_win.c")
     inc = REPO / "src" / "launcher"
 
     # Prefer clang if directly in PATH, else MSVC via vswhere/vcvars64
@@ -214,7 +215,7 @@ def compile_harness(out_dir: Path) -> Path:
     vcvars = next((p for p in vs_candidates if os.path.isfile(p)), None)
     if not vcvars:
         raise RuntimeError("No C compiler (cl/clang/vcvars64.bat) found to build Windows apply harness")
-    bat = out_dir / "build_harness.bat"
+    bat = out_dir / f"build_{exe.stem}.bat"
     bat.write_text(
         f'@echo off\r\n'
         f'call "{vcvars}" >nul || exit /b 1\r\n'
@@ -225,12 +226,32 @@ def compile_harness(out_dir: Path) -> Path:
     return exe
 
 
+ENUM_WRAPPER = r"""
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <wchar.h>
+static int enum_injected;
+static BOOL WINAPI read_next_fault(HANDLE h, LPWIN32_FIND_DATAW row)
+{
+    if (!enum_injected && !_wcsicmp(row->cFileName, L"@ENTRY@")) {
+        enum_injected = 1;
+        SetLastError(ERROR_READ_FAULT);
+        return FALSE;
+    }
+    return FindNextFileW(h, row);
+}
+#define FindNextFileW read_next_fault
+#include "update_win.c"
+"""
+
+
 def main():
     if sys.platform != "win32":
         print("SKIP: Windows-only apply test")
         return
     with tempfile.TemporaryDirectory(prefix="btdd-win-apply-build-") as bdir:
-        helper = compile_harness(Path(bdir))
+        bpath = Path(bdir)
+        helper = compile_harness(bpath)
         run_case(helper, "locked btdd_play.exe (Codex repro)", lock_target="btdd_play.exe")
         run_case(helper, "locked PondToPavement.exe", lock_target="PondToPavement.exe")
         run_case(helper, "unavailable backup dir (file at backup path)", block_backup=True)
@@ -241,7 +262,12 @@ def main():
         run_case(helper, "failed restore reports incomplete rollback", fail_move=4, fail_restore=1,
                  expect_incomplete=True)
         run_case(helper, "full success + spaces/&/%/! path + startup cleanup", expect_ok=True)
-    print("test_win_apply: PASS (12/12 scenarios)")
+        for idx, entry in enumerate(("btdd_play.exe", "intro.png"), 1):
+            wrap_c = bpath / f"wrap_enum_{idx}.c"
+            wrap_c.write_text(ENUM_WRAPPER.replace("@ENTRY@", entry), encoding="utf-8")
+            ehelper = compile_harness(bpath, uwin_src=wrap_c, exe_name=f"win_enum_{idx}.exe")
+            run_case(ehelper, f"directory read fault after {entry}")
+    print("test_win_apply: PASS (14/14 scenarios)")
 
 
 if __name__ == "__main__":

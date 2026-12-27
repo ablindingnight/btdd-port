@@ -225,6 +225,11 @@ static int walk_payload(const wchar_t *pay_root, const wchar_t *dst_root, const 
         }
     } while (FindNextFileW(h, &fd));
 
+    /* An interrupted scan is a partial plan. Abort before moving any files. */
+    if (GetLastError() != ERROR_NO_MORE_FILES) {
+        FindClose(h);
+        return -1;
+    }
     FindClose(h);
     return 0;
 }
