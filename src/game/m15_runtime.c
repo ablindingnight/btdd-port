@@ -180,15 +180,20 @@ static inline int is_entry_mod_watched(const Cpu *c, int eid, uint16_t addr)
     return 0;
 }
 
+static int g_m15_aborted;
+
 int m15_call_if_watched(M6 *m, uint16_t addr)
 {
     Nes *nes = (Nes *)m->ctx;
     Cpu *c = &nes->cpu;
+    CpuCallResult r;
     int eid = (addr >= 0x8000u) ? g_entry_id[nes->prg_bank & 7][addr - 0x8000u] : -1;
     if (!is_entry_mod_watched(c, eid, addr))
         return 0;
     sync_to_cpu(m, c);
-    cpu_call(c, addr, 2000000);
+    r = cpu_call(c, addr, 2000000);
+    if (r != CPU_CALL_RETURNED)
+        g_m15_aborted = 1;
     sync_from_cpu(m, c);
     return 1;
 }
@@ -197,6 +202,7 @@ void m6_call(M6 *m, uint16_t addr)
 {
     Nes *nes = (Nes *)m->ctx;
     Cpu *c = &nes->cpu;
+    CpuCallResult r;
     if (addr >= 0x8000u) {
         int bank = nes->prg_bank & 7;
         int eid = g_entry_id[bank][addr - 0x8000u];
@@ -215,7 +221,9 @@ void m6_call(M6 *m, uint16_t addr)
     /* Fallback to 6502 interpreter for C_NO / non-C targets while keeping pc_hook_map active
      * so safe callees inside C_NO entity handlers still execute natively in C! */
     sync_to_cpu(m, c);
-    cpu_call(c, addr, 2000000);
+    r = cpu_call(c, addr, 2000000);
+    if (r != CPU_CALL_RETURNED)
+        g_m15_aborted = 1;
     sync_from_cpu(m, c);
 }
 
@@ -342,9 +350,17 @@ static int on_m15_hook(void *ctx, Cpu *cpu)
     m.ram = nes->ram;
     m.ctx = nes;
     cyc_before = cpu->cycles;
+    g_m15_aborted = 0;
     g_stat_c_calls++;
     ri->fn(&m);
     sync_to_cpu(&m, cpu);
+
+    /* If a nested interpreter fallback unwound the stack, jammed, or hit its instruction limit,
+     * propagate that abnormal state directly instead of popping over the caller's stack frame. */
+    if (g_m15_aborted) {
+        g_m15_aborted = 0;
+        return 1;
+    }
 
     /* Simulate RTS: pop return address from 6502 stack and advance PC by 1 */
     lo = nes->ram[0x100u + (++cpu->s)];

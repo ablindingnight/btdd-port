@@ -1,0 +1,80 @@
+"""Unit tests for tools/m6/m6_clean.py semantic soundness (Codex P1.9 regression suite)."""
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import m6_clean  # noqa: E402
+
+
+def check(cond, msg):
+    if cond:
+        print(f"ok  : {msg}")
+    else:
+        print(f"FAIL: {msg}")
+        sys.exit(1)
+
+
+def main():
+    # Case 1: Declaration initializer side effect (`t++`) must NOT allow deleting `m->a = t;`
+    src1 = (
+        "void f(M6 *m) {\n"
+        "    uint8_t t = m->a;\n"
+        "    uint8_t u = t++;\n"
+        "    m->a = t;\n"
+        "    m->x = u;\n"
+        "}\n"
+    )
+    out1, _ = m6_clean.clean_text(src1, {})
+    check("m->a = t;" in out1, "preserves m->a = t after uint8_t u = t++ side effect")
+
+    # Case 2: Spaced `m -> a` read must NOT allow deleting preceding `m->a = 2;`
+    src2 = (
+        "void f(M6 *m) {\n"
+        "    m->a = 2;\n"
+        "    uint8_t x = m -> a;\n"
+        "    m->a = 4;\n"
+        "    m->x = x;\n"
+        "}\n"
+    )
+    out2, _ = m6_clean.clean_text(src2, {})
+    check("m->a = 2;" in out2, "preserves m->a = 2 before spaced m -> a read")
+
+    # Case 3: Multi-line unbraced `if (x &&\n y)` must NOT delete its body or change control flow
+    src3 = (
+        "void f(M6 *m, int x, int y) {\n"
+        "    if (x &&\n"
+        "        y)\n"
+        "        m->a = 2;\n"
+        "    m->a = 3;\n"
+        "}\n"
+    )
+    out3, _ = m6_clean.clean_text(src3, {})
+    check("m->a = 2;" in out3 and "m->a = 3;" in out3, "preserves multi-line unbraced if body and following store")
+
+    # Case 4: Compound shift assignment `(x <<= 1)` inside RHS must NOT be treated as side-effect-free
+    src4 = (
+        "void f(M6 *m, uint8_t x) {\n"
+        "    m->c = (x <<= 1);\n"
+        "    m->c = 0;\n"
+        "    m->x = x;\n"
+        "}\n"
+    )
+    out4, _ = m6_clean.clean_text(src4, {})
+    check("x <<= 1" in out4, "preserves shift-assign side effect (x <<= 1) before m->c overwrite")
+
+    # Positive sanity: genuinely dead straight-line store is still cleaned
+    src5 = (
+        "void f(M6 *m) {\n"
+        "    m->c = 1;\n"
+        "    m->c = 0;\n"
+        "}\n"
+    )
+    out5, _ = m6_clean.clean_text(src5, {})
+    check("m->c = 1;" not in out5 and "m->c = 0;" in out5, "still eliminates genuinely dead pure store")
+
+    print("test_m6_clean: PASS")
+
+
+if __name__ == "__main__":
+    main()

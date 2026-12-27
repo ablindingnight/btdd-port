@@ -187,16 +187,25 @@ static int ui_test(App *a)
     return f ? 1 : 0;
 }
 
-static void stick(UiIn *in, int axis, int value, int *held)
+static void stick(UiIn *in, int axis, int value, int *held, Uint64 *next_rep, Uint64 now_ms)
 {
-    int dir = value > 20000 ? 1 : value < -20000 ? -1 : 0;
-    if (dir && dir != *held) {
-        if (axis == SDL_GAMEPAD_AXIS_LEFTX)
-            in->nav_x = dir;
-        else
-            in->nav_y = dir;
+    int dir = *held;
+    if (value > 20000)
+        dir = 1;
+    else if (value < -20000)
+        dir = -1;
+    else if (value > -10000 && value < 10000)
+        dir = 0;
+    if (dir != *held) {
+        *held = dir;
+        *next_rep = now_ms + 350ULL;
+        if (dir) {
+            if (axis == SDL_GAMEPAD_AXIS_LEFTX)
+                in->nav_x = dir;
+            else
+                in->nav_y = dir;
+        }
     }
-    *held = dir;
 }
 
 int main(int argc, char **argv)
@@ -209,6 +218,7 @@ int main(int argc, char **argv)
                *update_arg = NULL;
     int shot_w = KIT_W, shot_h = KIT_H, demo = 0, launch = 0, fullscreen = 0, i, rc = 0;
     int held_x = 0, held_y = 0, pad = 0, selftest = 0, uitest = 0, want_console = 0, win_w = KIT_W, win_h = KIT_H;
+    Uint64 rep_x_ms = 0, rep_y_ms = 0;
 
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--ui-shot") && i + 2 < argc) {
@@ -456,6 +466,8 @@ int main(int argc, char **argv)
                             pads[pi] = NULL;
                             break;
                         }
+                    a->capture = 0;
+                    held_x = held_y = 0;
                     break;
                 }
                 case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
@@ -466,7 +478,8 @@ int main(int argc, char **argv)
                     case SDL_GAMEPAD_BUTTON_DPAD_LEFT: in.nav_x = -1; break;
                     case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: in.nav_x = 1; break;
                     case SDL_GAMEPAD_BUTTON_SOUTH: in.accept = 1; in.enter = 1; break;
-                    case SDL_GAMEPAD_BUTTON_EAST: in.back = 1; break;
+                    case SDL_GAMEPAD_BUTTON_EAST:
+                    case SDL_GAMEPAD_BUTTON_GUIDE: in.back = 1; break;
                     case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: in.page = -1; break;
                     case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: in.page = 1; break;
                     case SDL_GAMEPAD_BUTTON_START: in.play = 1; break;
@@ -475,9 +488,9 @@ int main(int argc, char **argv)
                     break;
                 case SDL_EVENT_GAMEPAD_AXIS_MOTION:
                     if (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX)
-                        stick(&in, e.gaxis.axis, e.gaxis.value, &held_x);
+                        stick(&in, e.gaxis.axis, e.gaxis.value, &held_x, &rep_x_ms, SDL_GetTicks());
                     else if (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY)
-                        stick(&in, e.gaxis.axis, e.gaxis.value, &held_y);
+                        stick(&in, e.gaxis.axis, e.gaxis.value, &held_y, &rep_y_ms, SDL_GetTicks());
                     break;
                 case SDL_EVENT_DROP_FILE:
                     if (e.drop.data)
@@ -491,6 +504,19 @@ int main(int argc, char **argv)
                 float mx, my;
                 SDL_GetMouseState(&mx, &my);
                 SDL_RenderCoordinatesFromWindow(r, mx, my, &in.mx, &in.my);
+            }
+            {
+                Uint64 now_ms = SDL_GetTicks();
+                if (!a->capture && !a->edit) {
+                    if (held_y && now_ms >= rep_y_ms) {
+                        in.nav_y = held_y;
+                        rep_y_ms = now_ms + 120ULL;
+                    }
+                    if (held_x && now_ms >= rep_x_ms) {
+                        in.nav_x = held_x;
+                        rep_x_ms = now_ms + 120ULL;
+                    }
+                }
             }
             a->now = (double)SDL_GetTicks() / 1000.0;
             app_poll(a);

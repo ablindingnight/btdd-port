@@ -2341,11 +2341,11 @@ static int exec_stream_opcode(M6 *m, uint8_t x, uint8_t op, uint8_t *py, int *op
     case 0x912Fu: /* op 1: jump stream to 16-bit target */
     {
         y++;
-        uint8_t lo = rd3d(m, y);
+        uint8_t tlo = rd3d(m, y);
         y++;
-        uint8_t hi = rd3d(m, y);
-        m->ram[0x3D] = lo;
-        m->ram[0x3E] = hi;
+        uint8_t thi = rd3d(m, y);
+        m->ram[0x3D] = tlo;
+        m->ram[0x3E] = thi;
         *py = 0x00;
         return 2;
     }
@@ -2366,11 +2366,11 @@ static int exec_stream_opcode(M6 *m, uint8_t x, uint8_t op, uint8_t *py, int *op
         unsigned s = (unsigned)y + m->ram[0x3D];
         m->ram[0x0341u + x] = (uint8_t)s;
         m->ram[0x0342u + x] = (uint8_t)(m->ram[0x3E] + (s > 0xFFu));
-        uint8_t lo = rd3d(m, y);
+        uint8_t tlo = rd3d(m, y);
         y++;
-        uint8_t hi = rd3d(m, y);
-        m->ram[0x3D] = lo;
-        m->ram[0x3E] = hi;
+        uint8_t thi = rd3d(m, y);
+        m->ram[0x3D] = tlo;
+        m->ram[0x3E] = thi;
         *py = 0x00;
         return 2;
     }
@@ -2379,10 +2379,10 @@ static int exec_stream_opcode(M6 *m, uint8_t x, uint8_t op, uint8_t *py, int *op
         if (--m->ram[0x0343u + x] != 0) {
             m->ram[0x3D] = m->ram[0x0341u + x];
             m->ram[0x3E] = m->ram[0x0342u + x];
-            uint8_t lo = rd3d(m, 0);
-            uint8_t hi = rd3d(m, 1);
-            m->ram[0x3D] = lo;
-            m->ram[0x3E] = hi;
+            uint8_t tlo = rd3d(m, 0);
+            uint8_t thi = rd3d(m, 1);
+            m->ram[0x3D] = tlo;
+            m->ram[0x3E] = thi;
             *py = 0x00;
             return 2;
         }
@@ -2405,11 +2405,11 @@ static int exec_stream_opcode(M6 *m, uint8_t x, uint8_t op, uint8_t *py, int *op
         unsigned s = (unsigned)y + m->ram[0x3D];
         m->ram[0x03A4u + x] = (uint8_t)s;
         m->ram[0x03A3u + x] = (uint8_t)(m->ram[0x3E] + (s > 0xFFu));
-        uint8_t lo = rd3d(m, y);
+        uint8_t tlo = rd3d(m, y);
         y++;
-        uint8_t hi = rd3d(m, y);
-        m->ram[0x3D] = lo;
-        m->ram[0x3E] = hi;
+        uint8_t thi = rd3d(m, y);
+        m->ram[0x3D] = tlo;
+        m->ram[0x3E] = thi;
         *py = 0x00;
         return 2;
     }

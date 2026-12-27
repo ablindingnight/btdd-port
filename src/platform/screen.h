@@ -11,8 +11,9 @@
 #include <stdint.h>
 
 typedef struct Screen {
-    uint8_t idx[PPU_H][PPU_W]; /* palette index per pixel */
-    uint8_t emph[PPU_H];        /* PPUMASK bits 5-7 per line */
+    uint8_t idx[PPU_H][PPU_W];      /* palette index per pixel */
+    uint8_t spr_mask[PPU_H][PPU_W]; /* 1 iff a sprite pixel actually won (y, x); 0 = background pixel */
+    uint8_t emph[PPU_H];            /* PPUMASK bits 5-7 per line */
     /* "nolimit" statistics: lines that had more than 8 sprites, and (old model) lines where our own sprite
      * evaluation disagreed with the PPU's first 8 (then the PPU's are shown; should stay 0) */
     uint32_t extra_sprite_lines, sprite_mismatch_lines;

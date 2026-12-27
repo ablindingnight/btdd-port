@@ -334,7 +334,7 @@ static void draw_home(void)
             int ready = app_ready(a);
             theme_burst(890, 572, 320, 134, "PLAY!", 64, ready, T());
             if (it.focused && ready)
-                kit_frame(880, 562, 340, 154, 3, C_PAPER, 0.0f);
+                kit_frame(880, 562, 340, 154, 4, C_YELLOW, 1.0f);
             if (it.activate) {
                 if (ready)
                     app_launch_game(a, "Play", NULL);
@@ -1119,15 +1119,22 @@ static void draw_controls(void)
                       "Handheld/pad: Hold Start or L1+R1 opens in-game menu; L1 rewinds, R1 fast-forwards. "
                       "Keyboard: F6/F7 save/load, Backspace rewind, Tab fast-forward.", C_INK_DIM, 1);
     }
-    /* key capture */
-    if (a->capture && U.in->key) {
-        int p2 = (a->capture - 1) / 16, b2 = (a->capture - 1) % 16;
-        if (U.in->key != SDL_SCANCODE_ESCAPE) {
-            a->cfg.keys[p2][b2] = U.in->key;
-            app_save_settings(a);
+    /* key capture (gamepad East / Start / Guide cancels cleanly without saving) */
+    if (a->capture) {
+        if (U.in->pad && (U.in->back || U.in->play)) {
+            a->capture = 0;
+            U.in->back = 0;
+            U.in->play = 0;
+            U.in->accept = 0;
+        } else if (U.in->key) {
+            int p2 = (a->capture - 1) / 16, b2 = (a->capture - 1) % 16;
+            if (U.in->key != SDL_SCANCODE_ESCAPE) {
+                a->cfg.keys[p2][b2] = U.in->key;
+                app_save_settings(a);
+            }
+            a->capture = 0;
+            U.in->back = 0;
         }
-        a->capture = 0;
-        U.in->back = 0;
     }
 }
 
@@ -1942,8 +1949,11 @@ static void draw_padcheck(void)
     float y = RY + 76;
     ids = SDL_GetGamepads(&count);
     kit_text_wrap(FONT_BODY, 17, PX + 4, RY, PR - PX - 8, 24,
-                  "Press buttons on your keyboard or gamepad: they light up here. Player 1 uses gamepad 1, player 2 "
-                  "gamepad 2. To finish: Esc, the DONE button, or hold START + SELECT on a gamepad.",
+                  a->cfg.pad_layout
+                      ? "Press buttons on your keyboard or gamepad (Deck layout: South=A, West=B). Player 1 uses "
+                        "gamepad 1, player 2 gamepad 2. To finish: Esc, DONE, or hold START (or L1+R1)."
+                      : "Press buttons on your keyboard or gamepad (NES layout: East=A, South=B). Player 1 uses "
+                        "gamepad 1, player 2 gamepad 2. To finish: Esc, DONE, or hold START (or L1+R1).",
                   C_INK, 1);
     for (p = 0; p < 2; p++) {
         int on[BTN_COUNT];
@@ -1953,15 +1963,22 @@ static void draw_padcheck(void)
             on[b] = keys && keys[a->cfg.keys[p][b]];
         if (gp) {
             Sint16 lx = SDL_GetGamepadAxis(gp, SDL_GAMEPAD_AXIS_LEFTX), ly = SDL_GetGamepadAxis(gp, SDL_GAMEPAD_AXIS_LEFTY);
-            on[BTN_A] |= SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_EAST);
-            on[BTN_B] |= SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_SOUTH);
+            if (a->cfg.pad_layout == 1) {
+                on[BTN_A] |= SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_SOUTH);
+                on[BTN_B] |= SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_WEST);
+            } else {
+                on[BTN_A] |= SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_EAST);
+                on[BTN_B] |= SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_SOUTH);
+            }
             on[BTN_SELECT] |= SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_BACK);
             on[BTN_START] |= SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_START);
             on[BTN_UP] |= SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_DPAD_UP) || ly < -16000;
             on[BTN_DOWN] |= SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_DPAD_DOWN) || ly > 16000;
             on[BTN_LEFT] |= SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_DPAD_LEFT) || lx < -16000;
             on[BTN_RIGHT] |= SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_DPAD_RIGHT) || lx > 16000;
-            held_exit |= SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_START) && SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_BACK);
+            held_exit |= SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_START) ||
+                         (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) &&
+                          SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER));
             snprintf(dev, sizeof dev, "keyboard + %.36s", SDL_GetGamepadName(gp) ? SDL_GetGamepadName(gp) : "gamepad");
         } else
             snprintf(dev, sizeof dev, "keyboard (no gamepad %d)", p + 1);

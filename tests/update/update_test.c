@@ -178,6 +178,37 @@ int main(int argc, char **argv)
               "parses Linux aarch64 asset + digest");
     }
 
+    /* 4b. Codex P2.1: nested uploader.name before asset.name & truncated JSON rejection */
+    {
+        const char *reordered =
+            "{"
+            "\"author\":{\"name\":\"not-a-tag\"},"
+            "\"tag_name\":\"v0.5.1\","
+            "\"assets\":["
+            "  {\"uploader\":{\"login\":\"bot\",\"name\":\"fake-uploader.zip\"},"
+            "   \"name\":\"PondToPavement-portable-20261227.zip\","
+            "   \"size\":123456,"
+            "   \"digest\":\"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\","
+            "   \"browser_download_url\":\"https://github.com/ablindingnight/btdd-port/releases/download/v0.5.1/PondToPavement-portable-20261227.zip\"}"
+            "]"
+            "}";
+        const char *truncated =
+            "{"
+            "\"tag_name\":\"v0.5.1\","
+            "\"assets\":["
+            "  {\"name\":\"PondToPavement-portable-20261227.zip\","
+            "   \"size\":123456,"
+            "   \"browser_download_url\":\"https://github.com/ablindingnight/btdd-port/releases/download/v0.5.1/PondToPavement-portable-20261227.zip\"}";
+        check(update_parse_release(reordered, UPD_PLAT_WIN_PORTABLE, &rel) == 0 &&
+              strcmp(rel.tag, "v0.5.1") == 0 &&
+              strcmp(rel.asset_name, "PondToPavement-portable-20261227.zip") == 0 &&
+              rel.asset_size == 123456u &&
+              strcmp(rel.asset_sha256, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef") == 0,
+              "ignores nested uploader.name before direct-child asset.name");
+        check(update_parse_release(truncated, UPD_PLAT_WIN_PORTABLE, &rel) != 0,
+              "rejects truncated JSON missing closing array/root");
+    }
+
     /* 5. SHA256SUMS.txt fallback parsing */
     {
         const char *sums =

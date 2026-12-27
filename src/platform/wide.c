@@ -426,17 +426,20 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
             }
             /* Rightmost 16 pixels of the 256px NES window (x=240..255): on single-screen AxROM mirroring the game
              * updates the incoming column's 16x16 nametable attribute cell right before it scrolls into view, creating
-             * 16x16 colored attribute-clash squares right along the right seam. Replace pure BG pixels from the clean
-             * block map while preserving every foreground sprite pixel untouched. */
-            if (ws->clamp_edges && n->ppu.model == PPU_MODEL_OLD && win_x + PPU_W < WIDE_W) {
-                const uint8_t *bg = n->ppu.fb + y * PPU_W;
+             * 16x16 colored attribute-clash squares right along the right seam. Use Screen.spr_mask[][] exact pixel
+             * ownership so only verified background pixels are repaired and every sprite pixel stays untouched. */
+            if (ws->clamp_edges && win_x + PPU_W < WIDE_W) {
                 for (x = PPU_W - 16; x < PPU_W; x++) {
                     int o = 0, m = map_pixel_o(n, &L, camx + x, wy, &o);
-                    if (m >= 0 && (s->idx[y][x] & 0x3Fu) == (bg[x] & 0x3Fu))
+                    if (m >= 0 && !s->spr_mask[y][x])
                         out[y][win_x + x] = (uint8_t)m;
                     bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)(m >= 0 && o);
                 }
             }
+            /* Mark authentic NES PPU sprite pixels (bit 1) so speculative clip_mode=2 draws never clobber them */
+            for (x = 0; x < PPU_W; x++)
+                if (s->spr_mask[y][x])
+                    bg_opaque[y * WIDE_W + win_x + x] |= 2u;
             /* Right margin [win_x + PPU_W, WIDE_W) */
             for (x = win_x + PPU_W; x < WIDE_W; x++) {
                 int o = 0, m = map_pixel_o(n, &L, view_x + x, wy, &o);
@@ -457,13 +460,10 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
                 out[y][x] = bg[x] & 0x3Fu;
                 out[y][WIDE_W - PPU_W / 2 + x] = bg[PPU_W / 2 + x] & 0x3Fu;
             }
-            /* Preserve any foreground sprite (e.g. high-jumping player) at its true world X (win_x + x) */
-            if (n->ppu.model == PPU_MODEL_OLD) {
-                for (x = 0; x < PPU_W; x++) {
-                    uint8_t px = s->idx[y][x] & 0x3Fu;
-                    if (px != (bg[x] & 0x3Fu))
-                        out[y][win_x + x] = px;
-                }
+            /* Preserve any foreground sprite (e.g. high-jumping player) at its true world X using exact spr_mask */
+            for (x = 0; x < PPU_W; x++) {
+                if (s->spr_mask[y][x])
+                    out[y][win_x + x] = s->idx[y][x] & 0x3Fu;
             }
         }
     }
@@ -541,7 +541,9 @@ static void draw_tile_in_margin(const Ppu *p, const uint8_t *chr16, int tile, in
             pix = ((lo >> bit) & 1) | (((hi >> bit) & 1) << 1);
             if (!pix)
                 continue;
-            if ((attr & 0x20) && bg_opaque[yy * WIDE_W + ox])
+            if ((attr & 0x20) && (bg_opaque[yy * WIDE_W + ox] & 1u))
+                continue;
+            if (clip_mode == 2 && (bg_opaque[yy * WIDE_W + ox] & 2u))
                 continue;
             out[yy][ox] = p->pal[0x10 | pal_sel << 2 | pix] & 0x3F;
         }
@@ -840,12 +842,14 @@ static void draw_player_weapon_raw(const Nes *n, int slot, uint8_t id, uint8_t f
 
 static int entity_screen_y(const Nes *n, int slot, int camy)
 {
-    int sy = (int16_t)((n->ram[0x041C + slot] | (n->ram[0x040D + slot] << 8)) -
-                       (n->ram[0x043A + slot] | (n->ram[0x042B + slot] << 8)));
-    if (n->ram[0xDF]) /* screen shake offset (bank 0 @L8726: negate $DF and add) */
-        sy -= (int)n->ram[0xDF];
-    sy += (int)n->ram[0x0476 + slot] - camy;
-    return sy;
+    /* Exact 6502 arithmetic from bank 0 @L8719..@L8743: when $DF != 0, eor #$FF; sec; adc lo; bcc +; inc hi
+     * adds unsigned (256 - $DF) with carry into the high byte (e.g. $DF=$FA -> +6, never -250). */
+    int wy = (n->ram[0x041C + slot] | (n->ram[0x040D + slot] << 8)) -
+             (n->ram[0x043A + slot] | (n->ram[0x042B + slot] << 8));
+    if (n->ram[0xDF])
+        wy += 256 - (int)n->ram[0xDF];
+    wy += (int)n->ram[0x0476 + slot];
+    return (int16_t)(wy - camy);
 }
 
 static int draw_margin_sprites(WideState *ws, const Nes *n, int camx, uint8_t out[PPU_H][WIDE_W],
@@ -874,7 +878,8 @@ static int draw_margin_sprites(WideState *ws, const Nes *n, int camx, uint8_t ou
         if (votes[k] > votes[ddy + 2])
             ddy = k - 2;
 
-    /* Update entity tracking & spawn left-exit visual glide ghosts when a left-margin enemy despawns */
+    /* Update entity tracking & spawn left-exit visual glide ghosts only on genuine left-edge camera culls
+     * (slot actually emptied, not dying/exploding, and moving left or scrolled past — never on slot reuse). */
     for (slot = 2; slot < 15; slot++) {
         uint8_t t = n->ram[0x03C2 + slot];
         WideTrack *tr = &ws->track[slot];
@@ -887,6 +892,7 @@ static int draw_margin_sprites(WideState *ws, const Nes *n, int camx, uint8_t ou
             tr->type = t;
             tr->frame_id = n->ram[0x03D1 + slot];
             tr->flags = n->ram[0x04A3 + slot];
+            tr->st575 = n->ram[0x0575 + slot];
             tr->height = n->ram[0x0476 + slot];
             tr->char_id = n->ram[0x05F0 + slot];
             tr->wx = wx;
@@ -896,15 +902,16 @@ static int draw_margin_sprites(WideState *ws, const Nes *n, int camx, uint8_t ou
         } else if (tr->valid) {
             int last_ox = (int16_t)(tr->wx - view_x);
             int cam_dx = camx - ws->last_camx;
-            /* Despawned right inside the visible left margin while exiting left or scrolled past:
-             * smoothly glide it off the left edge of the 16:9 viewport instead of blinking out at x=0. */
-            if (win_x > 8 && tr->frame_id && last_ox >= -16 && last_ox < win_x + 12 &&
-                (tr->vx <= 0 || cam_dx > 0)) {
+            /* Only glide when the slot actually became empty (t == 0), entity was not in death/blink
+             * state, and was genuinely moving left (vx < 0) or left behind by rightward camera scroll. */
+            if (t == 0 && !(tr->st575 & 0x80u) && win_x > 8 && tr->frame_id && last_ox >= -16 &&
+                last_ox < win_x + 12 && (tr->vx < 0 || cam_dx > 0)) {
                 for (k = 0; k < WIDE_MAX_GHOSTS; k++) {
                     if (!ws->ghosts[k].active) {
                         WideGhost *g = &ws->ghosts[k];
                         g->active = 1;
                         g->slot = slot;
+                        g->etype = tr->type;
                         g->frame_id = tr->frame_id;
                         g->flags = tr->flags;
                         g->height = tr->height;
@@ -936,8 +943,8 @@ static int draw_margin_sprites(WideState *ws, const Nes *n, int camx, uint8_t ou
             continue;
         }
         draw_entity_shadow_raw(n, ox, g->wy, g->height, g->flags, win_x, 1, hide_left8, out, widened, bg_opaque);
-        draw_entity_raw(n, g->slot, 0, g->frame_id, g->flags, g->char_id, ox, g->wy - (int)g->height, win_x, 1, 0,
-                        hide_left8, out, widened, bg_opaque);
+        draw_entity_raw(n, g->slot, g->etype, g->frame_id, g->flags, g->char_id, ox, g->wy - (int)g->height, win_x, 1,
+                        0, hide_left8, out, widened, bg_opaque);
         drawn++;
     }
 
@@ -991,6 +998,10 @@ static int draw_margin_sprites(WideState *ws, const Nes *n, int camx, uint8_t ou
                     draw_entity_raw(n, slot, etype, (uint8_t)(raw_id - 0x1Cu), eflags, n->ram[0x05F0 + slot], ox,
                                     sy_anchor, win_x, clip_mode, ws->clamp_edges, hide_left8, out, widened, bg_opaque);
             } else if (spec == 0x00 || spec == 0x24 || spec == 0x18) {
+                /* Bank 6 $A381 (spec $24 / type $4F): when ent_timer_584 bit 7 is set, Bank 6 applies a
+                 * diagonal OAM clip pass after drawing; skip speculative margin extension while clipping. */
+                if (spec == 0x24 && (n->ram[0x0584 + slot] & 0x80u))
+                    continue;
                 draw_entity_shadow_raw(n, ox, sy_ground, n->ram[0x0476 + slot], eflags, win_x, clip_mode, hide_left8,
                                        out, widened, bg_opaque);
                 draw_entity_raw(n, slot, etype, n->ram[0x03D1 + slot], eflags, n->ram[0x05F0 + slot], ox, sy_anchor,

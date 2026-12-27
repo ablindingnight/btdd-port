@@ -16,6 +16,7 @@ typedef struct WideTrack {
     uint8_t type;
     uint8_t frame_id;
     uint8_t flags;
+    uint8_t st575;
     uint8_t height;
     uint8_t char_id;
     int wx, wy, vx;
@@ -25,6 +26,7 @@ typedef struct WideTrack {
 typedef struct WideGhost {
     int active;
     int slot;
+    uint8_t etype;
     uint8_t frame_id;
     uint8_t flags;
     uint8_t height;

@@ -45,6 +45,7 @@
 #include "platform/lagspr.h"
 #include "platform/wide.h"
 #include "rom/rom.h"
+#include "rom/sha256.h"
 #include "runtime/fm2.h"
 #include "video.h"
 #include <SDL3/SDL.h>
@@ -74,7 +75,7 @@ static int net_on;
 static int (*chained_mods_hook)(void *, Cpu *);
 static const uint8_t *chained_mods_map;
 #ifdef BTDD_HAVE_M15
-static int use_m15 = 1;
+static int use_m15 = 0; /* Reference interpreter is fidelity default; pass --m15 for experimental native C */
 static int (*chained_m15_hook)(void *, Cpu *);
 static const uint8_t *chained_m15_map;
 static uint8_t chained_pc_map[65536];
@@ -527,7 +528,7 @@ static void slot_describe(int slot, char *msg, size_t len)
 
 static const uint8_t pad_bits[BTN_COUNT] = {PAD_A, PAD_B, PAD_SELECT, PAD_START, PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT};
 
-static uint8_t read_pad(const Config *cfg, int port, SDL_Gamepad *gp)
+static uint8_t read_pad_ex(const Config *cfg, int port, SDL_Gamepad *gp, int suppress_start, int inject_start)
 {
     const bool *keys = SDL_GetKeyboardState(NULL);
     uint8_t v = 0;
@@ -551,7 +552,7 @@ static uint8_t read_pad(const Config *cfg, int port, SDL_Gamepad *gp)
         }
         if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_BACK))
             v |= PAD_SELECT;
-        if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_START))
+        if (!suppress_start && SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_START))
             v |= PAD_START;
         if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_DPAD_UP) || ly < -16000)
             v |= PAD_UP;
@@ -562,6 +563,8 @@ static uint8_t read_pad(const Config *cfg, int port, SDL_Gamepad *gp)
         if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_DPAD_RIGHT) || lx > 16000)
             v |= PAD_RIGHT;
     }
+    if (inject_start)
+        v |= PAD_START;
     /* a real d-pad cannot press opposite directions; some games misbehave if it happens */
     if ((v & (PAD_UP | PAD_DOWN)) == (PAD_UP | PAD_DOWN))
         v &= (uint8_t)~(PAD_UP | PAD_DOWN);
@@ -623,31 +626,62 @@ static void open_gamepads(SDL_Gamepad *gp[2])
     SDL_free(ids);
 }
 
-/* Online: the local player's input from the keyboard (player 1 keys) and every open pad. */
-static uint8_t read_local_online(const Config *cfg, SDL_Gamepad *gp[2])
+#define MAX_TOTAL_PADS (2 + MAX_EXTRA_PADS)
+
+typedef struct PadArb {
+    int start_down;
+    Uint64 start_down_ns;
+    int start_hold_consumed;
+    int start_tap_emit;
+    Uint64 l1_down_ns;
+    Uint64 r1_down_ns;
+    int lr_chord_consumed;
+} PadArb;
+
+static PadArb pad_arb[MAX_TOTAL_PADS];
+
+static SDL_Gamepad *pad_slot(SDL_Gamepad *gp[2], int idx)
 {
-    uint8_t v = read_pad(cfg, 0, gp[0]) | read_pad(cfg, 0, gp[1]);
+    if (idx < 0 || idx >= MAX_TOTAL_PADS)
+        return NULL;
+    return idx < 2 ? gp[idx] : extra_pads[idx - 2];
+}
+
+static void pad_arb_reset_for_menu(SDL_Gamepad *gp[2])
+{
     int i;
-    for (i = 0; i < MAX_EXTRA_PADS; i++)
-        if (extra_pads[i])
-            v |= read_pad(cfg, 0, extra_pads[i]);
+    for (i = 0; i < MAX_TOTAL_PADS; i++) {
+        SDL_Gamepad *g = pad_slot(gp, i);
+        int s = g ? SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_START) : 0;
+        int l1 = g ? SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) : 0;
+        int r1 = g ? SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) : 0;
+        pad_arb[i].start_down = s;
+        pad_arb[i].start_down_ns = 0;
+        pad_arb[i].start_hold_consumed = s ? 1 : 0; /* require a fresh Start edge after menu/disconnect */
+        pad_arb[i].start_tap_emit = 0;
+        pad_arb[i].l1_down_ns = 0;
+        pad_arb[i].r1_down_ns = 0;
+        pad_arb[i].lr_chord_consumed = (l1 || r1) ? 1 : 0;
+    }
+}
+
+/* Online: the local player's input from the keyboard (player 1 keys) and every open pad. */
+static uint8_t read_local_online(const Config *cfg, SDL_Gamepad *gp[2], int suppress_start)
+{
+    uint8_t v = 0;
+    int i;
+    for (i = 0; i < MAX_TOTAL_PADS; i++) {
+        SDL_Gamepad *g = pad_slot(gp, i);
+        int inj = pad_arb[i].start_tap_emit;
+        pad_arb[i].start_tap_emit = 0;
+        if (i == 0 || g || inj)
+            v |= read_pad_ex(cfg, 0, g, suppress_start, inj);
+    }
     if ((v & (PAD_UP | PAD_DOWN)) == (PAD_UP | PAD_DOWN))
         v &= (uint8_t)~(PAD_UP | PAD_DOWN);
     if ((v & (PAD_LEFT | PAD_RIGHT)) == (PAD_LEFT | PAD_RIGHT))
         v &= (uint8_t)~(PAD_LEFT | PAD_RIGHT);
     return v;
-}
-
-static int any_pad_btn(SDL_Gamepad *gp[2], SDL_GamepadButton btn)
-{
-    int i;
-    for (i = 0; i < 2; i++)
-        if (gp[i] && SDL_GetGamepadButton(gp[i], btn))
-            return 1;
-    for (i = 0; i < MAX_EXTRA_PADS; i++)
-        if (extra_pads[i] && SDL_GetGamepadButton(extra_pads[i], btn))
-            return 1;
-    return 0;
 }
 
 /* ---- on-screen messages and key rebinding ---- */
@@ -947,8 +981,11 @@ static void net_frame(void *ctx, Nes *n, uint8_t p1, uint8_t p2, int resim)
     nes_run_frame(n);
     apu_render(&n->apu, n->cpu.cycles);
     k = apu_take(&n->apu);
-    if (!resim && net_audio && k)
-        SDL_PutAudioStreamData(net_audio, samples, (int)(k * sizeof(float)));
+    if (!resim && net_audio && k) {
+        int max_gentle = (int)(6 * AUDIO_RATE / FRAME_HZ) * (int)sizeof(float);
+        if (SDL_GetAudioStreamQueued(net_audio) <= max_gentle)
+            SDL_PutAudioStreamData(net_audio, samples, (int)(k * sizeof(float)));
+    }
     apu_set_buffer(&n->apu, samples, sizeof samples / sizeof samples[0]);
 }
 
@@ -963,21 +1000,53 @@ static void net_confirmed(void *ctx, uint32_t f, const uint8_t *ram)
     }
 }
 
-/* What both sides must share: protocol, core layout, PPU model, CPU path, logic mods and cheats, ROM. Display
- * settings (widescreen, shaders, no flicker) may differ. */
+/* What both sides must share: protocol, core layout, PPU model, CPU path, ALL logic mods and cheats (hashed
+ * without truncation via sorted SHA-256), and full 40-char ROM SHA-1 (hashed via SHA-256). Display settings
+ * (widescreen, shaders, no flicker) may differ. */
 static void net_summary(const Config *cfg, const char *sha1_hex, char *out, size_t len)
 {
-    char mods[48] = "none";
+    char mods_tok[24] = "none";
+    char rom_tok[20] = "";
+    {
+        Sha256 rs;
+        uint8_t rd[32];
+        char rh[65];
+        sha256_init(&rs);
+        sha256_update(&rs, sha1_hex, strlen(sha1_hex));
+        sha256_final(&rs, rd);
+        sha256_hex(rd, rh);
+        snprintf(rom_tok, sizeof rom_tok, "%.16s", rh);
+    }
 #ifdef BTDD_HAVE_MODS
     {
-        int i;
-        size_t n = 0;
-        for (i = 0; i < mods_count() && n + 16 < sizeof mods; i++)
+        int idxs[64], nmod = 0, i, j;
+        for (i = 0; i < mods_count() && nmod < 64; i++)
             if (mods_enabled(i) && mods_def(i)->kind == MOD_LOGIC)
-                n += (size_t)snprintf(mods + n, sizeof mods - n, "%s%.12s=%d", n ? "," : "", mods_def(i)->id,
-                                      mods_value(i));
-        if (!n)
-            snprintf(mods, sizeof mods, "none");
+                idxs[nmod++] = i;
+        /* Canonical sort by mod id so order never affects the compatibility record */
+        for (i = 0; i < nmod; i++) {
+            for (j = i + 1; j < nmod; j++) {
+                if (strcmp(mods_def(idxs[i])->id, mods_def(idxs[j])->id) > 0) {
+                    int t = idxs[i];
+                    idxs[i] = idxs[j];
+                    idxs[j] = t;
+                }
+            }
+        }
+        if (nmod > 0) {
+            Sha256 ms;
+            uint8_t md[32];
+            char mh[65], rec[96];
+            sha256_init(&ms);
+            for (i = 0; i < nmod; i++) {
+                int rlen = snprintf(rec, sizeof rec, "%s=%d\n", mods_def(idxs[i])->id, mods_value(idxs[i]));
+                if (rlen > 0)
+                    sha256_update(&ms, rec, (size_t)rlen);
+            }
+            sha256_final(&ms, md);
+            sha256_hex(md, mh);
+            snprintf(mods_tok, sizeof mods_tok, "h%.16s", mh);
+        }
     }
 #endif
     {
@@ -988,8 +1057,8 @@ static void net_summary(const Config *cfg, const char *sha1_hex, char *out, size
         else
 #endif
             snprintf(cpu_tag, sizeof cpu_tag, "interp");
-        snprintf(out, len, "p%d core %08lx ppu %s cpu %s mods %s rom %.12s", NET_PROTOCOL,
-                 (unsigned long)nes_state_fingerprint(), cfg->ppu_new ? "new" : "old", cpu_tag, mods, sha1_hex);
+        snprintf(out, len, "p%d core %08lx ppu %s cpu %s mods %s rom %s", NET_PROTOCOL,
+                 (unsigned long)nes_state_fingerprint(), cfg->ppu_new ? "new" : "old", cpu_tag, mods_tok, rom_tok);
     }
 }
 
@@ -1265,6 +1334,15 @@ static int net_start(int mode, const char *addr, const Config *cfg, const char *
     if ((mode == 1 || mode == 3) && cfg->net_stun[0] && udp_stun_start(net_udp, cfg->net_stun, err, sizeof err) != 0)
         SDL_Log("netplay: %s", err);
     power_on(cfg->ppu_new ? PPU_MODEL_NEW : PPU_MODEL_OLD); /* both sides start from power-on */
+#ifdef BTDD_HAVE_MODS
+    {
+        int iwp = mods_find("wideplay");
+        if (iwp >= 0 && mods_enabled(iwp)) {
+            mods_enable(iwp, 0);
+            SDL_Log("netplay: disabled offline-only wideplay mod for online compatibility");
+        }
+    }
+#endif
     net_summary(cfg, sha1_hex, summary, sizeof summary);
     if (net_init(&net, &nes, host ? 0 : 1, cfg->net_delay, summary, udp_transport(net_udp), net_frame, net_confirmed,
                  NULL) != 0) {
@@ -2139,11 +2217,24 @@ static void menu_key(PlayCtx *c, SDL_Scancode sc, SDL_Keycode key)
     }
 }
 
-/* Gamepad while the menu is open: d-pad, south = accept, east = back, Guide / Start = close. */
+/* Gamepad while the menu is open: d-pad, south = accept, east = back, Guide / Start = close.
+ * Capture and text-edit modes give East, Guide, and Start first refusal to cancel cleanly without saving. */
 static void menu_pad(PlayCtx *c, Uint8 button)
 {
-    if (c->capture)
+    if (c->capture) {
+        if (button == SDL_GAMEPAD_BUTTON_EAST || button == SDL_GAMEPAD_BUTTON_GUIDE ||
+            button == SDL_GAMEPAD_BUTTON_START)
+            c->capture = 0;
         return;
+    }
+    if (c->text_edit) {
+        if (button == SDL_GAMEPAD_BUTTON_EAST || button == SDL_GAMEPAD_BUTTON_GUIDE ||
+            button == SDL_GAMEPAD_BUTTON_START) {
+            c->text_edit = 0;
+            SDL_StopTextInput(c->video->win);
+        }
+        return;
+    }
     switch (button) {
     case SDL_GAMEPAD_BUTTON_DPAD_UP: menu_do(c, MENU_UP); break;
     case SDL_GAMEPAD_BUTTON_DPAD_DOWN: menu_do(c, MENU_DOWN); break;
@@ -2316,6 +2407,8 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--no-log"))
             no_log = 1;
 #ifdef BTDD_HAVE_M15
+        else if (!strcmp(argv[i], "--m15"))
+            use_m15 = 1;
         else if (!strcmp(argv[i], "--no-m15"))
             use_m15 = 0;
 #endif
@@ -2439,9 +2532,9 @@ int main(int argc, char **argv)
     power_on(cfg.ppu_new ? PPU_MODEL_NEW : PPU_MODEL_OLD);
 #ifdef BTDD_HAVE_M15
     if (use_m15)
-        SDL_Log("M15 native C engine active (%d/%d routines across 8 banks)", m15_routine_count(), m15_total_routines());
+        SDL_Log("M15 native C engine active (--m15; %d/%d routines across 8 banks)", m15_routine_count(), m15_total_routines());
     else
-        SDL_Log("M15 native C engine disabled (--no-m15); using reference interpreter");
+        SDL_Log("engine: reference interpreter (cycle-exact; pass --m15 for experimental native C)");
 #endif
     rewind_record(0);
     net_audio = audio;
@@ -2479,10 +2572,10 @@ int main(int argc, char **argv)
     ctx.have_cfg = have_cfg;
     {
         int audio_paused = 1, minimized = 0;
-        uint64_t audio_underruns = 0;
-        Uint64 start_hold_ns = 0;
-        int start_hold_fired = 0;
+        uint64_t audio_queue_empty = 0;
         int menu_stick_x = 0, menu_stick_y = 0;
+        Uint64 menu_stick_x_ns = 0, menu_stick_y_ns = 0;
+        memset(pad_arb, 0, sizeof pad_arb);
 
     while (!quit) {
         SDL_Event ev;
@@ -2517,9 +2610,18 @@ int main(int argc, char **argv)
             case SDL_EVENT_GAMEPAD_REMOVED:
                 SDL_Log("gamepad %s: %s", ev.type == SDL_EVENT_GAMEPAD_ADDED ? "plugged in" : "removed",
                         ev.type == SDL_EVENT_GAMEPAD_ADDED ? SDL_GetGamepadNameForID(ev.gdevice.which) : "");
+                if (ev.type == SDL_EVENT_GAMEPAD_REMOVED) {
+                    if (ctx.capture)
+                        ctx.capture = 0;
+                    if (ctx.text_edit) {
+                        ctx.text_edit = 0;
+                        SDL_StopTextInput(video.win);
+                    }
+                }
                 if (!vjoy) {
                     pads_online = net_on;
                     open_gamepads(gp);
+                    pad_arb_reset_for_menu(gp);
                     if (ev.type == SDL_EVENT_GAMEPAD_ADDED)
                         say("gamepad connected");
                 }
@@ -2527,7 +2629,7 @@ int main(int argc, char **argv)
             case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
                 if (menu.open) {
                     menu_pad(&ctx, ev.gbutton.button);
-                } else if (!rb.active) { /* Guide, Back+Start, or L1+R1 (handheld shortcut): settings */
+                } else if (!rb.active) { /* Guide, Back+Start, or same-pad L1+R1 (handheld shortcut): settings */
                     SDL_Gamepad *pad = SDL_GetGamepadFromID(ev.gbutton.which);
                     int l1r1 = cfg.pad_handheld_shortcuts && pad &&
                                ((ev.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER &&
@@ -2536,22 +2638,37 @@ int main(int argc, char **argv)
                                  SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)));
                     if (ev.gbutton.button == SDL_GAMEPAD_BUTTON_GUIDE || l1r1 ||
                         (ev.gbutton.button == SDL_GAMEPAD_BUTTON_START && pad &&
-                         SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK)))
+                         SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK))) {
                         menu_open(&menu, PG_MAIN);
+                        pad_arb_reset_for_menu(gp);
+                    }
                 }
                 break;
             case SDL_EVENT_GAMEPAD_AXIS_MOTION:
-                if (menu.open && !ctx.capture) {
+                if (menu.open && !ctx.capture && !ctx.text_edit) {
+                    Uint64 now_ns = SDL_GetTicksNS();
                     if (ev.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX) {
-                        int d = ev.gaxis.value > 20000 ? 1 : ev.gaxis.value < -20000 ? -1 : 0;
-                        if (d && d != menu_stick_x)
-                            menu_do(&ctx, d > 0 ? MENU_RIGHT : MENU_LEFT);
-                        menu_stick_x = d;
+                        int d = menu_stick_x;
+                        if (ev.gaxis.value > 20000) d = 1;
+                        else if (ev.gaxis.value < -20000) d = -1;
+                        else if (ev.gaxis.value > -10000 && ev.gaxis.value < 10000) d = 0;
+                        if (d != menu_stick_x) {
+                            menu_stick_x = d;
+                            menu_stick_x_ns = now_ns + 350000000ULL;
+                            if (d)
+                                menu_do(&ctx, d > 0 ? MENU_RIGHT : MENU_LEFT);
+                        }
                     } else if (ev.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY) {
-                        int d = ev.gaxis.value > 20000 ? 1 : ev.gaxis.value < -20000 ? -1 : 0;
-                        if (d && d != menu_stick_y)
-                            menu_do(&ctx, d > 0 ? MENU_DOWN : MENU_UP);
-                        menu_stick_y = d;
+                        int d = menu_stick_y;
+                        if (ev.gaxis.value > 20000) d = 1;
+                        else if (ev.gaxis.value < -20000) d = -1;
+                        else if (ev.gaxis.value > -10000 && ev.gaxis.value < 10000) d = 0;
+                        if (d != menu_stick_y) {
+                            menu_stick_y = d;
+                            menu_stick_y_ns = now_ns + 350000000ULL;
+                            if (d)
+                                menu_do(&ctx, d > 0 ? MENU_DOWN : MENU_UP);
+                        }
                     }
                 }
                 break;
@@ -2668,8 +2785,18 @@ int main(int argc, char **argv)
             }
         }
         if (hold) { /* paused, redefining keys or in the settings: keep drawing the last picture with the overlay */
-            start_hold_ns = 0;
-            start_hold_fired = 0;
+            pad_arb_reset_for_menu(gp);
+            if (menu.open && !ctx.capture && !ctx.text_edit) {
+                Uint64 now_ns = SDL_GetTicksNS();
+                if (menu_stick_y && now_ns >= menu_stick_y_ns) {
+                    menu_do(&ctx, menu_stick_y > 0 ? MENU_DOWN : MENU_UP);
+                    menu_stick_y_ns = now_ns + 120000000ULL;
+                }
+                if (menu_stick_x && now_ns >= menu_stick_x_ns) {
+                    menu_do(&ctx, menu_stick_x > 0 ? MENU_RIGHT : MENU_LEFT);
+                    menu_stick_x_ns = now_ns + 120000000ULL;
+                }
+            }
             if (menu.open && menu.page == PG_EXTRAS && jb_playing) {
                 if (audio && audio_paused) {
                     SDL_ResumeAudioStreamDevice(audio);
@@ -2718,34 +2845,85 @@ int main(int argc, char **argv)
         {
             const bool *keys = SDL_GetKeyboardState(NULL);
             int was_rewinding = rewinding, was_ff = ff;
-            int pad_l1 = (!net_on && !states_test && !vjoy && cfg.pad_handheld_shortcuts &&
-                          any_pad_btn(gp, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) &&
-                          !any_pad_btn(gp, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER));
-            int pad_r1 = (!net_on && !states_test && !vjoy && cfg.pad_handheld_shortcuts &&
-                          any_pad_btn(gp, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) &&
-                          !any_pad_btn(gp, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER));
-            /* Handheld-friendly Hold Start to open in-game menu (works on every pad, never collides with Batocera Select+Start) */
-            if (!vjoy && !movie.frames && !rb.active && cfg.pad_hold_start_ms > 0) {
-                if (any_pad_btn(gp, SDL_GAMEPAD_BUTTON_START)) {
-                    Uint64 now_ns = SDL_GetTicksNS();
-                    if (!start_hold_ns) {
-                        start_hold_ns = now_ns;
-                        start_hold_fired = 0;
-                    } else if (!start_hold_fired) {
-                        Uint64 held_ms = (now_ns - start_hold_ns) / 1000000ULL;
-                        if (held_ms >= (Uint64)cfg.pad_hold_start_ms) {
-                            start_hold_fired = 1;
-                            menu_open(&menu, PG_MAIN);
-                            continue;
-                        } else if (held_ms >= 350ULL) {
-                            say("Hold Start for menu...");
+            int pad_l1 = 0, pad_r1 = 0, opened_menu = 0, pi;
+            Uint64 now_ns = SDL_GetTicksNS();
+            int hold_start_en = (!vjoy && !movie.frames && !rb.active && cfg.pad_hold_start_ms > 0);
+            int sh_en = (!net_on && !states_test && !vjoy && cfg.pad_handheld_shortcuts);
+
+            /* Per-pad Start buffering (zero pause leak on hold) & 50ms same-pad L1/R1 chord grace period */
+            for (pi = 0; pi < MAX_TOTAL_PADS; pi++) {
+                SDL_Gamepad *g = pad_slot(gp, pi);
+                PadArb *a = &pad_arb[pi];
+                if (!g) {
+                    memset(a, 0, sizeof *a);
+                    continue;
+                }
+                if (hold_start_en) {
+                    int s = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_START);
+                    if (s) {
+                        if (!a->start_down) {
+                            a->start_down = 1;
+                            a->start_down_ns = now_ns;
+                            a->start_hold_consumed = 0;
+                        } else if (!a->start_hold_consumed && a->start_down_ns) {
+                            Uint64 held_ms = (now_ns - a->start_down_ns) / 1000000ULL;
+                            if (held_ms >= (Uint64)cfg.pad_hold_start_ms) {
+                                a->start_hold_consumed = 1;
+                                menu_open(&menu, PG_MAIN);
+                                pad_arb_reset_for_menu(gp);
+                                opened_menu = 1;
+                                break;
+                            } else if (held_ms >= 350ULL) {
+                                say("Hold Start for menu...");
+                            }
                         }
+                    } else {
+                        if (a->start_down && !a->start_hold_consumed)
+                            a->start_tap_emit = 1; /* short tap: emit 1 clean Start frame on release */
+                        a->start_down = 0;
+                        a->start_down_ns = 0;
+                        a->start_hold_consumed = 0;
                     }
                 } else {
-                    start_hold_ns = 0;
-                    start_hold_fired = 0;
+                    a->start_down = 0;
+                    a->start_down_ns = 0;
+                    a->start_hold_consumed = 0;
+                    a->start_tap_emit = 0;
+                }
+                if (sh_en) {
+                    int l1 = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
+                    int r1 = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+                    if (l1 && r1) {
+                        if (!a->lr_chord_consumed) {
+                            a->lr_chord_consumed = 1;
+                            menu_open(&menu, PG_MAIN);
+                            pad_arb_reset_for_menu(gp);
+                            opened_menu = 1;
+                            break;
+                        }
+                    } else if (!l1 && !r1) {
+                        a->lr_chord_consumed = 0;
+                        a->l1_down_ns = 0;
+                        a->r1_down_ns = 0;
+                    } else if (!a->lr_chord_consumed) {
+                        if (l1) {
+                            a->r1_down_ns = 0;
+                            if (!a->l1_down_ns)
+                                a->l1_down_ns = now_ns;
+                            else if (now_ns - a->l1_down_ns >= 50000000ULL)
+                                pad_l1 = 1;
+                        } else {
+                            a->l1_down_ns = 0;
+                            if (!a->r1_down_ns)
+                                a->r1_down_ns = now_ns;
+                            else if (now_ns - a->r1_down_ns >= 50000000ULL)
+                                pad_r1 = 1;
+                        }
+                    }
                 }
             }
+            if (opened_menu)
+                continue;
             rewinding = !states_test && rw_on &&
                         ((keys[SDL_SCANCODE_BACKSPACE] && !key_is_bound(&cfg, SDL_SCANCODE_BACKSPACE)) || pad_l1);
             ff = !states_test && ((keys[SDL_SCANCODE_TAB] && !key_is_bound(&cfg, SDL_SCANCODE_TAB)) || pad_r1);
@@ -2780,8 +2958,9 @@ int main(int argc, char **argv)
                                                          net.have[l] < (uint32_t)(NETPAD_START + 30 * k + 8));
                     SDL_UpdateJoysticks();
                 }
-                pad = movie.frames ? (net.have[l] < (uint32_t)movie.count ? movie.frames[net.have[l]].pad[l] : 0)
-                                   : read_local_online(&cfg, gp); /* own player 1 keys, or any of own pads */
+                pad = movie.frames
+                          ? (net.have[l] < (uint32_t)movie.count ? movie.frames[net.have[l]].pad[l] : 0)
+                          : read_local_online(&cfg, gp, (!vjoy && !rb.active && cfg.pad_hold_start_ms > 0));
                 if (netpad)
                     for (k = 0; k < SELFTEST_STEPS; k++)
                         if (net.have[l] == (uint32_t)(NETPAD_START + 30 * k + 2) && pad == netpad_bits[k])
@@ -2817,8 +2996,8 @@ int main(int argc, char **argv)
             } else if (jb_playing) {
                 jb_stop(audio); /* player 2 is here: the game's own sound from now on */
             }
-            if (audio && SDL_GetAudioStreamQueued(audio) > (int)(8 * AUDIO_RATE / FRAME_HZ) * (int)sizeof(float))
-                SDL_ClearAudioStream(audio); /* clock drift between the sound card and the 60 Hz timer */
+            if (audio && SDL_GetAudioStreamQueued(audio) > (int)(16 * AUDIO_RATE / FRAME_HZ) * (int)sizeof(float))
+                SDL_ClearAudioStream(audio); /* extreme safety valve only; normal drift is paced gently in net_frame */
             if (net.state == NET_DESYNC && net.stats.desync_frame >= 0 && net.stats.desync_frame != net_logged_desync) {
                 char path[1200], *slash;
                 net_logged_desync = net.stats.desync_frame;
@@ -2892,7 +3071,7 @@ int main(int argc, char **argv)
             int target_bytes = (int)(QUEUE_TARGET_FRAMES * AUDIO_RATE / FRAME_HZ) * (int)sizeof(float);
             int queued = SDL_GetAudioStreamQueued(audio);
             if (!audio_paused && queued == 0 && frame > QUEUE_TARGET_FRAMES)
-                audio_underruns++;
+                audio_queue_empty++;
             if (audio_paused && pads_ready && queued >= target_bytes - (int)(AUDIO_RATE / FRAME_HZ * sizeof(float))) {
                 SDL_ResumeAudioStreamDevice(audio);
                 audio_paused = 0;
@@ -2935,7 +3114,13 @@ int main(int argc, char **argv)
                     if (menu_step >= 9 && !menu.open)
                         menu_close_ok = 1;
                 }
-                nes_set_pads(&nes, read_pad(&cfg, 0, gp[0]), read_pad(&cfg, 1, gp[1]));
+                {
+                    int sup = (!vjoy && !rb.active && cfg.pad_hold_start_ms > 0);
+                    int inj0 = pad_arb[0].start_tap_emit, inj1 = pad_arb[1].start_tap_emit;
+                    pad_arb[0].start_tap_emit = 0;
+                    pad_arb[1].start_tap_emit = 0;
+                    nes_set_pads(&nes, read_pad_ex(&cfg, 0, gp[0], sup, inj0), read_pad_ex(&cfg, 1, gp[1], sup, inj1));
+                }
             }
             nes_run_frame(&nes);
             frame++;
@@ -3023,13 +3208,13 @@ int main(int argc, char **argv)
 #ifdef BTDD_HAVE_M15
         uint64_t cc = 0, fc = 0;
         m15_get_stats(&cc, &fc);
-        SDL_Log("session summary: %ld frames in %.2fs (%.1f fps) | lag_frames=%u | audio_dropped=%llu | audio_underruns=%llu | m15_calls=%llu",
+        SDL_Log("session summary: %ld frames in %.2fs (%.1f fps) | lag_frames=%u | audio_dropped=%llu | audio_queue_empty=%llu | m15_calls=%llu",
                 frame, secs, fps, (unsigned)screen.lag_frames, (unsigned long long)nes.apu.samples_dropped,
-                (unsigned long long)audio_underruns, (unsigned long long)cc);
+                (unsigned long long)audio_queue_empty, (unsigned long long)cc);
 #else
-        SDL_Log("session summary: %ld frames in %.2fs (%.1f fps) | lag_frames=%u | audio_dropped=%llu | audio_underruns=%llu",
+        SDL_Log("session summary: %ld frames in %.2fs (%.1f fps) | lag_frames=%u | audio_dropped=%llu | audio_queue_empty=%llu",
                 frame, secs, fps, (unsigned)screen.lag_frames, (unsigned long long)nes.apu.samples_dropped,
-                (unsigned long long)audio_underruns);
+                (unsigned long long)audio_queue_empty);
 #endif
     }
     }

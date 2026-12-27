@@ -46,14 +46,15 @@ CONTROL_RE = re.compile(
     r'\b(?:if|else|while|for|do|switch|case|default|goto|return|break|continue)\b'
 )
 LABEL_RE = re.compile(r'^\s*[A-Za-z_]\w*\s*:(?!:)')
-PURE_M_ASSIGN_RE = re.compile(r'^m->([cznvaxy])\s*=\s*(.+)$')
+PURE_M_ASSIGN_RE = re.compile(r'^m\s*->\s*([cznvaxy])\s*=\s*(.+)$')
 PURE_LOCAL_FLAG_RE = re.compile(r'^([cznv])\s*=\s*(.+)$')
 LOCAL_FLAG_READ_RE = re.compile(r'(?<![.\w>])([cznv])\b')
-SIMPLE_FROM_M_RE = re.compile(r'^([A-Za-z_]\w*)\s*=\s*m->([cznvaxy])$')
-SIMPLE_TO_M_RE = re.compile(r'^m->([cznvaxy])\s*=\s*([A-Za-z_]\w*)$')
+SIMPLE_FROM_M_RE = re.compile(r'^([A-Za-z_]\w*)\s*=\s*m\s*->\s*([cznvaxy])$')
+SIMPLE_TO_M_RE = re.compile(r'^m\s*->\s*([cznvaxy])\s*=\s*([A-Za-z_]\w*)$')
 VAR_MOD_RE = re.compile(r'\b([A-Za-z_]\w*)\s*(?:[+\-*/%&|^]|<<|>>)?=(?!=)|\b([A-Za-z_]\w*)\s*(?:\+\+|--)|(?:\+\+|--)\s*([A-Za-z_]\w*)\b|&\s*([A-Za-z_]\w*)\b')
-M_FIELD_READ_RE = re.compile(r'\bm->([cznvaxy])\b')
-M_FIELD_WRITE_RE = re.compile(r'\bm->([cznvaxy])\s*(?:[+\-*/%&|^]|<<|>>)?=(?!=)|\bm->([cznvaxy])\s*(?:\+\+|--)|(?:\+\+|--)\s*m->([cznvaxy])\b')
+M_FIELD_READ_RE = re.compile(r'\bm\s*->\s*([cznvaxy])\b')
+M_FIELD_WRITE_RE = re.compile(r'\bm\s*->\s*([cznvaxy])\s*(?:[+\-*/%&|^]|<<|>>)?=(?!=)|\bm\s*->\s*([cznvaxy])\s*(?:\+\+|--)|(?:\+\+|--)\s*m\s*->\s*([cznvaxy])\b')
+M_ALIAS_RE = re.compile(r'&\s*m\s*->|=\s*m\s*;')
 CALL_RE = re.compile(r'\b([A-Za-z_]\w*)\s*\(')
 RAM_ARG_HEX_RE = re.compile(r'\bRAM\s*\(\s*0x([0-9A-Fa-f]+)u?\b')
 RAM_ARG_UNK_RE = re.compile(r'\bRAM\s*\(\s*unknown_([0-9A-Fa-f]{4})\b')
@@ -131,7 +132,7 @@ def strip_comments_line(line, in_block):
 
 def is_side_effect_free_rhs(rhs):
     """True iff C expression rhs has no assignments, inc/dec, or side-effecting calls."""
-    if '++' in rhs or '--' in rhs:
+    if '++' in rhs or '--' in rhs or '<<=' in rhs or '>>=' in rhs:
         return False
     # Reject assignment operators (=, +=, -=, etc.) while allowing ==, !=, <=, >=
     if re.search(r'(?<![=!<>])=(?!=)', rhs):
@@ -259,6 +260,74 @@ def is_unbraced_ctrl_header(code_stripped):
     if code_stripped.endswith('{') or code_stripped.endswith(';'):
         return False
     return bool(re.match(r'^(?:if|else|while|for|do)\b', code_stripped))
+
+
+def _classify_lines(lines):
+    """Classify every line for comments, multi-line control headers, and unbraced control bodies.
+    Multi-line `if (x &&\n y)` headers keep paren depth until the closing `)` and mark both every
+    header continuation line AND the immediately following unbraced body line as barriers."""
+    n = len(lines)
+    codes = []
+    line_has_comment = []
+    is_barrier_line = [False] * n
+    in_block = False
+    prev_was_unbraced = False
+    ctrl_paren_depth = 0
+    in_ctrl_hdr = False
+    stmt_paren_depth = 0
+
+    for i, raw in enumerate(lines):
+        code, next_block = strip_comments_line(raw.rstrip('\r\n'), in_block)
+        had_comment = (in_block or next_block or '//' in raw or '/*' in raw)
+        in_block = next_block
+        codes.append(code)
+        line_has_comment.append(had_comment)
+
+        stripped = code.strip()
+        if not stripped:
+            continue
+
+        if in_ctrl_hdr:
+            is_barrier_line[i] = True
+            ctrl_paren_depth += stripped.count('(') - stripped.count(')')
+            if ctrl_paren_depth <= 0:
+                ctrl_paren_depth = 0
+                in_ctrl_hdr = False
+                if not stripped.endswith('{') and not stripped.endswith(';'):
+                    prev_was_unbraced = True
+            continue
+
+        if prev_was_unbraced:
+            is_barrier_line[i] = True
+            prev_was_unbraced = False
+
+        if stmt_paren_depth > 0:
+            is_barrier_line[i] = True
+            stmt_paren_depth += stripped.count('(') - stripped.count(')')
+            if stmt_paren_depth < 0:
+                stmt_paren_depth = 0
+            continue
+
+        if is_unbraced_ctrl_header(stripped):
+            is_barrier_line[i] = True
+            d = stripped.count('(') - stripped.count(')')
+            if d > 0:
+                in_ctrl_hdr = True
+                ctrl_paren_depth = d
+            else:
+                prev_was_unbraced = True
+            continue
+
+        # Any other line with unbalanced parens or missing terminator (`;`, `{`, `}`, `:`) starts a multi-line stmt
+        d = stripped.count('(') - stripped.count(')')
+        if d > 0:
+            is_barrier_line[i] = True
+            stmt_paren_depth = d
+        elif not stripped.startswith('#') and not stripped.endswith((';', '{', '}', ':')):
+            is_barrier_line[i] = True
+            prev_was_unbraced = True
+
+    return codes, line_has_comment, is_barrier_line
 
 
 HEADER_KEY_RE = re.compile(r'/\*\s*([A-Za-z_]\w*)\s*:\s*bank\s+(\d+)\s+\$([0-9A-Fa-f]{4})')
@@ -527,7 +596,7 @@ def build_callee_flag_reads_from_map(text_map):
 def eliminate_dead_m_stores(text, bank=None, callee_reads=None, dead_exit_flags=None):
     """Sound intra-block + whole-function dead-store elimination for m->c/z/n/v/a/x/y."""
     # Bail out conservatively if m is aliased or address-taken
-    if '&m->' in text or re.search(r'=\s*m\s*;', text):
+    if M_ALIAS_RE.search(text):
         return text, 0, 0
 
     dead_exit = set(dead_exit_flags) if dead_exit_flags else set()
@@ -535,28 +604,8 @@ def eliminate_dead_m_stores(text, bank=None, callee_reads=None, dead_exit_flags=
     lines = text.splitlines(keepends=True)
     n = len(lines)
 
-    # Pass 1 (forward): classify lines, track block comments and unbraced control headers
-    codes = []
-    in_block = False
-    line_has_comment = []
-    is_branch_body = [False] * n
-    prev_was_unbraced = False
-
-    for i, raw in enumerate(lines):
-        code, next_block = strip_comments_line(raw.rstrip('\r\n'), in_block)
-        had_comment = (in_block or next_block or '//' in raw or '/*' in raw)
-        in_block = next_block
-        codes.append(code)
-        line_has_comment.append(had_comment)
-
-        stripped = code.strip()
-        if not stripped:
-            continue
-        if prev_was_unbraced:
-            is_branch_body[i] = True
-            prev_was_unbraced = False
-        if is_unbraced_ctrl_header(stripped):
-            prev_was_unbraced = True
+    # Pass 1 (forward): classify lines, block comments, multi-line headers, and unbraced control bodies
+    codes, line_has_comment, is_branch_body = _classify_lines(lines)
 
     # Whole-function dead m->f flags: if f is dead on exit, never read anywhere in body, and
     # no call in this function can read m->f, then EVERY pure `m->f = ...` in the function is dead!
@@ -579,7 +628,7 @@ def eliminate_dead_m_stores(text, bank=None, callee_reads=None, dead_exit_flags=
                 continue
             # Also ensure body itself never reads m->f on an RHS
             body_reads = False
-            for mm in re.finditer(r'\bm->' + f + r'\b', full_code):
+            for mm in re.finditer(r'\bm\s*->\s*' + f + r'\b', full_code):
                 after = full_code[mm.end():].lstrip()
                 if not (after.startswith('=') and not after.startswith('==')):
                     body_reads = True
@@ -694,33 +743,14 @@ def eliminate_dead_m_stores(text, bank=None, callee_reads=None, dead_exit_flags=
 
 def eliminate_redundant_copybacks(text):
     """Sound intra-block elimination of no-op `m->f = v;` when `m->f` already equals `v`."""
-    if '&m->' in text or re.search(r'=\s*m\s*;', text):
+    if M_ALIAS_RE.search(text):
         return text, 0
 
     lines = text.splitlines(keepends=True)
     n = len(lines)
 
-    # Forward pass: classify comments and unbraced control bodies
-    codes = []
-    in_block = False
-    line_has_comment = []
-    is_branch_body = [False] * n
-    prev_was_unbraced = False
-
-    for i, raw in enumerate(lines):
-        code, next_block = strip_comments_line(raw.rstrip('\r\n'), in_block)
-        had_comment = (in_block or next_block or '//' in raw or '/*' in raw)
-        in_block = next_block
-        codes.append(code)
-        line_has_comment.append(had_comment)
-        stripped = code.strip()
-        if not stripped:
-            continue
-        if prev_was_unbraced:
-            is_branch_body[i] = True
-            prev_was_unbraced = False
-        if is_unbraced_ctrl_header(stripped):
-            prev_was_unbraced = True
+    # Forward pass: classify comments, multi-line headers, and unbraced control bodies
+    codes, line_has_comment, is_branch_body = _classify_lines(lines)
 
     same_as = {}  # m-field -> local variable name currently holding identical value
     removed = 0
@@ -741,21 +771,37 @@ def eliminate_redundant_copybacks(text):
             c
         )
         if m_decl:
-            for part in m_decl.group(1).split(','):
+            decl_body = m_decl.group(1)
+            if has_barrier_call(decl_body):
+                same_as.clear()
+                continue
+            for part in decl_body.split(','):
                 part = part.strip()
-                m_init = re.match(r'^([A-Za-z_]\w*)\s*=\s*m->([cznvaxy])$', part)
+                m_init = re.match(r'^([A-Za-z_]\w*)\s*=\s*m\s*->\s*([cznvaxy])$', part)
                 if m_init:
                     var, fld = m_init.group(1), m_init.group(2)
                     for k in [k for k, v in same_as.items() if v == var]:
                         del same_as[k]
                     same_as[fld] = var
                 else:
-                    # Any other initializer invalidates that var
-                    m_v = re.match(r'^([A-Za-z_]\w*)', part)
+                    # Any other initializer invalidates both LHS var AND any side effects on its RHS
+                    m_v = re.match(r'^([A-Za-z_]\w*)(?:\s*=\s*(.+))?$', part)
                     if m_v:
-                        var = m_v.group(1)
+                        var, rhs = m_v.group(1), m_v.group(2)
                         for k in [k for k, v in same_as.items() if v == var]:
                             del same_as[k]
+                        if rhs:
+                            for m_fw in M_FIELD_WRITE_RE.finditer(rhs):
+                                fld = m_fw.group(1) or m_fw.group(2) or m_fw.group(3)
+                                same_as.pop(fld, None)
+                            rhs_no_m = re.sub(r'\bm\s*->\s*[A-Za-z_]\w*', '', rhs)
+                            for m_vw in VAR_MOD_RE.finditer(rhs_no_m):
+                                mv = m_vw.group(1) or m_vw.group(2) or m_vw.group(3) or m_vw.group(4)
+                                for k in [k for k, v in same_as.items() if v == mv]:
+                                    del same_as[k]
+                    else:
+                        same_as.clear()
+                        break
             continue
 
         stmts = split_top_level_stmts(c)
@@ -797,7 +843,7 @@ def eliminate_redundant_copybacks(text):
                 fld = m_fw.group(1) or m_fw.group(2) or m_fw.group(3)
                 same_as.pop(fld, None)
             # Strip `m->ident` before checking local variable writes so `m->a = ...` doesn't invalidate local `a`
-            stmt_no_m = re.sub(r'\bm->[A-Za-z_]\w*', '', stmt)
+            stmt_no_m = re.sub(r'\bm\s*->\s*[A-Za-z_]\w*', '', stmt)
             for m_vw in VAR_MOD_RE.finditer(stmt_no_m):
                 var = m_vw.group(1) or m_vw.group(2) or m_vw.group(3) or m_vw.group(4)
                 for k in [k for k, v in same_as.items() if v == var]:
@@ -841,26 +887,7 @@ def eliminate_dead_local_flags(text):
     lines = text.splitlines(keepends=True)
     n = len(lines)
 
-    codes = []
-    in_block = False
-    line_has_comment = []
-    is_branch_body = [False] * n
-    prev_was_unbraced = False
-
-    for i, raw in enumerate(lines):
-        code, next_block = strip_comments_line(raw.rstrip('\r\n'), in_block)
-        had_comment = (in_block or next_block or '//' in raw or '/*' in raw)
-        in_block = next_block
-        codes.append(code)
-        line_has_comment.append(had_comment)
-        stripped = code.strip()
-        if not stripped:
-            continue
-        if prev_was_unbraced:
-            is_branch_body[i] = True
-            prev_was_unbraced = False
-        if is_unbraced_ctrl_header(stripped):
-            prev_was_unbraced = True
+    codes, line_has_comment, is_branch_body = _classify_lines(lines)
 
     parsed = [None] * n
     for i in range(n):

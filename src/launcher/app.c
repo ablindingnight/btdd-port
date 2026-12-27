@@ -678,6 +678,15 @@ int app_launch_game(App *a, const char *what, const char *const *extra)
         app_toast(a, "The game is already running");
         return -1;
     }
+    {
+        int upd_ph = UPD_IDLE;
+        update_snapshot(&a->upd, &upd_ph, NULL, NULL, NULL, 0);
+        if (upd_ph == UPD_DOWNLOADING || upd_ph == UPD_VERIFYING || upd_ph == UPD_APPLYING ||
+            upd_ph == UPD_READY_TO_QUIT) {
+            app_toast(a, "Wait for the update to finish before playing");
+            return -1;
+        }
+    }
     if (!exists(a->play_exe)) {
         app_toast(a, "btdd_play is missing next to the launcher");
         return -1;

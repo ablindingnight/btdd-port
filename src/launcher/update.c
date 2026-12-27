@@ -15,6 +15,8 @@
 #include <direct.h>
 #include <windows.h>
 #else
+#include <errno.h>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -58,78 +60,157 @@ static void lower_hex64(const char *src, char dst[65])
     dst[64] = 0;
 }
 
-/* Extract a JSON string value for key `"<key>"` inside [obj, end). Handles simple `\"` / `\\` / `\/` escapes. */
-static int json_str_field(const char *obj, const char *end, const char *key, char *out, size_t cap)
+/* ---- strict depth-aware JSON helpers (direct-child lookup + balanced container validation) ---- */
+static const char *json_ws(const char *p, const char *end)
 {
-    char pat[64];
-    const char *p = obj;
-    size_t klen, n = 0;
-    if (!out || !cap)
-        return -1;
-    out[0] = 0;
-    snprintf(pat, sizeof pat, "\"%s\"", key);
-    klen = strlen(pat);
-    while (p < end) {
-        const char *hit = strstr(p, pat);
-        if (!hit || hit >= end)
-            return -1;
-        p = hit + klen;
-        while (p < end && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n'))
-            p++;
-        if (p >= end || *p != ':')
-            continue;
+    while (p < end && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n'))
         p++;
-        while (p < end && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n'))
-            p++;
-        if (p >= end || *p != '"')
-            return -1;
-        p++;
-        while (p < end && *p != '"') {
-            char c = *p++;
-            if (c == '\\' && p < end)
-                c = *p++;
-            if (n + 1 < cap)
-                out[n++] = c;
+    return p;
+}
+
+/* Parse a JSON string starting at `p` (pointing at `"`). Writes decoded string into `out` if non-NULL;
+ * returns pointer just past the closing `"`, or NULL on unterminated / malformed string. */
+static const char *json_read_str(const char *p, const char *end, char *out, size_t cap)
+{
+    size_t n = 0;
+    if (out && cap)
+        out[0] = 0;
+    if (p >= end || *p != '"')
+        return NULL;
+    p++;
+    while (p < end && *p != '"') {
+        char c = *p++;
+        if (c == '\\') {
+            if (p >= end)
+                return NULL;
+            c = *p++;
         }
-        if (p >= end || *p != '"')
-            return -1;
+        if (out && n + 1 < cap)
+            out[n++] = c;
+    }
+    if (p >= end || *p != '"')
+        return NULL;
+    if (out && cap)
         out[n] = 0;
-        return 0;
+    return p + 1;
+}
+
+/* Skip any JSON value starting at `p` (object, array, string, number, true/false/null).
+ * Returns pointer just past the value, or NULL if truncated / malformed. */
+static const char *json_skip_value(const char *p, const char *end)
+{
+    p = json_ws(p, end);
+    if (p >= end)
+        return NULL;
+    if (*p == '"')
+        return json_read_str(p, end, NULL, 0);
+    if (*p == '{' || *p == '[') {
+        char open = *p++, close = (open == '{') ? '}' : ']';
+        int depth = 1;
+        while (p < end && depth > 0) {
+            if (*p == '"') {
+                p = json_read_str(p, end, NULL, 0);
+                if (!p)
+                    return NULL;
+                continue;
+            }
+            if (*p == open)
+                depth++;
+            else if (*p == close)
+                depth--;
+            p++;
+        }
+        return (depth == 0) ? p : NULL;
+    }
+    while (p < end && *p != ',' && *p != '}' && *p != ']' && *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n')
+        p++;
+    return p;
+}
+
+/* Locate a DIRECT child key `"<key>"` inside a complete JSON object `[obj, obj_end)` (where `*obj == '{'`,
+ * `obj_end[-1] == '}'`). Nested objects (e.g. `uploader`) are skipped as opaque values.
+ * On hit, stores [val_start, val_end) and returns 0; else -1. */
+static int json_obj_direct(const char *obj, const char *obj_end, const char *key, const char **val_start,
+                           const char **val_end)
+{
+    const char *p = obj;
+    if (!obj || obj_end <= obj + 1 || *obj != '{' || obj_end[-1] != '}')
+        return -1;
+    p = json_ws(obj + 1, obj_end - 1);
+    while (p < obj_end - 1) {
+        char kbuf[96];
+        const char *vs, *ve;
+        p = json_read_str(p, obj_end - 1, kbuf, sizeof kbuf);
+        if (!p)
+            return -1;
+        p = json_ws(p, obj_end - 1);
+        if (p >= obj_end - 1 || *p != ':')
+            return -1;
+        vs = json_ws(p + 1, obj_end - 1);
+        ve = json_skip_value(vs, obj_end - 1);
+        if (!ve)
+            return -1;
+        if (strcmp(kbuf, key) == 0) {
+            if (val_start) *val_start = vs;
+            if (val_end) *val_end = ve;
+            return 0;
+        }
+        p = json_ws(ve, obj_end - 1);
+        if (p < obj_end - 1 && *p == ',')
+            p = json_ws(p + 1, obj_end - 1);
     }
     return -1;
 }
 
-static uint64_t json_u64_field(const char *obj, const char *end, const char *key)
+static int json_direct_str(const char *obj, const char *obj_end, const char *key, char *out, size_t cap)
 {
-    char pat[64];
-    const char *p = obj;
-    size_t klen;
-    snprintf(pat, sizeof pat, "\"%s\"", key);
-    klen = strlen(pat);
-    while (p < end) {
-        const char *hit = strstr(p, pat);
-        if (!hit || hit >= end)
-            return 0;
-        p = hit + klen;
-        while (p < end && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n'))
-            p++;
-        if (p >= end || *p != ':')
-            continue;
-        p++;
-        while (p < end && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n'))
-            p++;
-        if (p < end && isdigit((unsigned char)*p))
-            return (uint64_t)strtoull(p, NULL, 10);
+    const char *vs, *ve;
+    if (out && cap)
+        out[0] = 0;
+    if (json_obj_direct(obj, obj_end, key, &vs, &ve) != 0)
+        return -1;
+    return json_read_str(vs, ve, out, cap) ? 0 : -1;
+}
+
+static uint64_t json_direct_u64(const char *obj, const char *obj_end, const char *key)
+{
+    const char *vs, *ve;
+    if (json_obj_direct(obj, obj_end, key, &vs, &ve) != 0)
         return 0;
-    }
+    if (vs < ve && isdigit((unsigned char)*vs))
+        return (uint64_t)strtoull(vs, NULL, 10);
+    return 0;
+}
+
+/* Validate and locate the complete root JSON object [root_s, root_e). Rejects truncated payloads! */
+static int json_root_obj(const char *json, const char **root_s, const char **root_e)
+{
+    const char *end, *s, *e;
+    if (!json)
+        return -1;
+    end = json + strlen(json);
+    s = json_ws(json, end);
+    if (s >= end || *s != '{')
+        return -1;
+    e = json_skip_value(s, end);
+    if (!e || e <= s + 1 || e[-1] != '}')
+        return -1;
+    if (json_ws(e, end) != end)
+        return -1;
+    *root_s = s;
+    *root_e = e;
     return 0;
 }
 
 int update_parse(const char *json, char *tag, size_t len)
 {
+    const char *rs, *re;
     if (!json || !tag || !len)
         return -1;
-    if (json_str_field(json, json + strlen(json), "tag_name", tag, len) != 0 || !tag[0])
+    tag[0] = 0;
+    if (json_root_obj(json, &rs, &re) != 0)
+        return -1;
+    if (json_direct_str(rs, re, "tag_name", tag, len) != 0 || !tag[0])
         return -1;
     return 0;
 }
@@ -152,92 +233,42 @@ static int asset_matches(const char *name, UpdatePlatform plat)
 
 int update_parse_release(const char *json, UpdatePlatform plat, UpdateRelease *out)
 {
-    const char *p, *arr_end;
-    int depth = 0, in_str = 0, esc = 0;
+    const char *rs, *re, *as, *ae, *p;
     if (!json || !out)
         return -1;
     memset(out, 0, sizeof *out);
-    if (update_parse(json, out->tag, sizeof out->tag) != 0)
+    if (json_root_obj(json, &rs, &re) != 0)
         return -1;
-    p = strstr(json, "\"assets\"");
-    if (!p)
-        return 0; /* tag found; no assets array */
-    p = strchr(p, '[');
-    if (!p)
-        return 0;
-    /* Find matching ']' for the assets array */
-    arr_end = p;
-    for (; *arr_end; arr_end++) {
-        char c = *arr_end;
-        if (in_str) {
-            if (esc)
-                esc = 0;
-            else if (c == '\\')
-                esc = 1;
-            else if (c == '"')
-                in_str = 0;
-        } else {
-            if (c == '"')
-                in_str = 1;
-            else if (c == '[')
-                depth++;
-            else if (c == ']') {
-                if (--depth == 0)
-                    break;
-            }
-        }
-    }
-    /* Scan top-level objects `{ ... }` inside the assets array */
-    p++;
-    in_str = 0;
-    esc = 0;
-    depth = 0;
-    while (p < arr_end) {
-        const char *obj_start = NULL;
-        while (p < arr_end && !obj_start) {
-            char c = *p++;
-            if (in_str) {
-                if (esc) esc = 0;
-                else if (c == '\\') esc = 1;
-                else if (c == '"') in_str = 0;
-            } else if (c == '"')
-                in_str = 1;
-            else if (c == '{') {
-                obj_start = p - 1;
-                depth = 1;
-            }
-        }
-        if (!obj_start)
-            break;
-        while (p < arr_end && depth > 0) {
-            char c = *p++;
-            if (in_str) {
-                if (esc) esc = 0;
-                else if (c == '\\') esc = 1;
-                else if (c == '"') in_str = 0;
-            } else if (c == '"')
-                in_str = 1;
-            else if (c == '{')
-                depth++;
-            else if (c == '}')
-                depth--;
-        }
-        if (depth == 0) {
+    if (json_direct_str(rs, re, "tag_name", out->tag, sizeof out->tag) != 0 || !out->tag[0])
+        return -1;
+    if (json_obj_direct(rs, re, "assets", &as, &ae) != 0)
+        return 0; /* complete tag-only release object; no assets key */
+    if (ae <= as + 1 || *as != '[' || ae[-1] != ']')
+        return -1; /* malformed assets field */
+    p = json_ws(as + 1, ae - 1);
+    while (p < ae - 1) {
+        const char *oe = json_skip_value(p, ae - 1);
+        if (!oe)
+            return -1;
+        if (*p == '{' && oe[-1] == '}') {
             char name[128], url[512], digest[128];
-            if (json_str_field(obj_start, p, "name", name, sizeof name) == 0 &&
-                json_str_field(obj_start, p, "browser_download_url", url, sizeof url) == 0) {
+            if (json_direct_str(p, oe, "name", name, sizeof name) == 0 &&
+                json_direct_str(p, oe, "browser_download_url", url, sizeof url) == 0) {
                 if (str_starts(name, "SHA256SUMS") && str_ends(name, ".txt") && !out->sums_url[0])
                     snprintf(out->sums_url, sizeof out->sums_url, "%s", url);
                 if (asset_matches(name, plat) && !out->asset_url[0]) {
                     snprintf(out->asset_name, sizeof out->asset_name, "%s", name);
                     snprintf(out->asset_url, sizeof out->asset_url, "%s", url);
-                    out->asset_size = json_u64_field(obj_start, p, "size");
-                    if (json_str_field(obj_start, p, "digest", digest, sizeof digest) == 0 &&
+                    out->asset_size = json_direct_u64(p, oe, "size");
+                    if (json_direct_str(p, oe, "digest", digest, sizeof digest) == 0 &&
                         str_starts(digest, "sha256:") && is_hex64(digest + 7))
                         lower_hex64(digest + 7, out->asset_sha256);
                 }
             }
         }
+        p = json_ws(oe, ae - 1);
+        if (p < ae - 1 && *p == ',')
+            p = json_ws(p + 1, ae - 1);
     }
     return 0;
 }
@@ -349,19 +380,43 @@ static void set_state(Update *u, int phase, uint64_t done, uint64_t total, const
         SDL_UnlockMutex(u->lock);
 }
 
+/* Non-destructive writability probe: creates a unique file exclusively (CREATE_NEW / O_EXCL) so it
+ * can NEVER truncate or delete any pre-existing user file, and removes only the file it just created. */
 static int dir_is_writable(const char *dir)
 {
-    char probe[600];
-    FILE *f;
+    char probe[640];
+    int attempt;
     if (!dir || !dir[0])
         return 0;
-    snprintf(probe, sizeof probe, "%s/.btdd_upgrade_test", dir);
-    f = fopen(probe, "wb");
-    if (!f)
-        return 0;
-    fclose(f);
-    remove(probe);
-    return 1;
+    for (attempt = 0; attempt < 16; attempt++) {
+#ifdef _WIN32
+        wchar_t wprobe[640];
+        HANDLE h;
+        snprintf(probe, sizeof probe, "%s\\.btdd_probe_%lu_%d.tmp", dir, (unsigned long)GetCurrentProcessId(), attempt);
+        if (MultiByteToWideChar(CP_UTF8, 0, probe, -1, wprobe, 640) <= 0)
+            return 0;
+        h = CreateFileW(wprobe, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_TEMPORARY, NULL);
+        if (h != INVALID_HANDLE_VALUE) {
+            CloseHandle(h);
+            DeleteFileW(wprobe);
+            return 1;
+        }
+        if (GetLastError() != ERROR_FILE_EXISTS)
+            return 0;
+#else
+        int fd;
+        snprintf(probe, sizeof probe, "%s/.btdd_probe_%ld_%d.tmp", dir, (long)getpid(), attempt);
+        fd = open(probe, O_CREAT | O_EXCL | O_WRONLY, 0600);
+        if (fd >= 0) {
+            close(fd);
+            unlink(probe);
+            return 1;
+        }
+        if (errno != EEXIST)
+            return 0;
+#endif
+    }
+    return 0;
 }
 
 static int SDLCALL run_check(void *p)
@@ -415,8 +470,10 @@ static int dl_progress(uint64_t done, uint64_t total, void *ctx)
 
 static void make_temp_dir(const char *tag, char *out, size_t cap)
 {
+    static unsigned seq = 0;
     char clean[32];
     size_t i, n = 0;
+    seq++;
     for (i = 0; tag[i] && n + 1 < sizeof clean; i++) {
         char c = tag[i];
         clean[n++] = (isalnum((unsigned char)c) || c == '.' || c == '-' || c == '_') ? c : '_';
@@ -430,11 +487,11 @@ static void make_temp_dir(const char *tag, char *out, size_t cap)
             snprintf(tmp, sizeof tmp, ".");
         while (len > 1 && (tmp[len - 1] == '\\' || tmp[len - 1] == '/'))
             tmp[--len] = 0;
-        snprintf(out, cap, "%s\\btdd-upgrade-%s", tmp, clean);
+        snprintf(out, cap, "%s\\btdd-upgrade-%s-%lu-%u", tmp, clean, (unsigned long)GetCurrentProcessId(), seq);
         (void)_mkdir(out);
     }
 #else
-    snprintf(out, cap, "/tmp/btdd-upgrade-%s", clean);
+    snprintf(out, cap, "/tmp/btdd-upgrade-%s-%ld-%u", clean, (long)getpid(), seq);
     (void)mkdir(out, 0700);
 #endif
 }
@@ -554,7 +611,7 @@ static int SDLCALL run_upgrade(void *p)
         SDL_SetAtomicInt(&u->done, 1);
         return 0;
     } else if (plat == UPD_PLAT_WIN_PORTABLE) {
-        char stage[768], check_exe[900], bat[768], cmd_utf8[1024];
+        char stage[768], check_exe[900], check_play[900], bat[768], cmd_utf8[1024];
         wchar_t cmd_w[1024];
         FILE *f = fopen(final_path, "rb");
         uint8_t *zbuf = NULL;
@@ -576,7 +633,8 @@ static int SDLCALL run_upgrade(void *p)
         nfiles = unzip_extract_all(zbuf, (size_t)zlen, stage);
         free(zbuf);
         snprintf(check_exe, sizeof check_exe, "%s\\PondToPavement\\PondToPavement.exe", stage);
-        if (nfiles <= 0 || !file_exists(check_exe)) {
+        snprintf(check_play, sizeof check_play, "%s\\PondToPavement\\btdd_play.exe", stage);
+        if (nfiles <= 0 || !file_exists(check_exe) || !file_exists(check_play)) {
             set_state(u, UPD_ERROR, 0, 0, "Downloaded ZIP failed validation — use Releases page");
             SDL_SetAtomicInt(&u->done, 1);
             return 0;
@@ -598,11 +656,17 @@ static int SDLCALL run_upgrade(void *p)
                 "  tasklist /FI \"PID eq %%PID%%\" 2>nul | find \"%%PID%%\" >nul || goto :copy\r\n"
                 "  ping -n 2 127.0.0.1 >nul\r\n"
                 ")\r\n"
+                "echo Timed out waiting for launcher PID %%PID%% > \"%s\\apply_failed.log\"\r\n"
+                "exit /b 1\r\n"
                 ":copy\r\n"
-                "robocopy \"%%SRC%%\" \"%%DST%%\" /E /IS /IT /R:5 /W:1 /NFL /NDL /NJH /NJS /NC /NS /NP >nul\r\n"
+                "robocopy \"%%SRC%%\" \"%%DST%%\" /E /IS /IT /R:5 /W:1 /NFL /NDL /NJH /NJS /NC /NS /NP > \"%s\\robocopy.log\"\r\n"
+                "if errorlevel 8 (\r\n"
+                "  echo Robocopy failed with exit code %%ERRORLEVEL%% > \"%s\\apply_failed.log\"\r\n"
+                "  exit /b %%ERRORLEVEL%%\r\n"
+                ")\r\n"
                 "start \"\" /D \"%%DST%%\" \"%%DST%%\\PondToPavement.exe\"\r\n"
                 "rmdir /S /Q \"%s\" 2>nul\r\n",
-                (unsigned long)GetCurrentProcessId(), stage, u->exe_dir, work);
+                (unsigned long)GetCurrentProcessId(), stage, u->exe_dir, work, work, work, work);
         fclose(f);
         snprintf(cmd_utf8, sizeof cmd_utf8, "cmd.exe /C \"%s\"", bat);
         MultiByteToWideChar(CP_UTF8, 0, cmd_utf8, -1, cmd_w, 1024);
@@ -622,7 +686,7 @@ static int SDLCALL run_upgrade(void *p)
     }
 #elif defined(__linux__)
     if (plat == UPD_PLAT_LINUX_X86_64 || plat == UPD_PLAT_LINUX_AARCH64) {
-        char stage[768], check_exe[900], sh_path[768];
+        char stage[768], check_exe[900], check_play[900], sh_path[768];
         pid_t pid;
         int status = 0;
         FILE *f;
@@ -640,7 +704,8 @@ static int SDLCALL run_upgrade(void *p)
             return 0;
         }
         snprintf(check_exe, sizeof check_exe, "%s/PondToPavement/PondToPavement", stage);
-        if (!file_exists(check_exe)) {
+        snprintf(check_play, sizeof check_play, "%s/PondToPavement/btdd_play", stage);
+        if (!file_exists(check_exe) || !file_exists(check_play)) {
             set_state(u, UPD_ERROR, 0, 0, "Archive failed validation — use the Releases page");
             SDL_SetAtomicInt(&u->done, 1);
             return 0;
@@ -654,13 +719,21 @@ static int SDLCALL run_upgrade(void *p)
         }
         fprintf(f,
                 "#!/bin/sh\n"
+                "set -eu\n"
                 "PID=%ld\n"
-                "i=0; while [ $i -lt 30 ] && kill -0 $PID 2>/dev/null; do sleep 0.2; i=$((i+1)); done\n"
-                "cp -rf --remove-destination \"%s/PondToPavement/.\" \"%s/\"\n"
+                "i=0\n"
+                "while [ $i -lt 50 ] && kill -0 \"$PID\" 2>/dev/null; do sleep 0.2; i=$((i+1)); done\n"
+                "if kill -0 \"$PID\" 2>/dev/null; then\n"
+                "  echo \"Timed out waiting for PID $PID\" > \"%s/apply_failed.log\"\n"
+                "  exit 1\n"
+                "fi\n"
+                "rm -f \"%s/PondToPavement\" \"%s/btdd_play\"\n"
+                "cp -rf \"%s/PondToPavement/.\" \"%s/\" || { echo \"Copy failed\" > \"%s/apply_failed.log\"; exit 1; }\n"
                 "chmod +x \"%s/PondToPavement\" \"%s/btdd_play\" 2>/dev/null || true\n"
                 "nohup \"%s/PondToPavement\" >/dev/null 2>&1 &\n"
                 "rm -rf \"%s\"\n",
-                (long)getpid(), stage, u->exe_dir, u->exe_dir, u->exe_dir, u->exe_dir, work);
+                (long)getpid(), work, u->exe_dir, u->exe_dir, stage, u->exe_dir, work, u->exe_dir, u->exe_dir,
+                u->exe_dir, work);
         fclose(f);
         (void)chmod(sh_path, 0700);
         pid = fork();
@@ -715,6 +788,10 @@ void update_start(Update *u, int manual)
     SDL_SetAtomicInt(&u->done, 0);
     SDL_SetAtomicInt(&u->cancel, 0);
     u->th = SDL_CreateThread(run_check, "update_check", u);
+    if (!u->th) {
+        set_state(u, UPD_ERROR, 0, 0, "Could not start update check thread — try again");
+        SDL_SetAtomicInt(&u->done, 1);
+    }
 }
 
 int update_finished(Update *u)
@@ -753,7 +830,12 @@ int update_start_upgrade(Update *u)
     SDL_SetAtomicInt(&u->done, 0);
     SDL_SetAtomicInt(&u->cancel, 0);
     u->th = SDL_CreateThread(run_upgrade, "update_upgrade", u);
-    return u->th ? 0 : -1;
+    if (!u->th) {
+        set_state(u, UPD_ERROR, 0, 0, "Could not start upgrade thread — try again");
+        SDL_SetAtomicInt(&u->done, 1);
+        return -1;
+    }
+    return 0;
 }
 
 void update_snapshot(Update *u, int *phase, uint64_t *done, uint64_t *total, char *status, size_t status_len)

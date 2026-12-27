@@ -222,6 +222,32 @@ static void test_widescreen(const Fm2 *m, PpuModel model, long frames, const cha
     snprintf(text, sizeof text, "widescreen %s: %ld of %ld frames widened, %ld entity draws in the margins", label,
              widened, f, margin_entities);
     check(widened > 0, text);
+
+    /* Codex P2.5: exercise live clamp_edges = 1 path and verify sprite pixels in x=240..255 are never overwritten */
+    {
+        static WideState ws_c;
+        long clamped_widened = 0, spr_clobber = 0;
+        nes_init(&b, &rom);
+        nes_power(&b, model);
+        screen_attach(&sb, &b.ppu);
+        ws_c.sprites = 1;
+        ws_c.clamp_edges = 1;
+        ws_c.hud = 1;
+        for (f = 0; f < frames && f < m->count && f < 2000; f++) {
+            int y, x;
+            nes_set_pads(&b, m->frames[f].pad[0], m->frames[f].pad[1]);
+            nes_run_frame(&b);
+            wide_render(&ws_c, &b, &sb, widx);
+            clamped_widened += ws_c.lines_widened > 150;
+            for (y = ws_c.hud_lines; y < PPU_H; y++)
+                for (x = PPU_W - 16; x < PPU_W; x++)
+                    if (sb.spr_mask[y][x] && widx[y][ws_c.win_x + x] != (sb.idx[y][x] & 0x3Fu))
+                        spr_clobber++;
+        }
+        snprintf(text, sizeof text, "widescreen %s (clamp_edges=1): %ld widened frames, %ld sprite pixels clobbered in right seam",
+                 label, clamped_widened, spr_clobber);
+        check(clamped_widened > 0 && spr_clobber == 0, text);
+    }
 }
 
 static void test_nolimit(const Fm2 *m, PpuModel model, long frames, const char *label)

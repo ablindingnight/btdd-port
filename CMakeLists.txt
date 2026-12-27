@@ -96,13 +96,6 @@ add_library(btdd_game STATIC
 )
 target_link_libraries(btdd_game PUBLIC btdd_core)
 btdd_warnings(btdd_game)
-set(BTDD_GAME_BANKS src/game/bank0.c src/game/bank1.c src/game/bank2.c src/game/bank3.c
-                    src/game/bank4.c src/game/bank5.c src/game/bank6.c src/game/bank7.c)
-if(MSVC)
-    set_source_files_properties(${BTDD_GAME_BANKS} PROPERTIES COMPILE_OPTIONS "/w")
-else()
-    set_source_files_properties(${BTDD_GAME_BANKS} PROPERTIES COMPILE_OPTIONS "-w")
-endif()
 
 add_executable(m15_test tests/m15/m15_test.c)
 target_link_libraries(m15_test PRIVATE btdd_game)
@@ -431,11 +424,21 @@ if(BTDD_SDL)
         target_compile_definitions(btdd_play PRIVATE BTDD_HAVE_MODS)
     endif()
 
+    # Third-party single-header stb_truetype isolated into its own target so our launcher logs stay 100% D9025-free
+    add_library(btdd_stb STATIC src/launcher/stb_impl.c)
+    target_include_directories(btdd_stb PRIVATE third_party/stb)
+    if(MSVC)
+        target_compile_options(btdd_stb PRIVATE /w)
+        target_compile_definitions(btdd_stb PRIVATE _CRT_SECURE_NO_WARNINGS)
+    else()
+        target_compile_options(btdd_stb PRIVATE -w)
+    endif()
+
     # M11: the Pond to Pavement launcher (docs/LAUNCHER.md, docs/LAUNCHER_STYLE.md). Shares btdd.cfg with btdd_play
     # through src/platform/config.c; fonts (SIL OFL) are copied next to the exe.
     add_executable(btdd_launcher WIN32
         src/launcher/launcher_main.c src/launcher/app.c src/launcher/screens.c src/launcher/theme.c
-        src/launcher/kit.c src/launcher/stb_impl.c src/launcher/unzip.c src/launcher/romcheck.c src/launcher/romscan.c src/launcher/update.c src/platform/http_get.c
+        src/launcher/kit.c src/launcher/unzip.c src/launcher/romcheck.c src/launcher/romscan.c src/launcher/update.c src/platform/http_get.c
         src/platform/config.c src/platform/video.c src/platform/pixfont.c src/platform/gpu.c src/platform/menu.c src/platform/console.c)
     set_target_properties(btdd_launcher PROPERTIES OUTPUT_NAME PondToPavement)
     btdd_win_metadata(btdd_launcher "Pond to Pavement Launcher" "PondToPavement" "PondToPavement.exe")
@@ -444,7 +447,7 @@ if(BTDD_SDL)
     if(WIN32)
         target_link_libraries(btdd_launcher PRIVATE winhttp)
     endif()
-    target_link_libraries(btdd_launcher PRIVATE btdd_screen btdd_game btdd_mods SDL3::SDL3-static)
+    target_link_libraries(btdd_launcher PRIVATE btdd_stb btdd_screen btdd_game btdd_mods SDL3::SDL3-static)
     execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
                     OUTPUT_VARIABLE BTDD_GIT_HASH OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
     if(NOT BTDD_RELEASE_PATHS)
@@ -457,12 +460,6 @@ if(BTDD_SDL)
     if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
         # display strings and paths are cut to their boxes on purpose (snprintf into fixed buffers)
         target_compile_options(btdd_launcher PRIVATE -Wno-format-truncation)
-    endif()
-    # third-party single header: its own warnings are not ours
-    if(MSVC)
-        set_source_files_properties(src/launcher/stb_impl.c PROPERTIES COMPILE_OPTIONS "/w")
-    else()
-        set_source_files_properties(src/launcher/stb_impl.c PROPERTIES COMPILE_OPTIONS "-w")
     endif()
     add_custom_command(TARGET btdd_launcher POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/res/fonts" "$<TARGET_FILE_DIR:btdd_launcher>/fonts"

@@ -19,9 +19,10 @@ enum { G_RIGHT = 0x01, G_LEFT = 0x02, G_DOWN = 0x04, G_UP = 0x08, G_START = 0x10
 #define START_LIVES_BONUS 0x17 /* $17: set by the sequence codes */
 #define SEQ1_POS 0x0747        /* the checker's position in sequence 1 / 2 */
 #define SEQ2_POS 0x0748
-
-static const uint8_t seq1[] = {G_B, G_A, G_DOWN, G_B, G_UP, G_DOWN};
-static const uint8_t seq2[] = {G_DOWN, G_UP, G_UP, G_DOWN, G_A, G_B, G_B, G_A};
+#define SEQ1_ROM_ADDR 0x9872u  /* Bank 6 sequence 1 table (6 bytes, read from user ROM at runtime) */
+#define SEQ1_LEN 6
+#define SEQ2_ROM_ADDR 0x9879u  /* Bank 6 sequence 2 table (8 bytes, read from user ROM at runtime) */
+#define SEQ2_LEN 8
 
 /* ---- held code ---- */
 static uint8_t held_saved[2];
@@ -49,7 +50,7 @@ void mod_cheats_reset(void)
     saved_valid = 0;
 }
 
-static void feed(Nes *n, const uint8_t *seq, int len, int pos_addr)
+static void feed(Nes *n, uint16_t rom_addr, int len, int pos_addr)
 {
     int pos = n->ram[pos_addr];
     if (!saved_valid) {
@@ -57,9 +58,10 @@ static void feed(Nes *n, const uint8_t *seq, int len, int pos_addr)
         pressed_saved[1] = n->ram[JOY_PRESSED + 1];
         saved_valid = 1;
     }
-    if (n->ram[START_LIVES_BONUS] || pos >= len) /* the checker stops once $17 is set */
+    if (n->ram[START_LIVES_BONUS] || pos < 0 || pos >= len) /* the checker stops once $17 is set */
         return;
-    n->ram[JOY_PRESSED] = seq[pos]; /* the next button, as a new press on pad 1 */
+    /* Read the expected button directly from the verified user ROM (zero embedded ROM tables) */
+    n->ram[JOY_PRESSED] = rom_read(n->rom, 6, (uint16_t)(rom_addr + (uint16_t)pos));
     n->ram[JOY_PRESSED + 1] = 0;
 }
 
@@ -67,14 +69,14 @@ static void code1_before(Nes *n, Cpu *c, int value)
 {
     (void)c;
     (void)value;
-    feed(n, seq1, (int)sizeof seq1, SEQ1_POS);
+    feed(n, SEQ1_ROM_ADDR, SEQ1_LEN, SEQ1_POS);
 }
 
 static void code2_before(Nes *n, Cpu *c, int value)
 {
     (void)c;
     (void)value;
-    feed(n, seq2, (int)sizeof seq2, SEQ2_POS);
+    feed(n, SEQ2_ROM_ADDR, SEQ2_LEN, SEQ2_POS);
 }
 
 static void code_after(Nes *n, Cpu *c, int value)
