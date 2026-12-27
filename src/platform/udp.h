@@ -15,7 +15,14 @@ typedef struct Udp Udp;
 
 /* loopback = 1: listen on 127.0.0.1 only (tests on one PC; no firewall prompt) */
 Udp *udp_host(int port, int loopback, char *err, size_t errlen);
-Udp *udp_join(const char *host_port, int default_port, char *err, size_t errlen); /* "1.2.3.4:7845" or "name" */
+/* DNS may block. Resolve a name off the game thread, then apply the value
+ * on the socket owner thread. Open a socket before resolving (Winsock). */
+typedef struct UdpAddress {
+    uint32_t ip;
+    uint16_t port;
+} UdpAddress;
+int udp_resolve(const char *host_port, int default_port, UdpAddress *out);
+void udp_set_peer(Udp *u, UdpAddress peer);
 /* A socket on an ephemeral port (0) or `port`, peer unknown, for the join-code path. */
 Udp *udp_open(int port, int loopback, char *err, size_t errlen);
 void udp_close(Udp *u);
@@ -30,9 +37,11 @@ const char *udp_peer_text(const Udp *u, char *buf, size_t len);
 int udp_add_candidate(Udp *u, uint32_t ip, uint16_t port);
 /* Sends a small punch packet to every candidate while no peer is locked (call every frame). */
 void udp_punch(Udp *u);
-/* STUN: ask `server` ("host:port") for our public endpoint; results arrive through the normal receive path. */
-int udp_stun_start(Udp *u, const char *server, char *err, size_t errlen);
-void udp_stun_poll(Udp *u); /* resends the request now and then until answered (call every frame) */
+#define UDP_STUN_FALLBACK "stun.cloudflare.com:3478"
+/* Socket owner only. Polling never resolves names or waits for replies. */
+void udp_stun_start(Udp *u, UdpAddress server);
+void udp_stun_poll(Udp *u);
+void udp_stun_stop(Udp *u);
 int udp_stun_result(const Udp *u, uint32_t *ip, uint16_t *port); /* 1 when known */
 /* This PC's LAN address and the socket's port (no packet is sent). */
 int udp_local_endpoint(const Udp *u, uint32_t *ip, uint16_t *port);

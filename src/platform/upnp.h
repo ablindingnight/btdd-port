@@ -5,10 +5,13 @@
 #define BTDD_UPNP_H
 #include <stddef.h>
 
-/* Maps external UDP `port` -> this PC's `port`. Returns 0 on success; ext_ip receives the router's public IP.
- * `status` receives a plain-language line either way. Blocks up to ~2 s (discovery). */
-int upnp_map(int port, char *ext_ip, size_t ext_len, char *status, size_t status_len);
-void upnp_unmap(void); /* removes the mapping made by upnp_map, if any */
+/* Calls are serialized on the router worker. A mapping is renewed on
+ * the same gateway, without rediscovery or dropping the existing lease. */
+#define UPNP_LEASE_SECONDS 3600
+int upnp_map(int port, char *ext_ip, size_t ext_len, char *status, size_t status_len, int (*cancelled)(void));
+int upnp_permanent(void);
+int upnp_renew(void);
+int upnp_unmap(void); /* zero on success, router error otherwise */
 /* Read-only check: is there a UPnP internet gateway, and what is its public IP? Changes nothing on the router.
  * Returns 1 if a connected gateway answered (ext_ip filled when it told us), 0 if not; `status` in plain words. */
 int upnp_probe(char *ext_ip, size_t ext_len, char *status, size_t status_len);

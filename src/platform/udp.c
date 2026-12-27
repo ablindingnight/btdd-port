@@ -40,8 +40,8 @@ struct Udp {
     struct sockaddr_in cand[MAX_CAND];
     int ncand;
     struct sockaddr_in stun;
-    int stun_on, stun_done, stun_fallback;
-    uint32_t stun_start, stun_last, stun_ip, punch_last;
+    int stun_on, stun_done;
+    uint32_t stun_last, stun_ip, punch_last;
     uint16_t stun_port;
     uint8_t stun_tid[12];
 };
@@ -132,7 +132,7 @@ Udp *udp_open(int port, int loopback, char *err, size_t errlen)
     return open_bound(port, loopback, 0, err, errlen);
 }
 
-static int resolve(const char *host_port, int default_port, struct sockaddr_in *out)
+int udp_resolve(const char *host_port, int default_port, UdpAddress *out)
 {
     char host[256], port[16];
     const char *colon = strrchr(host_port, ':');
@@ -150,23 +150,25 @@ static int resolve(const char *host_port, int default_port, struct sockaddr_in *
     hints.ai_socktype = SOCK_DGRAM;
     if (getaddrinfo(host, port, &hints, &res) != 0 || !res)
         return -1;
-    memcpy(out, res->ai_addr, sizeof *out);
+    const struct sockaddr_in *a = (const struct sockaddr_in *)res->ai_addr;
+    out->ip = ntohl(a->sin_addr.s_addr);
+    out->port = ntohs(a->sin_port);
     freeaddrinfo(res);
     return 0;
 }
 
-Udp *udp_join(const char *host_port, int default_port, char *err, size_t errlen)
+static void set_address(struct sockaddr_in *a, UdpAddress value)
 {
-    Udp *u = open_bound(0, 0, 0, err, errlen);
-    if (!u)
-        return NULL;
-    if (resolve(host_port, default_port, &u->peer) != 0) {
-        snprintf(err, errlen, "cannot resolve %s", host_port);
-        udp_close(u);
-        return NULL;
-    }
+    memset(a, 0, sizeof *a);
+    a->sin_family = AF_INET;
+    a->sin_addr.s_addr = htonl(value.ip);
+    a->sin_port = htons(value.port);
+}
+
+void udp_set_peer(Udp *u, UdpAddress peer)
+{
+    set_address(&u->peer, peer);
     u->peer_known = 1;
-    return u;
 }
 
 void udp_close(Udp *u)
@@ -367,46 +369,28 @@ static void stun_send(Udp *u)
     u->stun_last = now_ms();
 }
 
-static const char STUN_FALLBACK[] = "stun.cloudflare.com:3478";
-
-int udp_stun_start(Udp *u, const char *server, char *err, size_t errlen)
+void udp_stun_start(Udp *u, UdpAddress server)
 {
     int i;
     uint32_t seed = now_ms() ^ (uint32_t)(uintptr_t)u;
-    u->stun_fallback = 0;
-    if (resolve(server, 3478, &u->stun) != 0) {
-        if (!strcmp(server, STUN_FALLBACK) || resolve(STUN_FALLBACK, 3478, &u->stun) != 0) {
-            snprintf(err, errlen, "cannot resolve the STUN server %s", server);
-            return -1;
-        }
-        u->stun_fallback = 1;
-    }
+    set_address(&u->stun, server);
     for (i = 0; i < 12; i++) { /* transaction id: only has to match our own request */
         seed = seed * 1103515245u + 12345u;
         u->stun_tid[i] = (uint8_t)(seed >> 16);
     }
     u->stun_on = 1;
     u->stun_done = 0;
-    u->stun_start = now_ms();
     stun_send(u);
-    return 0;
+}
+
+void udp_stun_stop(Udp *u)
+{
+    u->stun_on = 0; /* keep a completed result available for the join card */
 }
 
 void udp_stun_poll(Udp *u)
 {
-    uint32_t t;
-    if (!u->stun_on || u->stun_done)
-        return;
-    t = now_ms();
-    /* If primary STUN (e.g. port 19302) is silent after 1.5 s, fall back to standard port 3478 STUN */
-    if (!u->stun_fallback && (uint32_t)(t - u->stun_start) >= 1500u) {
-        u->stun_fallback = 1;
-        if (resolve(STUN_FALLBACK, 3478, &u->stun) == 0) {
-            stun_send(u);
-            return;
-        }
-    }
-    if ((uint32_t)(t - u->stun_last) > 500u)
+    if (u->stun_on && !u->stun_done && (uint32_t)(now_ms() - u->stun_last) >= 500u)
         stun_send(u);
 }
 

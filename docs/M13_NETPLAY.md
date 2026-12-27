@@ -53,25 +53,26 @@ and refuse. Display-only mods (widescreen, no flicker, shaders) may differ.
   Nothing is sent anywhere but the peer.
 
 ## Connection (only the host needs to be reachable; the guest never forwards a port)
-Tried in this order when the host picks **Host game**; the status line says in plain words what worked:
-1. **UPnP-IGD port mapping** (`src/platform/upnp.c`, miniupnpc 2.3.3, BSD licence, fetched by CMake): the host asks
-   its router to forward UDP `net_port` to itself for the session ("UPnP opened UDP port 7845 on the router
-   (public IP ...)" or "UPnP: no router answered (UPnP may be off)"; the join code still works). The
-   mapping is removed when the session ends or the game quits. Many routers have UPnP off; nothing breaks then.
-2. **UDP hole punching with a join code** (`src/net/joincode.c`, `src/platform/udp.c`): the host asks a STUN
-   server (`net_stun`, default `stun.l.google.com:19302`; empty = off) for its public address. Its join code
-   (`BT1-XXXXX-XXXXX-XXXXX-XXXXXX`, 13 bytes in Crockford base32: public IP:port, LAN IP:port, checksum; case and
-   O/0, I/L/1 forgiving) is copied to the clipboard and shown in the menu. The guest copies it and picks **Join with
-   code**; it gets its own code too. Both sides send small punch packets to every endpoint they know (public and
-   LAN) twice a second until one answers, then lock onto that address. If the host's router drops the guest's
-   first packets, the guest sends its code back and the host picks **Paste player 2's code**, so both punch at the
-   same time. Works on most home routers; fails when either side is behind a symmetric NAT or carrier-grade NAT
-   (some mobile / fibre providers). After 20 s without an answer the status explains the next step.
-   **Privacy:** the STUN server sees the player's public IP address (nothing else: no game data, no code). Set
-   `net_stun =` (empty) to turn it off; the code then holds only the UPnP / LAN address.
-3. **Direct IP** (always works when reachable): the guest types `IP:port` under **Address** and picks **Join game**.
-   For a router without UPnP and a NAT that defeats punching: forward the port by hand, or both install a VPN such
-   as Tailscale or ZeroTier and use its address (no forwarding).
+The player starts router discovery and name resolution in parallel. Only the game thread touches
+the session socket. The controller can leave or retry while DNS or miniupnpc is busy. The worker
+slots are bounded and stale results are discarded. Shutdown waits for outstanding system calls.
+
+1. **UPnP-IGD** (`src/platform/upnp.c`). Normal hosting requests a 3,600-second UDP lease.
+   The player renews at 50 minutes and retries a failed renewal after 60 seconds. Only error 725
+   (permanent leases required) permits a permanent request. Leave schedules removal. A late
+   mapping is removed before starting another one. A failed deletion is logged. The offline
+   connection check only probes the gateway.
+2. **Join codes** (`src/net/joincode.c`, `src/platform/udp.c`, `src/platform/discovery.c`).
+   Both players try the IPv4 endpoints in the other player's code. STUN defaults to Google
+   and can try Cloudflare after 1.5 seconds. Polling stops on reply, connection or the 8-second
+   deadline. Setting `net_stun =` disables STUN and still allows the host's UPnP attempt.
+   If a public address arrives after a LAN-only code, use the latest card or the launcher's COPY
+   button. A code guest with no connection after 20 seconds can share their card back to the host.
+   Treat codes as private because they include addresses.
+3. **Direct address**. For LAN, enter the host's local IPv4 and port. A hostname lookup has
+   a 10-second player deadline. Direct guests have no return code. Check the address, port
+   and host readiness if no one answers. Internet joins depend on both routers. Symmetric
+   NAT, double NAT or CGNAT may require a shared VPN address.
 4. **Relay** (plan only, not built): an optional small UDP relay (both connect out to it; it forwards packets
    between two session ids, sees only encrypted-or-not input packets, never stores them). Would be opt-in with a
    configurable address, since it is the only path that sends game traffic through a third machine.
@@ -94,7 +95,15 @@ Tried in this order when the host picks **Host game**; the status line says in p
 - `joincode_test` (`tests/net/joincode_test.c`): join-code round trip and checksum rejection, then two real UDP
   sockets on 127.0.0.1 whose codes carry fake, unreachable public endpoints (TEST-NET addresses) and their real
   local ones; both paste each other's code and punch, must lock onto the working endpoint, finish the handshake and
-  play 1,500 frames of the 2P TAS equal to the solo run. In `tools/check_all.py` as the `joincode` gate.
+  play 1,500 frames of the 2P TAS equal to the solo run. The default is the `joincode` gate in
+  `tools/check_all.py`. For full movies run `joincode_test ROM MOVIE --ppu new --reference FCEUX.bin`
+  for 1P and use `--ppu old` for 2P. With a reference the test requires a complete movie, power-on,
+  both streams of sequential RAM records and exact EOF. Ticks target 6 ms to respect the production
+  packet limit. A 15-second lack of confirmation fails the run with counters.
+- With SDL enabled, run `discovery_test` for deterministic timing, lease and cancellation checks
+  against simulated DNS and router services. Run `python tests/net/test_online_setup.py PLAYER ROM`
+  for two simultaneous profile pairs and both delayed-host prompts on loopback. It needs ports
+  19841–19843 on localhost and uses temporary profiles, silent output and virtual controllers.
 - Two `btdd_play` instances on localhost (real UDP) for the handshake, menu and audio.
 
 ## How to play online (built 2026-11-24)

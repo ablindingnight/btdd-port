@@ -1,4 +1,5 @@
 #include "screens.h"
+#include "net/joincode.h"
 #include "theme.h"
 #include "mods/mods.h"
 #ifdef BTDD_HAVE_M15
@@ -1260,6 +1261,17 @@ static void draw_mods(void)
 /* ---------------------------------------------------------------- ONLINE */
 enum { EDIT_CODE = 1, EDIT_ADDR = 2 };
 
+static void paste_code(App *a, const char *text)
+{
+    JoinEndpoints e;
+    if (!text || !text[0] || joincode_decode(text, &e)) {
+        a->join_code[0] = 0;
+        app_toast(a, text && text[0] ? "Copy the complete BT1 code" : "The clipboard is empty");
+        return;
+    }
+    joincode_encode(&e, a->join_code);
+}
+
 static void text_field(int id, float x, float y, float w, char *buf, size_t len, const char *placeholder)
 {
     App *a = U.a;
@@ -1285,14 +1297,14 @@ static void text_field(int id, float x, float y, float w, char *buf, size_t len,
             buf[n - 1] = 0;
         if (U.in->paste) {
             char *clip = SDL_GetClipboardText();
-            if (clip) {
-                char *s = clip;
-                while (*s == ' ' || *s == '\n' || *s == '\r')
-                    s++;
+            if (id == EDIT_CODE)
+                paste_code(a, clip);
+            else if (clip) {
+                const char *s = clip + strspn(clip, " \t\r\n");
                 snprintf(buf, len, "%s", s);
-                buf[strcspn(buf, " \r\n")] = 0;
-                SDL_free(clip);
+                buf[strcspn(buf, " \t\r\n")] = 0;
             }
+            SDL_free(clip);
         }
         if (U.in->enter || U.in->back) {
             a->edit = 0;
@@ -1357,12 +1369,11 @@ static void draw_online(void)
         kit_text(FONT_DISPLAY, 18, lx + 14, y0 + 102, "YOUR JOIN CODE: SEND IT TO PLAYER 2", C_YELLOW, 1, ALIGN_LEFT);
         kit_text(FONT_MONO, 30, lx + 220, y0 + 132, l1, C_PAPER, 1, ALIGN_CENTER);
         kit_text(FONT_MONO, 30, lx + 220, y0 + 168, l2, C_PAPER, 1, ALIGN_CENTER);
-        kit_text(FONT_BODY, 14, lx + 14, y0 + 208, "copied to the clipboard", C_GREY, 1, ALIGN_LEFT);
+        kit_text(FONT_BODY, 14, lx + 14, y0 + 208, "copy the latest code", C_GREY, 1, ALIGN_LEFT);
         it = item(lx + 300, y0 + 198, 126, 28);
         theme_button(lx + 300, y0 + 198, 126, 28, "COPY", C_CYAN, C_INK, it.focused, 0);
         if (it.activate) {
-            SDL_SetClipboardText(code);
-            app_toast(a, "Join code copied");
+            app_toast(a, SDL_SetClipboardText(code) ? "Join code copied" : "Clipboard unavailable");
         }
         goto address;
     }
@@ -1379,14 +1390,7 @@ static void draw_online(void)
         theme_button(lx + 152, y0 + 178, 140, 38, "PASTE", C_CYAN, C_INK, p.focused, 0);
         if (p.activate) {
             char *clip = SDL_GetClipboardText();
-            if (clip && clip[0]) {
-                char *s = clip;
-                while (*s == ' ' || *s == '\n' || *s == '\r')
-                    s++;
-                snprintf(a->join_code, sizeof a->join_code, "%s", s);
-                a->join_code[strcspn(a->join_code, " \r\n")] = 0;
-            } else
-                app_toast(a, "The clipboard is empty");
+            paste_code(a, clip);
             SDL_free(clip);
         }
     }
@@ -1425,7 +1429,7 @@ address:
             if (r.focused)
                 kit_rect(rx, RY, PR - rx, 50, C_YELLOW, 0.35f), kit_frame(rx, RY, PR - rx, 50, 3, C_INK, 1);
             kit_text(FONT_LABEL, 20, rx + 10, RY + 5, "Host port", C_INK, 1, ALIGN_LEFT);
-            kit_text(FONT_BODY, 15, rx + 10, RY + 29, "UDP; forward only if UPnP fails", C_INK_DIM, 1, ALIGN_LEFT);
+            kit_text(FONT_BODY, 15, rx + 10, RY + 29, "UDP for hosting and LAN joins", C_INK_DIM, 1, ALIGN_LEFT);
             d = ctl_choice(r, RY + 25, port, 0);
             if (d)
                 c->net_port = SDL_clamp(c->net_port + d, 1024, 65535), app_save_settings(a);
@@ -1446,10 +1450,9 @@ address:
         }
         kit_text(FONT_DISPLAY, 20, rx + 2, RY, "HOW IT CONNECTS", C_RED, 1, ALIGN_LEFT);
         kit_text_wrap(FONT_BODY, 16, rx + 4, RY + 30, PR - rx - 10, 20,
-                      "The host's game opens its port with UPnP and makes a join code. If nothing connects in about "
-                      "20 s, player 2's code lands on their clipboard: send it back and the host pastes it. UPnP state, "
-                      "ping and rollbacks show in the game window. Strict routers on both sides: forward the port "
-                      "on the host, or join over a VPN address. Both players need the same ROM, build and gameplay mods.",
+                      "On the same network, try the host's LAN address. Internet joins depend on both routers. "
+                      "When joining by code, send your code back if prompted after 20 s. Strict NAT or CGNAT "
+                      "may require a VPN address. Use the same ROM, build and gameplay mods.",
                       C_INK_DIM, 1);
         RY = save_px;
     }

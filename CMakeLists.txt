@@ -404,9 +404,19 @@ if(BTDD_SDL)
     endif()
     btdd_warnings(btdd_netcheck)
 
+    # Exercise the actual discovery scheduler against fake router and DNS services.
+    add_executable(discovery_test tests/net/discovery_test.c src/platform/discovery.c src/platform/upnp.c)
+    target_include_directories(discovery_test PRIVATE src "$<TARGET_PROPERTY:libminiupnpc-static,INTERFACE_INCLUDE_DIRECTORIES>")
+    target_link_libraries(discovery_test PRIVATE SDL3::SDL3-static)
+    target_compile_definitions(discovery_test PRIVATE MINIUPNP_STATICLIB)
+    if(WIN32)
+        target_link_libraries(discovery_test PRIVATE ws2_32)
+    endif()
+    btdd_warnings(discovery_test)
+
     # M2: the game in a window
     add_executable(btdd_play WIN32 src/platform/play_main.c src/platform/console.c src/platform/config.c src/platform/video.c src/platform/pixfont.c src/platform/gpu.c
-                             src/platform/menu.c src/platform/udp.c src/platform/upnp.c src/launcher/stb_impl.c)
+                             src/platform/menu.c src/platform/udp.c src/platform/upnp.c src/platform/discovery.c src/launcher/stb_impl.c)
     target_include_directories(btdd_play PRIVATE third_party/stb)
     target_link_libraries(btdd_play PRIVATE libminiupnpc-static)
     target_compile_definitions(btdd_play PRIVATE MINIUPNP_STATICLIB)
@@ -464,7 +474,7 @@ if(BTDD_SDL)
     if(WIN32)
         target_link_libraries(btdd_launcher PRIVATE winhttp)
     endif()
-    target_link_libraries(btdd_launcher PRIVATE btdd_stb btdd_screen btdd_game btdd_mods SDL3::SDL3-static)
+    target_link_libraries(btdd_launcher PRIVATE btdd_stb btdd_screen btdd_game btdd_mods btdd_net SDL3::SDL3-static)
     execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
                     OUTPUT_VARIABLE BTDD_GIT_HASH OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
     if(NOT BTDD_RELEASE_PATHS)

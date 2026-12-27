@@ -1,5 +1,5 @@
-POND TO PAVEMENT - a PC version of Battletoads & Double Dragon (tester build)
-==========================================================================
+POND TO PAVEMENT - a PC & handheld version of Battletoads & Double Dragon
+=========================================================================
 
 You need your own copy of the game: "Battletoads-Double Dragon (USA).nes" (or a .zip with it inside).
 It is not included.

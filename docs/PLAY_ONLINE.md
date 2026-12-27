@@ -1,11 +1,11 @@
 # Playing online with a friend
 
-Two PCs, one game: the **host** is player 1, the **joiner** is player 2. Nobody needs to open ports on a router.
+Two PCs, one game: the **host** is player 1, the **joiner** is player 2. Try a join code first for internet play. Both networks affect whether it works.
 
 Not needed for two players on **one PC**: plug in two gamepads (or share the keyboard) and press PLAY.
 On the **same home network** (same Wi-Fi/router): the joiner can simply use **OR JOIN AN ADDRESS** with the
 host PC's local address and port, e.g. `192.168.1.20:7845` (the host finds its IPv4 address in Windows
-Settings -> Network -> properties). Join codes work there too.
+Settings -> Network -> properties). If VPN or extra adapters confuse a code, use the LAN address directly.
 
 ## Before you start (both players)
 - Same game files: the same Pond to Pavement build and the same `Battletoads-Double Dragon (USA).nes`.
@@ -17,8 +17,9 @@ Settings -> Network -> properties). Join codes work there too.
 1. Open Pond to Pavement, go to **ONLINE** and press **HOST GAME** (or in the game: Esc -> Online 2-player ->
    Host game).
 2. The game window shows a big **PLAYER 2 JOIN CODE** card (`BT1-.....`, in two groups so it is easy to read
-   out). The code is already on your clipboard: paste it into the chat for your friend. The launcher's ONLINE page
-   shows it too, with a COPY button. Lost it later? Esc -> Online 2-player -> **Show my join code**.
+   out). The game tries to copy the initial code. A **LAN only** card can
+   change when discovery finishes. Use COPY on the launcher's ONLINE page or Esc -> Online 2-player ->
+   **Copy my join code** to share the latest one. A LAN-only code needs a shared local network.
 3. Wait. When it says **"connected: you are player 1"**, press Start on the title and play.
 
 ## Joiner (player 2)
@@ -31,20 +32,20 @@ Settings -> Network -> properties). Join codes work there too.
 Each of you plays with your own **player 1** keys or your own gamepad (gamepads work online).
 
 ## If it does not connect within about 20 seconds
-1. After 20 s the joiner's window shows a **MY CODE: SEND IT TO PLAYER 1** card (also on the clipboard).
-   Joiner: send that code to the host. Host: Esc -> Online 2-player -> **Paste player 2's code** (copy it
-   first). Both games now try to reach each other at the same time, which gets through most home routers.
-2. Still nothing: on either PC, Esc -> Online 2-player -> **Test my connection** (when not connected). It
-   says whether the router supports UPnP and whether a public address was found.
-   - "Public address: not found": something blocks UDP (a strict firewall or network). Allow the game in the
-     Windows firewall prompt if one appeared, or try another network.
-3. Some internet providers put many customers behind one address (mobile hotspots, some fibre plans); join codes
-   cannot get through that. Then use a free VPN made for this: both install **Tailscale** (or ZeroTier), join the
-   same network, and the joiner uses **OR JOIN AN ADDRESS** with the host's Tailscale address and `:7845`
-   (for example `100.101.102.103:7845`).
-4. Or the host forwards **UDP port 7845** on the router to the host PC (router settings, "port forwarding"), and
-   the joiner uses **OR JOIN AN ADDRESS** with `host-public-IP:7845` (the host can look up its public IP on a site
-   like whatismyip.com). Once the port is forwarded this always works.
+- **Joined an address?** Check that player 1 is hosting, the address is current and both players agree
+  on the host's UDP port. On guest Wi-Fi, devices may be isolated. Address joins have no return code.
+- **Joined by code?** When the game shows **MY CODE**, send the current code back to the host.
+  The host can use Esc -> Online 2-player -> **Paste player 2's code**. Both games then try to reach
+  each other. If the card says LAN only, use the host's LAN address on the same network.
+- **Test my connection** runs in the Online menu before a session. Stay on that page for results.
+  It checks UPnP and STUN independently and makes no router changes. No STUN response can mean a
+  server, name lookup or network problem. A public address alone does not guarantee a connection.
+- With symmetric NAT, two routers or carrier-grade NAT (CGNAT), direct internet play can fail.
+  Try switching hosts or using the host's address on a private VPN shared by the two players.
+  Forwarding a port on one home router cannot guarantee a path through the provider's network.
+- Hosting asks the router for a one-hour UPnP mapping and renews it while hosting. A router that
+  requires permanent leases can retain the mapping after a crash or failed cleanup. Normal Leave
+  requests removal. Check the router if the log reports a removal error. Disabling STUN leaves UPnP on.
 
 ## Messages you may see
 | Message | Meaning |
@@ -63,6 +64,6 @@ Each of you plays with your own **player 1** keys or your own gamepad (gamepads 
   again to cancel it. The host's slots are used (also ones the host saved alone): the friend's game receives the
   save if it does not have it. The friend's online saves go to a separate `online` folder, so their own slots are
   never overwritten. Rewind and fast forward stay off online.
-- Privacy: the join code holds your public IP address; only send it to the person you play with. Making the code
-  asks a STUN server (Google's by default) for that address; it sees your IP and nothing else. No game data
-  leaves the two PCs.
+- Share codes privately. A code includes a local address and may include a public address.
+  STUN contacts the configured service (Google by default) and may try Cloudflare as a fallback.
+  These requests expose your network address to the service. The game runs between the two peers.

@@ -35,7 +35,7 @@
 #include "platform/menu.h"
 #include "platform/udp.h"
 #include "platform/jukebox.h"
-#include "platform/upnp.h"
+#include "platform/discovery.h"
 #include "platform/nethost.h"
 #include "net/joincode.h"
 #include "platform/png.h"
@@ -454,14 +454,18 @@ static void rewind_record(long frame)
     rewind_push(&rw, rw_blob);
 }
 
+static char *last_separator(char *path)
+{
+    char *a = strrchr(path, '/'), *b = strrchr(path, '\\');
+    return !a || (b && b > a) ? b : a;
+}
+
 /* <folder of btdd.cfg>\states\<sha1> */
 static void states_setup(const Config *cfg, const char *sha1)
 {
     char *slash;
     snprintf(states_dir, sizeof states_dir, "%s", cfg->path);
-    slash = strrchr(states_dir, '\\');
-    if (!slash || (strrchr(states_dir, '/') && strrchr(states_dir, '/') > slash))
-        slash = strrchr(states_dir, '/');
+    slash = last_separator(states_dir);
     if (!slash) {
         states_dir[0] = 0;
         return;
@@ -792,9 +796,7 @@ static void save_screenshot(const Config *cfg)
     char path[1100], *slash, text[160];
     static int n;
     snprintf(path, sizeof path, "%s", cfg->path);
-    slash = strrchr(path, '\\');
-    if (!slash)
-        slash = strrchr(path, '/');
+    slash = last_separator(path);
     if (!slash)
         return;
     snprintf(slash + 1, sizeof path - (size_t)(slash + 1 - path), "shot_%llu_%d.png",
@@ -1126,8 +1128,22 @@ static void net_summary(const Config *cfg, const char *sha1_hex, char *out, size
     }
 }
 
+static const Discovery *discovery;
+static Udp *check_socket;
+
+static void cancel_discovery(void)
+{
+    discovery_cancel();
+    discovery = NULL;
+    if (check_socket) {
+        udp_close(check_socket);
+        check_socket = NULL;
+    }
+}
+
 static void net_stop(void)
 {
+    cancel_discovery();
     if (!net_on)
         return;
     SDL_Log("netplay: session end at frame %u: %llu rollbacks (%llu frames re-run), %llu stalls, ping %d ms, %u checks ok, "
@@ -1144,14 +1160,15 @@ static void net_stop(void)
     net_udp = NULL;
     net_on = 0;
     attach_engine_hooks();
-    upnp_unmap(); /* close the router port we opened, if any */
 }
 
 /* Connection helpers that run every frame until connected: STUN (our public endpoint -> our join code), punching
  * towards the other side's endpoints, and plain-language help when nothing answers. */
 static char net_code[JOINCODE_LEN];   /* our join code, once known */
-static char net_upnp[160];            /* UPnP result line */
-static char net_upnp_ip[40];
+static JoinEndpoints endpoints;
+static char direct_address[128];
+static int code_copied;
+static int pending_power; /* direct join must not reset offline progress on a failed lookup */
 static int net_mode;                  /* 0 direct join, 1 host, 2 loopback host (tests), 3 join by code */
 static Uint64 net_started_ns;
 static int net_help_shown;
@@ -1173,7 +1190,7 @@ static void net_card_update(void)
     }
     if (net_on && net_code[0] && (waiting || SDL_GetTicksNS() < net_card_until))
         video_set_card(net.local == 0 ? "PLAYER 2 JOIN CODE" : "MY CODE: SEND IT TO PLAYER 1", net_code,
-                       "copied to clipboard");
+                       !endpoints.public_ip ? "LAN only" : code_copied ? "copied to clipboard" : "Online menu: Copy");
     else
         video_set_card(NULL, NULL, NULL);
 }
@@ -1183,11 +1200,11 @@ static int net_loopback;
 static void net_code_file(const Config *cfg, const char *code)
 {
     char *slash;
+    char tmp[1210];
     FILE *f;
+    int ok;
     snprintf(net_code_path, sizeof net_code_path, "%s", cfg->path);
-    slash = strrchr(net_code_path, '\\');
-    if (!slash)
-        slash = strrchr(net_code_path, '/');
+    slash = last_separator(net_code_path);
     if (!slash) {
         net_code_path[0] = 0;
         return;
@@ -1195,38 +1212,54 @@ static void net_code_file(const Config *cfg, const char *code)
     snprintf(slash + 1, sizeof net_code_path - (size_t)(slash + 1 - net_code_path), "netplay");
     SDL_CreateDirectory(net_code_path);
     snprintf(net_code_path + strlen(net_code_path), sizeof net_code_path - strlen(net_code_path), "/joincode.txt");
-    if ((f = fopen(net_code_path, "w")) != NULL) {
-        fprintf(f, "%s\n", code);
-        fclose(f);
-    } else
-        net_code_path[0] = 0;
+    snprintf(tmp, sizeof tmp, "%s.tmp", net_code_path);
+    f = fopen(tmp, "w");
+    if (!f)
+        goto failed;
+    ok = fprintf(f, "%s\n", code) > 0 && !ferror(f);
+    if (fclose(f) == 0 && ok && SDL_RenamePath(tmp, net_code_path))
+        return;
+    remove(tmp);
+failed:
+    remove(net_code_path);
+    SDL_Log("netplay: could not publish launcher code. Use the in-game card.");
 }
 
 static void net_make_code(const Config *cfg)
 {
-    JoinEndpoints e;
-    uint32_t ip = 0;
-    uint16_t port = 0;
-    memset(&e, 0, sizeof e);
-    if (udp_local_endpoint(net_udp, &e.local_ip, &e.local_port) != 0)
-        return;
-    if (udp_stun_result(net_udp, &ip, &port)) {
-        e.public_ip = ip;
-        e.public_port = port;
-    } else if (net_upnp_ip[0] && SDL_GetTicksNS() - net_started_ns > 3000000000ull) { /* STUN silent: UPnP's */
-        unsigned a, b, c2, d;
-        if (sscanf(net_upnp_ip, "%u.%u.%u.%u", &a, &b, &c2, &d) == 4)
-            e.public_ip = a << 24 | b << 16 | c2 << 8 | d;
-        e.public_port = (uint16_t)cfg->net_port;
-    } else if (SDL_GetTicksNS() - net_started_ns < 4000000000ull) {
-        return; /* wait a little for STUN */
+    JoinEndpoints e = endpoints;
+    Uint64 elapsed = SDL_GetTicksNS() - net_started_ns;
+    char code[JOINCODE_LEN];
+    e.public_ip = 0;
+    e.public_port = 0;
+    if (!udp_stun_result(net_udp, &e.public_ip, &e.public_port)) {
+        if (discovery && discovery->public_ip[0] && (net_code[0] || elapsed >= 3000000000ull)) {
+            unsigned a, b, c, d;
+            if (sscanf(discovery->public_ip, "%u.%u.%u.%u", &a, &b, &c, &d) == 4) {
+                e.public_ip = a << 24 | b << 16 | c << 8 | d;
+                e.public_port = (uint16_t)net_port_used;
+            }
+        } else if (elapsed < 4000000000ull && !net_code[0])
+            return;
     }
-    joincode_encode(&e, net_code);
-    SDL_SetClipboardText(net_code);
+    if (net_code[0] && e.public_ip == endpoints.public_ip && e.public_port == endpoints.public_port)
+        return;
+    endpoints = e;
+    if (!e.local_ip && !e.public_ip) {
+        net_code[0] = 0;
+        if (net_code_path[0]) {
+            remove(net_code_path);
+            net_code_path[0] = 0;
+        }
+        return;
+    }
+    joincode_encode(&e, code);
+    /* Never replace unrelated clipboard contents on a late discovery result. */
+    code_copied = !net_code[0] && net.state == NET_HANDSHAKE && SDL_SetClipboardText(code);
+    snprintf(net_code, sizeof net_code, "%s", code);
     if (net.local == 0)
         net_code_file(cfg, net_code);
-    SDL_Log("netplay: our join code %s (copied to the clipboard)%s", net_code,
-            e.public_ip ? "" : "; no public address found: only works on the same network");
+    SDL_Log("netplay: join code ready (%s)", e.public_ip ? "public endpoint" : "LAN only");
 }
 
 /* Host: wait for player 2 again with the same socket and join code (the session ended, or never started). The game
@@ -1258,55 +1291,67 @@ static void net_conn_tick(const Config *cfg)
         net_rearm(cfg); /* player 2 left or the connection dropped: waiting again, same join code */
         return;
     }
-    udp_stun_poll(net_udp);
+    if (pending_power && discovery && discovery->failed && net.state == NET_HANDSHAKE) {
+        net.state = NET_GONE;
+        snprintf(net.message, sizeof net.message, "Cannot resolve %s. Check the address and rejoin.", direct_address);
+        return;
+    }
+    if (pending_power && udp_peer_known(net_udp)) {
+        power_on(cfg->ppu_new ? PPU_MODEL_NEW : PPU_MODEL_OLD);
+        pending_power = 0;
+    }
     if (!udp_peer_known(net_udp))
         udp_punch(net_udp);
-    if (!net_code[0] && net_mode != 0) /* loopback hosting (tests) gets one too */
+    if (net_mode != 0)
         net_make_code(cfg);
     if (net.state == NET_HANDSHAKE && !net_help_shown && SDL_GetTicksNS() - net_started_ns > 20000000000ull) {
         net_help_shown = 1;
-        if (net.local == 1)
-            snprintf(net.message, sizeof net.message,
-                     "No answer yet: send player 1 YOUR code below. They paste it in the Online menu.");
+        if (net_mode == 0)
+            snprintf(net.message, sizeof net.message, "No answer from %s. Check host, address and UDP port.", direct_address);
+        else if (!net_code[0])
+            snprintf(net.message, sizeof net.message, "No join code available. Try the host's LAN or VPN address.");
+        else if (net.local == 1)
+            snprintf(net.message, sizeof net.message, "No answer yet. Send your code below to player 1.");
         else
-            snprintf(net.message, sizeof net.message,
-                     "No one yet. If player 2 sends their code, paste it: Esc, Online, Paste player 2's code");
-        SDL_Log("netplay: no answer after 20 s (UDP port %d)", cfg->net_port);
+            snprintf(net.message, sizeof net.message, "No one yet. Esc > Online > Paste player 2's code");
+        SDL_Log("netplay: no answer after 20 s (%s)", net_mode == 0 ? "direct address" : "join code");
     }
 }
 
-/* "Test my connection": read-only, like tools/netcheck (UPnP discovery + one STUN query). Blocks up to ~5 s. */
-static char net_check_line[2][96];
-
+/* Reuse discovery on a disposable socket. A connection test never maps a port. */
+static char net_check_line[2][160];
 static void net_check(const Config *cfg)
 {
-    char ip[64], st[200], err[200];
-    Udp *u;
-    uint32_t pip = 0;
-    uint16_t pport = 0;
-    int t;
-    upnp_probe(ip, sizeof ip, st, sizeof st);
-    snprintf(net_check_line[0], sizeof net_check_line[0], "%s", strncmp(st, "router supports UPnP: yes", 25) ? "UPnP: no (fine:"
-             " use join codes)" : "UPnP: yes (hosting opens the port)");
-    SDL_Log("connection test: %s", st);
-    u = cfg->net_stun[0] ? udp_open(0, 0, err, sizeof err) : NULL;
-    if (u && udp_stun_start(u, cfg->net_stun, err, sizeof err) == 0) {
-        NetTransport tr = udp_transport(u);
-        for (t = 0; t < 70 && !udp_stun_result(u, &pip, &pport); t++) {
-            uint8_t buf[64];
-            udp_stun_poll(u);
-            tr.recv(tr.ctx, buf, sizeof buf);
-            SDL_Delay(50);
-        }
-    }
-    if (u)
-        udp_close(u);
-    snprintf(net_check_line[1], sizeof net_check_line[1], "%s", pip ? "Public address: found (join codes can work)"
-             : cfg->net_stun[0] ? "Public address: not found (UDP blocked?)" : "Public address: STUN is off in settings");
-    SDL_Log("connection test: STUN %s", pip ? "answered" : "no answer");
+    char err[128] = "socket unavailable";
+    cancel_discovery();
+    net_check_line[0][0] = 0;
+    check_socket = udp_open(0, 0, err, sizeof err);
+    if (check_socket)
+        discovery = discovery_start(check_socket, DISC_CHECK, cfg->net_stun, 0);
+    else
+        say(err);
 }
 
-/* One field of a session summary ("... ppu old cpu interp mods none rom 1a2b..."): the word after `key`. */
+static void net_background(int checking)
+{
+    if (check_socket && !checking) {
+        cancel_discovery();
+        net_check_line[0][0] = 0;
+    }
+    if (check_socket) {
+        uint8_t buf[128];
+        NetTransport tr = udp_transport(check_socket);
+        tr.recv(tr.ctx, buf, sizeof buf);
+    }
+    discovery_poll(net_on && net.state != NET_HANDSHAKE, SDL_GetTicks());
+    if (check_socket && discovery) {
+        snprintf(net_check_line[0], sizeof net_check_line[0], "%s", discovery->router);
+        snprintf(net_check_line[1], sizeof net_check_line[1], "%s", discovery->stun);
+        if (!discovery->checking)
+            cancel_discovery();
+    }
+}
+
 static void summary_field(const char *sum, const char *key, char *out, size_t len)
 {
     const char *p = strstr(sum, key);
@@ -1356,8 +1401,8 @@ static const char *net_state_line(char *buf, size_t len)
             snprintf(buf, len, "Waiting for player 2...");
         else if (net.local == 0)
             snprintf(buf, len, "Waiting for player 2 (UDP port %d)...", net_port_used);
-        else if (net_code[0])
-            snprintf(buf, len, "Connecting to player 1...");
+        else if (net_mode == 0 && discovery && discovery->resolving)
+            snprintf(buf, len, "Resolving host address...");
         else
             snprintf(buf, len, "Connecting to player 1...");
     } else {
@@ -1370,12 +1415,15 @@ static const char *net_state_line(char *buf, size_t len)
  * 3: join with the join code `addr` */
 static int net_start(int mode, const char *addr, const Config *cfg, const char *sha1_hex, char *msg, size_t len)
 {
-    char summary[NET_SUMMARY], err[160];
+    char summary[NET_SUMMARY];
     JoinEndpoints e = {0};
     int host = mode == 1 || mode == 2;
     net_stop();
     net_code[0] = 0;
-    net_upnp[0] = net_upnp_ip[0] = 0;
+    memset(&endpoints, 0, sizeof endpoints);
+    net_card_until = 0;
+    net_gone_ms = 0;
+    net_check_line[0][0] = 0;
     net_help_shown = 0;
     if (mode == 3 && joincode_decode(addr, &e) != 0) {
         snprintf(msg, len, "that is not a join code (they look like BT1-XXXXX-XXXXX-XXXXX-XXXXXX)");
@@ -1386,18 +1434,16 @@ static int net_start(int mode, const char *addr, const Config *cfg, const char *
     else if (mode == 3)
         net_udp = udp_open(0, net_loopback, msg, len); /* --net-loopback: tests on one PC (no firewall prompt) */
     else
-        net_udp = udp_join(addr, cfg->net_port, msg, len);
+        net_udp = udp_open(0, 0, msg, len);
     if (!net_udp)
         return -1;
     if (mode == 3) {
         udp_add_candidate(net_udp, e.public_ip, e.public_port);
         udp_add_candidate(net_udp, e.local_ip, e.local_port);
     }
-    if (mode == 1) /* ask the router to forward our port (often off; then the join code / a VPN) */
-        upnp_map(cfg->net_port, net_upnp_ip, sizeof net_upnp_ip, net_upnp, sizeof net_upnp);
-    if ((mode == 1 || mode == 3) && cfg->net_stun[0] && udp_stun_start(net_udp, cfg->net_stun, err, sizeof err) != 0)
-        SDL_Log("netplay: %s", err);
-    power_on(cfg->ppu_new ? PPU_MODEL_NEW : PPU_MODEL_OLD); /* both sides start from power-on */
+    pending_power = mode == 0;
+    if (!pending_power)
+        power_on(cfg->ppu_new ? PPU_MODEL_NEW : PPU_MODEL_OLD);
 #ifdef BTDD_HAVE_MODS
     {
         int iwp = mods_find("wideplay");
@@ -1412,7 +1458,6 @@ static int net_start(int mode, const char *addr, const Config *cfg, const char *
                  NULL) != 0) {
         udp_close(net_udp);
         net_udp = NULL;
-        upnp_unmap();
         snprintf(msg, len, "out of memory");
         return -1;
     }
@@ -1421,6 +1466,17 @@ static int net_start(int mode, const char *addr, const Config *cfg, const char *
     net_on = 1;
     attach_engine_hooks(); /* disable local-only widescreen walk-bounds hook during netplay */
     net_mode = mode;
+    if (mode == 0) {
+        if (strchr(addr, ':'))
+            snprintf(direct_address, sizeof direct_address, "%s", addr);
+        else
+            snprintf(direct_address, sizeof direct_address, "%.110s:%d", addr, cfg->net_port);
+        discovery = discovery_start(net_udp, DISC_DIRECT, addr, cfg->net_port);
+    } else {
+        udp_local_endpoint(net_udp, &endpoints.local_ip, &endpoints.local_port);
+        if (mode != 2)
+            discovery = discovery_start(net_udp, mode == 1 ? DISC_HOST : DISC_CODE, cfg->net_stun, cfg->net_port);
+    }
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1"); /* the game window may not have the focus */
     pads_online = 1;
     SDL_Log("netplay: you are player %d; your player 1 keys and every gamepad play for you", host ? 1 : 2);
@@ -1429,7 +1485,7 @@ static int net_start(int mode, const char *addr, const Config *cfg, const char *
     net_last_msg[0] = 0;
     if (host)
         snprintf(msg, len, "hosting on UDP port %d: %s", cfg->net_port,
-                 net_upnp[0] ? net_upnp : "waiting for player 2");
+                 discovery ? discovery->router : "waiting for player 2");
     else if (mode == 3)
         snprintf(msg, len, "trying the join code...");
     else
@@ -1719,8 +1775,8 @@ static void build_page(Menu *m, PlayCtx *c)
         if (net_on) {
             net_status(&net, h, sizeof h);
             menu_add(m, ITEM_INFO, 0, h, "", "");
-            if (net_upnp[0])
-                menu_add(m, ITEM_INFO, 0, net_upnp, "", "");
+            if (discovery && discovery->router[0])
+                menu_add(m, ITEM_INFO, 0, discovery->router, "", "");
             if (net.state == NET_HANDSHAKE && net_code[0]) {
                 menu_add(m, ITEM_INFO, 0, net_code, "", "");
                 menu_add(m, ITEM_ACTION, ID_NET_COPY, "Copy my join code", "", "send it to the other player");
@@ -1743,13 +1799,13 @@ static void build_page(Menu *m, PlayCtx *c)
         snprintf(v, sizeof v, "%d", c->cfg->net_delay);
         menu_add(m, ITEM_CHOICE, ID_NET_DELAY, "Input delay", v, "frames; 1-2 for most connections");
         if (!net_on)
-            menu_add(m, ITEM_ACTION, ID_NET_CHECK, "Test my connection", "", "about 5 s; changes nothing");
+            menu_add(m, ITEM_ACTION, ID_NET_CHECK, "Test my connection", "", "checks in background while menu is open");
         if (net_check_line[0][0]) {
             menu_add(m, ITEM_INFO, 0, net_check_line[0], "", "");
             menu_add(m, ITEM_INFO, 0, net_check_line[1], "", "");
         }
-        menu_add(m, ITEM_INFO, 0, "No port forwarding needed:", "", "");
-        menu_add(m, ITEM_INFO, 0, "uses UPnP and join codes", "", "");
+        menu_add(m, ITEM_INFO, 0, "Internet joins depend on", "", "");
+        menu_add(m, ITEM_INFO, 0, "both routers. Try LAN/VPN.", "", "");
         menu_add(m, ITEM_INFO, 0, "(STUN sees your public IP)", "", "");
         add_back(m);
         break;
@@ -2180,7 +2236,7 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         break;
     }
     case ID_NET_CHECK:
-        say("testing the connection (about 5 s)...");
+        say("checking the connection...");
         net_check(cfg);
         break;
     case ID_NET_SHOWCODE:
@@ -2189,8 +2245,8 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         break;
     case ID_NET_COPY:
         if (net_code[0]) {
-            SDL_SetClipboardText(net_code);
-            say("join code copied");
+            code_copied = SDL_SetClipboardText(net_code);
+            say(code_copied ? "join code copied" : "clipboard unavailable");
         }
         break;
     case ID_NET_PEERCODE: {
@@ -2214,7 +2270,8 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         break;
     case ID_NET_LEAVE:
         net_stop();
-        power_on(cfg->ppu_new ? PPU_MODEL_NEW : PPU_MODEL_OLD);
+        if (!pending_power)
+            power_on(cfg->ppu_new ? PPU_MODEL_NEW : PPU_MODEL_OLD);
         SDL_SetWindowTitle(c->video->win, TITLE);
         say("left the online game");
         menu_leave(c);
@@ -2635,6 +2692,7 @@ int main(int argc, char **argv)
 
     while (!quit) {
         SDL_Event ev;
+        net_background(menu.open && menu.page == PG_NET);
         if (!pads_ready && loops++ > 0) { /* the first frame is on screen (every path, online too): now the slow
                                             * gamepad init (see SDL_Init above) */
             Uint64 t = SDL_GetTicksNS();
@@ -3093,9 +3151,7 @@ int main(int argc, char **argv)
                 char path[1200], *slash;
                 net_logged_desync = net.stats.desync_frame;
                 snprintf(path, sizeof path, "%s", cfg.path);
-                slash = strrchr(path, '\\');
-                if (!slash)
-                    slash = strrchr(path, '/');
+                slash = last_separator(path);
                 if (slash) {
                     snprintf(slash + 1, sizeof path - (size_t)(slash + 1 - path), "netplay");
                     SDL_CreateDirectory(path);
@@ -3377,6 +3433,7 @@ int main(int argc, char **argv)
     hd_pixels = NULL;
     fm2_free(&movie);
     net_stop();
+    discovery_shutdown();
     session_log_close();
     SDL_Quit();
     return quit == 2 ? 1 : 0;
