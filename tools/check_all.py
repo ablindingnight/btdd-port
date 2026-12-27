@@ -450,8 +450,13 @@ def gate_m6_lift():
     return ('PASS' if code == 0 else 'FAIL'), (o.strip().splitlines()[-1][:200] if o.strip() else 'no output')
 
 
+def gate_m6_clean():
+    code, o = run([sys.executable, os.path.join(REPO, 'tools', 'm6', 'test_m6_clean.py')])
+    return ('PASS' if code == 0 else 'FAIL'), (o.strip().splitlines()[-1][:200] if o.strip() else 'no output')
+
+
 LAUNCHER_SCREENS = ['home', 'first-run', 'display', 'graphics', 'audio', 'controls', 'gameplay', 'mods', 'online',
-                    'builds', 'logs', 'about', 'simple', 'pad-check', 'in-game']
+                    'builds', 'logs', 'facts', 'about', 'simple', 'pad-check', 'in-game']
 
 
 def launcher_rom_cases(d, launcher):
@@ -637,6 +642,7 @@ def main():
                 gates.append(('unit-' + b[0], gate_unit(b)))
     gates.append(('m6-lint', gate_m6_lint))
     gates.append(('m6-lift', gate_m6_lift))
+    gates.append(('m6-clean', gate_m6_clean))
     gates.append(('m6-repair', gate_m6_repair))
     gates.append(('m6-split', gate_m6_split))
     gates.append(('release-audit', gate_audit))

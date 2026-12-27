@@ -569,7 +569,7 @@ def build_callee_flag_reads_from_map(text_map):
 
         direct = set()
         for f in 'cznv':
-            for mm in re.finditer(r'\bm->' + f + r'\b', code):
+            for mm in re.finditer(r'\bm\s*->\s*' + f + r'\b', code):
                 after = code[mm.end():].lstrip()
                 if not (after.startswith('=') and not after.startswith('==')):
                     direct.add(f)
@@ -577,7 +577,7 @@ def build_callee_flag_reads_from_map(text_map):
 
         callees = set()
         opaque = False
-        if '&m->' in code or re.search(r'=\s*m\s*;', code):
+        if M_ALIAS_RE.search(code):
             opaque = True
         for mc in CALL_RE.finditer(code):
             nm = mc.group(1)
@@ -900,7 +900,7 @@ def eliminate_dead_local_flags(text):
             m_id = re.match(r'^\s*([cznv])\b', part)
             if m_id:
                 local_flags.add(m_id.group(1))
-    local_flags = {f for f in local_flags if not re.search(r'&\s*' + f + r'\b', text)}
+    local_flags = {f for f in local_flags if not re.search(r'&\s*\(*\s*' + f + r'\b', text)}
     if not local_flags:
         return text, 0
 
@@ -991,11 +991,7 @@ def prune_write_only_locals(text):
 
     for _ in range(3):
         lines = text.splitlines(keepends=True)
-        in_block = False
-        codes = []
-        for raw in lines:
-            c, in_block = strip_comments_line(raw.rstrip('\r\n'), in_block)
-            codes.append(c)
+        codes, _line_has_comment, is_barrier_line = _classify_lines(lines)
 
         # Find simple local declarations inside function body (skip header/signature line)
         decl_vars = {}  # name -> list of (line_idx, is_single)
@@ -1040,16 +1036,10 @@ def prune_write_only_locals(text):
                     continue
                 # Check if this entire line is a single pure assignment `var = <rhs>;`
                 m_w = pure_lhs_re.match(c)
-                if (m_w and not CONTROL_RE.search(c) and '{' not in c and '}' not in c
+                if (m_w and not is_barrier_line[i] and not CONTROL_RE.search(c)
+                        and '{' not in c and '}' not in c
                         and is_side_effect_free_rhs(m_w.group(1))
                         and not standalone_re.search(m_w.group(1))):
-                    # Also ensure previous non-empty code line isn't an unbraced control header
-                    prev_idx = i - 1
-                    while prev_idx >= 0 and not codes[prev_idx].strip():
-                        prev_idx -= 1
-                    if prev_idx >= 0 and is_unbraced_ctrl_header(codes[prev_idx].strip()):
-                        is_dead = False
-                        break
                     wlines.add(i)
                 else:
                     is_dead = False
@@ -1105,7 +1095,7 @@ def eliminate_dead_flag_passthroughs(text, bank=None, callee_reads=None, dead_ex
     where neither the function, any callee, nor any caller ever observes `f` or `m->f`)."""
     if not dead_exit_flags or bank is None or callee_reads is None:
         return text, 0
-    if '&m->' in text or re.search(r'=\s*m\s*;', text):
+    if M_ALIAS_RE.search(text):
         return text, 0
 
     lines = text.splitlines(keepends=True)

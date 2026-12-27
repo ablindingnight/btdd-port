@@ -97,15 +97,42 @@ def main():
     out7, _ = m6_clean.clean_text(src7, {})
     check("m->a = t;" in out7, "preserves m->a = t after parenthesized (m->a) = 5")
 
-    # Positive sanity: genuinely dead straight-line store is still cleaned
+    # Case 8: multi-line unbraced if body writing a write-only local must NOT be deleted by prune_write_only_locals
     src8 = (
+        "void f(M6 *m, int x, int y) {\n"
+        "    uint8_t dead;\n"
+        "    if (x &&\n"
+        "        y)\n"
+        "        dead = 1;\n"
+        "    m->a = 3;\n"
+        "}\n"
+    )
+    out8, _ = m6_clean.clean_text(src8, {})
+    check("dead = 1;" in out8 and "m->a = 3;" in out8,
+          "prune_write_only_locals preserves multi-line unbraced if body")
+
+    # Case 9: parenthesized address-of `&(c)` must prevent dead local flag elimination on `c`
+    src9 = (
+        "void f(M6 *m) {\n"
+        "    uint8_t c;\n"
+        "    uint8_t *p = &(c);\n"
+        "    c = 1;\n"
+        "    m->a = *p;\n"
+        "    c = 0;\n"
+        "}\n"
+    )
+    out9, _ = m6_clean.clean_text(src9, {})
+    check("c = 1;" in out9 and "c = 0;" in out9, "preserves local flag stores when address taken via &(c)")
+
+    # Positive sanity: genuinely dead straight-line store is still cleaned
+    src10 = (
         "void f(M6 *m) {\n"
         "    m->c = 1;\n"
         "    m->c = 0;\n"
         "}\n"
     )
-    out8, _ = m6_clean.clean_text(src8, {})
-    check("m->c = 1;" not in out8 and "m->c = 0;" in out8, "still eliminates genuinely dead pure store")
+    out10, _ = m6_clean.clean_text(src10, {})
+    check("m->c = 1;" not in out10 and "m->c = 0;" in out10, "still eliminates genuinely dead pure store")
 
     print("test_m6_clean: PASS")
 

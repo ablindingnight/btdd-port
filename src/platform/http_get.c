@@ -243,74 +243,176 @@ int http_download_file(const char *url, const char *user_agent, const char *dest
 }
 
 #else
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
-static int curl_to_buf(const char *url, const char *user_agent, const char *accept_hdr, char *out, size_t cap,
-                       int timeout_ms)
+static int resolve_https_redirect(const char *base_url, const char *loc, char *out, size_t cap)
 {
-    int fd[2];
-    pid_t pid;
-    int status = 0;
-    char tbuf[32];
-    size_t n = 0;
-    ssize_t r;
-
-    if (!cap || !http_url_allowed(url))
+    if (!base_url || !loc || !loc[0] || !out || !cap)
         return -1;
-    out[0] = 0;
-    snprintf(tbuf, sizeof tbuf, "%d", timeout_ms > 1000 ? timeout_ms / 1000 : 1);
-    if (pipe(fd) != 0)
-        return -1;
-    pid = fork();
-    if (pid < 0) {
-        close(fd[0]);
-        close(fd[1]);
-        return -1;
-    }
-    if (pid == 0) {
-        char *argv[18];
-        int k = 0;
-        close(fd[0]);
-        dup2(fd[1], STDOUT_FILENO);
-        close(fd[1]);
-        argv[k++] = (char *)"curl";
-        argv[k++] = (char *)"-fsSL";
-        argv[k++] = (char *)"--proto";
-        argv[k++] = (char *)"=https";
-        argv[k++] = (char *)"--proto-redir";
-        argv[k++] = (char *)"=https";
-        argv[k++] = (char *)"--max-redirs";
-        argv[k++] = (char *)"5";
-        argv[k++] = (char *)"--max-time";
-        argv[k++] = tbuf;
-        argv[k++] = (char *)"-A";
-        argv[k++] = (char *)user_agent;
-        if (accept_hdr) {
-            argv[k++] = (char *)"-H";
-            argv[k++] = (char *)accept_hdr;
-        }
-        argv[k++] = (char *)url;
-        argv[k] = NULL;
-        execvp("curl", argv);
-        _exit(127);
-    }
-    close(fd[1]);
-    {
-        int truncated = 0;
-        while (n + 1 < cap && (r = read(fd[0], out + n, cap - 1 - n)) > 0)
-            n += (size_t)r;
-        if (n + 1 >= cap) {
-            char extra;
-            if (read(fd[0], &extra, 1) > 0)
-                truncated = 1;
-        }
-        close(fd[0]);
-        out[n] = 0;
-        if (waitpid(pid, &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0 || truncated)
+    if (strncmp(loc, "https://", 8) == 0) {
+        if (!http_url_allowed(loc) || strlen(loc) + 1 > cap)
             return -1;
+        snprintf(out, cap, "%s", loc);
+        return 0;
     }
-    return 200;
+    /* Reject scheme-relative `//host/...` and non-HTTPS schemes; allow origin-relative `/path` only */
+    if (loc[0] == '/' && loc[1] != '/') {
+        const char *p = base_url + 8;
+        const char *slash = strchr(p, '/');
+        size_t hlen;
+        if (strncmp(base_url, "https://", 8) != 0 || !slash || slash == p)
+            return -1;
+        hlen = (size_t)(slash - p);
+        if (8 + hlen + strlen(loc) + 1 > cap)
+            return -1;
+        snprintf(out, cap, "https://%.*s%s", (int)hlen, p, loc);
+        return http_url_allowed(out) ? 0 : -1;
+    }
+    return -1;
+}
+
+/* Explicit HTTPS-only, host-allowlisted redirect loop (never pass -L to curl, which would follow
+ * redirects to non-allowlisted HTTPS hosts without re-checking http_url_allowed). */
+static int curl_request_common(const char *start_url, const char *user_agent, const char *accept_hdr, char *out,
+                               size_t cap, const char *dest_path, int timeout_ms)
+{
+    char cur_url[2304], next_url[2304], tmp_path[128];
+    const char *body_path = dest_path;
+    char tbuf[32];
+    int hop, use_tmp = 0;
+
+    if (out && cap)
+        out[0] = 0;
+    if (!start_url || !user_agent || !http_url_allowed(start_url) || strlen(start_url) + 1 > sizeof cur_url)
+        return -1;
+    snprintf(cur_url, sizeof cur_url, "%s", start_url);
+    snprintf(tbuf, sizeof tbuf, "%d", timeout_ms > 1000 ? timeout_ms / 1000 : 1);
+
+    if (!body_path) {
+        int tmp_fd;
+        snprintf(tmp_path, sizeof tmp_path, "/tmp/btdd_http_XXXXXX");
+        tmp_fd = mkstemp(tmp_path);
+        if (tmp_fd < 0)
+            return -1;
+        close(tmp_fd);
+        body_path = tmp_path;
+        use_tmp = 1;
+    }
+
+    for (hop = 0; hop <= 5; hop++) {
+        int fd[2], status = 0;
+        pid_t pid;
+        char meta[2560];
+        size_t mlen = 0;
+        ssize_t r;
+        int http_code = 0;
+        char *nl, *redir = NULL;
+
+        if (!http_url_allowed(cur_url))
+            goto fail;
+        if (pipe(fd) != 0)
+            goto fail;
+        pid = fork();
+        if (pid < 0) {
+            close(fd[0]);
+            close(fd[1]);
+            goto fail;
+        }
+        if (pid == 0) {
+            char *argv[22];
+            int k = 0;
+            close(fd[0]);
+            dup2(fd[1], STDOUT_FILENO);
+            close(fd[1]);
+            argv[k++] = (char *)"curl";
+            argv[k++] = (char *)"-sS";
+            argv[k++] = (char *)"--proto";
+            argv[k++] = (char *)"=https";
+            argv[k++] = (char *)"--max-redirs";
+            argv[k++] = (char *)"0";
+            argv[k++] = (char *)"--max-time";
+            argv[k++] = tbuf;
+            argv[k++] = (char *)"-A";
+            argv[k++] = (char *)user_agent;
+            if (accept_hdr && hop == 0) {
+                argv[k++] = (char *)"-H";
+                argv[k++] = (char *)accept_hdr;
+            }
+            argv[k++] = (char *)"-o";
+            argv[k++] = (char *)body_path;
+            argv[k++] = (char *)"-w";
+            argv[k++] = (char *)"%{http_code}\n%{redirect_url}";
+            argv[k++] = cur_url;
+            argv[k] = NULL;
+            execvp("curl", argv);
+            _exit(127);
+        }
+        close(fd[1]);
+        while (mlen + 1 < sizeof meta && (r = read(fd[0], meta + mlen, sizeof meta - 1 - mlen)) > 0)
+            mlen += (size_t)r;
+        close(fd[0]);
+        meta[mlen] = 0;
+        if (waitpid(pid, &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+            goto fail;
+
+        http_code = atoi(meta);
+        nl = strchr(meta, '\n');
+        if (nl) {
+            redir = nl + 1;
+            while (*redir == ' ' || *redir == '\t')
+                redir++;
+            {
+                size_t rl = strlen(redir);
+                while (rl > 0 && (redir[rl - 1] == '\r' || redir[rl - 1] == '\n'))
+                    redir[--rl] = 0;
+            }
+        }
+        if (http_code == 301 || http_code == 302 || http_code == 303 || http_code == 307 || http_code == 308) {
+            if (hop == 5 || !redir || !redir[0] ||
+                resolve_https_redirect(cur_url, redir, next_url, sizeof next_url) != 0)
+                goto fail;
+            snprintf(cur_url, sizeof cur_url, "%s", next_url);
+            continue;
+        }
+        if (http_code != 200)
+            goto fail;
+        if (out && cap) {
+            FILE *fp = fopen(body_path, "rb");
+            size_t got = 0;
+            int truncated = 0, read_err = 0;
+            if (!fp)
+                goto fail;
+            got = fread(out, 1, cap - 1, fp);
+            if (ferror(fp))
+                read_err = 1;
+            else if (got == cap - 1) {
+                int extra = fgetc(fp);
+                if (extra != EOF)
+                    truncated = 1;
+            }
+            if (fclose(fp) != 0)
+                read_err = 1;
+            unlink(body_path);
+            if (read_err || truncated) {
+                out[0] = 0;
+                return -1;
+            }
+            out[got] = 0;
+            return 200;
+        }
+        return 0;
+    }
+
+fail:
+    if (use_tmp)
+        unlink(body_path);
+    else if (dest_path)
+        remove(dest_path);
+    if (out && cap)
+        out[0] = 0;
+    return -1;
 }
 
 int http_get(const char *host, const char *path, const char *user_agent, char *out, size_t cap, int timeout_ms)
@@ -319,54 +421,23 @@ int http_get(const char *host, const char *path, const char *user_agent, char *o
     if (!host || !path || !cap)
         return -1;
     snprintf(url, sizeof url, "https://%s%s", host, path);
-    return curl_to_buf(url, user_agent, "Accept: application/vnd.github+json", out, cap, timeout_ms);
+    return curl_request_common(url, user_agent, "Accept: application/vnd.github+json", out, cap, NULL, timeout_ms);
 }
 
 int http_get_url(const char *url, const char *user_agent, char *out, size_t cap, int timeout_ms)
 {
-    return curl_to_buf(url, user_agent, NULL, out, cap, timeout_ms);
+    if (!cap)
+        return -1;
+    return curl_request_common(url, user_agent, NULL, out, cap, NULL, timeout_ms);
 }
 
 int http_download_file(const char *url, const char *user_agent, const char *dest_path, int timeout_ms,
                        HttpProgressFn progress, void *ctx)
 {
-    pid_t pid;
-    int status = 0;
-    char tbuf[32];
     (void)progress;
     (void)ctx;
-    if (!dest_path || !http_url_allowed(url))
+    if (!dest_path)
         return -1;
-    snprintf(tbuf, sizeof tbuf, "%d", timeout_ms > 1000 ? timeout_ms / 1000 : 1);
-    pid = fork();
-    if (pid < 0)
-        return -1;
-    if (pid == 0) {
-        char *argv[18];
-        int k = 0;
-        argv[k++] = (char *)"curl";
-        argv[k++] = (char *)"-fsSL";
-        argv[k++] = (char *)"--proto";
-        argv[k++] = (char *)"=https";
-        argv[k++] = (char *)"--proto-redir";
-        argv[k++] = (char *)"=https";
-        argv[k++] = (char *)"--max-redirs";
-        argv[k++] = (char *)"5";
-        argv[k++] = (char *)"--max-time";
-        argv[k++] = tbuf;
-        argv[k++] = (char *)"-A";
-        argv[k++] = (char *)user_agent;
-        argv[k++] = (char *)"-o";
-        argv[k++] = (char *)dest_path;
-        argv[k++] = (char *)url;
-        argv[k] = NULL;
-        execvp("curl", argv);
-        _exit(127);
-    }
-    if (waitpid(pid, &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-        remove(dest_path);
-        return -1;
-    }
-    return 0;
+    return curl_request_common(url, user_agent, NULL, NULL, 0, dest_path, timeout_ms);
 }
 #endif

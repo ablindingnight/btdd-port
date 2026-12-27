@@ -66,7 +66,7 @@ typedef struct NetSession {
     uint8_t hash[20];                   /* session hash (ROM, build, settings) */
     char summary[NET_SUMMARY];          /* the same, readable */
     char peer_summary[NET_SUMMARY];
-    char message[160];                  /* last status / error for the user */
+    char message[256];                  /* last status / error for the user */
     Nes *nes;
     NetTransport tr;
     NetRunFrame run;
