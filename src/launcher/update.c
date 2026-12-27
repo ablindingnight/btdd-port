@@ -573,11 +573,13 @@ static int SDLCALL run_upgrade(void *p)
                 SDL_snprintf(u->tag, sizeof u->tag, "%s", rel.tag);
             SDL_UnlockMutex(u->lock);
         }
+#ifdef LAUNCHER_VERSION
         if (rel.tag[0] && !update_newer(rel.tag, LAUNCHER_VERSION)) {
             set_state(u, UPD_IDLE, 0, 0, "Already on the latest version");
             SDL_SetAtomicInt(&u->done, 1);
             return 0;
         }
+#endif
     }
 
     if (!rel.asset_url[0] || !http_url_allowed(rel.asset_url)) {
