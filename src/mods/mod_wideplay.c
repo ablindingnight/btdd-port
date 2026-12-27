@@ -90,6 +90,31 @@ static int wideplay_viewport(const Nes *nes, int *out_view_x, int *out_map_px)
     return 1;
 }
 
+int wideplay_active(const Nes *nes)
+{
+    return wideplay_viewport(nes, NULL, NULL);
+}
+
+/* Leaving an explicitly enabled arena can strand players outside the NES screen.
+ * Project just those players once, before detaching. Never run this on config load. */
+void wideplay_leave(Nes *nes)
+{
+    uint8_t *r = nes->ram;
+    unsigned cam = r[RAM_CAM_X_LO] | ((unsigned)r[RAM_CAM_X_HI] << 8);
+    if (!wideplay_active(nes))
+        return;
+    for (unsigned s = 0; s < 2; ++s) {
+        unsigned wx = r[ENT_X_LO + s] | ((unsigned)r[ENT_X_HI + s] << 8);
+        int dx = (int16_t)(wx - cam);
+        if (!r[ENT_TYPE + s] || (dx >= 22 && dx <= 237))
+            continue;
+        wx = cam + (dx < 22 ? 22u : 237u);
+        r[ENT_X_LO + s] = (uint8_t)wx;
+        r[ENT_X_HI + s] = (uint8_t)(wx >> 8);
+        r[ENT_POS_X + s] = (uint8_t)(wx - cam);
+    }
+}
+
 static int entity_in_wide_view(const Nes *nes, uint8_t slot)
 {
     int view_x = 0, map_px = 0, wx;

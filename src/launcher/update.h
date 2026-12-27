@@ -26,7 +26,8 @@ typedef enum UpdatePlatform {
 
 typedef enum UpdatePhase {
     UPD_IDLE = 0,
-    UPD_CHECKING,
+    UPD_CHECKING, /* background/manual check only */
+    UPD_FETCHING, /* explicit upgrade waiting for release metadata */
     UPD_DOWNLOADING,
     UPD_VERIFYING,
     UPD_APPLYING,
@@ -59,6 +60,9 @@ typedef struct Update {
     uint64_t bytes_total;
     char status[160];     /* live status / error message */
     char exe_dir[512];    /* launcher directory (for platform detection & upgrade target) */
+#ifdef __linux__
+    char pending_install[600]; /* published by upgrade worker, consumed only after joining it */
+#endif
 } Update;
 #endif
 
@@ -66,6 +70,7 @@ typedef struct Update {
 int update_parse(const char *json, char *tag, size_t len);
 int update_parse_release(const char *json, UpdatePlatform plat, UpdateRelease *out);
 int update_parse_sha256sums(const char *txt, const char *filename, char hex[65]);
+int update_blocks_play(int phase);
 int update_newer(const char *theirs, const char *ours);
 UpdatePlatform update_detect_platform(const char *exe_dir);
 

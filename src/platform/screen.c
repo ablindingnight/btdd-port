@@ -125,8 +125,13 @@ static void compose_old(Screen *scr, const Ppu *p, int y, uint8_t *out)
         }
     }
     memset(scr->spr_mask[y], 0, PPU_W);
-    for (x = 0; x < PPU_W; x++)
-        out[x] = bg[x];
+    {
+        uint8_t grey = ((p->mask & 0x18) && (p->mask & 0x01)) ? 0x30 : 0x3F;
+        for (x = 0; x < PPU_W; x++) {
+            out[x] = bg[x];
+            scr->bg_idx[y][x] = (uint8_t)(bg[x] & grey);
+        }
+    }
     if (!(p->mask & 0x10) || !count)
         goto finish;
     memset(spr, 0x80, sizeof spr);
@@ -184,9 +189,9 @@ static void on_line(Ppu *p, int y, void *user)
     } else {
         int x;
         for (x = 0; x < PPU_W; x++) {
-            uint8_t v = p->fb[y * PPU_W + x];
-            s->idx[y][x] = v & 0x3F;
-            s->spr_mask[y][x] = (uint8_t)((v & 0x80u) != 0);
+            s->idx[y][x] = p->fb[y * PPU_W + x] & 0x3F;
+            s->bg_idx[y][x] = p->line_bg[x];
+            s->spr_mask[y][x] = p->line_spr_vis[x];
         }
         if (no_limit)
             add_extra_sprites_new(s, p, y, s->idx[y]);

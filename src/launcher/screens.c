@@ -179,8 +179,7 @@ static void update_banner(App *a, float by)
     uint64_t done = 0, total = 0;
     update_snapshot(&a->upd, &ph, &done, &total, st, sizeof st);
 
-    if (ph == UPD_DOWNLOADING || ph == UPD_VERIFYING || ph == UPD_APPLYING || ph == UPD_READY_TO_QUIT ||
-        (ph == UPD_CHECKING && a->upd.mode == 1)) {
+    if (update_blocks_play(ph)) {
         float frac = (total > 0 && done <= total) ? (float)((double)done / (double)total)
                      : (ph == UPD_VERIFYING || ph == UPD_APPLYING || ph == UPD_READY_TO_QUIT) ? 1.0f
                                                                                               : 0.0f;
@@ -745,7 +744,7 @@ static int mod_toggle_row(const char *id, const char *label, const char *hint)
     if (i < 0)
         return 0;
     if (row_toggle(label, hint, mods_enabled(i), 0)) {
-        mods_enable(i, !mods_enabled(i));
+        mods_set_ui(NULL, i, !mods_enabled(i));
         return 1;
     }
     return 0;
@@ -776,17 +775,11 @@ static void draw_display(void)
     if (row_toggle("Fullscreen", "start the game fullscreen", c->fullscreen, 0))
         c->fullscreen = !c->fullscreen, ch = 1;
     if (!mods_shelved(mods_find("widescreen"))) {
-        int was_wide = mods_enabled(mods_find("widescreen"));
         RY += 8;
         group("WIDESCREEN");
-        ch |= mod_toggle_row("widescreen", "Widescreen 16:9", "native 424x240 16:9 widescreen (F10)");
-        if (!was_wide && mods_enabled(mods_find("widescreen"))) {
-            mods_enable(mods_find("widesprites"), 1);
-            mods_enable(mods_find("widehud"), 1);
-            mods_enable(mods_find("wideplay"), 1);
-        }
+        ch |= mod_toggle_row("widescreen", "Widescreen 16:9", "pure-visual 424x240 16:9 widescreen (F10)");
         ch |= mod_toggle_row("wideplay", "Playable 424px arena",
-                             "remove invisible 4:3 walls and fight across the full 16:9 screen");
+                             "experimental offline gameplay changes, enables 16:9");
         ch |= mod_toggle_row("widehud", "Status bar at the edges", "each player's half moves outward");
         ch |= mod_toggle_row("widefade", "Fade outer edges", "optional subtle vignette on the far outer edges");
     }
@@ -1243,21 +1236,11 @@ static void draw_mods(void)
             if (it.clicked && inside(tx, ty, 112, 30)) {
                 int want_on = U.in->mx < tx + 56;
                 if (want_on != on) {
-                    mods_enable(i, want_on);
-                    if (want_on && !strcmp(m->id, "widescreen")) {
-                        mods_enable(mods_find("widesprites"), 1);
-                        mods_enable(mods_find("widehud"), 1);
-                        mods_enable(mods_find("wideplay"), 1);
-                    }
+                    mods_set_ui(NULL, i, want_on);
                     ch = 1;
                 }
             } else if (it.activate) {
-                mods_enable(i, !on);
-                if (!on && !strcmp(m->id, "widescreen")) {
-                    mods_enable(mods_find("widesprites"), 1);
-                    mods_enable(mods_find("widehud"), 1);
-                    mods_enable(mods_find("wideplay"), 1);
-                }
+                mods_set_ui(NULL, i, !on);
                 ch = 1;
             } else if (it.dx && m->value_min != m->value_max && on) {
                 mods_set_value(i, mods_value(i) + it.dx);
@@ -1814,8 +1797,7 @@ static void draw_about(void)
         It u = item(x, y, 250, 38);
         It chk = item(x + 262, y, 160, 38);
         update_snapshot(&a->upd, &ph, &done, &total, st, sizeof st);
-        busy = (ph == UPD_CHECKING || ph == UPD_DOWNLOADING || ph == UPD_VERIFYING || ph == UPD_APPLYING ||
-                ph == UPD_READY_TO_QUIT);
+        busy = ph == UPD_CHECKING || update_blocks_play(ph);
         theme_button(x, y, 250, 38, a->updates == 1 ? "AUTO-CHECK: ON" : "AUTO-CHECK: OFF",
                      a->updates == 1 ? C_YELLOW : C_PAPER, C_INK, u.focused, 0);
         theme_button(x + 262, y, 160, 38, ph == UPD_CHECKING ? "CHECKING..." : "CHECK NOW", C_CYAN, C_INK, chk.focused,
@@ -1831,7 +1813,7 @@ static void draw_about(void)
         if (chk.activate && !busy)
             app_check_updates_now(a);
         y += 48;
-        if (ph == UPD_DOWNLOADING || ph == UPD_VERIFYING || ph == UPD_APPLYING || ph == UPD_READY_TO_QUIT) {
+        if (update_blocks_play(ph)) {
             float frac = (total > 0 && done <= total) ? (float)((double)done / (double)total)
                          : (ph == UPD_VERIFYING || ph == UPD_APPLYING || ph == UPD_READY_TO_QUIT) ? 1.0f
                                                                                                   : 0.0f;
@@ -1870,13 +1852,7 @@ static void draw_simple(void)
     if (row_toggle("Fullscreen", "fill the whole screen (F11 switches in game)", c->fullscreen, 0))
         c->fullscreen = !c->fullscreen, ch = 1;
     if (!mods_shelved(mods_find("widescreen"))) {
-        int was_wide = mods_enabled(mods_find("widescreen"));
-        ch |= mod_toggle_row("widescreen", "Widescreen 16:9", "native 424x240 16:9 widescreen (F10)");
-        if (!was_wide && mods_enabled(mods_find("widescreen"))) {
-            mods_enable(mods_find("widesprites"), 1);
-            mods_enable(mods_find("widehud"), 1);
-            mods_enable(mods_find("wideplay"), 1);
-        }
+        ch |= mod_toggle_row("widescreen", "Widescreen 16:9", "pure-visual 424x240 16:9 widescreen (F10)");
     }
     {
         It it = row_begin("Volume", "left / right in steps of 5%", 0);

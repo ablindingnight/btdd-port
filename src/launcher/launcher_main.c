@@ -12,6 +12,9 @@
  *   PondToPavement --console                            also open a console window for the log (debugging)
  * Screens: home, first-run, display, graphics, audio, controls, gameplay, mods, online, builds, logs, about.
  * --demo fills example values (verified ROM, used save slots) for screenshots; it never writes settings. */
+#ifdef __linux__
+#include "update_linux.h"
+#endif
 #include "app.h"
 #include "kit.h"
 #include "screens.h"
@@ -91,6 +94,13 @@ static int check(const char *what, int got, int want)
 static int ui_test(App *a)
 {
     int f = 0;
+    /* Demo mode stops actual launches after the same guard used by every Play route. */
+    a->upd.phase = UPD_FETCHING;
+    f += check("cached upgrade excludes Play", app_launch_game(a, "test", NULL), -1);
+    a->upd.phase = UPD_CHECKING;
+    f += check("ordinary background check permits Play", app_launch_game(a, "test", NULL), 0);
+    a->upd.phase = UPD_IDLE;
+    a->toast_until = 0;
     /* Display: window size stepper, row 0 (box 976..1206 x 137..169) */
     a->screen = SCR_DISPLAY;
     a->cfg.scale = 3;
@@ -467,6 +477,10 @@ int main(int argc, char **argv)
                             break;
                         }
                     a->capture = 0;
+                    if (a->edit) {
+                        a->edit = 0;
+                        SDL_StopTextInput(win);
+                    }
                     held_x = held_y = 0;
                     break;
                 }
@@ -543,9 +557,18 @@ int main(int argc, char **argv)
     }
     theme_quit();
     kit_quit();
+#ifdef __linux__
+    const int game_active = a->game != NULL; /* app_quit releases the process handle */
+#endif
     app_quit(a);
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);
     SDL_Quit();
+#ifdef __linux__
+    if (a->upd.pending_install[0]) {
+        if (game_active || update_linux_apply(a->upd.exe_dir, a->upd.pending_install) != 0)
+            return 1;
+    }
+#endif
     return rc;
 }

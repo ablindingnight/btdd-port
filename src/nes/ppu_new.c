@@ -251,19 +251,21 @@ static void draw_tile(Ppu *p, int yp, int xt, int renderslot)
     int spr_on = (p->mask & 0x10) && (xt > 0 || (p->mask & 0x04));
     int bg_on = (p->mask & 0x08) && (xt > 0 || (p->mask & 0x02));
     uint8_t *out = p->fb + yp * PPU_W + xt * 8;
+    uint8_t grey = (p->mask & 0x01) ? 0x30 : 0x3F;
     int xp;
 
     for (xp = 0; xp < 8; xp++) {
-        int x = xt * 8 + xp, i, have = 0;
+        int x = xt * 8 + xp, i, have = 0, spr_vis = 0;
         int bgpos = x + (int)p->sc.fh;
-        uint8_t pixel = 0, color;
+        uint8_t pixel = 0, bg_color, color;
 
         if (bg_on) {
             const PpuBgTile *t = &p->bg[bgpos >> 3];
             int bit = 7 - (bgpos & 7);
             pixel = (uint8_t)(((t->pt[0] >> bit) & 1) | (((t->pt[1] >> bit) & 1) << 1) | t->at);
         }
-        color = p->pal[pixel];
+        bg_color = p->pal[pixel];
+        color = bg_color;
         for (i = 0; i < oamcount; i++) {
             uint8_t *o = p->oams[renderslot][i];
             uint8_t sp;
@@ -280,12 +282,15 @@ static void draw_tile(Ppu *p, int yp, int xt, int renderslot)
             if ((o[2] & 0x20) && (pixel & 3))
                 continue;
             color = p->pal[0x10 | sp | (o[2] & 3) << 2];
+            spr_vis = 1;
         }
         if (p->mask & 0x01)
             color &= 0x30;
         /* Tag top two unused bits for display-only nolimit composition (masked to 0x3F by Screen):
          * bit 6 = background pixel was transparent, bit 7 = a first-8 sprite occupied this pixel. */
         out[xp] = (uint8_t)(color | (!(pixel & 3) ? 0x40 : 0) | (have ? 0x80 : 0));
+        p->line_bg[x] = (uint8_t)(bg_color & grey);
+        p->line_spr_vis[x] = (uint8_t)spr_vis;
     }
 }
 

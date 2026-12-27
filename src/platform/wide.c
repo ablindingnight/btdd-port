@@ -370,33 +370,34 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
             int wy = camy + y + best_dy;
             if (skip_row[y]) {
                 if (parallax_row[y]) {
-                    const uint8_t *bg = (n->ppu.model == PPU_MODEL_OLD) ? (n->ppu.fb + y * PPU_W) : s->idx[y];
+                    const uint8_t *bg_c = s->bg_idx[y];
+                    const uint8_t *fb = n->ppu.fb + y * PPU_W;
                     ws->lines_widened++;
                     widened[y] = 1;
                     for (x = 0; x < win_x; x++) {
                         int rx = (x - win_x) & 0xFF;
-                        uint8_t px;
                         if (hide_left8 && rx < 8)
                             rx += 64; /* avoid PPUMASK left-8 black bar on 64px-repeating strips */
-                        px = bg[rx];
-                        out[y][x] = px & 0x3Fu;
-                        bg_opaque[y * WIDE_W + x] = (uint8_t)!(px & 0x40u);
+                        out[y][x] = bg_c[rx] & 0x3Fu;
+                        bg_opaque[y * WIDE_W + x] = (uint8_t)!(fb[rx] & 0x40u);
+                    }
+                    for (x = 0; x < PPU_W; x++) {
+                        bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)!(fb[x] & 0x40u);
+                        if (s->spr_mask[y][x])
+                            bg_opaque[y * WIDE_W + win_x + x] |= 2u;
                     }
                     if (hide_left8) {
                         for (x = 0; x < 8; x++) {
-                            uint8_t px = bg[x + 64];
-                            out[y][win_x + x] = px & 0x3Fu;
-                            bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)!(px & 0x40u);
+                            out[y][win_x + x] = bg_c[x + 64] & 0x3Fu;
+                            bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)!(fb[x + 64] & 0x40u);
                         }
                     }
                     for (x = win_x + PPU_W; x < WIDE_W; x++) {
                         int rx = (x - win_x) & 0xFF;
-                        uint8_t px;
                         if (hide_left8 && rx < 8)
                             rx += 64;
-                        px = bg[rx];
-                        out[y][x] = px & 0x3Fu;
-                        bg_opaque[y * WIDE_W + x] = (uint8_t)!(px & 0x40u);
+                        out[y][x] = bg_c[rx] & 0x3Fu;
+                        bg_opaque[y * WIDE_W + x] = (uint8_t)!(fb[rx] & 0x40u);
                     }
                 }
                 continue;
@@ -452,10 +453,10 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
         ws->margin_entities = draw_margin_sprites(ws, n, camx, out, widened, bg_opaque);
     if (ws->hud && ws->lines_widened) { /* status bar lines at the top: pure BG HUD halves out to the edges */
         for (y = 0; y < hud_end; y++) {
-            const uint8_t *bg = (n->ppu.model == PPU_MODEL_OLD) ? (n->ppu.fb + y * PPU_W) : s->idx[y];
+            const uint8_t *bg = s->bg_idx[y];
             uint8_t fill = bg[0] & 0x3Fu;
             memset(out[y], fill, WIDE_W);
-            /* Copy pure BG status bar (no jumping sprites!) to left & right edges */
+            /* Copy pure BG status bar (no jumping sprites on either old or new PPU!) to left & right edges */
             for (x = 0; x < PPU_W / 2; x++) {
                 out[y][x] = bg[x] & 0x3Fu;
                 out[y][WIDE_W - PPU_W / 2 + x] = bg[PPU_W / 2 + x] & 0x3Fu;
@@ -812,7 +813,8 @@ static void draw_player_weapon_raw(const Nes *n, int slot, uint8_t id, uint8_t f
     if (slot >= 2 || !(n->ram[0x04B2 + slot] & 0x20u) || !id)
         return;
     if (id >= 0x26 && id < 0x29) {
-        draw_entity_raw(n, slot, 0, (uint8_t)((id - 0x26) + 0xAD), flags_in, char_id, ox, sy, win_x, clip_mode,
+        /* Bank 6 @L8C15: $26 -> $AE, $27 -> $AF, $28 -> $B0 (clc; adc #$88) */
+        draw_entity_raw(n, slot, 0, (uint8_t)((id - 0x26) + 0xAE), flags_in, char_id, ox, sy, win_x, clip_mode,
                         clamp_edges, hide_left8, out, widened, bg_opaque);
         return;
     }
@@ -992,11 +994,8 @@ static int draw_margin_sprites(WideState *ws, const Nes *n, int camx, uint8_t ou
                 draw_single_tile_shadow_raw(n, slot, ox, sy_ground, sy_anchor, win_x, clip_mode, hide_left8, out,
                                             widened, bg_opaque);
             } else if (spec == 0x1E) {
-                /* Bank 6 $80C8 -> $8AFB: Stage 6 Shadow Boss / clones (enemy metasprite frame - $1C) */
-                uint8_t raw_id = n->ram[0x03D1 + slot];
-                if (raw_id > 0x1Cu)
-                    draw_entity_raw(n, slot, etype, (uint8_t)(raw_id - 0x1Cu), eflags, n->ram[0x05F0 + slot], ox,
-                                    sy_anchor, win_x, clip_mode, ws->clamp_edges, hide_left8, out, widened, bg_opaque);
+                /* Bank 6 $80C8 -> $8AFB uses dedicated $8D38 + $A2DE table (not enemy $C093); omit speculative draw */
+                continue;
             } else if (spec == 0x00 || spec == 0x24 || spec == 0x18) {
                 /* Bank 6 $A381 (spec $24 / type $4F): when ent_timer_584 bit 7 is set, Bank 6 applies a
                  * diagonal OAM clip pass after drawing; skip speculative margin extension while clipping. */

@@ -63,15 +63,49 @@ def main():
     out4, _ = m6_clean.clean_text(src4, {})
     check("x <<= 1" in out4, "preserves shift-assign side effect (x <<= 1) before m->c overwrite")
 
-    # Positive sanity: genuinely dead straight-line store is still cleaned
+    # Case 5 (Codex Round-2 counterexample): parenthesized lvalue `(t)++` must NOT delete `m->a = t;`
     src5 = (
+        "void f(M6 *m) {\n"
+        "    uint8_t t = m->a;\n"
+        "    (t)++;\n"
+        "    m->a = t;\n"
+        "}\n"
+    )
+    out5, _ = m6_clean.clean_text(src5, {})
+    check("m->a = t;" in out5, "preserves m->a = t after parenthesized (t)++")
+
+    # Case 6: prefix parenthesized `++(t)` and declaration initializer `uint8_t u = (t)++;`
+    src6 = (
+        "void f(M6 *m) {\n"
+        "    uint8_t t = m->a;\n"
+        "    uint8_t u = ++(t);\n"
+        "    m->a = t;\n"
+        "    m->x = u;\n"
+        "}\n"
+    )
+    out6, _ = m6_clean.clean_text(src6, {})
+    check("m->a = t;" in out6, "preserves m->a = t after uint8_t u = ++(t)")
+
+    # Case 7: parenthesized field write `(m->a) = 5;` invalidates `same_as['a']`
+    src7 = (
+        "void f(M6 *m) {\n"
+        "    uint8_t t = m->a;\n"
+        "    (m->a) = 5;\n"
+        "    m->a = t;\n"
+        "}\n"
+    )
+    out7, _ = m6_clean.clean_text(src7, {})
+    check("m->a = t;" in out7, "preserves m->a = t after parenthesized (m->a) = 5")
+
+    # Positive sanity: genuinely dead straight-line store is still cleaned
+    src8 = (
         "void f(M6 *m) {\n"
         "    m->c = 1;\n"
         "    m->c = 0;\n"
         "}\n"
     )
-    out5, _ = m6_clean.clean_text(src5, {})
-    check("m->c = 1;" not in out5 and "m->c = 0;" in out5, "still eliminates genuinely dead pure store")
+    out8, _ = m6_clean.clean_text(src8, {})
+    check("m->c = 1;" not in out8 and "m->c = 0;" in out8, "still eliminates genuinely dead pure store")
 
     print("test_m6_clean: PASS")
 

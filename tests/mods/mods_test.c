@@ -365,6 +365,40 @@ static void test_wideplay(const Fm2 *m1p)
     if (iw < 0 || iwp < 0)
         return;
 
+    for (int i = 0; i < mods_count(); ++i)
+        mods_enable(i, 0);
+    mods_set_ui(NULL, iw, 1);
+    check(mods_enabled(iw) && mods_enabled(mods_find("widehud")) && mods_enabled(mods_find("widesprites")) &&
+              !mods_enabled(iwp),
+          "F10 and launcher toggles enable visual companions only");
+    mods_apply_setting("mod_wideplay", "on");
+    check(!mods_enabled(iwp), "legacy wideplay requires a fresh opt-in");
+    mods_apply_setting("mod_wideplay", "explicit");
+    mods_finish_options();
+    check(mods_enabled(iwp), "explicit consent loads with widescreen");
+    mods_set_ui(NULL, iw, 0);
+    mods_set_ui(NULL, iw, 1);
+    check(!mods_enabled(iwp), "turning widescreen back on cannot revive gameplay hooks");
+    mods_set_ui(NULL, iw, 0);
+    mods_apply_arg("wideplay");
+    mods_finish_options();
+    check(!mods_enabled(iwp), "standalone wideplay cannot run behind 4:3");
+    nes_init(&b, &rom);
+    nes_power(&b, PPU_MODEL_OLD);
+    mods_set_ui(NULL, iwp, 1);
+    mods_attach(&b);
+    check(mods_enabled(iw) && b.cpu.pc_hook != NULL, "explicit UI opt-in enables the arena");
+    if (b.cpu.pc_hook) {
+        uint64_t calls = mods_hook_calls();
+        b.cpu.pc = 0x9C89;
+        b.prg_bank = 0;
+        check(!b.cpu.pc_hook(&b, &b.cpu) && calls == mods_hook_calls() && b.cpu.pc == 0x9C89,
+              "ineligible viewport executes the ROM instead of a billed replacement");
+    }
+    mods_set_ui(NULL, iw, 0);
+    mods_attach(&b);
+    check(!b.cpu.pc_hook && !b.cpu.pc_hook_map, "display off detaches the logic hook map");
+
     /* Run both machines cleanly into active Stage 1 gameplay */
     nes_init(&a, &rom);
     nes_power(&a, PPU_MODEL_OLD);
@@ -455,7 +489,8 @@ static void test_wideplay(const Fm2 *m1p)
         nes_set_pads(&b, 0x80, 0);
         nes_run_frame(&b);
     }
-    mods_enable(iw, 0);
+    mods_set_ui(&b, iw, 0);
+    mods_attach(&b);
     for (f = 0; f < 5; f++) {
         b.ram[0xA9] = 0x1E;
         nes_set_pads(&b, 0x80, 0);
@@ -470,7 +505,13 @@ static void test_wideplay(const Fm2 *m1p)
     }
 
     mods_enable(iwp, 0);
-    mods_enable(iw, 0);
+    mods_set_ui(&b, iw, 0);
+    mods_attach(&b);
+    check(b.cpu.pc_hook_map == NULL, "wideplay: disabling widescreen+wideplay detaches all CPU hooks");
+    mods_enable(iw, 1);
+    mods_attach(&b);
+    check(b.cpu.pc_hook_map == NULL, "widescreen visual-only: keeps pc_hook_map NULL (zero gameplay hooks)");
+    mods_set_ui(&b, iw, 0);
     mods_attach(&b);
 }
 

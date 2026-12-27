@@ -370,6 +370,11 @@ if(BTDD_SDL)
     )
     FetchContent_MakeAvailable(SDL3)
 
+    add_executable(update_flow_test EXCLUDE_FROM_ALL tests/update/update_flow_test.c
+        src/launcher/update.c src/launcher/unzip.c)
+    target_link_libraries(update_flow_test PRIVATE btdd_core SDL3::SDL3-static)
+    btdd_warnings(update_flow_test)
+
     # Only target that links SDL for now; not part of the default build ("cmake --build ... --target btdd_sdl_probe").
     add_executable(btdd_sdl_probe EXCLUDE_FROM_ALL src/platform/sdl_probe.c)
     target_link_libraries(btdd_sdl_probe PRIVATE SDL3::SDL3-static)
@@ -447,6 +452,9 @@ if(BTDD_SDL)
         src/launcher/launcher_main.c src/launcher/app.c src/launcher/screens.c src/launcher/theme.c
         src/launcher/kit.c src/launcher/unzip.c src/launcher/romcheck.c src/launcher/romscan.c src/launcher/update.c src/platform/http_get.c
         src/platform/config.c src/platform/video.c src/platform/pixfont.c src/platform/gpu.c src/platform/menu.c src/platform/console.c)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_sources(btdd_launcher PRIVATE src/launcher/update_linux.c)
+    endif()
     set_target_properties(btdd_launcher PROPERTIES OUTPUT_NAME PondToPavement)
     btdd_win_metadata(btdd_launcher "Pond to Pavement Launcher" "PondToPavement" "PondToPavement.exe")
     target_include_directories(btdd_launcher PRIVATE src src/launcher third_party/stb)

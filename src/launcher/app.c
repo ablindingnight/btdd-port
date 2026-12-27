@@ -132,7 +132,9 @@ static void ini_write(App *a, const char *sha)
         fprintf(f, "# Pond to Pavement launcher state\nfirst_run_sha1 = %s\nadvanced = %d\n", sha, a->advanced);
         if (a->updates >= 0) /* not written until the player answers "check for updates?" */
             fprintf(f, "updates = %d\nupdate_last = %lld\nupdate_tag = %s\n", a->updates, a->update_last, a->update_tag);
-        ok = !ferror(f) && fclose(f) == 0;
+        int werr = ferror(f);
+        int cerr = fclose(f);
+        ok = !werr && cerr == 0;
         if (!ok) {
             remove(tmp);
         } else {
@@ -179,9 +181,13 @@ void app_check_updates_now(App *a)
         app_toast(a, "Update checks are disabled in demo mode");
         return;
     }
-    if (a->upd.th) {
-        app_toast(a, "Update operation already in progress...");
-        return;
+    {
+        int upd_ph = UPD_IDLE;
+        update_snapshot(&a->upd, &upd_ph, NULL, NULL, NULL, 0);
+        if (a->upd.th || upd_ph == UPD_CHECKING || update_blocks_play(upd_ph)) {
+            app_toast(a, "Update operation already in progress...");
+            return;
+        }
     }
     update_start(&a->upd, 1);
 }
@@ -196,9 +202,13 @@ void app_start_upgrade(App *a)
         app_toast(a, "Close the game before upgrading");
         return;
     }
-    if (a->upd.th) {
-        app_toast(a, "Update operation already in progress...");
-        return;
+    {
+        int upd_ph = UPD_IDLE;
+        update_snapshot(&a->upd, &upd_ph, NULL, NULL, NULL, 0);
+        if (a->upd.th || upd_ph == UPD_CHECKING || update_blocks_play(upd_ph)) {
+            app_toast(a, "Update operation already in progress...");
+            return;
+        }
     }
     if (update_start_upgrade(&a->upd) != 0)
         app_toast(a, "Self-upgrade unavailable here — use the Releases page");
@@ -689,8 +699,6 @@ int app_launch_game(App *a, const char *what, const char *const *extra)
     const char *args[16];
     int n = 0;
     char human[32];
-    if (a->demo)
-        return 0;
     if (a->game) {
         app_toast(a, "The game is already running");
         return -1;
@@ -698,12 +706,13 @@ int app_launch_game(App *a, const char *what, const char *const *extra)
     {
         int upd_ph = UPD_IDLE;
         update_snapshot(&a->upd, &upd_ph, NULL, NULL, NULL, 0);
-        if (upd_ph == UPD_DOWNLOADING || upd_ph == UPD_VERIFYING || upd_ph == UPD_APPLYING ||
-            upd_ph == UPD_READY_TO_QUIT) {
+        if (update_blocks_play(upd_ph)) {
             app_toast(a, "Wait for the update to finish before playing");
             return -1;
         }
     }
+    if (a->demo)
+        return 0;
     if (!exists(a->play_exe)) {
         app_toast(a, "btdd_play is missing next to the launcher");
         return -1;

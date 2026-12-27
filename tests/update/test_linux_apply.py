@@ -1,0 +1,98 @@
+"""Run on Linux from the project root. Uses only disposable installs in a temporary directory."""
+from pathlib import Path
+import os
+import subprocess
+import tempfile
+
+# Link-time file-operation failures, without any test switches in the launcher.
+HARNESS = r"""
+#define _GNU_SOURCE
+#include "update_linux.h"
+#include <errno.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <sys/stat.h>
+
+int __real_renameat2(int, const char *, int, const char *, unsigned);
+int __real_chmod(const char *, mode_t);
+static int operations, fault;
+int __wrap_renameat2(int a, const char *src, int b, const char *dst, unsigned flags)
+{
+    if (++operations == fault) {
+        errno = ENOSPC;
+        return -1;
+    }
+    return __real_renameat2(a, src, b, dst, flags);
+}
+int __wrap_chmod(const char *s, mode_t mode)
+{
+    if (fault == -1) {
+        errno = EPERM;
+        return -1;
+    }
+    return __real_chmod(s, mode);
+}
+int main(int argc, char **argv)
+{
+    if (argc != 4) return 2;
+    fault = atoi(argv[3]);
+    return update_linux_apply(argv[1], argv[2]) ? 1 : 0;
+}
+"""
+
+
+def write(path, contents, executable=False):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(contents)
+    if executable:
+        path.chmod(0o755)
+
+
+def trial(helper, case, fault):
+    with tempfile.TemporaryDirectory(prefix="Pond's $ test ") as name:
+        install = Path(name)
+        work = install / ".btdd-upgrade-ABC123"
+        payload = work / "stage/PondToPavement"
+        old = {"PondToPavement": "#!/bin/sh\nexit 0\n", "btdd_play": "#!/bin/sh\nexit 3\n",
+               "art/intro": "original", "art/user": "untouched", "btdd.cfg": "keep"}
+        for rel, data in old.items():
+            write(install / rel, data, rel in ("PondToPavement", "btdd_play"))
+        new = {"PondToPavement": "#!/bin/sh\necho started > started\nexit 0\n",
+               "btdd_play": "#!/bin/sh\nexit 9\n", "art/intro": "updated", "new/sub/file": "new"}
+        if case == "missing":
+            del new["btdd_play"]
+        if case == "startup":
+            new["PondToPavement"] = "#!/bin/sh\nexit 7\n"
+        if case == "loader":
+            new["PondToPavement"] = "#!/nonexistent/btdd-loader\n"
+        for rel, data in new.items():
+            write(payload / rel, data)
+        result = subprocess.run([helper, install, work, str(fault)], cwd=install, timeout=10, capture_output=True)
+        success = case == "success"
+        assert result.returncode == (0 if success else 1), (case, result.stderr)
+        if success:
+            assert (install / "started").read_text().strip() == "started" and not work.exists()
+        else:
+            log = (work / "apply_failed.log").read_text()
+            assert "Previous installation preserved" in log, log
+            assert not (install / "new").exists() and not (install / "started").exists()
+        for rel, data in ({**old, **new} if success else old).items():
+            assert (install / rel).read_text() == data, (case, rel)
+        for exe in ("PondToPavement", "btdd_play"):
+            assert os.access(install / exe, os.X_OK)
+        assert subprocess.run([install / "btdd_play"], cwd=install).returncode == (9 if success else 3)
+        print("PASS", case)
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as name:
+        helper = Path(name) / "apply"
+        source = helper.with_suffix(".c")
+        source.write_text(HARNESS)
+        subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Isrc/launcher",
+                        "src/launcher/update_linux.c", source, "-Wl,--wrap=renameat2", "-Wl,--wrap=chmod",
+                        "-o", helper], check=True)
+        for scenario in ("missing", "chmod", "startup", "loader", "success"):
+            trial(helper, scenario, -1 if scenario == "chmod" else 0)
+        for i in range(1, 5):
+            trial(helper, f"ENOSPC at file {i}", i)

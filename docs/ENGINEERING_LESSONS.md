@@ -24,16 +24,17 @@ This document captures concrete failure modes uncovered during independent adver
 ## 3. Updater, HTTP, Archives & Atomic File I/O
 
 - **Never probe directory writability by opening/deleting a fixed filename** (like `.btdd_upgrade_test`). Always create a unique file exclusively (`CREATE_NEW` / `O_CREAT | O_EXCL`) and delete only the exact file you created.
-- **Always write user state files atomically** (`config.c`, `state.c`, `app.c` `ini_write`): write to `<path>.tmp`, check `ferror()` + `fclose() == 0`, then `MoveFileExA(..., MOVEFILE_REPLACE_EXISTING)` / `rename()`; remove `.tmp` on failure.
+- **Always write user state files atomically** (`config.c`, `state.c`, `app.c` `ini_write`): write to `<path>.tmp`, check `ferror()` + `fclose() == 0` WITHOUT short-circuiting `fclose(f)` on write error (always close `f` before `remove(tmp)` so the handle isn't leaked and Windows can delete `.tmp`), then `MoveFileExA(..., MOVEFILE_REPLACE_EXISTING)` / `rename()`.
 - **Never use automatic HTTP redirects when enforcing a host allowlist** (`WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS` allows HTTPS→HTTP downgrade and off-allowlist hosts). Disable auto-redirects (`REDIRECT_POLICY_NEVER`), enforce HTTPS-only + `http_url_allowed()` on every hop (max 5 hops, reject scheme-relative `//`), and fail closed on short reads (`Content-Length` mismatch) or buffer truncation.
 - **Never parse JSON with substring scans (`strstr`)** — nested objects (`uploader.name`) break field-order assumptions and truncated payloads appear valid. Always use depth-aware direct-child parsing and validate balanced root/array closure.
 - **Harden every archive and asset path (`unzip.c`, `hdpack.c`)**:
   - Reject leading `/`/`\`, drive colons `:`, `..`, `.`, empty segments `//`, control chars `< 0x20`, and Windows trailing dots/spaces.
   - Enforce both per-entry AND total expanded archive byte caps (`128 MiB`), overflow-safe offset math, CRC-32 verification, and `fclose() == 0` checks.
 - **Updater apply scripts & concurrency:**
-  - Keep Play and Apply mutually exclusive (`app_launch_game()` blocks during download/verify/apply).
-  - Always handle `SDL_CreateThread() == NULL` by transitioning to a retryable error state (never leave a permanent busy phase).
-  - Abort on PID-wait timeout; check `robocopy` (`errorlevel 8`) and POSIX `cp` status; never relaunch or delete staging diagnostics after a failed copy; avoid GNU-only flags like `cp --remove-destination` on BusyBox/handheld Linux.
+  - Keep Play and Apply mutually exclusive across **every** upgrade phase (`update_is_upgrading()` covers `mode == 1` even during `UPD_CHECKING` cached-tag fetches!).
+  - Always handle `SDL_CreateThread() == NULL` by transitioning to a retryable error state AND ensuring `update_finished()` returns `1` when `u->done` is set even if `u->th == NULL`.
+  - **Never delete existing executables before backing them up and staging replacements**: both Linux `apply.sh` and Windows `apply.cmd` back up `PondToPavement` & `btdd_play` into `.btdd_prev_*`, stage + `mv -f` atomically on Linux, and automatically roll back both working executables on any copy/verify error while preserving `apply_failed.log` + staging diagnostics.
+  - Abort on PID-wait timeout; avoid GNU-only flags like `cp --remove-destination` on BusyBox/handheld Linux.
 
 ## 4. Netplay Compatibility & Determinism
 
@@ -51,7 +52,9 @@ This document captures concrete failure modes uncovered during independent adver
 
 ## 6. Widescreen Precision & Pixel Ownership
 
-- **Never infer sprite vs background pixel ownership by comparing palette indices.** Always use `Screen.spr_mask[y][x]` (exact per-pixel sprite winner flag from both old and new PPU) for right-seam repair, HUD sprite preservation, and `clip_mode == 2` sprite protection.
+- **Keep visual toggles 100% pure-visual:** Turning on `widescreen` (via `F10`, in-game menu, or launcher) must NEVER silently enable gameplay-mutating `wideplay`. Turning `widescreen` OFF must automatically disable and detach `wideplay`, and `attach_engine_hooks()` must enforce `wideplay` stays OFF whenever `widescreen` is off or online play is active.
+- **Never infer sprite vs background pixel ownership by comparing palette indices, and never conflate new-PPU sprite occupancy with sprite visibility:** `Ppu.fb` bit 7 marks first-8 sprite *occupancy* (needed by `nolimit` priority), whereas `Ppu.line_spr_vis` + `Ppu.line_bg` (`Screen.bg_idx` + `Screen.spr_mask`) give true *visible* sprite winners and sprite-free BG pixels on both old and new PPU (eliminating HUD sprite duplication on new PPU and protecting behind-BG pixels).
+- **Verify Bank 6 special sprite drawers directly against 6502 execution** before enabling margin extensions (e.g., weapon remap `$26..$28 -> $AE..$B0`; omit unvalidated `spec == 0x1E` `$A2DE` table).
 - **Match 6502 unsigned arithmetic bit-for-bit:** For screen shake (`$DF`), Bank 0 `@L8726` adds unsigned `(256 - $DF)` with carry into the high byte (`$DF=$FA` → `+6`, NEVER `-250`).
 - **Lock horizontal margin scroll to the actual rendered PPU scroll** (`Screen.play_scroll_x` latched at scanline 120), never 1-frame-ahead RAM `$8D` alone.
 - **Guard visual ghosts strictly:** Only spawn a left-exit glide ghost when a slot actually emptied (`t == 0`), was not dying (`!(st575 & 0x80)`), and was genuinely moving/scrolled left (`vx < 0 || cam_dx > 0`), preserving `etype` for alt-table entities.
@@ -63,7 +66,7 @@ This document captures concrete failure modes uncovered during independent adver
   - Track parenthesis depth across multi-line control headers (`if (x &&\n y)`) and mark both header continuations and unbraced bodies as barriers.
   - Always match whitespace-tolerant `m\s*->\s*` in field reads/writes and alias guards.
   - Reject `<<=` and `>>=` (alongside `=`, `++`, `--`, and non-pure calls) in `is_side_effect_free_rhs()`.
-  - Invalidate tracked variable aliases on declaration RHS side effects (`uint8_t u = t++;`).
+  - Invalidate tracked variable aliases on declaration RHS side effects (`uint8_t u = t++;`), strip parenthesized lvalues (`(t)++`, `++(t)`, `(m->a) = 5`), and clear all tracked aliases on any unmatched mutation operator.
 - **Always run `python tools/m6/test_m6_clean.py` + `m15_contracts` + `m15_lockstep`** after touching any cleaner or exporter.
 
 ## 8. Build Hygiene, Metrics & Honest Test Gates

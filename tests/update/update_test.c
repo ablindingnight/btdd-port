@@ -99,6 +99,13 @@ int main(int argc, char **argv)
     uint8_t zbuf[512];
     size_t zlen;
 
+    check(!update_blocks_play(UPD_IDLE) && !update_blocks_play(UPD_CHECKING) && !update_blocks_play(UPD_ERROR),
+          "background checks and retryable errors allow Play");
+    check(update_blocks_play(UPD_FETCHING) && update_blocks_play(UPD_DOWNLOADING) &&
+              update_blocks_play(UPD_VERIFYING) && update_blocks_play(UPD_APPLYING) &&
+              update_blocks_play(UPD_READY_TO_QUIT),
+          "cached metadata through handoff excludes Play");
+
     /* 1. SHA-256 NIST vectors */
     sha256_init(&s);
     sha256_final(&s, dig);

@@ -57,6 +57,10 @@ const ModDef *mods_def(int i);
 int mods_find(const char *id);           /* index or -1 */
 void mods_enable(int i, int on);
 int mods_enabled(int i);
+/* UI only. Display preferences never opt into altered gameplay. */
+void mods_set_ui(Nes *live, int i, int on);
+/* Resolve dependencies after parsing the whole settings file or argument list. */
+void mods_finish_options(void);
 void mods_set_value(int i, int value);   /* clamped to the mod's range */
 int mods_value(int i);
 

@@ -95,6 +95,15 @@ static int on_chained_pc(void *ctx, Cpu *cpu)
 
 static void attach_engine_hooks(void)
 {
+#ifdef BTDD_HAVE_MODS
+    {
+        /* Keep experimental wideplay strictly tied to active offline widescreen:
+         * if widescreen is off (or online), disable wideplay so its MOD_REPLACE hooks are fully detached. */
+        int iw = mods_find("widescreen"), iwp = mods_find("wideplay");
+        if (iwp >= 0 && mods_enabled(iwp) && (net_on || iw < 0 || !mods_enabled(iw)))
+            mods_enable(iwp, 0);
+    }
+#endif
     mods_attach(&nes);
     chained_mods_hook = nes.cpu.pc_hook;
     chained_mods_map = nes.cpu.pc_hook_map;
@@ -352,19 +361,9 @@ static void toggle_mod(const char *id, Config *cfg, int have_cfg)
     char text[160], list[120];
     if (i < 0)
         return;
-    mods_enable(i, !mods_enabled(i));
-    if (!strcmp(id, "widescreen")) {
-        if (mods_enabled(i)) {
-            int ispr = mods_find("widesprites"), ihud = mods_find("widehud"), iwp = mods_find("wideplay");
-            if (ispr >= 0)
-                mods_enable(ispr, 1);
-            if (ihud >= 0)
-                mods_enable(ihud, 1);
-            if (!net_on && iwp >= 0)
-                mods_enable(iwp, 1);
-            wide_reset(&wide_state);
-        }
-    }
+    mods_set_ui(&nes, i, !mods_enabled(i));
+    if (!strcmp(mods_def(i)->id, "widescreen") && mods_enabled(i))
+        wide_reset(&wide_state);
     attach_engine_hooks();
     screen_set_no_sprite_limit(mods_display_flags() & MODS_DISPLAY_NO_SPRITE_LIMIT);
     screen_set_lag_sprite_fix(mods_display_flags() & MODS_DISPLAY_LAG_SPRITES);
@@ -665,15 +664,20 @@ static void pad_arb_reset_for_menu(SDL_Gamepad *gp[2])
     }
 }
 
-/* Online: the local player's input from the keyboard (player 1 keys) and every open pad. */
-static uint8_t read_local_online(const Config *cfg, SDL_Gamepad *gp[2], int suppress_start)
+/* Online: the local player's input from the keyboard (player 1 keys) and every open pad.
+ * Sets *tap_mask with the bitmask of pad_arb slots whose pending Start tap was injected so the caller
+ * clears them ONLY after net_tick() actually enqueues the frame (never lost on stall/resync). */
+static uint8_t read_local_online(const Config *cfg, SDL_Gamepad *gp[2], int suppress_start, unsigned *tap_mask)
 {
     uint8_t v = 0;
     int i;
+    if (tap_mask)
+        *tap_mask = 0;
     for (i = 0; i < MAX_TOTAL_PADS; i++) {
         SDL_Gamepad *g = pad_slot(gp, i);
         int inj = pad_arb[i].start_tap_emit;
-        pad_arb[i].start_tap_emit = 0;
+        if (inj && tap_mask)
+            *tap_mask |= (1u << i);
         if (i == 0 || g || inj)
             v |= read_pad_ex(cfg, 0, g, suppress_start, inj);
     }
@@ -1530,9 +1534,9 @@ static void build_page(Menu *m, PlayCtx *c)
             int iwp = mods_find("wideplay"), ihud = mods_find("widehud"), ifade = mods_find("widefade");
             menu_add(m, ITEM_CHOICE, ID_MOD_BASE + iw, "Widescreen 16:9", onoff(wide_on),
                      "native 424x240 16:9 with margin sprites (F10)");
-            if (wide_on && iwp >= 0)
-                menu_add(m, ITEM_CHOICE, ID_MOD_BASE + iwp, "Wide playable", onoff(mods_enabled(iwp)),
-                         "walk & fight across full 424px (no 4:3 walls)");
+            if (wide_on && iwp >= 0 && !net_on)
+                menu_add(m, ITEM_CHOICE, ID_MOD_BASE + iwp, "Wide playable (exp.)", onoff(mods_enabled(iwp)),
+                         "experimental offline 424px walk bounds (alters gameplay)");
             if (wide_on && ihud >= 0)
                 menu_add(m, ITEM_CHOICE, ID_MOD_BASE + ihud, "Wide status bar", onoff(mods_enabled(ihud)),
                          "move each player's HUD to the outer edges");
@@ -1835,19 +1839,9 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
             return;
         }
         if (d->value_min == d->value_max) {
-            mods_enable(i, !mods_enabled(i));
-            if (!strcmp(d->id, "widescreen")) {
-                if (mods_enabled(i)) {
-                    int ispr = mods_find("widesprites"), ihud = mods_find("widehud"), iwp = mods_find("wideplay");
-                    if (ispr >= 0)
-                        mods_enable(ispr, 1);
-                    if (ihud >= 0)
-                        mods_enable(ihud, 1);
-                    if (!net_on && iwp >= 0)
-                        mods_enable(iwp, 1);
-                    wide_reset(&wide_state);
-                }
-            }
+            mods_set_ui(&nes, i, !mods_enabled(i));
+            if (!strcmp(mods_def(i)->id, "widescreen") && mods_enabled(i))
+                wide_reset(&wide_state);
         } else { /* cycle: off, min..max */
             int v = mods_enabled(i) ? mods_value(i) : d->value_min - 1;
             v = wrap(v + dir, d->value_min - 1, d->value_max);
@@ -2449,6 +2443,7 @@ int main(int argc, char **argv)
         if (movie.new_ppu)
             cfg.ppu_new = 1;
     }
+    mods_finish_options();
     load_palette(cfg.palette);
     load_hdpack(cfg.hd_pack);
     screen_set_no_sprite_limit(mods_display_flags() & MODS_DISPLAY_NO_SPRITE_LIMIT);
@@ -2601,6 +2596,13 @@ int main(int argc, char **argv)
                 break;
             case SDL_EVENT_WINDOW_MINIMIZED:
                 minimized = 1;
+                menu_stick_x = menu_stick_y = 0;
+                menu_stick_x_ns = menu_stick_y_ns = 0;
+                break;
+            case SDL_EVENT_WINDOW_FOCUS_LOST:
+                menu_stick_x = menu_stick_y = 0;
+                menu_stick_x_ns = menu_stick_y_ns = 0;
+                pad_arb_reset_for_menu(gp);
                 break;
             case SDL_EVENT_WINDOW_RESTORED:
                 minimized = 0;
@@ -2617,6 +2619,8 @@ int main(int argc, char **argv)
                         ctx.text_edit = 0;
                         SDL_StopTextInput(video.win);
                     }
+                    menu_stick_x = menu_stick_y = 0;
+                    menu_stick_x_ns = menu_stick_y_ns = 0;
                 }
                 if (!vjoy) {
                     pads_online = net_on;
@@ -2629,6 +2633,10 @@ int main(int argc, char **argv)
             case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
                 if (menu.open) {
                     menu_pad(&ctx, ev.gbutton.button);
+                    if (!menu.open) {
+                        menu_stick_x = menu_stick_y = 0;
+                        menu_stick_x_ns = menu_stick_y_ns = 0;
+                    }
                 } else if (!rb.active) { /* Guide, Back+Start, or same-pad L1+R1 (handheld shortcut): settings */
                     SDL_Gamepad *pad = SDL_GetGamepadFromID(ev.gbutton.which);
                     int l1r1 = cfg.pad_handheld_shortcuts && pad &&
@@ -2640,6 +2648,8 @@ int main(int argc, char **argv)
                         (ev.gbutton.button == SDL_GAMEPAD_BUTTON_START && pad &&
                          SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK))) {
                         menu_open(&menu, PG_MAIN);
+                        menu_stick_x = menu_stick_y = 0;
+                        menu_stick_x_ns = menu_stick_y_ns = 0;
                         pad_arb_reset_for_menu(gp);
                     }
                 }
@@ -2784,6 +2794,12 @@ int main(int argc, char **argv)
                 break;
             }
         }
+        /* Re-evaluate hold after processing events so menu opens take effect on this frame */
+        hold = paused || rb.active || menu.open || (minimized && !net_on && !movie.frames && !states_test && !vjoy);
+        if (!menu.open) {
+            menu_stick_x = menu_stick_y = 0;
+            menu_stick_x_ns = menu_stick_y_ns = 0;
+        }
         if (hold) { /* paused, redefining keys or in the settings: keep drawing the last picture with the overlay */
             pad_arb_reset_for_menu(gp);
             if (menu.open && !ctx.capture && !ctx.text_edit) {
@@ -2847,8 +2863,8 @@ int main(int argc, char **argv)
             int was_rewinding = rewinding, was_ff = ff;
             int pad_l1 = 0, pad_r1 = 0, opened_menu = 0, pi;
             Uint64 now_ns = SDL_GetTicksNS();
-            int hold_start_en = (!vjoy && !movie.frames && !rb.active && cfg.pad_hold_start_ms > 0);
-            int sh_en = (!net_on && !states_test && !vjoy && cfg.pad_handheld_shortcuts);
+            int hold_start_en = (!vjoy && !netpad && !movie.frames && !rb.active && cfg.pad_hold_start_ms > 0);
+            int sh_en = (!net_on && !states_test && !vjoy && !netpad && cfg.pad_handheld_shortcuts);
 
             /* Per-pad Start buffering (zero pause leak on hold) & 50ms same-pad L1/R1 chord grace period */
             for (pi = 0; pi < MAX_TOTAL_PADS; pi++) {
@@ -2949,6 +2965,8 @@ int main(int argc, char **argv)
             {
                 int l = net.local, k;
                 uint8_t pad;
+                unsigned tap_mask = 0;
+                uint32_t have_before = net.have[l];
                 if (netpad_test == 2 && !netpad && net.state == NET_RUNNING && net.have[l] >= 60)
                     netpad = make_virtual_pad(); /* plugged in mid-session: found through SDL_EVENT_GAMEPAD_ADDED */
                 if (netpad) { /* --selftest-netpad: press the script's button for this input frame */
@@ -2960,13 +2978,21 @@ int main(int argc, char **argv)
                 }
                 pad = movie.frames
                           ? (net.have[l] < (uint32_t)movie.count ? movie.frames[net.have[l]].pad[l] : 0)
-                          : read_local_online(&cfg, gp, (!vjoy && !rb.active && cfg.pad_hold_start_ms > 0));
+                          : read_local_online(&cfg, gp, (!vjoy && !netpad && !rb.active && cfg.pad_hold_start_ms > 0),
+                                              &tap_mask);
                 if (netpad)
                     for (k = 0; k < SELFTEST_STEPS; k++)
                         if (net.have[l] == (uint32_t)(NETPAD_START + 30 * k + 2) && pad == netpad_bits[k])
                             np_local[k] = 1;
                 if (net_tick(&net, pad))
                     frame = (long)net.frame;
+                /* Clear pending Start taps ONLY when net_tick actually committed this input frame */
+                if (tap_mask && net.have[l] != have_before) {
+                    int ti;
+                    for (ti = 0; ti < MAX_TOTAL_PADS; ti++)
+                        if (tap_mask & (1u << ti))
+                            pad_arb[ti].start_tap_emit = 0;
+                }
                 if (netsave_test && net.state == NET_RUNNING) { /* host saves 7 at 600; guest loads 7 at 1200; host
                                                                   * loads its offline 8 (transferred) at 1800 */
                     if (ns_step == 0 && l == 0 && net.reported >= 600 && net_request_save(&net, 7) == 0)

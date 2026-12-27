@@ -12,6 +12,8 @@ extern const ModDef mod_lagfix;
 extern const ModDef mod_softlockfix;
 extern const ModDef mod_widescreen, mod_widesprites, mod_widehud, mod_widefade;
 extern const ModDef mod_wideplay;
+extern int wideplay_active(const Nes *nes);
+extern void wideplay_leave(Nes *nes);
 extern const ModDef mod_cheat_lives5, mod_cheat_code1, mod_cheat_code2;
 extern void mod_cheats_reset(void);
 #define MAX_MODS 32
@@ -64,8 +66,31 @@ int mods_find(const char *id)
 
 void mods_enable(int i, int on)
 {
-    if (i >= 0 && i < n_mods)
-        enabled[i] = on != 0;
+    if (i < 0 || i >= n_mods)
+        return;
+    enabled[i] = on != 0;
+    if (all[i] == &mod_widescreen && !on)
+        enabled[mods_find("wideplay")] = 0;
+}
+
+void mods_finish_options(void)
+{
+    if (!mods_enabled(mods_find("widescreen")))
+        mods_enable(mods_find("wideplay"), 0);
+}
+
+void mods_set_ui(Nes *live, int i, int on)
+{
+    if (on && mods_def(i) == &mod_wideplay && !mods_enabled(mods_find("widescreen")))
+        mods_set_ui(live, mods_find("widescreen"), 1);
+    if (live && !on && (mods_def(i) == &mod_widescreen || mods_def(i) == &mod_wideplay) &&
+        mods_enabled(mods_find("wideplay")))
+        wideplay_leave(live);
+    mods_enable(i, on);
+    if (on && mods_def(i) == &mod_widescreen) {
+        mods_enable(mods_find("widesprites"), 1);
+        mods_enable(mods_find("widehud"), 1);
+    }
 }
 
 int mods_enabled(int i)
@@ -192,6 +217,9 @@ static int on_pc(void *ctx, Cpu *c)
             const ModHook *k = &all[i]->hooks[h];
             if (k->addr != pc || k->bank != n->prg_bank)
                 continue;
+            /* A no-op MOD_REPLACE would still charge cycles and fake RTS. Fall through to the ROM. */
+            if (all[i] == &mod_wideplay && !wideplay_active(n))
+                continue;
             if (k->kind == MOD_BEFORE) {
                 calls++;
                 k->fn(n, c, values[i]);
@@ -225,6 +253,7 @@ static int on_pc(void *ctx, Cpu *c)
 void mods_attach(Nes *nes)
 {
     int i, h, any = 0;
+    mods_finish_options();
     init_values();
     mods_forget_pending();
     for (i = 0; i < 0x10000; i++)
@@ -277,7 +306,7 @@ static int parse_value(const ModDef *d, const char *v, int *on, int *value)
     return 1;
 }
 
-int mods_apply_setting(const char *key, const char *value)
+static int apply_mod(const char *key, const char *value)
 {
     int i, on = 0, v = 0, r;
     if (strncmp(key, "mod_", 4) != 0)
@@ -296,6 +325,14 @@ int mods_apply_setting(const char *key, const char *value)
     return 1;
 }
 
+int mods_apply_setting(const char *key, const char *value)
+{
+    /* Older launchers saved "on" even for purely visual F10. Require fresh consent once. */
+    if (!strcmp(key, "mod_wideplay"))
+        return apply_mod(key, !strcmp(value, "explicit") ? "on" : "off");
+    return apply_mod(key, value);
+}
+
 int mods_apply_arg(const char *arg)
 {
     char key[80];
@@ -308,7 +345,7 @@ int mods_apply_arg(const char *arg)
     key[4 + len] = 0;
     if (mods_find(key + 4) < 0)
         return -1;
-    mods_apply_setting(key, eq ? eq + 1 : "on");
+    apply_mod(key, eq ? eq + 1 : "on");
     return 0;
 }
 
@@ -321,7 +358,9 @@ void mods_write_settings(FILE *f)
         if (mods_shelved(i))
             continue; /* not offered, so not written: an old "on" is dropped */
         fprintf(f, "# %s: %s\n", d->id, d->help);
-        if (d->value_min == d->value_max)
+        if (d == &mod_wideplay)
+            fprintf(f, "mod_wideplay = %s\n", enabled[i] ? "explicit" : "off");
+        else if (d->value_min == d->value_max)
             fprintf(f, "mod_%s = %s\n", d->id, enabled[i] ? "on" : "off");
         else if (enabled[i])
             fprintf(f, "mod_%s = %d\n", d->id, mods_value(i));

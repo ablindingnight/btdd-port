@@ -219,7 +219,11 @@ static int write_file(const Config *c, const char *path)
     for (p = 0; p < 2; p++)
         for (b = 0; b < BTN_COUNT; b++)
             fprintf(f, "p%d_%s = %s\n", p + 1, config_button_names[b], SDL_GetScancodeName(c->keys[p][b]));
-    ok = !ferror(f) && fclose(f) == 0;
+    {
+        int werr = ferror(f);
+        int cerr = fclose(f);
+        ok = !werr && cerr == 0;
+    }
     if (!ok) {
         remove(tmp);
         return -1;
@@ -255,6 +259,7 @@ static int read_file(Config *c, const char *path)
         apply(c, line, eq + 1);
     }
     fclose(f);
+    mods_finish_options();
     return 0;
 }
 

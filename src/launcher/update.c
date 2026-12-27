@@ -343,6 +343,13 @@ int update_newer(const char *theirs, const char *ours)
     return 0;
 }
 
+/* The UI thread owns game creation and upgrade admission. Once admitted the worker
+ * stays in a blocking phase until failure or launcher exit, even with a cached tag. */
+int update_blocks_play(int phase)
+{
+    return phase != UPD_IDLE && phase != UPD_ERROR && phase != UPD_CHECKING;
+}
+
 UpdatePlatform update_detect_platform(const char *exe_dir)
 {
 #ifdef _WIN32
@@ -468,11 +475,18 @@ static int dl_progress(uint64_t done, uint64_t total, void *ctx)
     return 0;
 }
 
-static void make_temp_dir(const char *tag, char *out, size_t cap)
+static int make_temp_dir(const Update *u, const char *tag, char *out, size_t cap)
 {
+#ifdef __linux__
+    /* Extract alongside the install so activation and rollback need no further copies. */
+    int len = snprintf(out, cap, "%s/.btdd-upgrade-XXXXXX", u->exe_dir);
+    (void)tag;
+    return len > 0 && (size_t)len < cap && mkdtemp(out) != NULL;
+#else
     static unsigned seq = 0;
     char clean[32];
     size_t i, n = 0;
+    (void)u;
     seq++;
     for (i = 0; tag[i] && n + 1 < sizeof clean; i++) {
         char c = tag[i];
@@ -488,11 +502,12 @@ static void make_temp_dir(const char *tag, char *out, size_t cap)
         while (len > 1 && (tmp[len - 1] == '\\' || tmp[len - 1] == '/'))
             tmp[--len] = 0;
         snprintf(out, cap, "%s\\btdd-upgrade-%s-%lu-%u", tmp, clean, (unsigned long)GetCurrentProcessId(), seq);
-        (void)_mkdir(out);
+        return _mkdir(out) == 0;
     }
 #else
     snprintf(out, cap, "/tmp/btdd-upgrade-%s-%ld-%u", clean, (long)getpid(), seq);
-    (void)mkdir(out, 0700);
+    return mkdir(out, 0700) == 0;
+#endif
 #endif
 }
 
@@ -513,7 +528,7 @@ static int SDLCALL run_upgrade(void *p)
     /* If triggered from a cached tag in launcher.ini, fetch fresh release asset metadata first */
     if (!rel.asset_url[0]) {
         char *body = (char *)malloc(128 * 1024);
-        set_state(u, UPD_CHECKING, 0, 0, "Fetching release info from GitHub...");
+        set_state(u, UPD_FETCHING, 0, 0, "Fetching release info from GitHub...");
         if (body) {
             if (http_get(UPDATE_HOST, UPDATE_PATH, UPDATE_AGENT, body, 128 * 1024, 10000) == 200)
                 (void)update_parse_release(body, plat, &rel);
@@ -539,7 +554,11 @@ static int SDLCALL run_upgrade(void *p)
         return 0;
     }
 
-    make_temp_dir(rel.tag, work, sizeof work);
+    if (!make_temp_dir(u, rel.tag, work, sizeof work)) {
+        set_state(u, UPD_ERROR, 0, 0, "Could not create a private staging folder");
+        SDL_SetAtomicInt(&u->done, 1);
+        return 0;
+    }
     snprintf(part, sizeof part, "%s/%s.part", work, rel.asset_name);
     snprintf(final_path, sizeof final_path, "%s/%s", work, rel.asset_name);
     remove(part);
@@ -652,6 +671,7 @@ static int SDLCALL run_upgrade(void *p)
                 "set \"PID=%lu\"\r\n"
                 "set \"SRC=%s\\PondToPavement\"\r\n"
                 "set \"DST=%s\"\r\n"
+                "set \"BAK=%s\\.btdd_prev_%%PID%%\"\r\n"
                 "for /L %%%%i in (1,1,30) do (\r\n"
                 "  tasklist /FI \"PID eq %%PID%%\" 2>nul | find \"%%PID%%\" >nul || goto :copy\r\n"
                 "  ping -n 2 127.0.0.1 >nul\r\n"
@@ -659,14 +679,21 @@ static int SDLCALL run_upgrade(void *p)
                 "echo Timed out waiting for launcher PID %%PID%% > \"%s\\apply_failed.log\"\r\n"
                 "exit /b 1\r\n"
                 ":copy\r\n"
+                "mkdir \"%%BAK%%\" 2>nul\r\n"
+                "if exist \"%%DST%%\\PondToPavement.exe\" copy /Y \"%%DST%%\\PondToPavement.exe\" \"%%BAK%%\\PondToPavement.exe\" >nul\r\n"
+                "if exist \"%%DST%%\\btdd_play.exe\" copy /Y \"%%DST%%\\btdd_play.exe\" \"%%BAK%%\\btdd_play.exe\" >nul\r\n"
                 "robocopy \"%%SRC%%\" \"%%DST%%\" /E /IS /IT /R:5 /W:1 /NFL /NDL /NJH /NJS /NC /NS /NP > \"%s\\robocopy.log\"\r\n"
                 "if errorlevel 8 (\r\n"
-                "  echo Robocopy failed with exit code %%ERRORLEVEL%% > \"%s\\apply_failed.log\"\r\n"
-                "  exit /b %%ERRORLEVEL%%\r\n"
+                "  set \"RC=%%ERRORLEVEL%%\"\r\n"
+                "  if exist \"%%BAK%%\\PondToPavement.exe\" copy /Y \"%%BAK%%\\PondToPavement.exe\" \"%%DST%%\\PondToPavement.exe\" >nul\r\n"
+                "  if exist \"%%BAK%%\\btdd_play.exe\" copy /Y \"%%BAK%%\\btdd_play.exe\" \"%%DST%%\\btdd_play.exe\" >nul\r\n"
+                "  echo Robocopy failed with exit code %%RC%%; prior executables restored > \"%s\\apply_failed.log\"\r\n"
+                "  exit /b %%RC%%\r\n"
                 ")\r\n"
+                "rmdir /S /Q \"%%BAK%%\" 2>nul\r\n"
                 "start \"\" /D \"%%DST%%\" \"%%DST%%\\PondToPavement.exe\"\r\n"
                 "rmdir /S /Q \"%s\" 2>nul\r\n",
-                (unsigned long)GetCurrentProcessId(), stage, u->exe_dir, work, work, work, work);
+                (unsigned long)GetCurrentProcessId(), stage, u->exe_dir, u->exe_dir, work, work, work, work);
         fclose(f);
         snprintf(cmd_utf8, sizeof cmd_utf8, "cmd.exe /C \"%s\"", bat);
         MultiByteToWideChar(CP_UTF8, 0, cmd_utf8, -1, cmd_w, 1024);
@@ -686,12 +713,15 @@ static int SDLCALL run_upgrade(void *p)
     }
 #elif defined(__linux__)
     if (plat == UPD_PLAT_LINUX_X86_64 || plat == UPD_PLAT_LINUX_AARCH64) {
-        char stage[768], check_exe[900], check_play[900], sh_path[768];
+        char stage[768], check_exe[900], check_play[900];
         pid_t pid;
         int status = 0;
-        FILE *f;
         snprintf(stage, sizeof stage, "%s/stage", work);
-        (void)mkdir(stage, 0700);
+        if (mkdir(stage, 0700) != 0) {
+            set_state(u, UPD_ERROR, 0, 0, "Could not prepare Linux staging directory");
+            SDL_SetAtomicInt(&u->done, 1);
+            return 0;
+        }
         pid = fork();
         if (pid == 0) {
             char *argv[] = {(char *)"tar", (char *)"-xzf", final_path, (char *)"-C", stage, NULL};
@@ -710,44 +740,8 @@ static int SDLCALL run_upgrade(void *p)
             SDL_SetAtomicInt(&u->done, 1);
             return 0;
         }
-        snprintf(sh_path, sizeof sh_path, "%s/apply.sh", work);
-        f = fopen(sh_path, "wb");
-        if (!f) {
-            set_state(u, UPD_ERROR, 0, 0, "Could not write Linux update helper");
-            SDL_SetAtomicInt(&u->done, 1);
-            return 0;
-        }
-        fprintf(f,
-                "#!/bin/sh\n"
-                "set -eu\n"
-                "PID=%ld\n"
-                "i=0\n"
-                "while [ $i -lt 50 ] && kill -0 \"$PID\" 2>/dev/null; do sleep 0.2; i=$((i+1)); done\n"
-                "if kill -0 \"$PID\" 2>/dev/null; then\n"
-                "  echo \"Timed out waiting for PID $PID\" > \"%s/apply_failed.log\"\n"
-                "  exit 1\n"
-                "fi\n"
-                "rm -f \"%s/PondToPavement\" \"%s/btdd_play\"\n"
-                "cp -rf \"%s/PondToPavement/.\" \"%s/\" || { echo \"Copy failed\" > \"%s/apply_failed.log\"; exit 1; }\n"
-                "chmod +x \"%s/PondToPavement\" \"%s/btdd_play\" 2>/dev/null || true\n"
-                "nohup \"%s/PondToPavement\" >/dev/null 2>&1 &\n"
-                "rm -rf \"%s\"\n",
-                (long)getpid(), work, u->exe_dir, u->exe_dir, stage, u->exe_dir, work, u->exe_dir, u->exe_dir,
-                u->exe_dir, work);
-        fclose(f);
-        (void)chmod(sh_path, 0700);
-        pid = fork();
-        if (pid == 0) {
-            char *argv[] = {(char *)"/bin/sh", sh_path, NULL};
-            (void)setsid();
-            execv("/bin/sh", argv);
-            _exit(127);
-        }
-        if (pid < 0) {
-            set_state(u, UPD_ERROR, 0, 0, "Could not start Linux update helper");
-            SDL_SetAtomicInt(&u->done, 1);
-            return 0;
-        }
+        /* The main thread joins this worker and closes SDL before touching the install. */
+        SDL_snprintf(u->pending_install, sizeof u->pending_install, "%s", work);
         set_state(u, UPD_READY_TO_QUIT, rel.asset_size, rel.asset_size, "Applying update & relaunching...");
         SDL_SetAtomicInt(&u->done, 1);
         return 0;
@@ -774,7 +768,7 @@ void update_start(Update *u, int manual)
     if (u->lock)
         SDL_LockMutex(u->lock);
     ph = u->phase;
-    if (ph == UPD_DOWNLOADING || ph == UPD_VERIFYING || ph == UPD_APPLYING || ph == UPD_READY_TO_QUIT) {
+    if (update_blocks_play(ph)) {
         if (u->lock) SDL_UnlockMutex(u->lock);
         return;
     }
@@ -796,10 +790,13 @@ void update_start(Update *u, int manual)
 
 int update_finished(Update *u)
 {
-    if (!u->th || !SDL_GetAtomicInt(&u->done))
+    if (!SDL_GetAtomicInt(&u->done))
         return 0;
-    SDL_WaitThread(u->th, NULL);
-    u->th = NULL;
+    if (u->th) {
+        SDL_WaitThread(u->th, NULL);
+        u->th = NULL;
+    }
+    SDL_SetAtomicInt(&u->done, 0);
     return 1;
 }
 
@@ -821,7 +818,7 @@ int update_start_upgrade(Update *u)
         return -1;
     }
     u->mode = 1;
-    u->phase = UPD_DOWNLOADING;
+    u->phase = u->rel.asset_url[0] ? UPD_DOWNLOADING : UPD_FETCHING;
     u->bytes_done = 0;
     u->bytes_total = u->rel.asset_size;
     SDL_snprintf(u->status, sizeof u->status, "Starting upgrade...");

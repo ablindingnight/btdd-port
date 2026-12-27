@@ -54,7 +54,42 @@ SIMPLE_TO_M_RE = re.compile(r'^m\s*->\s*([cznvaxy])\s*=\s*([A-Za-z_]\w*)$')
 VAR_MOD_RE = re.compile(r'\b([A-Za-z_]\w*)\s*(?:[+\-*/%&|^]|<<|>>)?=(?!=)|\b([A-Za-z_]\w*)\s*(?:\+\+|--)|(?:\+\+|--)\s*([A-Za-z_]\w*)\b|&\s*([A-Za-z_]\w*)\b')
 M_FIELD_READ_RE = re.compile(r'\bm\s*->\s*([cznvaxy])\b')
 M_FIELD_WRITE_RE = re.compile(r'\bm\s*->\s*([cznvaxy])\s*(?:[+\-*/%&|^]|<<|>>)?=(?!=)|\bm\s*->\s*([cznvaxy])\s*(?:\+\+|--)|(?:\+\+|--)\s*m\s*->\s*([cznvaxy])\b')
-M_ALIAS_RE = re.compile(r'&\s*m\s*->|=\s*m\s*;')
+M_ALIAS_RE = re.compile(r'&\s*\(?\s*m\s*(?:->|\))|=\s*\(?\s*m\s*\)?\s*[;,]')
+PAREN_LVAL_RE = re.compile(r'\(\s*([A-Za-z_]\w*(?:\s*->\s*[A-Za-z_]\w*)?)\s*\)')
+UNMATCHED_MUT_RE = re.compile(r'\+\+|--|<<=|>>=|(?<![=!<>])=(?!=)')
+
+
+def _strip_paren_lvalues(expr):
+    """Iteratively unwrap parenthesized identifiers and `m->field` accesses: `((t))++` -> `t++`."""
+    cur = expr
+    while True:
+        nxt = PAREN_LVAL_RE.sub(r'\1', cur)
+        if nxt == cur:
+            return cur
+        cur = nxt
+
+
+def _invalidate_same_as_for_expr(expr, same_as):
+    """Conservatively invalidate tracked `m->field` / local aliases modified in `expr`.
+    Handles parenthesized lvalues (`(t)++`, `++(t)`, `(m->a) = 5`) and clears `same_as`
+    completely if any mutation operator remains unmatched (e.g. pointer dereference write)."""
+    norm = _strip_paren_lvalues(expr)
+    for m_fw in M_FIELD_WRITE_RE.finditer(norm):
+        fld = m_fw.group(1) or m_fw.group(2) or m_fw.group(3)
+        same_as.pop(fld, None)
+    norm_no_m = re.sub(r'\bm\s*->\s*[A-Za-z_]\w*', '', norm)
+    for m_vw in VAR_MOD_RE.finditer(norm_no_m):
+        var = m_vw.group(1) or m_vw.group(2) or m_vw.group(3) or m_vw.group(4)
+        for k in [k for k, v in same_as.items() if v == var]:
+            del same_as[k]
+    # Remove recognized simple mutations; if any mutation operator still remains (e.g. `*p = 1`,
+    # `*(p)++`, complex lvalue), conservatively clear all tracked aliases!
+    rem = M_FIELD_WRITE_RE.sub('', norm)
+    rem_no_m = re.sub(r'\bm\s*->\s*[A-Za-z_]\w*', '', rem)
+    rem_clean = VAR_MOD_RE.sub('', rem_no_m)
+    rem_clean = re.sub(r'^\s*RAM\s*\([^()]*\)\s*(?:[+\-*/%&|^]|<<|>>)?=(?!=)', '', rem_clean)
+    if UNMATCHED_MUT_RE.search(rem_clean):
+        same_as.clear()
 CALL_RE = re.compile(r'\b([A-Za-z_]\w*)\s*\(')
 RAM_ARG_HEX_RE = re.compile(r'\bRAM\s*\(\s*0x([0-9A-Fa-f]+)u?\b')
 RAM_ARG_UNK_RE = re.compile(r'\bRAM\s*\(\s*unknown_([0-9A-Fa-f]{4})\b')
@@ -791,14 +826,7 @@ def eliminate_redundant_copybacks(text):
                         for k in [k for k, v in same_as.items() if v == var]:
                             del same_as[k]
                         if rhs:
-                            for m_fw in M_FIELD_WRITE_RE.finditer(rhs):
-                                fld = m_fw.group(1) or m_fw.group(2) or m_fw.group(3)
-                                same_as.pop(fld, None)
-                            rhs_no_m = re.sub(r'\bm\s*->\s*[A-Za-z_]\w*', '', rhs)
-                            for m_vw in VAR_MOD_RE.finditer(rhs_no_m):
-                                mv = m_vw.group(1) or m_vw.group(2) or m_vw.group(3) or m_vw.group(4)
-                                for k in [k for k, v in same_as.items() if v == mv]:
-                                    del same_as[k]
+                            _invalidate_same_as_for_expr(rhs, same_as)
                     else:
                         same_as.clear()
                         break
@@ -838,16 +866,8 @@ def eliminate_redundant_copybacks(text):
                 kept.append(stmt)
                 continue
 
-            # Generic statement: invalidate any modified m->field or local variable
-            for m_fw in M_FIELD_WRITE_RE.finditer(stmt):
-                fld = m_fw.group(1) or m_fw.group(2) or m_fw.group(3)
-                same_as.pop(fld, None)
-            # Strip `m->ident` before checking local variable writes so `m->a = ...` doesn't invalidate local `a`
-            stmt_no_m = re.sub(r'\bm\s*->\s*[A-Za-z_]\w*', '', stmt)
-            for m_vw in VAR_MOD_RE.finditer(stmt_no_m):
-                var = m_vw.group(1) or m_vw.group(2) or m_vw.group(3) or m_vw.group(4)
-                for k in [k for k, v in same_as.items() if v == var]:
-                    del same_as[k]
+            # Generic statement: invalidate any modified m->field or local variable (incl. parenthesized lvalues)
+            _invalidate_same_as_for_expr(stmt, same_as)
             kept.append(stmt)
 
         if changed_line:

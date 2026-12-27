@@ -98,6 +98,12 @@ typedef struct Ppu {
      * this model (old model: background only, line_sprites hold that line's sprites). */
     void (*line_done)(struct Ppu *ppu, int y, void *user);
     void *line_done_user;
+    /* Display-only scanline metadata from new PPU draw_tile (no effect on emulation or p->fb):
+     * line_bg holds pure background palette indices (0..63, greyscale applied), and line_spr_vis is 1
+     * iff a first-8 sprite pixel actually won over the background (unlike p->fb bit 7 which marks
+     * sprite occupancy even when occluded behind opaque BG for nolimit priority). */
+    uint8_t line_bg[PPU_W];
+    uint8_t line_spr_vis[PPU_W];
 } Ppu;
 
 void ppu_power(Ppu *ppu, struct Cpu *cpu, PpuModel model);
