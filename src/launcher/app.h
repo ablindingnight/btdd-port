@@ -80,6 +80,10 @@ typedef struct App {
     char join_code[160];
     int demo;             /* example values for screenshots */
     int fact_idx;         /* current card on the Did You Know? / Fun Facts screen */
+    int fact_cat;         /* category filter on Did You Know?: 0=All, 1=6502, 2=Audio, 3=Bugs, 4=Secrets */
+    int theme_mode;       /* 0 = Enamel Print (default), 1 = Midnight Arcade (OLED) */
+    int reduced_motion;   /* 1 = disable idle shimmer / ray rotation */
+    float scroll_y[SCR_COUNT]; /* smooth panel scroll offset per screen */
     int advanced;         /* show every settings page (launcher.ini advanced = 1); 0 = simple mode */
     Screen pad_return;    /* where the controller check goes back to */
     double pad_hold;      /* gamepad Start+Select held since (controller check exit) */
@@ -96,6 +100,8 @@ void app_init(App *a, const char *argv0, int demo);
 void app_quit(App *a);
 void app_save_settings(App *a);
 void app_set_advanced(App *a, int on); /* simple / advanced settings, kept in launcher.ini */
+void app_set_theme(App *a, int mode);  /* 0 = Enamel Print, 1 = Midnight Arcade (OLED), kept in launcher.ini */
+void app_set_reduced_motion(App *a, int on); /* disable idle animations, kept in launcher.ini */
 void app_set_updates(App *a, int on);  /* the player's answer to "check for updates?"; on = check now if due */
 void app_check_updates_now(App *a);    /* manual on-demand check for a newer GitHub release */
 void app_start_upgrade(App *a);        /* download, SHA-256 verify, and apply latest release (explicit user click) */

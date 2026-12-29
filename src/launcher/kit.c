@@ -36,6 +36,9 @@ static struct {
     float m[8][6];  /* transform stack: a b c d tx ty */
     float alpha[8];
     int sp;
+    SDL_Rect clip[8];
+    int clip_sp;
+    SDL_Texture *glow_tex;
     char err[256];
     float ps;
 } K;
@@ -82,6 +85,8 @@ int kit_init(SDL_Renderer *r, const char *font_dir)
 void kit_quit(void)
 {
     int i;
+    if (K.glow_tex)
+        SDL_DestroyTexture(K.glow_tex);
     for (i = 0; i < K.n_atlas; i++)
         SDL_DestroyTexture(K.atlas[i].tex);
     for (i = 0; i < FONT_COUNT; i++)
@@ -136,6 +141,73 @@ void kit_rotate_at(float deg, float cx, float cy)
 }
 void kit_alpha(float a) { K.alpha[K.sp] *= a; }
 
+void kit_clip_push(float x, float y, float w, float h)
+{
+    SDL_Rect r;
+    r.x = (int)floorf(x);
+    r.y = (int)floorf(y);
+    r.w = (int)ceilf(x + w) - r.x;
+    r.h = (int)ceilf(y + h) - r.y;
+    if (r.w < 0) r.w = 0;
+    if (r.h < 0) r.h = 0;
+    if (K.clip_sp > 0) {
+        SDL_Rect p = K.clip[K.clip_sp - 1];
+        int x0 = r.x > p.x ? r.x : p.x;
+        int y0 = r.y > p.y ? r.y : p.y;
+        int x1 = (r.x + r.w < p.x + p.w) ? (r.x + r.w) : (p.x + p.w);
+        int y1 = (r.y + r.h < p.y + p.h) ? (r.y + r.h) : (p.y + p.h);
+        r.x = x0;
+        r.y = y0;
+        r.w = x1 > x0 ? x1 - x0 : 0;
+        r.h = y1 > y0 ? y1 - y0 : 0;
+    }
+    if (K.clip_sp < 8)
+        K.clip[K.clip_sp++] = r;
+    SDL_SetRenderClipRect(K.r, &r);
+}
+
+void kit_clip_pop(void)
+{
+    if (K.clip_sp > 0)
+        K.clip_sp--;
+    if (K.clip_sp > 0)
+        SDL_SetRenderClipRect(K.r, &K.clip[K.clip_sp - 1]);
+    else
+        SDL_SetRenderClipRect(K.r, NULL);
+}
+
+static SDL_Texture *ensure_glow_tex(void)
+{
+    SDL_Surface *s;
+    int x, y;
+    if (K.glow_tex)
+        return K.glow_tex;
+    s = SDL_CreateSurface(64, 64, SDL_PIXELFORMAT_RGBA32);
+    if (!s)
+        return NULL;
+    for (y = 0; y < 64; y++) {
+        uint8_t *row = (uint8_t *)s->pixels + (size_t)y * (size_t)s->pitch;
+        for (x = 0; x < 64; x++) {
+            float dx = ((float)x + 0.5f - 32.0f) / 31.0f;
+            float dy = ((float)y + 0.5f - 32.0f) / 31.0f;
+            float d = sqrtf(dx * dx + dy * dy);
+            float t = d >= 1.0f ? 0.0f : (1.0f - d);
+            float a = t * t * (3.0f - 2.0f * t); /* smoothstep radial falloff */
+            row[4 * x + 0] = 255;
+            row[4 * x + 1] = 255;
+            row[4 * x + 2] = 255;
+            row[4 * x + 3] = (uint8_t)(a * 255.0f + 0.5f);
+        }
+    }
+    K.glow_tex = SDL_CreateTextureFromSurface(K.r, s);
+    SDL_DestroySurface(s);
+    if (K.glow_tex) {
+        SDL_SetTextureBlendMode(K.glow_tex, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(K.glow_tex, SDL_SCALEMODE_LINEAR);
+    }
+    return K.glow_tex;
+}
+
 static SDL_FColor col(Rgb c, float a)
 {
     SDL_FColor f;
@@ -155,6 +227,29 @@ static SDL_Vertex vtx(float x, float y, SDL_FColor c, float u, float v)
     o.tex_coord.x = u;
     o.tex_coord.y = v;
     return o;
+}
+
+void kit_glow_rrect(float x, float y, float w, float h, float spread, Rgb c, float a)
+{
+    SDL_Texture *tex = ensure_glow_tex();
+    float xs[4], ys[4], us[4] = {0.0f, 0.5f, 0.5f, 1.0f}, vs[4] = {0.0f, 0.5f, 0.5f, 1.0f};
+    SDL_Vertex v[16];
+    int idx[9 * 6], r, cc, n = 0;
+    SDL_FColor fc = col(c, a);
+    if (!tex || spread <= 0)
+        return;
+    xs[0] = x - spread; xs[1] = x; xs[2] = x + w; xs[3] = x + w + spread;
+    ys[0] = y - spread; ys[1] = y; ys[2] = y + h; ys[3] = y + h + spread;
+    for (r = 0; r < 4; r++)
+        for (cc = 0; cc < 4; cc++)
+            v[r * 4 + cc] = vtx(xs[cc], ys[r], fc, us[cc], vs[r]);
+    for (r = 0; r < 3; r++)
+        for (cc = 0; cc < 3; cc++) {
+            int i0 = r * 4 + cc;
+            idx[n++] = i0; idx[n++] = i0 + 1; idx[n++] = i0 + 5;
+            idx[n++] = i0; idx[n++] = i0 + 5; idx[n++] = i0 + 4;
+        }
+    SDL_RenderGeometry(K.r, tex, v, 16, idx, n);
 }
 
 /* ---------- shapes ---------- */
@@ -502,6 +597,45 @@ float kit_text(KitFont f, float size, float x, float y, const char *s, Rgb c, fl
     else if (al == ALIGN_RIGHT)
         x -= w;
     draw_run(A, size, x, y, s, c, a);
+    return w;
+}
+
+float kit_text_code(float size, float x, float y, const char *s, Rgb c, float a, KitAlign al)
+{
+    Atlas *A = atlas_for(FONT_MONO, size);
+    float w, sc, pen = 0, base;
+    const char *p = s;
+    if (!A || !s)
+        return 0;
+    w = kit_text_width(FONT_MONO, size, s);
+    if (al == ALIGN_CENTER)
+        x -= w / 2;
+    else if (al == ALIGN_RIGHT)
+        x -= w;
+    draw_run(A, size, x, y, s, c, a);
+    sc = scale_of(A, size);
+    base = y + A->ascent * sc;
+    while (*p) {
+        uint32_t cp = utf8_next(&p);
+        const stbtt_packedchar *set;
+        int i;
+        glyph(A, cp, &set, &i);
+        if (cp == '0') {
+            stbtt_aligned_quad q;
+            float px = 0, py = 0;
+            stbtt_GetPackedQuad(set, A->tw, A->th, i, &px, &py, &q, 0);
+            if (q.x1 > q.x0 && q.y1 > q.y0) {
+                float x0 = x + (pen + q.x0) * sc + size * 0.08f;
+                float x1 = x + (pen + q.x1) * sc - size * 0.08f;
+                float y0 = base + q.y0 * sc + size * 0.12f;
+                float y1 = base + q.y1 * sc - size * 0.12f;
+                float th = size * 0.085f;
+                if (th < 1.6f) th = 1.6f;
+                kit_line(x1, y0, x0, y1, th, c, a);
+            }
+        }
+        pen += set[i].xadvance;
+    }
     return w;
 }
 

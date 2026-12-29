@@ -107,6 +107,10 @@ static void ini_read(App *a, char *sha, size_t len)
             snprintf(sha, len, "%.40s", line + 17);
         } else if (!strncmp(line, "advanced = ", 11))
             a->advanced = atoi(line + 11) != 0;
+        else if (!strncmp(line, "theme_mode = ", 13))
+            a->theme_mode = atoi(line + 13) != 0;
+        else if (!strncmp(line, "reduced_motion = ", 17))
+            a->reduced_motion = atoi(line + 17) != 0;
         else if (!strncmp(line, "updates = ", 10))
             a->updates = atoi(line + 10) > 0 ? 1 : 0;
         else if (!strncmp(line, "update_last = ", 14))
@@ -132,7 +136,8 @@ static void ini_write(App *a, const char *sha)
     if (a->lock)
         SDL_LockMutex(a->lock);
     if ((f = fopen(tmp, "w"))) {
-        fprintf(f, "# Pond to Pavement launcher state\nfirst_run_sha1 = %s\nadvanced = %d\n", sha, a->advanced);
+        fprintf(f, "# Pond to Pavement launcher state\nfirst_run_sha1 = %s\nadvanced = %d\ntheme_mode = %d\nreduced_motion = %d\n",
+                sha, a->advanced, a->theme_mode, a->reduced_motion);
         if (a->updates >= 0) /* not written until the player answers "check for updates?" */
             fprintf(f, "updates = %d\nupdate_last = %lld\nupdate_tag = %s\n", a->updates, a->update_last, a->update_tag);
         int werr = ferror(f);
@@ -284,6 +289,24 @@ void app_set_advanced(App *a, int on)
     char sha[64];
     ini_read(a, sha, sizeof sha);
     a->advanced = on;
+    if (!a->demo)
+        ini_write(a, sha);
+}
+
+void app_set_theme(App *a, int mode)
+{
+    char sha[64];
+    ini_read(a, sha, sizeof sha);
+    a->theme_mode = mode ? 1 : 0;
+    if (!a->demo)
+        ini_write(a, sha);
+}
+
+void app_set_reduced_motion(App *a, int on)
+{
+    char sha[64];
+    ini_read(a, sha, sizeof sha);
+    a->reduced_motion = on ? 1 : 0;
     if (!a->demo)
         ini_write(a, sha);
 }

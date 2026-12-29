@@ -57,6 +57,8 @@ static int ui_shot(App *a, SDL_Renderer *r, const char *name, const char *out, i
     if (a->demo) {
         if (SDL_getenv("BTDD_DEMO_PAD"))
             in.pad = 1;
+        if (SDL_getenv("BTDD_DEMO_THEME"))
+            a->theme_mode = atoi(SDL_getenv("BTDD_DEMO_THEME")) != 0;
         if (SDL_getenv("BTDD_DEMO_SIDEBAR")) {
             a->sidebar_focus = 1;
             a->sidebar_idx = 2;
@@ -394,6 +396,35 @@ static int ui_test(App *a)
     }
     f += check("online: OSK click does not toggle STUN underneath", a->cfg.net_stun[0] != 0, 1);
     screens_cancel_edit(a);
+    /* Display: launcher theme toggle works and stays in content */
+    a->screen = SCR_DISPLAY;
+    a->theme_mode = 0;
+    a->focus[SCR_DISPLAY] = 6; /* Launcher theme row */
+    a->sidebar_focus = 0;
+    ui_frame(a, -1, -1, 0, 0, 0);
+    ui_frame(a, -1, -1, 0, 1, 0);
+    f += check("display: Right switches launcher theme to Midnight OLED", a->theme_mode, 1);
+    ui_frame(a, -1, -1, 0, -1, 0);
+    f += check("display: Left returns launcher theme to Enamel Print without sidebar steal",
+               a->theme_mode == 0 && a->sidebar_focus == 0, 1);
+    /* Did You Know?: Left/Right on category filter switches category without sidebar steal */
+    a->screen = SCR_FACTS;
+    a->fact_cat = 0;
+    a->focus[SCR_FACTS] = 0;
+    a->sidebar_focus = 0;
+    ui_frame(a, -1, -1, 0, 0, 0);
+    ui_frame(a, -1, -1, 0, 1, 0);
+    f += check("facts: Right switches category filter", a->fact_cat, 1);
+    ui_frame(a, -1, -1, 0, -1, 0);
+    f += check("facts: Left returns to ALL without sidebar steal", a->fact_cat == 0 && a->sidebar_focus == 0, 1);
+    /* Graphics: focusing bottom item (Sprite pack) automatically scrolls viewport down */
+    a->screen = SCR_GRAPHICS;
+    a->cfg.gpu = 1;
+    a->scroll_y[SCR_GRAPHICS] = 0.0f;
+    a->focus[SCR_GRAPHICS] = 12; /* Sprite pack row at bottom */
+    a->sidebar_focus = 0;
+    ui_frame(a, -1, -1, 0, 0, 0);
+    f += check("graphics: bottom focus scrolls viewport cleanly", a->scroll_y[SCR_GRAPHICS] > 10.0f, 1);
     printf("%s\n", f ? "FAIL" : "PASS");
     return f ? 1 : 0;
 }
@@ -584,6 +615,8 @@ int main(int argc, char **argv)
         snprintf(art, sizeof art, "%s/../art/emblem.png", a->font_dir);
         if (theme_load_logo(art) != 0)
             SDL_Log("no emblem artwork (%s): using the drawn one", art);
+        snprintf(art, sizeof art, "%s/../art/icon.png", a->font_dir);
+        theme_load_icon(art);
     }
     a->focus[SCR_HOME] = -1; /* draw_home snaps initial focus to PLAY! regardless of update banner */
 
@@ -663,6 +696,9 @@ int main(int argc, char **argv)
                         if (!a->edit) /* keep pad OSK active if user clicks an OSK key with mouse */
                             pad = in.pad = 0;
                     }
+                    break;
+                case SDL_EVENT_MOUSE_WHEEL:
+                    in.wheel += (e.wheel.y > 0) ? 1 : (e.wheel.y < 0 ? -1 : 0);
                     break;
                 case SDL_EVENT_GAMEPAD_ADDED: {
                     int pi;
