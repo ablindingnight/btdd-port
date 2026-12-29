@@ -318,7 +318,8 @@ static void make_picture(Video *v, const Config *cfg)
         if (hd_pixels && hd_pixels_cap >= need && video_set_scale(v, sc) == 0) {
             int x_off = (pixels_w == WIDE_W) ? wide_state.win_x : 0;
             const uint8_t *oam_ovr = ((f & MODS_DISPLAY_LAG_SPRITES) && screen.lag_use) ? screen.lag_oam : NULL;
-            hdpack_render_frame(&hdpack, &nes.ppu, oam_ovr, pixels, pixels_w, pixels_w, x_off, hd_pixels, out_w);
+            const HdPackBgMask bg_mask = {screen.bg_idx, screen.spr_mask, screen.emph};
+            hdpack_render_frame(&hdpack, &nes.ppu, &bg_mask, oam_ovr, pixels, pixels_w, pixels_w, x_off, hd_pixels, out_w);
             display_pixels = hd_pixels;
             v->idx = NULL;
             return;

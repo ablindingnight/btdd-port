@@ -1,5 +1,6 @@
 /* ROM-free, SDL-free unit test for M10 Mesen-HD-compatible sprite & tile pack loader (hdpack.c). */
 #include "platform/hdpack.h"
+#include "platform/screen.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -200,7 +201,7 @@ int main(void)
     ppu.oam[1] = 1;
     ppu.oam[2] = 0;
     ppu.oam[3] = 16;
-    hdpack_render_frame(&hp, &ppu, NULL, base, PPU_W, PPU_W, 0, out, PPU_W * 2);
+    hdpack_render_frame(&hp, &ppu, NULL, NULL, base, PPU_W, PPU_W, 0, out, PPU_W * 2);
     check(hp.hits_frame == 1, "rendered 1 HD sprite replacement");
     /* At (x=16*2+2, y=17*2): opaque red from HD sheet */
     check(out[(17 * 2) * (PPU_W * 2) + (16 * 2 + 2)] == 0xFFFF0000u, "HD opaque pixel replaces upscaled base");
@@ -212,14 +213,29 @@ int main(void)
 
     /* Test horizontal flip: semi-transparent blue moves to right edge (x=16*2+15) */
     ppu.oam[2] = 0x40;
-    hdpack_render_frame(&hp, &ppu, NULL, base, PPU_W, PPU_W, 0, out, PPU_W * 2);
+    hdpack_render_frame(&hp, &ppu, NULL, NULL, base, PPU_W, PPU_W, 0, out, PPU_W * 2);
     check((out[(17 * 2) * (PPU_W * 2) + (16 * 2 + 15)] & 0xFFu) > 0x80u, "HD horizontal flip mirrors replacement tile");
 
     /* Test behind-background priority: when fb bit 6 is clear (opaque BG), sprite pixel is skipped */
     ppu.oam[2] = 0x20;
     ppu.fb[17 * PPU_W + 16] = 0x00; /* opaque BG */
-    hdpack_render_frame(&hp, &ppu, NULL, base, PPU_W, PPU_W, 0, out, PPU_W * 2);
+    hdpack_render_frame(&hp, &ppu, NULL, NULL, base, PPU_W, PPU_W, 0, out, PPU_W * 2);
     check(out[(17 * 2) * (PPU_W * 2) + (16 * 2 + 2)] == 0xFF102030u, "HD behind-BG sprite respects opaque background");
+
+    /* Test 1x sprite masking via Screen.bg_idx + Screen.spr_mask when HD tile has transparent cutout */
+    {
+        static Screen scr;
+        const HdPackBgMask bg_mask = {scr.bg_idx, scr.spr_mask, scr.emph};
+        uint32_t pal_rgb[8][64];
+        memset(&scr, 0, sizeof scr);
+        screen_palette(pal_rgb);
+        scr.bg_idx[17][16] = 0x11; /* sky blue pure BG */
+        scr.spr_mask[17][16] = 1;  /* 1x sprite pixel was baked into base[17*PPU_W+16] = 0xFF102030 */
+        ppu.oam[2] = 0;            /* normal foreground sprite, transparent pixel at HD (1,0) */
+        hdpack_render_frame(&hp, &ppu, &bg_mask, NULL, base, PPU_W, PPU_W, 0, out, PPU_W * 2);
+        check(out[(17 * 2) * (PPU_W * 2) + (16 * 2 + 1)] == (0xFF000000u | pal_rgb[0][0x11]),
+              "HD transparent cutout restores pure Screen.bg_idx instead of 1x sprite pixel");
+    }
 
     hdpack_free(&hp);
     remove(hires_path);
@@ -252,7 +268,7 @@ int main(void)
         /* chr0 row 0: plane0=0xAA (10101010), plane1=0x0F (00001111) -> pixel 0 is color 1 (opaque), pixel 1 is color 0 (alpha=0) */
         check(e_rt != NULL && (e_rt->pixels[0] >> 24) == 0xFFu && (e_rt->pixels[2] >> 24) == 0x00u,
               "dumped RGBA PNG preserves transparent color 0 and opaque color 1..3");
-        hdpack_render_frame(&hp2, &ppu, NULL, base, PPU_W, PPU_W, 0, out, PPU_W * 2);
+        hdpack_render_frame(&hp2, &ppu, NULL, NULL, base, PPU_W, PPU_W, 0, out, PPU_W * 2);
         check(hp2.hits_frame == 1, "reloaded dumped pack renders sprite replacement cleanly");
         hdpack_free(&hp2);
 

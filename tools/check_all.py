@@ -97,16 +97,19 @@ def build_one(build):
     if label == 'msvc':
         if os.name != 'nt' or not VS_CMAKE:
             return 'SKIP', 'Visual Studio CMake not found'
-        conf = [VS_CMAKE, '-S', REPO, '-B', os.path.join(REPO, folder)]
+        conf = [VS_CMAKE, '-S', REPO, '-B', os.path.join(REPO, folder), '-DBTDD_WERROR=ON']
         bld = [VS_CMAKE, '--build', os.path.join(REPO, folder), '--config', 'Release', '--', '-m:4']
+        bld_extra = [VS_CMAKE, '--build', os.path.join(REPO, folder), '--config', 'Release',
+                     '--target', 'update_flow_test', '--', '-m:4']
     else:
         cc = CLANG if label == 'clang' else GCC
         if not cc or not CMAKE:
             return 'SKIP', '%s or cmake not found' % label
         env['PATH'] = os.path.dirname(cc) + os.pathsep + env.get('PATH', '')
         conf = [CMAKE, '-S', REPO, '-B', os.path.join(REPO, folder), '-G', 'Ninja',
-                '-DCMAKE_C_COMPILER=' + cc.replace('\\', '/'), '-DCMAKE_BUILD_TYPE=Release']
+                '-DCMAKE_C_COMPILER=' + cc.replace('\\', '/'), '-DCMAKE_BUILD_TYPE=Release', '-DBTDD_WERROR=ON']
         bld = [CMAKE, '--build', os.path.join(REPO, folder), '-j4']
+        bld_extra = [CMAKE, '--build', os.path.join(REPO, folder), '--target', 'update_flow_test', '-j4']
     code, out = run(conf, env=env)
     if code != 0:
         return 'FAIL', 'configure failed: ' + out.strip().splitlines()[-1][:150]
@@ -114,6 +117,12 @@ def build_one(build):
     if code != 0:
         errs = [l for l in out.splitlines() if 'error' in l.lower()]
         return 'FAIL', (errs[0] if errs else out.strip().splitlines()[-1])[:200]
+    if os.path.isfile(exe(build, 'PondToPavement')):
+        ec, eo = run(bld_extra, env=env)
+        if ec != 0:
+            errs = [l for l in eo.splitlines() if 'error' in l.lower()]
+            return 'FAIL', 'update_flow_test: ' + (errs[0] if errs else eo.strip().splitlines()[-1])[:180]
+        out += '\n' + eo
     warn = sorted({l.strip() for l in out.splitlines()
                    if re.search(r'warning', l, re.I) and '_deps' not in l and 'SDL' not in l
                    and re.search(r'\.(c|h)[(:]', l)})
@@ -574,6 +583,66 @@ def gate_launcher(build, out):
     return g
 
 
+def gate_m15_contracts(build):
+    def g():
+        p = exe(build, 'm15_contracts')
+        if not os.path.isfile(p):
+            return 'SKIP', 'm15_contracts not built'
+        code, o = run([p, ROM])
+        line = (o.strip().splitlines() or ['exit %d' % code])[-1]
+        return ('PASS' if code == 0 and '0 failures' in o else 'FAIL'), line[:180]
+    return g
+
+
+def gate_m15_test(build):
+    def g():
+        p = exe(build, 'm15_test')
+        if not os.path.isfile(p):
+            return 'SKIP', 'm15_test not built'
+        code, o = run([p, ROM, M2P, '--frames', '7400'])
+        lines = o.strip().splitlines()
+        ok = code == 0 and any(l.strip() == 'm15_test: PASS' for l in lines)
+        live = [l for l in lines if l.startswith('M15 live run')]
+        return ('PASS' if ok else 'FAIL'), (live[-1] if live else (lines[-1] if lines else 'exit %d' % code))[:180]
+    return g
+
+
+def gate_m15_lockstep(build, movie, ref, ppu):
+    def g():
+        p = exe(build, 'm15_lockstep')
+        if not os.path.isfile(p):
+            return 'SKIP', 'm15_lockstep not built'
+        code, o = run([p, ROM, movie, ref, ppu])
+        line = (o.strip().splitlines() or ['exit %d' % code])[-1]
+        return ('PASS' if code == 0 and line.startswith('PASS ') else 'FAIL'), line[:180]
+    return g
+
+
+def gate_simple_exe(build, name, expect_ok='PASS'):
+    def g():
+        p = exe(build, name)
+        if not os.path.isfile(p):
+            return 'SKIP', '%s not built' % name
+        code, o = run([p])
+        lines = o.strip().splitlines()
+        ok = code == 0 and 'FAIL' not in o and (not expect_ok or expect_ok in o)
+        return ('PASS' if ok else 'FAIL'), (lines[-1] if lines else 'exit %d' % code)[:180]
+    return g
+
+
+def gate_py_test(rel_path, extra_args=None, req_exe=None):
+    def g():
+        p = os.path.join(REPO, rel_path)
+        if not os.path.isfile(p):
+            return 'SKIP', '%s not found' % rel_path
+        if req_exe and not os.path.isfile(req_exe):
+            return 'SKIP', '%s not built' % os.path.basename(req_exe)
+        code, o = run([sys.executable, p] + (list(extra_args) if extra_args else []))
+        lines = o.strip().splitlines()
+        return ('PASS' if code == 0 and 'FAIL' not in o else 'FAIL'), (lines[-1] if lines else 'exit %d' % code)[:180]
+    return g
+
+
 def gate_audit():
     code, o = run([sys.executable, os.path.join(REPO, 'tools', 'release_audit.py')])
     line = [l for l in o.splitlines() if l.startswith('release_audit')]
@@ -635,8 +704,22 @@ def main():
                   ('netpad', gate_netpad(m)),
                   ('joincode', gate_joincode(m)),
                   ('native-lockstep', gate_native(m, out)),
+                  ('m15-contracts', gate_m15_contracts(m)),
+                  ('m15-test', gate_m15_test(m)),
+                  ('m15-lockstep-1p', gate_m15_lockstep(m, M1P, REF1P, 'new')),
+                  ('m15-lockstep-2p', gate_m15_lockstep(m, M2P, REF2P, 'old')),
+                  ('hdpack-test', gate_simple_exe(m, 'hdpack_test', 'PASS')),
+                  ('update-test', gate_simple_exe(m, 'update_test', 'PASS')),
+                  ('update-flow', gate_simple_exe(m, 'update_flow_test', 'PASS')),
+                  ('discovery-test', gate_simple_exe(m, 'discovery_test', '')),
+                  ('online-setup', gate_py_test(os.path.join('tests', 'net', 'test_online_setup.py'),
+                                                [exe(m, 'btdd_play'), ROM], req_exe=exe(m, 'btdd_play'))),
                   ('launcher', gate_launcher(m, out)),
                   ('m6-selftest', gate_m6(out))]
+        if os.name == 'nt':
+            gates.append(('win-apply', gate_py_test(os.path.join('tests', 'update', 'test_win_apply.py'))))
+        else:
+            gates.append(('linux-apply', gate_py_test(os.path.join('tests', 'update', 'test_linux_apply.py'))))
         for b in BUILDS:
             if b is not m and built.get(b[0]):
                 gates.append(('ram-2p-old-' + b[0], gate_ram(b, M2P, REF2P, 'old', out)))

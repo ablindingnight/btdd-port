@@ -211,7 +211,14 @@ def main():
     ap.add_argument('--rom')
     ap.add_argument('--no-test', action='store_true')
     ap.add_argument('--no-installer', action='store_true')
+    ap.add_argument('--allow-dirty', action='store_true', help='allow packaging from a dirty git working tree')
     a = ap.parse_args()
+    if not a.allow_dirty:
+        gs = subprocess.run(['git', 'status', '--porcelain'], cwd=REPO, capture_output=True, text=True)
+        if gs.returncode == 0 and gs.stdout.strip():
+            print('ERROR: git working tree is dirty; commit/stash changes or pass --allow-dirty:')
+            print(gs.stdout.strip())
+            return 2
     date = datetime.date.today().strftime('%Y%m%d')
     bin_dir = os.path.join(REPO, 'build-pkg', 'Release') if a.skip_build else build()
     a.out = os.path.abspath(a.out)  # Inno Setup resolves relative paths from the .iss folder

@@ -118,7 +118,7 @@ static int apply_one(Change *c)
     return -1;
 }
 
-static int undo_one(const Change *c)
+static int undo_one(const Change *c, int *staging_cleanup_warn)
 {
     switch (c->step) {
     case LN_NONE:
@@ -131,9 +131,13 @@ static int undo_one(const Change *c)
         /* Destination is empty (promotion failed); restore the backed-up original directly. */
         return rename(c->backup, c->installed);
     case LN_BACKUP_INSTALLED: {
-        int r1 = rename(c->installed, c->incoming);
-        int r2 = rename(c->backup, c->installed);
-        return (r1 == 0 && r2 == 0) ? 0 : -1;
+        int r_stage = rename(c->installed, c->incoming);
+        int r_restore = rename(c->backup, c->installed);
+        if (r_restore != 0)
+            return -1; /* actual failure to restore the original file */
+        if (r_stage != 0 && staging_cleanup_warn)
+            *staging_cleanup_warn = 1; /* original restored cleanly; only moving incoming back to stage failed */
+        return 0;
     }
     case LN_NEW_INSTALLED:
         if (renameat2(AT_FDCWD, c->installed, AT_FDCWD, c->incoming, RENAME_NOREPLACE) == 0)
@@ -245,9 +249,10 @@ int update_linux_apply(const char *dir, const char *work)
 
 fail: {
     char failed_info[PATH_MAX * 2 + 64];
+    int staging_warn = 0;
     failed_info[0] = 0;
     for (Change *c = done; c; c = c->next) {
-        if (undo_one(c) != 0) {
+        if (undo_one(c, &staging_warn) != 0) {
             rollback_failed = 1;
             if (!failed_info[0]) {
                 snprintf(failed_info, sizeof failed_info, "Failed to restore %s (backup: %s)", c->installed,
@@ -262,6 +267,8 @@ fail: {
         fprintf(f, "%s\n%s\n", error,
                 rollback_failed ? "Rollback incomplete, keep this folder for recovery"
                                 : "Previous installation preserved");
+        if (staging_warn && !rollback_failed)
+            fprintf(f, "Note: staging copy cleanup was incomplete, but original files were restored.\n");
         if (failed_info[0])
             fprintf(f, "%s\n", failed_info);
         fclose(f);

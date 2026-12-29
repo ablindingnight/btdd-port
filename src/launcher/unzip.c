@@ -498,10 +498,12 @@ int unzip_extract_all(const uint8_t *zip, size_t len, const char *dest_dir)
                     free(buf);
                     return -2;
                 }
-                if (crc != 0 && zip_crc32(buf, got) != crc) {
+                if (zip_crc32(buf, got) != crc) {
                     free(buf);
                     return -2;
                 }
+            } else if (crc != 0) {
+                return -2;
             }
             fp = fopen(full, "wb");
             if (!fp) {

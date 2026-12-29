@@ -239,6 +239,8 @@ int main(int argc, char **argv)
     check(unzip_extract_all(zbuf, zlen, ".") == -3, "unzip_extract_all rejects Windows trailing-dot segment");
     zlen = make_tiny_zip(zbuf, "file.txt ", "bad");
     check(unzip_extract_all(zbuf, zlen, ".") == -3, "unzip_extract_all rejects Windows trailing-space filename");
+    zlen = make_tiny_zip(zbuf, "crc_zero.txt", "forged");
+    check(unzip_extract_all(zbuf, zlen, ".") == -2, "unzip_extract_all rejects non-empty entry with zero CRC32");
 
     /* Optional live GitHub Releases API check */
     if (argc > 1 && strcmp(argv[1], "--live") == 0) {

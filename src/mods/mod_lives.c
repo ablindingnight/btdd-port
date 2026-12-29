@@ -1,10 +1,9 @@
-/* Mod "lives": start with N lives instead of 3 (logic mod, wrap hook).
+/* Mod "lives": start with N lives instead of 3 (stateless logic mod).
  *
- * The game gives a player their starting lives in one routine, bank 6 $9888 (decomp sub_9888, called with
- * Y = player 0/1 when a player starts or continues; it stores the count into player_lives,y = $0011+Y).
- * We let it run unchanged and, after it returns, store our own count there. The routine leaves Y alone, so Y
- * still names the player when the after-hook runs. Our code, not a translation: the game's own rules for the
- * count (its button code, the $0017 minimum) simply get overridden. */
+ * The game gives a player their starting lives in Bank 6 set_start_lives ($9888-$989B, called with
+ * Y = player 0/1 when a player starts or continues; $9898 executes `sta player_lives,y`, followed by
+ * `rts` at $989B). Hooking $989B with MOD_BEFORE overrides player_lives,y right before return with
+ * zero mid-subroutine pending[] state (100% rollback/rewind safe). */
 #include "mods.h"
 
 #define PLAYER_LIVES 0x0011 /* player_lives (meta/btdd.meta), one byte per player */
@@ -15,7 +14,7 @@ static void set_lives(Nes *nes, Cpu *cpu, int value)
 }
 
 static const ModHook hooks[] = {
-    {6, 0x9888, MOD_AFTER, set_lives, 0},
+    {6, 0x989B, MOD_BEFORE, set_lives, 0},
 };
 
 const ModDef mod_lives = {

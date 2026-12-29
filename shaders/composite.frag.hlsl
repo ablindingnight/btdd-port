@@ -81,9 +81,10 @@ float3 decode(int center, int y, int width, int line_phase)
 
 float4 main(PSIn i) : SV_Target0
 {
-    int width = (int)(src_size.x + 0.5);
-    int x = (int)(i.uv.x * src_size.x * 4.0); // output texel (4 per pixel)
-    int y = (int)(i.uv.y * src_size.y);
+    int width = max(1, (int)(src_size.x + 0.5));
+    int height = max(1, (int)(src_size.y + 0.5));
+    int x = clamp((int)(i.uv.x * src_size.x * 4.0), 0, width * 4 - 1); // output texel (4 per pixel)
+    int y = clamp((int)(i.uv.y * src_size.y), 0, height - 1);
     int center = x * 2 + 1;
     int line_phase = (y * 4) % 12; // each line starts 341 * 8 samples later: +4 phases
     // Average all 3 PPU NTSC field phases (0, +4, +8) for symmetric, crawl-free chroma

@@ -24,21 +24,14 @@ enum { G_RIGHT = 0x01, G_LEFT = 0x02, G_DOWN = 0x04, G_UP = 0x08, G_START = 0x10
 #define SEQ2_ROM_ADDR 0x9879u  /* Bank 6 sequence 2 table (8 bytes, read from user ROM at runtime) */
 #define SEQ2_LEN 8
 
-/* ---- held code ---- */
-static uint8_t held_saved[2];
-
-static void lives5_before(Nes *n, Cpu *c, int value)
+/* ---- held code (stateless: right at $988E `bne @L9892` after `cpx #$D8`, force Z=1/C=1/N=0 so
+ * set_start_lives natively loads #$05 and returns A=5 for confirm_cheat_and_play_sfx without
+ * mutating joy_held or holding MOD_AFTER pending[] state across rollback/rewind) ---- */
+static void lives5_match(Nes *n, Cpu *c, int value)
 {
-    int p = c->y & 1;
+    (void)n;
     (void)value;
-    held_saved[p] = n->ram[JOY_HELD + p];
-    n->ram[JOY_HELD + p] = G_UP | G_A | G_B | G_START;
-}
-
-static void lives5_after(Nes *n, Cpu *c, int value)
-{
-    (void)value;
-    n->ram[JOY_HELD + (c->y & 1)] = held_saved[c->y & 1];
+    c->p = (uint8_t)((c->p | CPU_Z | CPU_C) & ~CPU_N);
 }
 
 /* ---- sequence codes ---- */
@@ -91,8 +84,7 @@ static void code_after(Nes *n, Cpu *c, int value)
 }
 
 static const ModHook lives5_hooks[] = {
-    {6, 0x9888, MOD_BEFORE, lives5_before, 0},
-    {6, 0x9888, MOD_AFTER, lives5_after, 0},
+    {6, 0x988E, MOD_BEFORE, lives5_match, 0},
 };
 static const ModHook code1_hooks[] = {
     {6, 0x9809, MOD_BEFORE, code1_before, 0},
@@ -106,7 +98,7 @@ static const ModHook code2_hooks[] = {
 const ModDef mod_cheat_lives5 = {
     "cheat_lives5", "Cheat: 5 lives",
     "the game's held code (Up+A+B on Start) for every player: start with 5 lives",
-    MOD_LOGIC, 0, 0, 0, lives5_hooks, 2,
+    MOD_LOGIC, 0, 0, 0, lives5_hooks, 1,
 };
 
 const ModDef mod_cheat_code1 = {

@@ -42,6 +42,14 @@ static void fix_offscreen_enemies(Nes *nes, Cpu *cpu, int value)
     if (stage == 0x00u || stage == 0x04u)
         return;
 
+    int wide = (mods_display_flags() & MODS_DISPLAY_WIDESCREEN) != 0;
+    int dash_r = wide ? 356 : 272;
+    int dash_l = wide ? -100 : -16;
+    int pull_r_trig = wide ? 384 : 300;
+    int pull_r_dst  = wide ? 356 : 276;
+    int pull_l_trig = wide ? -132 : -48;
+    int pull_l_dst  = wide ? -104 : -24;
+
     cam_x = ((int)ram[RAM_CAM_X_HI] << 8) | (int)ram[RAM_CAM_X_LO];
 
     for (s = 2; s < 15; s++) {
@@ -64,7 +72,7 @@ static void fix_offscreen_enemies(Nes *nes, Cpu *cpu, int value)
         /* Also cancel any dash already running away from the viewport off-screen. */
         if (et == 0x09u && (ram[ENT_FLAGS_4A3 + (unsigned)s] & 0x80u) && (ram[ENT_FLAGS_4B2 + (unsigned)s] & 0x02u)) {
             uint8_t dir = ram[ENT_DIR_557 + (unsigned)s];
-            if ((dx > 272 && (dir & 0x80u) == 0) || (dx < -16 && (dir & 0x80u) != 0)) {
+            if ((dx > dash_r && (dir & 0x80u) == 0) || (dx < dash_l && (dir & 0x80u) != 0)) {
                 ram[ENT_FLAGS_4B2 + (unsigned)s] &= 0xFDu;
                 ram[ENT_FLAGS_4A3 + (unsigned)s] &= 0xEFu;
             }
@@ -73,14 +81,14 @@ static void fix_offscreen_enemies(Nes *nes, Cpu *cpu, int value)
         /* Fix 2: During a scroll-locked wave, pull any runaway enemy far off-screen back to the edge
          * so its normal AI (including Walker $BF02) walks straight back into the fight. */
         if (ram[RAM_SCROLLGATE] != 0 && ram[ENT_KNOCK_548 + (unsigned)s] == 0) {
-            if (dx > 300) {
-                int nx = cam_x + 276; /* ent_pos_x = $14 (bit 7 = 0) -> Walker & Williams walk LEFT */
+            if (dx > pull_r_trig) {
+                int nx = cam_x + pull_r_dst; /* ent_pos_x bit 7 = 0 -> Walker & Williams walk LEFT */
                 ram[ENT_X_HI + (unsigned)s] = (uint8_t)((nx >> 8) & 0xFF);
                 ram[ENT_X_LO + (unsigned)s] = (uint8_t)(nx & 0xFF);
                 ram[ENT_FLAGS_4B2 + (unsigned)s] &= 0xFDu;
                 ram[ENT_FLAGS_4A3 + (unsigned)s] &= 0xEFu;
-            } else if (dx < -48) {
-                int nx = cam_x - 24; /* ent_pos_x = $E8 (bit 7 = 1) -> Walker & Williams walk RIGHT */
+            } else if (dx < pull_l_trig) {
+                int nx = cam_x + pull_l_dst; /* ent_pos_x bit 7 = 1 -> Walker & Williams walk RIGHT */
                 ram[ENT_X_HI + (unsigned)s] = (uint8_t)((nx >> 8) & 0xFF);
                 ram[ENT_X_LO + (unsigned)s] = (uint8_t)(nx & 0xFF);
                 ram[ENT_FLAGS_4B2 + (unsigned)s] &= 0xFDu;

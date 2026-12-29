@@ -243,6 +243,9 @@ int http_download_file(const char *url, const char *user_agent, const char *dest
 }
 
 #else
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -276,7 +279,7 @@ static int resolve_https_redirect(const char *base_url, const char *loc, char *o
 /* Explicit HTTPS-only, host-allowlisted redirect loop (never pass -L to curl, which would follow
  * redirects to non-allowlisted HTTPS hosts without re-checking http_url_allowed). */
 static int curl_request_common(const char *start_url, const char *user_agent, const char *accept_hdr, char *out,
-                               size_t cap, const char *dest_path, int timeout_ms)
+                               size_t cap, const char *dest_path, int timeout_ms, HttpProgressFn progress, void *ctx)
 {
     char cur_url[2304], next_url[2304], tmp_path[128];
     const char *body_path = dest_path;
@@ -321,13 +324,14 @@ static int curl_request_common(const char *start_url, const char *user_agent, co
             goto fail;
         }
         if (pid == 0) {
-            char *argv[22];
+            char *argv[24];
             int k = 0;
             close(fd[0]);
             dup2(fd[1], STDOUT_FILENO);
             close(fd[1]);
             argv[k++] = (char *)"curl";
             argv[k++] = (char *)"-sS";
+            argv[k++] = (char *)"--globoff";
             argv[k++] = (char *)"--proto";
             argv[k++] = (char *)"=https";
             argv[k++] = (char *)"--max-redirs";
@@ -344,18 +348,62 @@ static int curl_request_common(const char *start_url, const char *user_agent, co
             argv[k++] = (char *)body_path;
             argv[k++] = (char *)"-w";
             argv[k++] = (char *)"%{http_code}\n%{redirect_url}";
+            argv[k++] = (char *)"--";
             argv[k++] = cur_url;
             argv[k] = NULL;
             execvp("curl", argv);
             _exit(127);
         }
         close(fd[1]);
-        while (mlen + 1 < sizeof meta && (r = read(fd[0], meta + mlen, sizeof meta - 1 - mlen)) > 0)
-            mlen += (size_t)r;
-        close(fd[0]);
-        meta[mlen] = 0;
-        if (waitpid(pid, &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
-            goto fail;
+        if (progress) {
+            int fl = fcntl(fd[0], F_GETFL, 0);
+            int exited = 0, cancelled = 0;
+            if (fl >= 0)
+                (void)fcntl(fd[0], F_SETFL, fl | O_NONBLOCK);
+            while (!exited) {
+                pid_t wr;
+                while (mlen + 1 < sizeof meta && (r = read(fd[0], meta + mlen, sizeof meta - 1 - mlen)) > 0)
+                    mlen += (size_t)r;
+                wr = waitpid(pid, &status, WNOHANG);
+                if (wr == pid) {
+                    exited = 1;
+                    break;
+                }
+                if (wr < 0 && errno != EINTR) {
+                    cancelled = 1;
+                    break;
+                }
+                {
+                    struct stat st;
+                    uint64_t done = (stat(body_path, &st) == 0 && st.st_size > 0) ? (uint64_t)st.st_size : 0;
+                    if (progress(done, 0, ctx) != 0) {
+                        cancelled = 1;
+                        break;
+                    }
+                }
+                usleep(50000);
+            }
+            if (cancelled) {
+                kill(pid, SIGTERM);
+                while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+                    ;
+                close(fd[0]);
+                goto fail;
+            }
+            while (mlen + 1 < sizeof meta && (r = read(fd[0], meta + mlen, sizeof meta - 1 - mlen)) > 0)
+                mlen += (size_t)r;
+            close(fd[0]);
+            meta[mlen] = 0;
+            if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
+                goto fail;
+        } else {
+            while (mlen + 1 < sizeof meta && (r = read(fd[0], meta + mlen, sizeof meta - 1 - mlen)) > 0)
+                mlen += (size_t)r;
+            close(fd[0]);
+            meta[mlen] = 0;
+            if (waitpid(pid, &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+                goto fail;
+        }
 
         http_code = atoi(meta);
         nl = strchr(meta, '\n');
@@ -421,23 +469,22 @@ int http_get(const char *host, const char *path, const char *user_agent, char *o
     if (!host || !path || !cap)
         return -1;
     snprintf(url, sizeof url, "https://%s%s", host, path);
-    return curl_request_common(url, user_agent, "Accept: application/vnd.github+json", out, cap, NULL, timeout_ms);
+    return curl_request_common(url, user_agent, "Accept: application/vnd.github+json", out, cap, NULL, timeout_ms,
+                               NULL, NULL);
 }
 
 int http_get_url(const char *url, const char *user_agent, char *out, size_t cap, int timeout_ms)
 {
     if (!cap)
         return -1;
-    return curl_request_common(url, user_agent, NULL, out, cap, NULL, timeout_ms);
+    return curl_request_common(url, user_agent, NULL, out, cap, NULL, timeout_ms, NULL, NULL);
 }
 
 int http_download_file(const char *url, const char *user_agent, const char *dest_path, int timeout_ms,
                        HttpProgressFn progress, void *ctx)
 {
-    (void)progress;
-    (void)ctx;
     if (!dest_path)
         return -1;
-    return curl_request_common(url, user_agent, NULL, NULL, 0, dest_path, timeout_ms);
+    return curl_request_common(url, user_agent, NULL, NULL, 0, dest_path, timeout_ms, progress, ctx);
 }
 #endif

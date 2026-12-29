@@ -16,6 +16,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Optional pure-background planes (Screen.bg_idx, Screen.spr_mask, Screen.emph) used to mask out
+ * replaced 1x NES sprite pixels before compositing reshaped/anti-aliased HD replacement tiles. */
+typedef struct HdPackBgMask {
+    const uint8_t (*bg_idx)[PPU_W];
+    const uint8_t (*spr_mask)[PPU_W];
+    const uint8_t *emph;
+} HdPackBgMask;
+
 #define HDPACK_MAX_SCALE 4
 #define HDPACK_MAX_PACKS 32
 
@@ -58,9 +66,11 @@ const HdPackEntry *hdpack_lookup(const HdPack *hp, const uint8_t chr[16], const 
 
 /* Upscales the base 1x ARGB frame (base_w x PPU_H, pitch base_pitch) by hp->scale into out_argb
  * ((base_w * scale) x (PPU_H * scale), pitch out_pitch), then composites all matching HD replacement
- * sprites. `x_offset` shifts NES pixels right (0 for 256px, WIDE_MARGIN for widescreen). If `oam_override`
+ * sprites. When `scr` is non-NULL, replaced 1x sprite pixels are first restored from pure background
+ * (`scr->bg_idx` + `scr->spr_mask`) so reshaped/anti-aliased HD tiles never leave 1x sprite halos.
+ * `x_offset` shifts NES pixels right (0 for 256px, WIDE_MARGIN for widescreen). If `oam_override`
  * is non-NULL (256 bytes, e.g. Screen.lag_oam on a torn frame), it is used in place of ppu->oam. */
-void hdpack_render_frame(HdPack *hp, const Ppu *ppu, const uint8_t *oam_override,
+void hdpack_render_frame(HdPack *hp, const Ppu *ppu, const HdPackBgMask *bg_mask, const uint8_t *oam_override,
                          const uint32_t *base_argb, int base_w, int base_pitch, int x_offset,
                          uint32_t *out_argb, int out_pitch);
 

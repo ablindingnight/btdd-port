@@ -276,6 +276,7 @@ static void present_gpu(Video *v, const uint32_t *pixels, const char *const *tex
     int ph = (NES_H - 2 * v->crop) * sc;
     if (gpu_set_frame_size(v->gpu, pw, ph) != 0)
         return;
+    gpu_set_logical_height(v->gpu, NES_H - 2 * v->crop);
     gpu_present(v->gpu, pixels + (v->crop * sc) * pw, (sc == 1 && v->idx) ? v->idx + v->crop * v->pic_w : NULL,
                 (GpuPreset)v->preset, dst, text_lines > 0 && v->overlay_ren ? v->overlay : NULL);
     if (shot_path[0]) {
@@ -309,6 +310,8 @@ static void present(Video *v, const uint32_t *pixels, const char *const *text, i
         present_gpu(v, pixels, text, text_lines, style);
         return;
     }
+    if (!v->tex)
+        return;
 
     int sc = v->pic_scale > 0 ? v->pic_scale : 1;
     SDL_UpdateTexture(v->tex, NULL, pixels, v->pic_w * sc * (int)sizeof(uint32_t));

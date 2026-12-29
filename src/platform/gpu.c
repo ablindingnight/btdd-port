@@ -64,8 +64,9 @@ struct Gpu {
     int pipe_count;
     SDL_GPUSampler *nearest, *linear;
     SDL_GPUTexture *frame;        /* frame_w x frame_h picture */
-    int frame_w;                  /* 256, or wider with the M9 widescreen mod */
-    int frame_h;                  /* 240, or 224 with the overscan crop */
+    int frame_w;                  /* 256, or wider with the M9 widescreen mod (x HD pack scale) */
+    int frame_h;                  /* 240, or 224 with overscan crop (x HD pack scale) */
+    int logical_h;                /* logical 1x NES scanlines (240 or 224) for CRT beam rows */
     SDL_GPUTexture *index;        /* the same picture as palette indices + emphasis (composite preset) */
     SDL_GPUTexture *comp;         /* composite pass target, COMP texels per pixel */
     SDL_GPUTexture *up;           /* upscale pass target (UP x the frame) */
@@ -311,7 +312,15 @@ int gpu_set_frame_size(Gpu *g, int w, int h)
     }
     g->frame_w = w;
     g->frame_h = h;
+    if (g->logical_h <= 0 || g->logical_h > h)
+        g->logical_h = h;
     return 0;
+}
+
+void gpu_set_logical_height(Gpu *g, int h)
+{
+    if (g && h > 0)
+        g->logical_h = h;
 }
 
 void gpu_set_look(Gpu *g, const GpuLook *look)
@@ -499,11 +508,14 @@ static void chain(Gpu *g, SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target, SDL
         break;
     case GPU_PRESET_CRT:
     case GPU_PRESET_CRT_COMPOSITE:
+        /* Keep CRT scanline beams locked to logical 1x NES rows when 2x-4x HD packs are active. */
+        if (g->logical_h > 0 && g->logical_h < sh)
+            crt_soft[1] = (float)g->logical_h;
         draw(g, cmd, rp, fmt, SH_CRT, 0, src, sw, sh, g->linear, dst, crt, crt_soft);
         break;
     case GPU_PRESET_SMOOTH_CRT:
-        /* the CRT works per NES line: it reads the upscaled picture but keeps its beams at the frame's lines */
-        crt_soft[1] = (float)g->frame_h;
+        /* the CRT works per NES line: it reads the upscaled picture but keeps its beams at the NES lines */
+        crt_soft[1] = (float)((g->logical_h > 0 && g->logical_h < g->frame_h) ? g->logical_h : g->frame_h);
         draw(g, cmd, rp, fmt, SH_CRT, 0, src, sw, sh, g->linear, dst, crt, crt_soft);
         break;
     default: /* sharp, smooth, mmpx */
@@ -525,10 +537,28 @@ int gpu_present(Gpu *g, const uint32_t *pixels, const uint32_t *idx, GpuPreset p
 {
     SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(g->dev);
     SDL_GPUTexture *sc = NULL;
+    Uint32 scw = 0, sch = 0;
     if (!cmd)
         return -1;
-    if (!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, g->win, &sc, NULL, NULL) || !sc) {
-        SDL_SubmitGPUCommandBuffer(cmd); /* minimized: skip uploads and present */
+    if (!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, g->win, &sc, &scw, &sch) || !sc || !scw || !sch) {
+        SDL_SubmitGPUCommandBuffer(cmd); /* minimized or zero-sized swapchain: skip uploads and present */
+        return 0;
+    }
+    /* Clamp viewport to live swapchain dimensions (guards Vulkan resize frames before SDL updates window size). */
+    if (dst.x < 0.0f) {
+        dst.w += dst.x;
+        dst.x = 0.0f;
+    }
+    if (dst.y < 0.0f) {
+        dst.h += dst.y;
+        dst.y = 0.0f;
+    }
+    if (dst.x + dst.w > (float)scw)
+        dst.w = (float)scw - dst.x;
+    if (dst.y + dst.h > (float)sch)
+        dst.h = (float)sch - dst.y;
+    if (dst.w < 1.0f || dst.h < 1.0f) {
+        SDL_SubmitGPUCommandBuffer(cmd);
         return 0;
     }
     if (preset != GPU_PRESET_CRT_COMPOSITE)

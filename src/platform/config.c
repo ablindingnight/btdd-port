@@ -3,12 +3,15 @@
 #include "video.h"
 #include "mods/mods.h"
 #include "gpu.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include <unistd.h>
 #endif
 
 const char *const config_button_names[BTN_COUNT] = {"a", "b", "select", "start", "up", "down", "left", "right"};
@@ -112,9 +115,10 @@ static void apply(Config *c, const char *key, const char *val)
         int preset = gpu_preset_from_name(val);
         if (preset >= 0)
             c->shader = preset;
-    } else if (!strcmp(key, "volume"))
-        c->volume = (float)SDL_clamp(atof(val), 0.0, 1.0);
-    else if (!strcmp(key, "audio_tone")) {
+    } else if (!strcmp(key, "volume")) {
+        double v = atof(val);
+        c->volume = isfinite(v) ? (float)SDL_clamp(v, 0.0, 1.0) : 1.0f;
+    } else if (!strcmp(key, "audio_tone")) {
         if (!SDL_strcasecmp(val, "warm"))
             c->audio_tone = APU_TONE_WARM;
         else if (!SDL_strcasecmp(val, "crisp"))
@@ -169,12 +173,16 @@ int config_save(const Config *c)
 
 static int write_file(const Config *c, const char *path)
 {
-    char tmp[1100];
+    char tmp[1120];
     FILE *f;
     int p, b, ok;
-    if (strlen(path) > sizeof tmp - 5)
+#ifdef _WIN32
+    unsigned long pid = (unsigned long)GetCurrentProcessId();
+#else
+    unsigned long pid = (unsigned long)getpid();
+#endif
+    if (snprintf(tmp, sizeof tmp, "%s.%lu.tmp", path, pid) >= (int)sizeof tmp)
         return -1;
-    snprintf(tmp, sizeof tmp, "%s.tmp", path);
     f = fopen(tmp, "w");
     if (!f)
         return -1;

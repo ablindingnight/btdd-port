@@ -48,6 +48,9 @@ const char *gpu_driver(const Gpu *g);
 /* Picture size of the following frames: width 256 (or 424 with the M9 widescreen mod), height 240 (or 224 with
  * the overscan crop). 0 on success. */
 int gpu_set_frame_size(Gpu *g, int w, int h);
+/* Logical NES scanline height (240, or 224 with overscan crop) so CRT scanline beams stay aligned
+ * to NES rows even when 2x-4x HD packs increase the uploaded frame texture height. */
+void gpu_set_logical_height(Gpu *g, int h);
 void gpu_set_look(Gpu *g, const GpuLook *look);
 
 /* One frame to the window: picture 0xFFRRGGBB (frame size, rows packed), drawn into dst (window pixels); idx (may

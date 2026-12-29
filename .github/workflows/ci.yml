@@ -50,10 +50,10 @@ jobs:
           key: deps-${{ matrix.compiler }}-${{ hashFiles('CMakeLists.txt') }}
       - name: Configure (MSVC)
         if: matrix.compiler == 'msvc'
-        run: cmake -S . -B build -DBTDD_WERROR=ON "-DFETCHCONTENT_BASE_DIR=${{ github.workspace }}/.deps"
+        run: cmake -S . -B build -DBTDD_RELEASE_PATHS=ON -DBTDD_WERROR=ON "-DFETCHCONTENT_BASE_DIR=${{ github.workspace }}/.deps"
       - name: Configure (clang)
         if: matrix.compiler == 'clang'
-        run: cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_BUILD_TYPE=Release -DBTDD_WERROR=ON "-DFETCHCONTENT_BASE_DIR=${{ github.workspace }}/.deps"
+        run: cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_BUILD_TYPE=Release -DBTDD_RELEASE_PATHS=ON -DBTDD_WERROR=ON "-DFETCHCONTENT_BASE_DIR=${{ github.workspace }}/.deps"
       - name: Build (warnings in our code are errors)
         run: |
           cmake --build build --config Release --parallel
@@ -148,7 +148,7 @@ jobs:
             echo "$out" | tail -3
             if echo "$out" | grep -q FAIL; then exit 1; fi
           done
-          echo "== test_linux_apply.py (9 atomic-exchange & ENOSPC rollback scenarios on ${{ matrix.arch }})"
+          echo "== test_linux_apply.py (24 atomic-exchange, exFAT fallback & compound-EIO rollback scenarios on ${{ matrix.arch }})"
           python3 tests/update/test_linux_apply.py
           echo "== PondToPavement --ui-test (dummy video driver)"
           SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/PondToPavement --ui-test
@@ -170,3 +170,28 @@ jobs:
             dist-linux/PondToPavement-linux-*.tar.gz
             dist-linux/SHA256SUMS-linux-*.txt
           retention-days: 14
+
+  sanitizers-linux:
+    name: Linux ASan + UBSan (clang)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Configure (ASan + UBSan, warnings are errors)
+        run: >
+          cmake -S . -B build-san -DCMAKE_C_COMPILER=clang -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DBTDD_SDL=OFF -DBTDD_WERROR=ON
+          "-DCMAKE_C_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer"
+          "-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined"
+      - name: Build core, M15, mods, netplay & unit tests
+        run: cmake --build build-san --parallel
+      - name: Run ROM-free unit tests under ASan + UBSan
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1:strict_string_checks=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          for t in cpu_call_test apu_synth_test hdpack_test m15_test update_test; do
+            echo "== $t (ASan+UBSan)"
+            out=$(./build-san/$t) || { echo "$out"; exit 1; }
+            echo "$out" | tail -3
+            if echo "$out" | grep -q FAIL; then exit 1; fi
+          done
