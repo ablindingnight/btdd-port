@@ -8,7 +8,6 @@
 #pragma clang diagnostic ignored "-Wunused-label"
 #pragma clang diagnostic ignored "-Wunused-but-set-variable"
 #pragma clang diagnostic ignored "-Wsign-compare"
-#pragma clang diagnostic ignored "-Wuninitialized"
 #pragma clang diagnostic ignored "-Wbitwise-op-parentheses"
 #elif defined(__GNUC__)
 #pragma GCC diagnostic ignored "-Wunused-variable"
@@ -16,12 +15,10 @@
 #pragma GCC diagnostic ignored "-Wunused-label"
 #pragma GCC diagnostic ignored "-Wunused-but-set-variable"
 #pragma GCC diagnostic ignored "-Wsign-compare"
-#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
-#pragma GCC diagnostic ignored "-Wuninitialized"
 #pragma GCC diagnostic ignored "-Wparentheses"
 #pragma GCC diagnostic ignored "-Wtype-limits"
 #elif defined(_MSC_VER)
-#pragma warning(disable: 4100 4101 4102 4189 4244 4245 4310 4700 4701 4702)
+#pragma warning(disable: 4100 4101 4102 4189 4244 4245 4310 4702)
 #endif
 
 /* Forward declarations for all routines in bank 0 */
@@ -533,7 +530,7 @@ void b0_fill_chr_tiles_11a0_from_0700(M6 *m);
 void b0_fill_initial_nametable_scroll_strips(M6 *m);
 void b0_find_boss_partner_entity_type0a(M6 *m);
 void b0_find_free_or_popup_entity_slot(M6 *m);
-void b0_flip_entity_flags_from_table_bd5a(M6 *m);
+void b0_flip_entity_flags_from_lut(M6 *m);
 void b0_get_entity_flag_from_game_timer_bit(M6 *m);
 void b0_get_linked_entity_slot_y_from_a(M6 *m);
 void b0_handle_boss_hurt_timer_and_reset_dedf(M6 *m);
@@ -1592,7 +1589,7 @@ void b0_loc_ba9d(M6 *m) { b0_check_stage3_shaft_entity_flag_and_call_handler(m);
 void b0_loc_baa7(M6 *m) { b0_update_stage3_shaft_camera_check(m); }
 void b0_loc_bb45(M6 *m) { b0_trigger_boss_lunge_after_charge_50(m); }
 void b0_loc_bb86(M6 *m) { b0_set_boss_lunge_anim_script_03(m); }
-void b0_loc_bdb3(M6 *m) { b0_flip_entity_flags_from_table_bd5a(m); }
+void b0_loc_bdb3(M6 *m) { b0_flip_entity_flags_from_lut(m); }
 void b0_loc_bdc9(M6 *m) { b0_shake_and_elevate_carried_target_z(m); }
 void b0_loc_beae(M6 *m) { b0_handle_player_action_state_and_entity_logic(m); }
 void b0_loc_c25e(M6 *m) { b0_play_sfx_9b_and_despawn_entity(m); }
@@ -2093,11 +2090,11 @@ void b0_swap_camera_x_and_y(M6 *m) {
     
     if (load_step == 4) {
         uint8_t cam_x = RAM(camera_x_lo);
-        uint8_t field_val = RAM(0xF8);
+        uint8_t field_val = RAM(saved_cam_x_lo);
         
-        // Swap camera_x_lo and RAM(0xF8)
+        // Swap camera_x_lo and RAM(saved_cam_x_lo)
         RAM(camera_x_lo) = field_val;
-        RAM(0xF8) = cam_x;
+        RAM(saved_cam_x_lo) = cam_x;
         
         m->a = cam_x;
         m->y = field_val;
@@ -2159,7 +2156,7 @@ void b0_wait_sprite0_and_set_split_scroll(M6 *m) {
     uint16_t sum = (uint16_t)a + vel;   /* CLC; ADC $B6 */
     a = (uint8_t)sum;
 
-    RAM(0xD2) = (uint8_t)(a - 0x20);    /* SEC; SBC #$20 */
+    RAM(tmp_d2) = (uint8_t)(a - 0x20);    /* SEC; SBC #$20 */
 
     /*
      * Wait for the PPU vblank flag.
@@ -2199,7 +2196,7 @@ void b0_wait_sprite0_and_set_split_scroll(M6 *m) {
         b0_sub_feda(m);
 
         /* ldy $D2 */
-        m->y = RAM(0xD2);
+        m->y = RAM(tmp_d2);
     }
 
     /*
@@ -5389,7 +5386,7 @@ void b0_update_stage4_space_entity_hp_and_call_handlers(M6 *m) {
     }
 
     // Call sub_9160 with Y from $00D2
-    m->y = RAM(0xD2);
+    m->y = RAM(tmp_d2);
     b0_sub_9160(m);
 
     // Call sub_9f6a with X = 0x1E
@@ -8694,7 +8691,7 @@ void b0_init_stage3_shaft_entity_state_and_flags(M6 *m) {
     }
 
     // Load Y from $00E8, check if facing direction is zero
-    m->y = RAM(0xE8);
+    m->y = RAM(active_platform_slot);
     if (RAM(ent_facing_dir + m->y) != 0) {
         b0_sub_b305(m);
         return;
@@ -11130,7 +11127,7 @@ void b0_handle_player_action_state(M6 *m) {
 }
 
 /* loc_bdb3 (bank 0 $BDB3-$BDC8) */
-void b0_flip_entity_flags_from_table_bd5a(M6 *m)
+void b0_flip_entity_flags_from_lut(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, v = m->v, tmp;
     a = RAM(ent_player_action + x);
@@ -16276,9 +16273,9 @@ void b0_check_stage3_shaft_entity_state(M6 *m) {
 /* update_stage5_entity_speed_and_flags (bank 0 $D938-$D974) */
 void b0_update_stage5_entity_speed_and_flags(M6 *m) {
     uint8_t val;
+
     if (m15_call_if_watched(m, 0xD938u))
         return;
-
     // Check if entity is inactive
     if (RAM(ent_sprite_frame + m->x) == 0) {
         b0_sub_c0fd(m);
@@ -16288,7 +16285,7 @@ void b0_update_stage5_entity_speed_and_flags(M6 *m) {
     }
 
     // Check secondary condition
-    if (RAM(0x03BF + m->x) == 0) {
+    if (RAM(p2_air_timer + m->x) == 0) {
         b0_sub_a410(m);
         return;
     }
@@ -20468,7 +20465,7 @@ void b0_update_entity_move_dir_and_flags_from_joystick(M6 *m) {
 
 /* update_stage3_shaft_boss_and_hazard_flags (bank 0 $EF2E-$EF49) */
 void b0_update_stage3_shaft_boss_and_hazard_flags(M6 *m) {
-    uint8_t val = RAM(0xE8);
+    uint8_t val = RAM(active_platform_slot);
     RAM(ent_is_boss + m->x) = val;
     
     m->a = (uint8_t)(m->x + 0x14);
@@ -20476,7 +20473,7 @@ void b0_update_stage3_shaft_boss_and_hazard_flags(M6 *m) {
     
     RAM(unknown_05cd + m->x) = 0xFF;
     
-    m->a = RAM(0xE8);
+    m->a = RAM(active_platform_slot);
     RAM(ent_field_52a + m->y) = m->a;
     
     RAM(ent_sprite_frame + m->y) = 0x00;
@@ -20717,9 +20714,9 @@ L_F058:
 /* update_stage2_ship_entity_z_and_timer (bank 0 $F07D-$F0D9) */
 void b0_update_stage2_ship_entity_z_and_timer(M6 *m) {
     uint8_t v;
+
     if (m15_call_if_watched(m, 0xF07Du))
         return;
-
     m->a = RAM(camera_x_hi);
 
     v = m->a;
@@ -23766,7 +23763,6 @@ void b0_delay_xy_busy_wait(M6 *m) {
     m->x = 0;
     m->y = 0;
     m->z = 1;
-    m->n = 0;
 }
 
 /* ---- Native C hardware shell (b0_core_helpers.c) ---- */
@@ -24001,8 +23997,8 @@ void b0_update_all_entities(M6 *m)
     int active_slots = 0;
 
     for (x = 4; x != 0; x--) {
-        RAM(unknown_05c6 + x) = RAM(0x05C2u + x);
-        RAM(0x05C2u + x) = 0x00u;
+        RAM(unknown_05c6 + x) = RAM(side_cnt_cur_m1 + x);
+        RAM(side_cnt_cur_m1 + x) = 0x00u;
     }
     if (RAM(level_load_step) == 0x04u) {
         far_call(m, 0x05u, 0x24u);
@@ -24888,11 +24884,11 @@ void b0_loc_a9cb(M6 *m)
         RAM((uint8_t)(joy_held + x)) &= 0x92u;
         RAM((uint8_t)(joy_pressed + x)) &= 0x92u;
     }
-    if (RAM(0x05D1u + x) != 0) {
+    if (RAM(player_stun_tmr + x) != 0) {
         a = RAM(ent_state_575 + x);
         c = (a >= 0x10u) ? 1u : 0u;
         if (!c) {
-            RAM(0x05D1u + x)--;
+            RAM(player_stun_tmr + x)--;
             RAM(ent_state_575 + x) = 0x50u;
             m->a = 0xD0u; m->x = x; m->c = c; m->z = 0; m->n = 1;
             b0_load_player_action_data_and_decrement_timer(m);
@@ -24951,7 +24947,7 @@ void b0_e_c691(M6 *m)
                     if (!c) {
                         /* Laser hit! */
                         RAM(screen_next_state + y) = 0x00u;
-                        RAM(0x00D2u) = (RAM(unknown_0684 + y) & 0x03u) ^ 0x01u;
+                        RAM(tmp_d2) = (RAM(unknown_0684 + y) & 0x03u) ^ 0x01u;
                         a = RAM(ent_field_3c2 + x);
                         if (a == 0x27u) {
                             goto L_c6f6;
@@ -24963,7 +24959,7 @@ void b0_e_c691(M6 *m)
                         } else if (a == 0x28u) {
                             if ((RAM(ent_hp + x) >> 1) == 0) {
                                 m->a = (RAM(ent_flags_4a3 + x) & 0x03u) | 0x04u;
-                                m->x = x; m->y = RAM(0x00D2u);
+                                m->x = x; m->y = RAM(tmp_d2);
                                 b0_award_points_and_spawn_popup(m);
                                 x = m->x;
                             }
@@ -25003,7 +24999,7 @@ L_c704:
                             a = RAM(tmp_1c);
                             c = (a >= 0x08u) ? 1u : 0u;
                             if (a == 0x08u) {
-                                m->y = RAM(0x00D2u); m->a = 0x01u; m->x = x;
+                                m->y = RAM(tmp_d2); m->a = 0x01u; m->x = x;
                                 b0_award_points_and_spawn_popup(m);
                                 RAM(ent_field_5a2 + m->x) = 0x04u;
                                 m->y = 0x01u; m->a = 0x30u;
@@ -25047,7 +25043,7 @@ L_c77c:
                             if (RAM(ent_field_3c2 + x) == 0x27u) {
                                 uint8_t eb = RAM(unknown_00eb);
                                 RAM(unknown_00eb) = (uint8_t)(eb + 1u);
-                                m->a = eb; m->x = x; m->y = RAM(0x00D2u);
+                                m->a = eb; m->x = x; m->y = RAM(tmp_d2);
                                 b0_award_points_and_spawn_popup(m);
                                 x = m->x;
                             }
@@ -25107,7 +25103,7 @@ void b0_e_9495(M6 *m)
     }
     x = 0x0Eu;
     y = RAM(player_1_input);
-    RAM(0x00D2u) = RAM(ent_state_575 + y);
+    RAM(tmp_d2) = RAM(ent_state_575 + y);
     {
         unsigned md = (unsigned)RAM(ent_move_dir + y) + 4u;
         c = (md > 0xFFu) ? 1u : 0u;
@@ -25226,7 +25222,7 @@ L_9570:
     }
     RAM(unknown_0684 + y) = a;
     RAM(unknown_0685 + y) = RAM(ent_x + x);
-    RAM(0x0686u + y) = RAM(ent_y_frac + x);
+    RAM(fx_y_frac_or_arg + y) = RAM(ent_y_frac + x);
     RAM(unknown_0687 + y) = RAM(ent_y + x);
     x = RAM(player_1_input);
     {
@@ -25243,9 +25239,9 @@ L_9570:
     }
     a = 0x40u;
     {
-        uint8_t d2 = RAM(0x00D2u);
+        uint8_t d2 = RAM(tmp_d2);
         uint8_t nc = (d2 >> 7) & 1u;
-        RAM(0x00D2u) = (uint8_t)((d2 << 1) | c);
+        RAM(tmp_d2) = (uint8_t)((d2 << 1) | c);
         c = nc;
         if (c) goto L_95d5;
     }
@@ -26029,11 +26025,11 @@ void b0_clear_chr_bytes_11xx_from_f6(M6 *m)
     m->y = 0x11u;
     (void)bus_read(m, 0x2002u);
     bus_write(m, 0x2006u, 0x11u);
-    a = RAM(0x00F9u);
+    a = RAM(chr_clear_addr_3);
     bus_write(m, 0x2006u, a);
     bus_write(m, 0x2007u, 0x00u);
     bus_write(m, 0x2006u, 0x11u);
-    a = RAM(0x00F8u);
+    a = RAM(saved_cam_x_lo);
     bus_write(m, 0x2006u, a);
     bus_write(m, 0x2007u, 0x00u);
     bus_write(m, 0x2006u, 0x11u);
@@ -26334,7 +26330,7 @@ void b0_main_gameplay_frame_vblank_and_pause(M6 *m)
         uint8_t paused = (uint8_t)(start_edge ^ RAM(game_paused));
         RAM(game_paused) = paused;
         if (paused) {
-            RAM(0x00FBu) = 0x00u;
+            RAM(pause_apu_mute_tmp) = 0x00u;
             bus_write(m, 0x4015u, 0x0Cu);
             RAM(pending_sfx_id) = 0x40u;
             jump_to(m, 0x8422u);
@@ -28875,7 +28871,7 @@ void b0_e_a7df(M6 *m)
     c = (sum < 0x100u) ? 1u : 0u;
     a = (uint8_t)sum;
     RAM(zp_temp_1b) = a;
-    RAM(0x00D2u) = a;
+    RAM(tmp_d2) = a;
 
     sum = (unsigned)RAM(tmp_1c) - RAM(ent_x_hi + x) - (unsigned)(1u - c);
     c = (sum < 0x100u) ? 1u : 0u;
@@ -28896,7 +28892,7 @@ void b0_e_a7df(M6 *m)
         c = (sum < 0x100u) ? 1u : 0u;
         a = (uint8_t)sum;
         RAM(zp_temp_1b) = a;
-        RAM(0x00D4u) = a;
+        RAM(hitbox_diff_lo) = a;
         sum = (unsigned)RAM(ent_y_hi + y) - RAM(ent_y_hi + x) - (unsigned)(1u - c);
         c = (sum < 0x100u) ? 1u : 0u;
         a = (uint8_t)sum;

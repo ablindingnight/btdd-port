@@ -8,7 +8,6 @@
 #pragma clang diagnostic ignored "-Wunused-label"
 #pragma clang diagnostic ignored "-Wunused-but-set-variable"
 #pragma clang diagnostic ignored "-Wsign-compare"
-#pragma clang diagnostic ignored "-Wuninitialized"
 #pragma clang diagnostic ignored "-Wbitwise-op-parentheses"
 #elif defined(__GNUC__)
 #pragma GCC diagnostic ignored "-Wunused-variable"
@@ -16,17 +15,15 @@
 #pragma GCC diagnostic ignored "-Wunused-label"
 #pragma GCC diagnostic ignored "-Wunused-but-set-variable"
 #pragma GCC diagnostic ignored "-Wsign-compare"
-#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
-#pragma GCC diagnostic ignored "-Wuninitialized"
 #pragma GCC diagnostic ignored "-Wparentheses"
 #pragma GCC diagnostic ignored "-Wtype-limits"
 #elif defined(_MSC_VER)
-#pragma warning(disable: 4100 4101 4102 4189 4244 4245 4310 4700 4701 4702)
+#pragma warning(disable: 4100 4101 4102 4189 4244 4245 4310 4702)
 #endif
 
 /* Forward declarations for all routines in bank 3 */
+void b3_animate_cutscene_shatter_oam_sprites(M6 *m);
 void b3_clear_apu_status_and_write_silence(M6 *m);
-void b3_clear_entity_active_flag_and_call_handler(M6 *m);
 void b3_decode_huffman_next_symbol(M6 *m);
 void b3_decode_huffman_text_string(M6 *m);
 void b3_dispatch_b3_slot03_init_music_track(M6 *m);
@@ -63,40 +60,42 @@ void b3_e_d0ed(M6 *m);
 void b3_e_d164(M6 *m);
 void b3_find_free_enemy_slot_b3(M6 *m);
 void b3_generate_starfield_oam_coords(M6 *m);
-void b3_init_entity_state_and_load_attack_id(M6 *m);
 void b3_init_music_track(M6 *m);
 void b3_load_entity_animation_data(M6 *m);
-void b3_load_entity_collision_and_attack_data(M6 *m);
-void b3_load_entity_data_from_rom_table(M6 *m);
-void b3_load_entity_pointer_and_process_level_load(M6 *m);
-void b3_load_entity_z_x_from_table(M6 *m);
-void b3_load_ptr_3d_table_entry(M6 *m);
 void b3_load_stage1_ship_entity_sprite_data(M6 *m);
-void b3_load_stage_entity_z_and_x_from_table(M6 *m);
 void b3_load_stage_pointer_and_process_level_load_step(M6 *m);
-void b3_load_stage_table_entry(M6 *m);
 void b3_loc_93b8(M6 *m);
 void b3_music_clear_slide_and_update(M6 *m);
+void b3_music_fetch_and_play_next_event(M6 *m);
+void b3_music_jump_to_stream_ptr_at_y(M6 *m);
 void b3_music_load_instrument_and_volume(M6 *m);
 void b3_music_op_add_channel_transpose(M6 *m);
 void b3_music_op_add_global_transpose(M6 *m);
 void b3_music_op_call_subroutine(M6 *m);
 void b3_music_op_clear_note_len(M6 *m);
 void b3_music_op_clear_pitch_bend(M6 *m);
+void b3_music_op_enable_pitch_bend_env(M6 *m);
 void b3_music_op_env_off(M6 *m);
 void b3_music_op_env_preset(M6 *m);
 void b3_music_op_jump(M6 *m);
 void b3_music_op_load_env_loop_params(M6 *m);
 void b3_music_op_loop_end(M6 *m);
+void b3_music_op_loop_start(M6 *m);
+void b3_music_op_return_subroutine(M6 *m);
 void b3_music_op_set_all_ch_transpose(M6 *m);
+void b3_music_op_set_channel_transpose(M6 *m);
+void b3_music_op_set_custom_env(M6 *m);
 void b3_music_op_set_envelope_param(M6 *m);
 void b3_music_op_set_global_transpose(M6 *m);
+void b3_music_op_set_length_preset(M6 *m);
 void b3_music_op_set_note_len(M6 *m);
 void b3_music_op_set_regs(M6 *m);
+void b3_music_op_set_volume_short(M6 *m);
 void b3_music_op_slide_down(M6 *m);
 void b3_music_op_slide_up(M6 *m);
 void b3_music_op_stop_channel(M6 *m);
 void b3_music_op_toggle_channel_mute_or_env(M6 *m);
+void b3_music_op_trigger_pcm_custom(M6 *m);
 void b3_music_op_trigger_pcm_drum_1(M6 *m);
 void b3_music_op_trigger_pcm_drum_2(M6 *m);
 void b3_music_op_trigger_pcm_drum_3(M6 *m);
@@ -104,6 +103,7 @@ void b3_music_op_trigger_pcm_drum_4(M6 *m);
 void b3_music_op_trigger_pcm_drum_5(M6 *m);
 void b3_music_op_vibrato_off(M6 *m);
 void b3_music_op_vibrato_on(M6 *m);
+void b3_music_read_pitch_slide_params(M6 *m);
 void b3_music_read_vibrato_params(M6 *m);
 void b3_music_set_channel_volume(M6 *m);
 void b3_music_tick_pitch_slide(M6 *m);
@@ -112,7 +112,7 @@ void b3_music_write_channel_regs(M6 *m);
 void b3_music_write_regs_branch_or_rts(M6 *m);
 void b3_pcm_sample_out_indirect(M6 *m);
 void b3_play_pcm_drum_by_id(M6 *m);
-void b3_process_entity_data(M6 *m);
+void b3_process_stage_enemy_spawn_script(M6 *m);
 void b3_queue_sfx_ch0(M6 *m);
 void b3_queue_sfx_ch1(M6 *m);
 void b3_queue_sfx_ch2(M6 *m);
@@ -150,12 +150,9 @@ void b3_sub_d063(M6 *m);
 void b3_sub_d073(M6 *m);
 void b3_sub_d73f(M6 *m);
 void b3_tick_sound_driver_and_restore_bank(M6 *m);
-void b3_update_entity_flag_and_subtract_attack_id(M6 *m);
-void b3_update_entity_sprite_buffer_and_decrement_y(M6 *m);
 void b3_update_hud_score_and_lives_tiles(M6 *m);
 void b3_update_music_stream(M6 *m);
 void b3_update_rng_state_with_player1_vel_y(M6 *m);
-void b3_update_stage2_ship_entity_fields_from_table(M6 *m);
 void b3_update_vram_tile_data(M6 *m);
 
 void b3_e_8d5a(M6 *m) { m6_call(m, 0x8D5Au); }
@@ -175,14 +172,14 @@ void b3_e_d164(M6 *m) { m6_call(m, 0xD164u); }
 void b3_loc_93b8(M6 *m) { b3_music_op_trigger_pcm_drum_4(m); }
 void b3_sub_899a(M6 *m) { b3_set_pcm_drum_handler_ptr_4b(m); }
 void b3_sub_8cc8(M6 *m) { b3_sound_driver_tick(m); }
-void b3_sub_8d58(M6 *m) { b3_load_entity_pointer_and_process_level_load(m); }
+void b3_sub_8d58(M6 *m) { b3_music_fetch_and_play_next_event(m); }
 void b3_sub_910f(M6 *m) { b3_music_set_channel_volume(m); }
-void b3_sub_9180(M6 *m) { b3_load_stage_table_entry(m); }
+void b3_sub_9180(M6 *m) { b3_music_jump_to_stream_ptr_at_y(m); }
 void b3_sub_9217(M6 *m) { b3_music_read_vibrato_params(m); }
-void b3_sub_92b8(M6 *m) { b3_clear_entity_active_flag_and_call_handler(m); }
+void b3_sub_92b8(M6 *m) { b3_music_op_set_volume_short(m); }
 void b3_sub_92e1(M6 *m) { b3_music_op_env_preset(m); }
 void b3_sub_b320(M6 *m) { b3_load_entity_animation_data(m); }
-void b3_sub_b3bb(M6 *m) { b3_update_entity_sprite_buffer_and_decrement_y(m); }
+void b3_sub_b3bb(M6 *m) { b3_animate_cutscene_shatter_oam_sprites(m); }
 void b3_sub_b41f(M6 *m) { b3_load_stage1_ship_entity_sprite_data(m); }
 void b3_sub_b50a(M6 *m) { b3_decode_huffman_text_string(m); }
 void b3_sub_b57e(M6 *m) { b3_decode_huffman_next_symbol(m); }
@@ -572,7 +569,7 @@ void b3_music_op_set_regs(M6 *m)
 }
 
 /* init_entity_state_and_load_attack_id (bank 3 $90D9-$90F8) */
-void b3_init_entity_state_and_load_attack_id(M6 *m) {
+void b3_music_op_set_length_preset(M6 *m) {
     // Set initial state byte and call helper
     m->a = 0x1F;
     RAM(music_apu_ctrl + m->x) = m->a;
@@ -670,7 +667,7 @@ void b3_music_op_jump(M6 *m) {
 }
 
 /* load_entity_data_from_rom_table (bank 3 $9140-$917F) */
-void b3_load_entity_data_from_rom_table(M6 *m) {
+void b3_music_op_loop_start(M6 *m) {
     uint8_t state_counter = RAM(ent_state_counter + m->x);
     m->a = state_counter;
 
@@ -716,7 +713,7 @@ void b3_load_entity_data_from_rom_table(M6 *m) {
 }
 
 /* load_stage_table_entry (bank 3 $9180-$918F) */
-void b3_load_stage_table_entry(M6 *m) {
+void b3_music_jump_to_stream_ptr_at_y(M6 *m) {
     // Load 16-bit pointer from zero page ($3D low, $3E high)
     uint16_t ptr = RAM(ptr_3d) | ((uint16_t)RAM(ptr_3d_hi) << 8);
 
@@ -754,7 +751,7 @@ void b3_music_op_loop_end(M6 *m)
         RAM(ptr_3d_hi) = a;
         y = 0x00;
         m->a = a; m->y = y; m->c = c; m->v = v;
-        b3_load_stage_table_entry(m);
+        b3_music_jump_to_stream_ptr_at_y(m);
         return;
     }
     RAM(ptr_3d) = RAM(music_loop_ptr_lo + x);
@@ -831,7 +828,7 @@ void b3_music_op_call_subroutine(M6 *m) {
 }
 
 /* load_stage_entity_z_and_x_from_table (bank 3 $91F6-$9204) */
-void b3_load_stage_entity_z_and_x_from_table(M6 *m) {
+void b3_music_op_return_subroutine(M6 *m) {
     // Load byte from unknown_03a3 indexed by X, store in A and unknown_003e
     uint8_t val = RAM(music_ret_ptr_hi + m->x);
     RAM(ptr_3d_hi) = val;
@@ -909,7 +906,7 @@ void b3_music_op_vibrato_off(M6 *m) {
 void b3_music_op_slide_up(M6 *m)
 {
     uint8_t a = m->a, y = m->y, c = m->c, z = m->z, n = m->n, v = m->v;
-    b3_load_entity_collision_and_attack_data(m);
+    b3_music_read_pitch_slide_params(m);
     a = m->a; y = m->y; c = m->c; z = m->z; n = m->n; v = m->v;
     jump_to(m, 0x924F);
 }
@@ -920,7 +917,7 @@ void b3_music_op_slide_down(M6 *m)
     uint8_t a = m->a, x = m->x, y = m->y, c = 0, z = 0, n = 0, v = 0, tmp;
     uint16_t ea;
     unsigned sum;
-    b3_load_entity_collision_and_attack_data(m);
+    b3_music_read_pitch_slide_params(m);
     a = m->a; y = m->y;
     tmp = 0x01;
     sum = (unsigned)a - tmp;
@@ -941,7 +938,7 @@ void b3_music_op_slide_down(M6 *m)
 }
 
 /* load_entity_collision_and_attack_data (bank 3 $925B-$9276) */
-void b3_load_entity_collision_and_attack_data(M6 *m) {
+void b3_music_read_pitch_slide_params(M6 *m) {
     // Reconstruct the 16-bit pointer from zero-page $003D/$003E
     uint16_t ptr = RAM(ptr_3d) | ((uint16_t)RAM(ptr_3d + 1) << 8);
 
@@ -957,7 +954,7 @@ void b3_load_entity_collision_and_attack_data(M6 *m) {
 
     m->y++;
     uint8_t byte2 = bus_read(m, ptr + m->y);
-    RAM(0x0381 + m->x) = byte2;
+    RAM(music_slide_steps + m->x) = byte2;
 
     m->y++;
     m->a = bus_read(m, ptr + m->y);
@@ -1029,7 +1026,7 @@ void b3_music_op_load_env_loop_params(M6 *m) {
 }
 
 /* clear_entity_active_flag_and_call_handler (bank 3 $92B8-$92C9) */
-void b3_clear_entity_active_flag_and_call_handler(M6 *m) {
+void b3_music_op_set_volume_short(M6 *m) {
     // Clear the active flag for the current player
     m->a = 0;
     RAM(ent_player_active + m->x) = m->a;
@@ -1060,7 +1057,7 @@ void b3_music_op_clear_pitch_bend(M6 *m) {
 }
 
 /* update_entity_flag_and_subtract_attack_id (bank 3 $92D2-$92E0) */
-void b3_update_entity_flag_and_subtract_attack_id(M6 *m) {
+void b3_music_op_enable_pitch_bend_env(M6 *m) {
     uint8_t x = m->x;
     uint8_t val = RAM(music_ch_vol + x);
     val |= 0x80;
@@ -1120,7 +1117,7 @@ void b3_music_op_env_preset(M6 *m)
 }
 
 /* update_stage2_ship_entity_fields_from_table (bank 3 $9344-$9367) */
-void b3_update_stage2_ship_entity_fields_from_table(M6 *m) {
+void b3_music_op_set_custom_env(M6 *m) {
     uint16_t data_ptr = RAM(ptr_3d) | ((uint16_t)RAM(ptr_3d + 1) << 8);
     uint8_t idx = m->x;
 
@@ -1140,7 +1137,7 @@ void b3_update_stage2_ship_entity_fields_from_table(M6 *m) {
     m->a = bus_read(m, data_ptr + m->y);
     m->a++;
     RAM(music_env_dec_rate + idx) = m->a;
-    RAM(0x0373 + idx) = m->a;
+    RAM(music_env_dec_tmr + idx) = m->a;
 
     // Read third byte and store to unknown_0391
     m->y++;
@@ -1193,7 +1190,7 @@ void b3_music_op_add_global_transpose(M6 *m) {
 }
 
 /* load_ptr_3d_table_entry (bank 3 $9380-$938B) */
-void b3_load_ptr_3d_table_entry(M6 *m) {
+void b3_music_op_set_channel_transpose(M6 *m) {
     m->a = 0;
     m->y++;
 
@@ -1304,11 +1301,11 @@ void b3_music_op_trigger_pcm_drum_5(M6 *m)
         return;
     }
     m->a = a;
-    b3_load_entity_z_x_from_table(m);
+    b3_music_op_trigger_pcm_custom(m);
 }
 
 /* load_entity_z_x_from_table (bank 3 $93C0-$93D2) */
-void b3_load_entity_z_x_from_table(M6 *m) {
+void b3_music_op_trigger_pcm_custom(M6 *m) {
     // Load 16-bit pointer from $003D
     uint16_t ptr = RAM(ptr_3d) | ((uint16_t)RAM(ptr_3d + 1) << 8);
 
@@ -1363,7 +1360,7 @@ void b3_load_entity_animation_data(M6 *m) {
 }
 
 /* update_entity_sprite_buffer_and_decrement_y (bank 3 $B3BB-$B40A) */
-void b3_update_entity_sprite_buffer_and_decrement_y(M6 *m) {
+void b3_animate_cutscene_shatter_oam_sprites(M6 *m) {
     uint8_t a = m->a;
     uint8_t x = m->x;
     uint8_t y = m->y;
@@ -1406,14 +1403,14 @@ LB3CE:
 
 LB3EA:
     while (1) {
-        a = RAM(0x0203 + x);
+        a = RAM(oam_x + x);
         if (a != 0) {
             c = 0;
             uint8_t rom_val = bus_read(m, 0xB40B + y);
             uint8_t t = a + rom_val + c;
             v = ((a ^ rom_val) & (a ^ t) & 0x80) != 0;
             a = t;
-            RAM(0x0203 + x) = a;
+            RAM(oam_x + x) = a;
 
             a = RAM(oam_buffer + x);
             cmp_val = 0xF8;
@@ -1452,7 +1449,7 @@ void b3_load_stage1_ship_entity_sprite_data(M6 *m) {
         RAM(unknown_06d5) = a;
         if (a == 0xF0) {
             RAM(oam_buffer) = 0x90;
-            RAM(0x06C7) = 0x01;
+            RAM(cutscene_split_tmr) = 0x01;
             RAM(actor_type + y) = 0;
             m->a = 0;
             m->y = y;
@@ -1989,7 +1986,7 @@ void b3_load_stage_pointer_and_process_level_load_step(M6 *m)
 }
 
 /* process_entity_data (bank 3 $D0EC-$D1C0) */
-void b3_process_entity_data(M6 *m)
+void b3_process_stage_enemy_spawn_script(M6 *m)
 {
 }
 
@@ -2034,7 +2031,7 @@ void b3_read_3byte_stage_spawn_record(M6 *m) {
     
     uint16_t base = RAM(ptr_1f) | ((uint16_t)RAM(ptr_1f + 1) << 8);
     
-    RAM(0x7E) = bus_read(m, (uint16_t)(base + m->y));
+    RAM(anim_script_op) = bus_read(m, (uint16_t)(base + m->y));
     m->y++;
     RAM(unknown_007f) = bus_read(m, (uint16_t)(base + m->y));
     m->y++;
@@ -2341,11 +2338,11 @@ static int exec_stream_opcode(M6 *m, uint8_t x, uint8_t op, uint8_t *py, int *op
     case 0x912Fu: /* op 1: jump stream to 16-bit target */
     {
         y++;
-        uint8_t tlo = rd3d(m, y);
+        uint8_t op_lo = rd3d(m, y);
         y++;
-        uint8_t thi = rd3d(m, y);
-        m->ram[0x3D] = tlo;
-        m->ram[0x3E] = thi;
+        uint8_t op_hi = rd3d(m, y);
+        m->ram[0x3D] = op_lo;
+        m->ram[0x3E] = op_hi;
         *py = 0x00;
         return 2;
     }
@@ -2366,11 +2363,11 @@ static int exec_stream_opcode(M6 *m, uint8_t x, uint8_t op, uint8_t *py, int *op
         unsigned s = (unsigned)y + m->ram[0x3D];
         m->ram[0x0341u + x] = (uint8_t)s;
         m->ram[0x0342u + x] = (uint8_t)(m->ram[0x3E] + (s > 0xFFu));
-        uint8_t tlo = rd3d(m, y);
+        uint8_t op_lo = rd3d(m, y);
         y++;
-        uint8_t thi = rd3d(m, y);
-        m->ram[0x3D] = tlo;
-        m->ram[0x3E] = thi;
+        uint8_t op_hi = rd3d(m, y);
+        m->ram[0x3D] = op_lo;
+        m->ram[0x3E] = op_hi;
         *py = 0x00;
         return 2;
     }
@@ -2379,10 +2376,10 @@ static int exec_stream_opcode(M6 *m, uint8_t x, uint8_t op, uint8_t *py, int *op
         if (--m->ram[0x0343u + x] != 0) {
             m->ram[0x3D] = m->ram[0x0341u + x];
             m->ram[0x3E] = m->ram[0x0342u + x];
-            uint8_t tlo = rd3d(m, 0);
-            uint8_t thi = rd3d(m, 1);
-            m->ram[0x3D] = tlo;
-            m->ram[0x3E] = thi;
+            uint8_t lp_lo = rd3d(m, 0);
+            uint8_t lp_hi = rd3d(m, 1);
+            m->ram[0x3D] = lp_lo;
+            m->ram[0x3E] = lp_hi;
             *py = 0x00;
             return 2;
         }
@@ -2405,11 +2402,11 @@ static int exec_stream_opcode(M6 *m, uint8_t x, uint8_t op, uint8_t *py, int *op
         unsigned s = (unsigned)y + m->ram[0x3D];
         m->ram[0x03A4u + x] = (uint8_t)s;
         m->ram[0x03A3u + x] = (uint8_t)(m->ram[0x3E] + (s > 0xFFu));
-        uint8_t tlo = rd3d(m, y);
+        uint8_t op_lo = rd3d(m, y);
         y++;
-        uint8_t thi = rd3d(m, y);
-        m->ram[0x3D] = tlo;
-        m->ram[0x3E] = thi;
+        uint8_t op_hi = rd3d(m, y);
+        m->ram[0x3D] = op_lo;
+        m->ram[0x3E] = op_hi;
         *py = 0x00;
         return 2;
     }
@@ -2766,7 +2763,7 @@ void b3_music_write_channel_regs(M6 *m) { music_write_regs_impl(m, m->x, 1); }
 void b3_music_update_pitch_and_env(M6 *m) { music_mod_update_impl(m, m->x, 0); }
 void b3_music_clear_slide_and_update(M6 *m) { m->ram[0x03A1u + m->x] = 0x00; music_mod_update_impl(m, m->x, 0); }
 void b3_music_tick_pitch_slide(M6 *m) { music_pitch_tick_8dbb(m, m->x); }
-void b3_load_entity_pointer_and_process_level_load(M6 *m) { int n = 0; music_read_stream_8d58(m, m->x, &n); m15_delay_cycles(m, 140 + n * 55); }
+void b3_music_fetch_and_play_next_event(M6 *m) { int n = 0; music_read_stream_8d58(m, m->x, &n); m15_delay_cycles(m, 140 + n * 55); }
 void b3_update_music_stream(M6 *m) { int n = 0; music_channel_tick_8cfb(m, m->x, &n); m15_delay_cycles(m, 120 + n * 55); }
 void b3_sfx_write_channel_regs(M6 *m) { int n = 0; sfx_channel_tick_8f55(m, m->x, &n); m15_delay_cycles(m, 95 + n * 45); }
 
@@ -3222,7 +3219,7 @@ void b3_music_write_regs_branch_or_rts(M6 *m)
     a = RAM(unknown_0323 + m->x);
     bus_write(m, (uint16_t)(0x4002u + m->x), a);
     a = RAM(unknown_0324 + m->x);
-    diff = (unsigned)a - (unsigned)RAM(0x0040u);
+    diff = (unsigned)a - (unsigned)RAM(music_vm_ptr_lo);
     m->a = a;
     m->c = (diff < 0x100u) ? 1u : 0u;
     m->z = ((uint8_t)diff == 0);

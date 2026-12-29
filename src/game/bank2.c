@@ -8,7 +8,6 @@
 #pragma clang diagnostic ignored "-Wunused-label"
 #pragma clang diagnostic ignored "-Wunused-but-set-variable"
 #pragma clang diagnostic ignored "-Wsign-compare"
-#pragma clang diagnostic ignored "-Wuninitialized"
 #pragma clang diagnostic ignored "-Wbitwise-op-parentheses"
 #elif defined(__GNUC__)
 #pragma GCC diagnostic ignored "-Wunused-variable"
@@ -16,12 +15,10 @@
 #pragma GCC diagnostic ignored "-Wunused-label"
 #pragma GCC diagnostic ignored "-Wunused-but-set-variable"
 #pragma GCC diagnostic ignored "-Wsign-compare"
-#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
-#pragma GCC diagnostic ignored "-Wuninitialized"
 #pragma GCC diagnostic ignored "-Wparentheses"
 #pragma GCC diagnostic ignored "-Wtype-limits"
 #elif defined(_MSC_VER)
-#pragma warning(disable: 4100 4101 4102 4189 4244 4245 4310 4700 4701 4702)
+#pragma warning(disable: 4100 4101 4102 4189 4244 4245 4310 4702)
 #endif
 
 /* Forward declarations for all routines in bank 2 */
@@ -433,7 +430,7 @@ L_F048:
     RAM(unknown_00f3) = 0x80;
     RAM(unknown_00e5 + 10) = RAM(unknown_00e6);
     a = 0x00;
-    RAM(0xF4) = a;
+    RAM(starfield_step_tmr) = a;
     RAM(zp_init_flag) = a;
     RAM(unknown_00f2) = 0x08;
     RAM(ent_flags_4b2) = 0x01;
@@ -480,7 +477,7 @@ L_F073:
             sum = ((unsigned)tmp << 1) | c;
             tmp = (uint8_t)sum;
             RAM(ent_state_flag + 6 + x) = tmp;
-            ea = (uint16_t)((RAM(0xA7) | ((uint16_t)RAM(pointer_pair_a7_hi) << 8)) + y);
+            ea = (uint16_t)((RAM(cam_clamp_idx) | ((uint16_t)RAM(pointer_pair_a7_hi) << 8)) + y);
             a = bus_read(m, ea);
             a &= RAM(unknown_00f3);
             tmp = RAM(unknown_00f3);
@@ -617,7 +614,7 @@ L_F128:
     a = 0x00;
     RAM(zp_init_flag) = a;
 L_F12E:
-    RAM(0xF4)++;
+    RAM(starfield_step_tmr)++;
     m->a = a; m->x = x; m->y = y;
 }
 
@@ -745,8 +742,8 @@ void b2_init_stage_oam_and_06xx_state_table(M6 *m) {
     RAM(oam_buffer + 1) = bus_read(m, 0xF530 + y_idx);
     RAM(oam_buffer + 2) = bus_read(m, 0xF531 + y_idx);
     RAM(oam_buffer + 3) = bus_read(m, 0xF532 + y_idx);
-    RAM(0x06D0) = bus_read(m, 0xF533 + y_idx);
-    RAM(0x06D1) = bus_read(m, 0xF534 + y_idx);
+    RAM(cutscene_split_y) = bus_read(m, 0xF533 + y_idx);
+    RAM(cutscene_split_chr) = bus_read(m, 0xF534 + y_idx);
     RAM(unknown_06d5) = bus_read(m, 0xF535 + y_idx);
     RAM(unknown_06d6) = bus_read(m, 0xF536 + y_idx);
 
@@ -769,7 +766,7 @@ void b2_init_stage_oam_and_06xx_state_table(M6 *m) {
 
     m->x = RAM(level_load_step);
     m->a = (m->x < 8) ? 0x07 : 0x14;
-    RAM(0x06CD) = m->a;
+    RAM(cutscene_line_limit) = m->a;
 
     tmp = bus_read(m, 0xF53E + y_idx);
     RAM(zp_temp_1b) = tmp;
@@ -1276,9 +1273,9 @@ static void stage_sprite_chr_rows(M6 *m, uint8_t x, uint8_t a, uint8_t y, uint8_
     }
     uint8_t ix = 0x00u;
     do {
-        RAM(0x0796u + ix) = y;
+        RAM(ship_oam_buf_y + ix) = y;
         y++;
-        RAM(0x0797u + ix) = RAM(zp_temp_1b);
+        RAM(ship_oam_buf_tile + ix) = RAM(zp_temp_1b);
         ix = (uint8_t)(ix + 0x06u);
     } while (ix < 0x60u);
     m->a = ix; m->x = ix; m->y = y;
@@ -1325,12 +1322,12 @@ void b2_e_fd79(M6 *m)
         }
     }
     /* @LFDAF */
-    RAM(0x00C3u)++;
+    RAM(ship_spr_toggle)++;
     x = 0x00u;
-    if (RAM(0x03B7u) != RAM(0x03D2u)) {
+    if (RAM(p2_anim_id) != RAM(0x03D2u)) {
         x = 0x01u;
         if (RAM(unknown_03b6) != RAM(ent_sprite_frame)) {
-            x = (uint8_t)(RAM(0x00C3u) & 0x01u);
+            x = (uint8_t)(RAM(ship_spr_toggle) & 0x01u);
         }
     }
     a = RAM(unknown_03b6 + x);

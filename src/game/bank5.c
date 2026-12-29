@@ -8,7 +8,6 @@
 #pragma clang diagnostic ignored "-Wunused-label"
 #pragma clang diagnostic ignored "-Wunused-but-set-variable"
 #pragma clang diagnostic ignored "-Wsign-compare"
-#pragma clang diagnostic ignored "-Wuninitialized"
 #pragma clang diagnostic ignored "-Wbitwise-op-parentheses"
 #elif defined(__GNUC__)
 #pragma GCC diagnostic ignored "-Wunused-variable"
@@ -16,17 +15,16 @@
 #pragma GCC diagnostic ignored "-Wunused-label"
 #pragma GCC diagnostic ignored "-Wunused-but-set-variable"
 #pragma GCC diagnostic ignored "-Wsign-compare"
-#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
-#pragma GCC diagnostic ignored "-Wuninitialized"
 #pragma GCC diagnostic ignored "-Wparentheses"
 #pragma GCC diagnostic ignored "-Wtype-limits"
 #elif defined(_MSC_VER)
-#pragma warning(disable: 4100 4101 4102 4189 4244 4245 4310 4700 4701 4702)
+#pragma warning(disable: 4100 4101 4102 4189 4244 4245 4310 4702)
 #endif
 
 /* Forward declarations for all routines in bank 5 */
 void b5_apply_stage1_floor_height(M6 *m);
 void b5_begin_entity_pit_fall(M6 *m);
+void b5_build_scroll_strip_attr_bytes(M6 *m);
 void b5_calc_entity_rel_speed_and_dir(M6 *m);
 void b5_calc_metatile_map_ptr(M6 *m);
 void b5_calc_stage2_ship_entity_z_diff(M6 *m);
@@ -187,7 +185,6 @@ void b5_swap_stage4_collide_winner_slot(M6 *m);
 void b5_toggle_climbable_tile_grab(M6 *m);
 void b5_toggle_stage2_entity_climb_flag(M6 *m);
 void b5_trigger_stage8_floor_drop(M6 *m);
-void b5_update_attack_id_and_process_entity_state(M6 *m);
 void b5_update_entity_attack_id_and_timer_bits(M6 *m);
 void b5_update_noise_volume_and_frequency(M6 *m);
 void b5_update_stage1_floor_collision(M6 *m);
@@ -928,7 +925,7 @@ void b5_fetch_scroll_strip_metatile_ptr(M6 *m)
 }
 
 /* update_attack_id_and_process_entity_state (bank 5 $A18E-$A1DA) */
-void b5_update_attack_id_and_process_entity_state(M6 *m)
+void b5_build_scroll_strip_attr_bytes(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c, z = 0, n = 0, v = 0, tmp;
     unsigned sum;
@@ -1238,7 +1235,7 @@ LA2E9:
     m->a &= 0x38;
     RAM(nametable_strip_ready) = m->a;
     
-    m->a = RAM(unknown_009e);
+    m->a = RAM(vram_blit_ppu_lo);
     m->a >>= 1;
     m->a >>= 1;
     
@@ -3192,7 +3189,7 @@ void b5_call_vram_blit_and_return_bank0(M6 *m) {
 extern void b5_update_stage3_shaft_entity_collision_buffer(M6 *m); /* $9EE0 */
 extern void b5_unknown_a35e(M6 *m);                                /* $A35E */
 extern void b5_calc_metatile_map_ptr(M6 *m);                         /* $A305 */
-extern void b5_update_attack_id_and_process_entity_state(M6 *m);   /* $A18E */
+extern void b5_build_scroll_strip_attr_bytes(M6 *m);   /* $A18E */
 extern void b5_loc_a215(M6 *m);                                    /* $A215 */
 
 static inline uint8_t rd16(M6 *m, uint8_t zp_lo, uint8_t y)
@@ -3509,7 +3506,7 @@ L_A12A:
     m->z = (a == 0);
     m->n = (a >> 7) & 1;
     if (a != 0)
-        b5_update_attack_id_and_process_entity_state(m);
+        b5_build_scroll_strip_attr_bytes(m);
     else
         b5_loc_a215(m);
 }
@@ -4497,7 +4494,7 @@ L_821C:
 void b5_e_ba99(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c;
-    if (RAM(ent_hit_state + x) != 0) {
+    if (RAM(player_invuln_timer + x) != 0) {
         unsigned s = 0x08u + (unsigned)RAM(ent_move_dir + x);
         c = (s > 0xFFu) ? 1u : 0u;
         a = (uint8_t)s;
@@ -4562,7 +4559,7 @@ void b5_e_ba99(M6 *m)
         y = a;
     }
     RAM(ptr_1f_hi) = 0x00u;
-    a = RAM(ent_state_index + y);
+    a = RAM(page6_work_buf + y);
     if (a == 0) {
         m->a = 0; m->x = x; m->y = y; m->c = c; m->z = 1; m->n = 0;
         return;
@@ -4600,7 +4597,7 @@ void b5_e_ba99(M6 *m)
     RAM(ent_field_5a2 + x) = 0x00u;
     RAM(tmp_1c) = 0x00u;
     RAM(ent_field_5b1 + x) = 0x80u;
-    RAM(ent_hit_state + x) = 0x20u;
+    RAM(player_invuln_timer + x) = 0x20u;
     a = RAM(unknown_03e2) ^ 0x81u;
     if (a == 0) {
         y = RAM(0x04E1u);
@@ -4814,7 +4811,7 @@ void b5_loc_83ae(M6 *m)
 void b5_sub_840e(M6 *m)
 {
     RAM(tmp_34) = m->a;
-    m->y = RAM(0x0086u);
+    m->y = RAM(saved_slot_y_86);
     m->x = RAM(player_1_input);
     m->z = (m->x == 0);
     m->n = (m->x >> 7) & 1u;

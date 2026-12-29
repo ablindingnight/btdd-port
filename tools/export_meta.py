@@ -214,9 +214,12 @@ def walk_bank(b, text, mem):
         nxt = segs[i + 1].start if i + 1 < len(segs) else 0x10000
         if s.end is None:
             s.end = nxt - 1
+        ins = sum(1 for it in s.items if it[2] == 'i')
         if s.kind is None:
-            ins = sum(1 for it in s.items if it[2] == 'i')
             s.kind = 'code' if ins else 'data'
+        elif s.kind == 'code' and ins == 0 and s.items:
+            # Pure .byte/.addr/.word tables with descriptive headers (without literal "datacarve")
+            s.kind = 'data'
         if s.kind == 'code' and any(it[2] == 'b' for it in s.items):
             s.notes.append('embedded_data')
     return segs

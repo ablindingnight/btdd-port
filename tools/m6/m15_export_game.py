@@ -419,7 +419,8 @@ extern const int m15_extra_hook_count;
                 # Bank 6 $80AD..$80CE, $869D, $87E3 are internal JMP targets of render_all_entities_oam ($80D9 -> $811B),
                 # never standalone JSR/RTS routines; $FD45 uses RNG timing across VBlank.
                 is_b6_internal_jmp = (bank == 6 and (0x80AD <= r['start'] <= 0x80CE or r['start'] in (0x869D, 0x87E3, 0xFD45)))
-                is_delay_loop = is_pure_delay or is_b3_jmp_op or is_b6_internal_jmp or (bank == 0 and r['start'] == 0xFFEB) or (bank == 6 and r['start'] == 0x9A54)
+                is_exact_contract_loop = key in ((0, 0xFFEB), (6, 0x813D), (6, 0x81EB))
+                is_delay_loop = is_pure_delay or is_b3_jmp_op or is_b6_internal_jmp or (bank == 6 and r['start'] == 0x9A54)
                 # Check if any jump_to/m6_call targets something OTHER than a 1-byte RTS (0x60) or a compiled C routine/helper
                 has_non_rts_jt = False
                 deps = []
@@ -440,8 +441,8 @@ extern const int m15_extra_hook_count;
                             any(hw in txt_code for hw in ('0x2000', '0x2001', '0x2002', '0x2003', '0x2004', '0x2005', '0x2006', '0x2007',
                                                           '0x4014', '0x4011', '0x4016', '0x4017', '0xFFB', '0xFFC')))
                 bad = base_bad or has_var_loop
-                # Only allow variable-cycle loops in GAMEPLAY_SAFE when explicitly instrumented with m15_delay_cycles()
-                gp_bad = base_bad or (has_var_loop and not has_exact_delay)
+                # Only allow variable-cycle loops in GAMEPLAY_SAFE when explicitly instrumented or covered by an exact contract
+                gp_bad = base_bad or (has_var_loop and not has_exact_delay and not is_exact_contract_loop)
                 # Resolve constant far_call(m, y, x) targets (e.g. `x = 0x12; y = 0x05; far_call(m, y, x)` or `m->y = ...`)
                 if not gp_bad and 'far_call' in txt_code:
                     fc_calls = list(re.finditer(r'\bfar_call\s*\(\s*m\s*,\s*([^,)]+)\s*,\s*([^)]+)\)', txt_code))
@@ -735,7 +736,6 @@ extern const int m15_extra_hook_count;
             '#pragma clang diagnostic ignored "-Wunused-label"',
             '#pragma clang diagnostic ignored "-Wunused-but-set-variable"',
             '#pragma clang diagnostic ignored "-Wsign-compare"',
-            '#pragma clang diagnostic ignored "-Wuninitialized"',
             '#pragma clang diagnostic ignored "-Wbitwise-op-parentheses"',
             '#elif defined(__GNUC__)',
             '#pragma GCC diagnostic ignored "-Wunused-variable"',
@@ -743,12 +743,10 @@ extern const int m15_extra_hook_count;
             '#pragma GCC diagnostic ignored "-Wunused-label"',
             '#pragma GCC diagnostic ignored "-Wunused-but-set-variable"',
             '#pragma GCC diagnostic ignored "-Wsign-compare"',
-            '#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"',
-            '#pragma GCC diagnostic ignored "-Wuninitialized"',
             '#pragma GCC diagnostic ignored "-Wparentheses"',
             '#pragma GCC diagnostic ignored "-Wtype-limits"',
             '#elif defined(_MSC_VER)',
-            '#pragma warning(disable: 4100 4101 4102 4189 4244 4245 4310 4700 4701 4702)',
+            '#pragma warning(disable: 4100 4101 4102 4189 4244 4245 4310 4702)',
             '#endif',
             '',
             '/* Forward declarations for all routines in bank %d */' % bank,

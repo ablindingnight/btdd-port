@@ -57,12 +57,12 @@ static void timing(const Nes *n, const M15RoutInfo *ri, M15Path *p)
     case ENTRY(0, 0x84A6):
         if (r[game_timer] & 3)
             cost(p, 14, 4);
-        else if (!r[unknown_00bf]) {
+        else if (!r[bg_palette_fade_level]) {
             p->carry = 1; /* CMP #0 */
             cost(p, 21, 7);
         } else {
-            p->carry = r[unknown_00bf] >= 0x10;
-            p->overflow = r[unknown_00bf] >= 0x80 && r[unknown_00bf] < 0x90;
+            p->carry = r[bg_palette_fade_level] >= 0x10;
+            p->overflow = r[bg_palette_fade_level] >= 0x80 && r[bg_palette_fade_level] < 0x90;
             cost(p, 37, 14);
         }
         break;
@@ -85,7 +85,7 @@ static void timing(const Nes *n, const M15RoutInfo *ri, M15Path *p)
     case ENTRY(6, 0xA0A3): {
         /* The final EOR preserves SBC overflow. Use the pre-rotation byte
          * before the lift overwrites it. */
-        unsigned v = r[player1_vel_y], sub = r[unknown_002f];
+        unsigned v = r[rng_seed_2], sub = r[rng_seed_3];
         unsigned carry = ((r[rng_state] ^ sub) + v + (n->cpu.p & CPU_C)) >> 8;
         unsigned lhs = (v << 1) | carry;
         unsigned diff = lhs - sub - (1u - (v >> 7));
@@ -126,15 +126,15 @@ static void timing(const Nes *n, const M15RoutInfo *ri, M15Path *p)
         break;
     }
     case ENTRY(3, 0x910F): {
-        unsigned page = ((unknown_0371 & 255) + x) >> 8;
-        if (r[unknown_0371 + x] & 128)
+        unsigned page = ((music_pitch_bend & 255) + x) >> 8;
+        if (r[music_pitch_bend + x] & 128)
             cost(p, 28 + page + (((music_ch_vol & 255) + x) >> 8), 7);
         else
             cost(p, 18 + page, 4);
         break;
     }
     case ENTRY(6, 0x813D): {
-        unsigned cnt = r[ent_field_94] & 0x0Fu;
+        unsigned cnt = r[tmp_94] & 0x0Fu;
         p->nz_source = NZ_VALUE;
         p->nz_value = 0; /* every exit ends on beq taken or bne not taken -> Z=1, N=0 */
         if (!cnt) {
@@ -189,7 +189,7 @@ static void timing(const Nes *n, const M15RoutInfo *ri, M15Path *p)
             cost(p, 36, 10);
         break;
     case ENTRY(6, 0x9A21): {
-        unsigned timer = r[unknown_06a5];
+        unsigned timer = r[screen_fade_timer];
         if (!timer)
             cost(p, 22, 5);
         else if (timer > 1) {
@@ -197,7 +197,7 @@ static void timing(const Nes *n, const M15RoutInfo *ri, M15Path *p)
             p->nz_value = (uint8_t)(timer - 1); /* DEC, not A */
             cost(p, 30, 7);
         } else {
-            unsigned a = r[unknown_06a8], b = r[unknown_06a7];
+            unsigned a = r[screen_fade_step], b = r[screen_fade_level];
             p->carry = a + b > 255;
             p->overflow = (~(a ^ b) & (a ^ (a + b)) & 128) != 0;
             if ((a + b) & 0x30)
