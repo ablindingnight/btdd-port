@@ -272,7 +272,7 @@ def main():
         run_case(helper, "failed restore reports incomplete rollback", fail_move=4, fail_restore=1,
                  expect_incomplete=True)
         run_case(helper, "full success + spaces/&/%/! path + startup cleanup", expect_ok=True)
-        run_case(helper, "non-ASCII Unicode path (Théo_日本語)", expect_ok=True, subdir="Théo_日本語")
+        run_case(helper, "non-ASCII Unicode path (accented + CJK)", expect_ok=True, subdir="Th\u00e9o_\u65e5\u672c\u8a9e")
         for idx, entry in enumerate(("btdd_play.exe", "intro.png"), 1):
             wrap_c = bpath / f"wrap_enum_{idx}.c"
             wrap_c.write_text(ENUM_WRAPPER.replace("@ENTRY@", entry), encoding="utf-8")
