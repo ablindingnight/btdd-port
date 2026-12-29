@@ -248,6 +248,7 @@ int http_download_file(const char *url, const char *user_agent, const char *dest
 #include <signal.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 static int resolve_https_redirect(const char *base_url, const char *loc, char *out, size_t cap)
@@ -358,8 +359,13 @@ static int curl_request_common(const char *start_url, const char *user_agent, co
         if (progress) {
             int fl = fcntl(fd[0], F_GETFL, 0);
             int exited = 0, cancelled = 0;
-            if (fl >= 0)
-                (void)fcntl(fd[0], F_SETFL, fl | O_NONBLOCK);
+            if (fl < 0 || fcntl(fd[0], F_SETFL, fl | O_NONBLOCK) < 0) {
+                kill(pid, SIGTERM);
+                while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+                    ;
+                close(fd[0]);
+                goto fail;
+            }
             while (!exited) {
                 pid_t wr;
                 while (mlen + 1 < sizeof meta && (r = read(fd[0], meta + mlen, sizeof meta - 1 - mlen)) > 0)
@@ -381,7 +387,11 @@ static int curl_request_common(const char *start_url, const char *user_agent, co
                         break;
                     }
                 }
-                usleep(50000);
+                {
+                    struct timespec req = {0, 50000000L}, rem;
+                    while (nanosleep(&req, &rem) < 0 && errno == EINTR)
+                        req = rem;
+                }
             }
             if (cancelled) {
                 kill(pid, SIGTERM);

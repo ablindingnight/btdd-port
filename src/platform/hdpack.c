@@ -357,7 +357,8 @@ static inline uint32_t blend_argb(uint32_t dst, uint32_t src)
 
 static void draw_hd_sprite_tile(const HdPack *hp, const Ppu *ppu, const HdPackEntry *e,
                                 int nes_x, int nes_y, int x_offset, int flip_h, int flip_v, int behind_bg,
-                                int min_nes_x, uint32_t *out_argb, int out_pitch)
+                                int min_nes_x, int oam_idx, const uint8_t owner[PPU_H][PPU_W],
+                                const uint8_t tile_matched[64][2], uint32_t *out_argb, int out_pitch)
 {
     int sc = hp->scale;
     int tw = 8 * sc;
@@ -373,9 +374,16 @@ static void draw_hd_sprite_tile(const HdPack *hp, const Ppu *ppu, const HdPackEn
             int nx = nes_x + px / sc;
             int sx, dx;
             uint32_t sp;
+            uint8_t own;
             if (nx < min_nes_x || nx >= PPU_W)
                 continue;
             if (behind_bg && !(ppu->fb[ny * PPU_W + nx] & 0x40))
+                continue;
+            /* Respect higher-priority unreplaced foreground sprites (and behind-BG occluders). */
+            own = owner[ny][nx];
+            if (own == 0xFEu)
+                continue;
+            if (own != 0xFFu && (int)(own >> 1) < oam_idx && !tile_matched[own >> 1][own & 1u])
                 continue;
             sx = flip_h ? (tw - 1 - px) : px;
             sp = e->pixels[sy * tw + sx];
@@ -392,10 +400,45 @@ typedef struct MatchedHdTile {
     const uint8_t *chr;
     int sx, sy;
     int flip_h, flip_v, behind;
+    uint8_t oam_idx;
+    uint8_t tile_id; /* (oam_idx << 1) | sub */
 } MatchedHdTile;
+
+static void mark_sprite_owner(const Ppu *ppu, const uint8_t *chr, int sx, int sy,
+                              int flip_h, int flip_v, int behind, int min_nes_x,
+                              uint8_t tile_id, uint8_t owner[PPU_H][PPU_W])
+{
+    int ty, tx;
+    for (ty = 0; ty < 8; ty++) {
+        int ny = sy + ty;
+        int cy;
+        uint8_t p0, p1;
+        if (ny < 0 || ny >= PPU_H)
+            continue;
+        cy = flip_v ? (7 - ty) : ty;
+        p0 = chr[cy];
+        p1 = chr[cy + 8];
+        if ((p0 | p1) == 0)
+            continue;
+        for (tx = 0; tx < 8; tx++) {
+            int nx = sx + tx;
+            int cx, bit;
+            if (nx < min_nes_x || nx >= PPU_W || owner[ny][nx] != 0xFFu)
+                continue;
+            cx = flip_h ? (7 - tx) : tx;
+            bit = 7 - cx;
+            if ((((p0 >> bit) & 1u) | (((p1 >> bit) & 1u) << 1)) == 0)
+                continue;
+            /* On NES, the first opaque sprite in OAM 0..63 owns the pixel; if it has behind-BG
+             * over opaque BG, it hides later sprites too (0xFE). */
+            owner[ny][nx] = (behind && !(ppu->fb[ny * PPU_W + nx] & 0x40)) ? 0xFEu : tile_id;
+        }
+    }
+}
 
 static void mask_replaced_1x_sprite(const HdPack *hp, const Ppu *ppu, const HdPackBgMask *bg_mask,
                                     const uint32_t bg_rgb[8][64], const MatchedHdTile *m,
+                                    const uint8_t owner[PPU_H][PPU_W],
                                     int x_offset, int min_nes_x, uint32_t *out_argb, int out_pitch)
 {
     int sc = hp->scale;
@@ -418,7 +461,8 @@ static void mask_replaced_1x_sprite(const HdPack *hp, const Ppu *ppu, const HdPa
             int sy, sx;
             if (nx < min_nes_x || nx >= PPU_W)
                 continue;
-            if (!bg_mask->spr_mask[ny][nx])
+            /* Erase the 1x sprite pixel ONLY when this matched sprite actually owns it. */
+            if (!bg_mask->spr_mask[ny][nx] || owner[ny][nx] != m->tile_id)
                 continue;
             if (m->behind && !(ppu->fb[ny * PPU_W + nx] & 0x40))
                 continue;
@@ -445,6 +489,8 @@ void hdpack_render_frame(HdPack *hp, const Ppu *ppu, const HdPackBgMask *bg_mask
     unsigned spr_h, table8;
     int min_nes_x;
     MatchedHdTile matched[128];
+    uint8_t tile_matched[64][2];
+    static uint8_t owner[PPU_H][PPU_W];
 
     if (!hp || !hp->loaded)
         return;
@@ -468,12 +514,43 @@ void hdpack_render_frame(HdPack *hp, const Ppu *ppu, const HdPackBgMask *bg_mask
     if (!ppu || !(ppu->mask & 0x10))
         return;
 
-    /* 2. Collect matching HD sprite tiles in reverse OAM order (index 0 drawn last / on top) */
+    /* 2. Walk OAM 0..63 in hardware priority order to record exact per-pixel sprite ownership
+     *    for ALL visible sprites (both matched and unreplaced) so lower-priority HD tiles can
+     *    never erase or overwrite a higher-priority unreplaced foreground sprite. */
     oam = oam_override ? oam_override : ppu->oam;
     spr_h = (ppu->ctrl & 0x20) ? 16u : 8u;
     table8 = ((ppu->ctrl & 0x28) == 0x08) ? 0x1000u : 0u;
     min_nes_x = (ppu->mask & 0x04) ? 0 : 8;
+    memset(owner, 0xFF, sizeof owner);
+    memset(tile_matched, 0, sizeof tile_matched);
 
+    for (n = 0; n < 64; n++) {
+        const uint8_t *s = oam + n * 4;
+        int sy = (int)s[0] + 1;
+        int sx = (int)s[3];
+        uint8_t tile = s[1];
+        uint8_t attr = s[2];
+        int flip_h = (attr & 0x40) != 0;
+        int flip_v = (attr & 0x80) != 0;
+        int behind = (attr & 0x20) != 0;
+        if (sy >= PPU_H)
+            continue;
+        if (spr_h == 16u) {
+            unsigned base_addr = ((tile & 1u) << 12) | ((tile & 0xFEu) << 4);
+            unsigned top_addr = flip_v ? (base_addr + 16u) : base_addr;
+            unsigned bot_addr = flip_v ? base_addr : (base_addr + 16u);
+            mark_sprite_owner(ppu, ppu->chr + (top_addr & 0x1FF0u), sx, sy, flip_h, flip_v, behind, min_nes_x,
+                              (uint8_t)((n << 1) | 0), owner);
+            mark_sprite_owner(ppu, ppu->chr + (bot_addr & 0x1FF0u), sx, sy + 8, flip_h, flip_v, behind, min_nes_x,
+                              (uint8_t)((n << 1) | 1), owner);
+        } else {
+            unsigned addr = ((unsigned)tile << 4) + table8;
+            mark_sprite_owner(ppu, ppu->chr + (addr & 0x1FF0u), sx, sy, flip_h, flip_v, behind, min_nes_x,
+                              (uint8_t)((n << 1) | 0), owner);
+        }
+    }
+
+    /* 3. Collect matching HD sprite tiles in reverse OAM order (index 0 drawn last / on top) */
     for (n = 63; n >= 0; n--) {
         const uint8_t *s = oam + n * 4;
         int sy = (int)s[0] + 1;
@@ -499,32 +576,42 @@ void hdpack_render_frame(HdPack *hp, const Ppu *ppu, const HdPackBgMask *bg_mask
             const uint8_t *chr1 = ppu->chr + (bot_addr & 0x1FF0u);
             const HdPackEntry *e0 = hdpack_lookup(hp, chr0, pal);
             const HdPackEntry *e1 = hdpack_lookup(hp, chr1, pal);
-            if (e0 && n_matched < 128)
-                matched[n_matched++] = (MatchedHdTile){e0, chr0, sx, sy, flip_h, flip_v, behind};
-            if (e1 && n_matched < 128)
-                matched[n_matched++] = (MatchedHdTile){e1, chr1, sx, sy + 8, flip_h, flip_v, behind};
+            if (e0 && n_matched < 128) {
+                tile_matched[n][0] = 1;
+                matched[n_matched++] = (MatchedHdTile){e0, chr0, sx, sy, flip_h, flip_v, behind,
+                                                       (uint8_t)n, (uint8_t)((n << 1) | 0)};
+            }
+            if (e1 && n_matched < 128) {
+                tile_matched[n][1] = 1;
+                matched[n_matched++] = (MatchedHdTile){e1, chr1, sx, sy + 8, flip_h, flip_v, behind,
+                                                       (uint8_t)n, (uint8_t)((n << 1) | 1)};
+            }
         } else {
             unsigned addr = ((unsigned)tile << 4) + table8;
             const uint8_t *chr = ppu->chr + (addr & 0x1FF0u);
             const HdPackEntry *e = hdpack_lookup(hp, chr, pal);
-            if (e && n_matched < 128)
-                matched[n_matched++] = (MatchedHdTile){e, chr, sx, sy, flip_h, flip_v, behind};
+            if (e && n_matched < 128) {
+                tile_matched[n][0] = 1;
+                matched[n_matched++] = (MatchedHdTile){e, chr, sx, sy, flip_h, flip_v, behind,
+                                                       (uint8_t)n, (uint8_t)((n << 1) | 0)};
+            }
         }
     }
 
-    /* 3. Mask out replaced 1x sprite pixels using pure background before compositing HD tiles */
+    /* 4. Mask out replaced 1x sprite pixels owned by matched tiles before compositing HD tiles */
     if (bg_mask && bg_mask->bg_idx && bg_mask->spr_mask && n_matched > 0) {
         uint32_t bg_rgb[8][64];
         screen_palette(bg_rgb);
         for (n = 0; n < n_matched; n++)
-            mask_replaced_1x_sprite(hp, ppu, bg_mask, bg_rgb, &matched[n], x_offset, min_nes_x, out_argb, out_pitch);
+            mask_replaced_1x_sprite(hp, ppu, bg_mask, bg_rgb, &matched[n], owner, x_offset, min_nes_x, out_argb,
+                                    out_pitch);
     }
 
-    /* 4. Composite matching HD sprite replacements in reverse OAM order */
+    /* 5. Composite matching HD sprite replacements in reverse OAM order */
     for (n = 0; n < n_matched; n++) {
         const MatchedHdTile *m = &matched[n];
         draw_hd_sprite_tile(hp, ppu, m->entry, m->sx, m->sy, x_offset, m->flip_h, m->flip_v, m->behind,
-                            min_nes_x, out_argb, out_pitch);
+                            min_nes_x, m->oam_idx, owner, tile_matched, out_argb, out_pitch);
         hp->hits_frame++;
     }
 }

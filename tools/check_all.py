@@ -714,6 +714,8 @@ def main():
                   ('discovery-test', gate_simple_exe(m, 'discovery_test', '')),
                   ('online-setup', gate_py_test(os.path.join('tests', 'net', 'test_online_setup.py'),
                                                 [exe(m, 'btdd_play'), ROM], req_exe=exe(m, 'btdd_play'))),
+                  ('mixed-display', gate_py_test(os.path.join('tests', 'net', 'test_mixed_display.py'),
+                                                 [exe(m, 'btdd_play'), ROM, M2P], req_exe=exe(m, 'btdd_play'))),
                   ('launcher', gate_launcher(m, out)),
                   ('m6-selftest', gate_m6(out))]
         if os.name == 'nt':

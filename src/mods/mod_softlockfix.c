@@ -42,7 +42,10 @@ static void fix_offscreen_enemies(Nes *nes, Cpu *cpu, int value)
     if (stage == 0x00u || stage == 0x04u)
         return;
 
-    int wide = (mods_display_flags() & MODS_DISPLAY_WIDESCREEN) != 0;
+    /* Only widen pull thresholds when the synchronized/offline `wideplay` logic mod is active —
+     * NEVER read purely visual `MOD_DISPLAY` flags (like widescreen) inside a `MOD_LOGIC` hook,
+     * or online peers with different local display settings will desync. */
+    int wide = mods_enabled(mods_find("wideplay"));
     int dash_r = wide ? 356 : 272;
     int dash_l = wide ? -100 : -16;
     int pull_r_trig = wide ? 384 : 300;

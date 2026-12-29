@@ -142,7 +142,7 @@ L_8031:
         RAM(unknown_0700 + x) = a;
         x++;
     } while (x != 0);
-    RAM(unknown_00a2) = x;
+    RAM(chr_copy_flag_a2) = x;
     m->a = a; m->x = x; m->y = y;
 }
 
@@ -200,12 +200,12 @@ L_810C:
         b7_sub_80dd(m);
         return;
     }
-    RAM(tmp_05) = a;
+    RAM(chr_tile_count) = a;
     y++;
     ea = (uint16_t)((RAM(ptr_01) | ((uint16_t)RAM(ptr_01_hi) << 8)) + y);
     if ((ea >> 8) != RAM(ptr_01_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(ptr_01_hi) << 8) | (ea & 0xFF)));
     a = bus_read(m, ea);
-    RAM(stage_counter) = a;
+    RAM(chr_upload_mode) = a;
     y++;
     ea = (uint16_t)((RAM(ptr_01) | ((uint16_t)RAM(ptr_01_hi) << 8)) + y);
     if ((ea >> 8) != RAM(ptr_01_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(ptr_01_hi) << 8) | (ea & 0xFF)));
@@ -215,7 +215,7 @@ L_810C:
     ea = (uint16_t)((RAM(ptr_01) | ((uint16_t)RAM(ptr_01_hi) << 8)) + y);
     if ((ea >> 8) != RAM(ptr_01_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(ptr_01_hi) << 8) | (ea & 0xFF)));
     a = bus_read(m, ea);
-    RAM(pointer_pair_06_hi) = a;
+    RAM(ptr_06_hi) = a;
     a = y;
     c = 1;
     tmp = RAM(ptr_01);
@@ -229,18 +229,18 @@ L_810C:
     v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
     a = (uint8_t)sum;
     RAM(ptr_01_hi) = a;
-    a = RAM(stage_counter);
+    a = RAM(chr_upload_mode);
     if (a == 0x04) {
         m->a = a; m->x = x; m->y = y;
         b7_sub_8164(m);
         return;
     }
 L_8135:
-    if (RAM(tmp_05) == 0)
+    if (RAM(chr_tile_count) == 0)
         goto L_810C;
     bus_write(m, 0x2006, RAM(ptr_03 + 1));
     bus_write(m, 0x2006, RAM(ptr_03));
-    a = RAM(stage_counter);
+    a = RAM(chr_upload_mode);
     c = (a >> 7) & 1;
     a = (uint8_t)(a << 1);
     if (c) {
@@ -280,20 +280,20 @@ void b7_decode_rle_chr_tiles_b7(M6 *m)
     uint16_t ea;
     unsigned sum;
     y = 0x00;
-    ea = (uint16_t)((RAM(ptr_06) | ((uint16_t)RAM(pointer_pair_06_hi) << 8)) + y);
-    if ((ea >> 8) != RAM(pointer_pair_06_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(pointer_pair_06_hi) << 8) | (ea & 0xFF)));
+    ea = (uint16_t)((RAM(ptr_06) | ((uint16_t)RAM(ptr_06_hi) << 8)) + y);
+    if ((ea >> 8) != RAM(ptr_06_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(ptr_06_hi) << 8) | (ea & 0xFF)));
     a = bus_read(m, ea);
     RAM(ptr_21) = a;
     y++;
-    ea = (uint16_t)((RAM(ptr_06) | ((uint16_t)RAM(pointer_pair_06_hi) << 8)) + y);
-    if ((ea >> 8) != RAM(pointer_pair_06_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(pointer_pair_06_hi) << 8) | (ea & 0xFF)));
+    ea = (uint16_t)((RAM(ptr_06) | ((uint16_t)RAM(ptr_06_hi) << 8)) + y);
+    if ((ea >> 8) != RAM(ptr_06_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(ptr_06_hi) << 8) | (ea & 0xFF)));
     a = bus_read(m, ea);
     RAM(ptr_21_hi) = a;
     y++;
     bus_write(m, 0x2006, RAM(ptr_03 + 1));
     bus_write(m, 0x2006, RAM(ptr_03));
     RAM(ptr_1f_hi) = 0x00;
-    a = RAM(tmp_05);
+    a = RAM(chr_tile_count);
     c = (a >> 7) & 1;
     a = (uint8_t)(a << 1);
     tmp = RAM(ptr_1f_hi);
@@ -344,12 +344,12 @@ void b7_decode_rle_chr_tiles_b7(M6 *m)
     do {
         do {
             do {
-                ea = (uint16_t)((RAM(ptr_06) | ((uint16_t)RAM(pointer_pair_06_hi) << 8)) + y);
-                if ((ea >> 8) != RAM(pointer_pair_06_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(pointer_pair_06_hi) << 8) | (ea & 0xFF)));
+                ea = (uint16_t)((RAM(ptr_06) | ((uint16_t)RAM(ptr_06_hi) << 8)) + y);
+                if ((ea >> 8) != RAM(ptr_06_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(ptr_06_hi) << 8) | (ea & 0xFF)));
                 a = bus_read(m, ea);
                 y++;
                 if (y == 0)
-                    RAM(pointer_pair_06_hi)++;
+                    RAM(ptr_06_hi)++;
                 tmp = RAM(ptr_21);
                 c = (a >= tmp);
                 z = (a == tmp);
@@ -380,13 +380,13 @@ L_81C3:
 L_81C7:
         x = 0x00;
 L_81C9:
-        ea = (uint16_t)((RAM(ptr_06) | ((uint16_t)RAM(pointer_pair_06_hi) << 8)) + y);
-        if ((ea >> 8) != RAM(pointer_pair_06_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(pointer_pair_06_hi) << 8) | (ea & 0xFF)));
+        ea = (uint16_t)((RAM(ptr_06) | ((uint16_t)RAM(ptr_06_hi) << 8)) + y);
+        if ((ea >> 8) != RAM(ptr_06_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(ptr_06_hi) << 8) | (ea & 0xFF)));
         a = bus_read(m, ea);
-        RAM(tmp_05) = a;
+        RAM(chr_tile_count) = a;
         y++;
         if (y == 0)
-            RAM(pointer_pair_06_hi)++;
+            RAM(ptr_06_hi)++;
         do {
             bus_write(m, 0x2007, x);
             tmp = (uint8_t)(RAM(ptr_1f) + 1);
@@ -403,8 +403,8 @@ L_81C9:
                     return;
                 }
             }
-            tmp = (uint8_t)(RAM(tmp_05) - 1);
-            RAM(tmp_05) = tmp;
+            tmp = (uint8_t)(RAM(chr_tile_count) - 1);
+            RAM(chr_tile_count) = tmp;
             z = (tmp == 0);
         } while (!z);
     } while (z);
@@ -487,11 +487,11 @@ void b7_upload_1bpp_chr_tile_both_planes_b7(M6 *m)
     c = (sum > 0xFF);
     a = (uint8_t)sum;
     RAM(ptr_06) = a;
-    a = RAM(pointer_pair_06_hi);
+    a = RAM(ptr_06_hi);
     tmp = 0x00;
     sum = (unsigned)a + tmp + c;
     a = (uint8_t)sum;
-    RAM(pointer_pair_06_hi) = a;
+    RAM(ptr_06_hi) = a;
     a = RAM(ptr_03);
     tmp = 0x10;
     sum = (unsigned)a + tmp;
@@ -503,7 +503,7 @@ void b7_upload_1bpp_chr_tile_both_planes_b7(M6 *m)
     sum = (unsigned)a + tmp + c;
     a = (uint8_t)sum;
     RAM(ptr_03 + 1) = a;
-    RAM(tmp_05)--;
+    RAM(chr_tile_count)--;
     m->a = a;
 }
 
@@ -513,8 +513,8 @@ void b7_copy_ptr06_to_ppudata(M6 *m)
     uint8_t a, x = m->x, y = m->y;
     uint16_t ea;
     do {
-        ea = (uint16_t)((RAM(ptr_06) | ((uint16_t)RAM(pointer_pair_06_hi) << 8)) + y);
-        if ((ea >> 8) != RAM(pointer_pair_06_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(pointer_pair_06_hi) << 8) | (ea & 0xFF)));
+        ea = (uint16_t)((RAM(ptr_06) | ((uint16_t)RAM(ptr_06_hi) << 8)) + y);
+        if ((ea >> 8) != RAM(ptr_06_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(ptr_06_hi) << 8) | (ea & 0xFF)));
         a = bus_read(m, ea);
         bus_write(m, 0x2007, a);
         y++;

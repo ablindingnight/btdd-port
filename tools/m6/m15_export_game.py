@@ -336,6 +336,32 @@ extern const int m15_extra_hook_count;
     # Build canonical RAM address -> name directly from btdd.meta / src/ram.inc (never from
     # alphabetically-sorted ram_defs, where stale historical aliases would overwrite 200+ canonical names).
     addr_to_ram_name = {addr: nm for nm, addr, _, _, _ in m6_test.ram_names() if addr < 0x0800}
+    # Map every historical RAM alias in m15_ram.h -> its canonical src/ram.inc name so exported C
+    # contains zero stale RAM aliases while legacy private/m6/*.c lifts remain compatible on input.
+    alias_to_canon = {
+        nm: addr_to_ram_name[addr]
+        for nm, addr in ram_defs
+        if addr < 0x0800 and addr in addr_to_ram_name and nm != addr_to_ram_name[addr]
+    }
+    alias_tok_re = (
+        re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\b(' +
+                   '|'.join(re.escape(k) for k in sorted(alias_to_canon, key=len, reverse=True)) +
+                   r')\b', re.S)
+        if alias_to_canon else None
+    )
+
+    def normalize_ram_aliases(code_txt, local_decls):
+        if not alias_tok_re:
+            return code_txt
+        def _sub(m_tok):
+            nm = m_tok.group(1)
+            if not nm or nm in local_decls:
+                return m_tok.group(0)
+            canon = alias_to_canon[nm]
+            if canon in local_decls:
+                return m_tok.group(0)
+            return canon
+        return alias_tok_re.sub(_sub, code_txt)
 
     # Pre-pass: compute transitive LIVE_SAFE across all 8 banks so on_m15_hook never enters a C routine
     # that could spin inside cpu_call() waiting for a PPU scanline/VBlank/NMI.
@@ -685,7 +711,7 @@ extern const int m15_extra_hook_count;
                 for cn in sorted(callees_used, key=len, reverse=True):
                     if cn in called_syms:
                         clean = re.sub(r'\b%s(?=\s*\(\s*m\s*\))' % re.escape(cn), 'b%d_%s' % (bank, cn), clean)
-                # Normalize raw hex RAM(0xXXXXu) references to symbolic names from m15_ram.h
+                # Normalize raw hex RAM(0xXXXXu) references and historical RAM aliases to canonical src/ram.inc names
                 def _repl_ram_hex(m_rh):
                     ra = int(m_rh.group(1), 16)
                     rnm = addr_to_ram_name.get(ra)
@@ -693,6 +719,7 @@ extern const int m15_extra_hook_count;
                         return 'RAM(%s' % rnm
                     return m_rh.group(0)
                 clean = re.sub(r'\bRAM\(0x([0-9a-fA-F]{1,4})u?\b', _repl_ram_hex, clean)
+                clean = normalize_ram_aliases(clean, decls)
                 # The final ADC's V survives DEX and RTS. Keep the live-out in the lift,
                 # where both operands are still available. Fail closed on lift changes.
                 if (bank, r['start']) == (0, 0x8609) and 'm->v' not in clean:
@@ -840,6 +867,8 @@ extern const int m15_extra_hook_count;
             sbody = re.sub(r'\bRAM\(0x([0-9a-fA-F]{1,4})u?\b',
                            lambda m_rh: ('RAM(%s' % addr_to_ram_name[int(m_rh.group(1), 16)])
                            if int(m_rh.group(1), 16) in addr_to_ram_name else m_rh.group(0), sbody)
+            shell_decls = set(re.findall(r'\b(?:uint8_t|uint16_t|int|unsigned|bool)\s+([A-Za-z_]\w*)\b', sbody))
+            sbody = normalize_ram_aliases(sbody, shell_decls)
             blines.append('/* ---- Native C hardware shell (%s) ---- */' % os.path.basename(sp))
             blines.append(sbody.strip())
             blines.append('')

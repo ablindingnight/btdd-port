@@ -235,6 +235,59 @@ int main(void)
         hdpack_render_frame(&hp, &ppu, &bg_mask, NULL, base, PPU_W, PPU_W, 0, out, PPU_W * 2);
         check(out[(17 * 2) * (PPU_W * 2) + (16 * 2 + 1)] == (0xFF000000u | pal_rgb[0][0x11]),
               "HD transparent cutout restores pure Screen.bg_idx instead of 1x sprite pixel");
+
+        /* Codex P2: unreplaced foreground sprite (OAM 0) overlapping matched rear HD sprite (OAM 1)
+         * must keep its 1x foreground pixels intact at both cutout and opaque HD subpixels. */
+        memcpy(ppu.oam + 4, ppu.oam, 4); /* OAM 1 = matched HD tile 1 at (16, 17) */
+        ppu.oam[1] = 2;                  /* OAM 0 = unreplaced solid tile 2 at (16, 17) */
+        memset(ppu.chr + 32, 0xFF, 8);
+        memset(ppu.chr + 40, 0x00, 8);
+        check(hdpack_lookup(&hp, ppu.chr + 32, pal_exact) == NULL, "OAM 0 tile 2 is unreplaced");
+        hdpack_render_frame(&hp, &ppu, &bg_mask, NULL, base, PPU_W, PPU_W, 0, out, PPU_W * 2);
+        check(out[(17 * 2) * (PPU_W * 2) + (16 * 2 + 1)] == base[17 * PPU_W + 16] &&
+              out[(17 * 2 + 1) * (PPU_W * 2) + (16 * 2)] == base[17 * PPU_W + 16],
+              "unreplaced foreground OAM 0 survives overlapping rear matched HD OAM 1");
+
+        /* Reverse overlap: two matched HD sprites (OAM 0 semi-transparent blue over OAM 1 solid red) */
+        ppu.oam[1] = 1;
+        ppu.oam[4 + 1] = 1;
+        ppu.oam[4 + 2] = 0x40; /* flipped rear tile -> solid red at (0,0) */
+        hdpack_render_frame(&hp, &ppu, &bg_mask, NULL, base, PPU_W, PPU_W, 0, out, PPU_W * 2);
+        {
+            uint32_t mix = out[(17 * 2) * (PPU_W * 2) + (16 * 2)];
+            check(((mix >> 16) & 0xFFu) > 0x60u && (mix & 0xFFu) > 0x60u,
+                  "matched foreground HD alpha-blends cleanly over matched rear HD sprite");
+        }
+        ppu.oam[4] = 0xF8;
+        ppu.oam[4 + 2] = 0;
+
+        /* 8x16 mode with dual flip (H+V): second half tile 1 cutout restores pure BG */
+        ppu.ctrl = 0x20;
+        ppu.oam[1] = 0;
+        ppu.oam[2] = 0xC0;
+        scr.spr_mask[24][23] = 1;
+        scr.bg_idx[24][23] = 0x11;
+        hdpack_render_frame(&hp, &ppu, &bg_mask, NULL, base, PPU_W, PPU_W, 0, out, PPU_W * 2);
+        check(out[(24 * 2 + 1) * (PPU_W * 2) + (23 * 2)] == (0xFF000000u | pal_rgb[0][0x11]),
+              "8x16 dual-flipped HD cutout restores pure Screen.bg_idx");
+
+        /* Wide 424px right-edge sprite with +84 offset and row padding must not write past row width */
+        ppu.ctrl = 0;
+        ppu.oam[1] = 1;
+        ppu.oam[2] = 0;
+        ppu.oam[3] = 255;
+        {
+            static uint32_t wide[424 * PPU_H], wideout[852 * (PPU_H * 2)];
+            int pad_changed = 0;
+            for (int i = 0; i < 852 * (PPU_H * 2); i++)
+                wideout[i] = 0x11223344u;
+            hdpack_render_frame(&hp, &ppu, &bg_mask, NULL, wide, 424, 424, 84, wideout, 852);
+            for (int y = 0; y < PPU_H * 2; y++)
+                for (int x = 848; x < 852; x++)
+                    pad_changed += (wideout[y * 852 + x] != 0x11223344u);
+            check(pad_changed == 0, "wide 424px HD sprite respects stride padding");
+        }
+        ppu.oam[3] = 16;
     }
 
     hdpack_free(&hp);

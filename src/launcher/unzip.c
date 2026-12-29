@@ -240,6 +240,19 @@ static int inflate_raw(const uint8_t *in, size_t len, uint8_t *out, size_t cap, 
 static uint32_t rd16(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8; }
 static uint32_t rd32(const uint8_t *p) { return rd16(p) | rd16(p + 2) << 16; }
 
+static uint32_t zip_crc32(const uint8_t *data, size_t len)
+{
+    uint32_t crc = 0xFFFFFFFFu;
+    size_t i;
+    for (i = 0; i < len; i++) {
+        int b;
+        crc ^= data[i];
+        for (b = 0; b < 8; b++)
+            crc = (crc >> 1) ^ (0xEDB88320u & (uint32_t)(-(int32_t)(crc & 1u)));
+    }
+    return ~crc;
+}
+
 static int ends_with_nes(const uint8_t *name, size_t n)
 {
     return n > 4 && name[n - 4] == '.' && (name[n - 3] | 32) == 'n' && (name[n - 2] | 32) == 'e' && (name[n - 1] | 32) == 's';
@@ -259,10 +272,11 @@ int unzip_first_nes(const uint8_t *zip, size_t len, uint8_t **out, size_t *out_l
     n_entries = rd16(zip + eocd + 10);
     cd = rd32(zip + eocd + 16);
     for (i = cd, k = 0; k < n_entries; k++) {
-        uint32_t method, csize, usize, nlen, xlen, clen, lho;
+        uint32_t method, crc, csize, usize, nlen, xlen, clen, lho;
         if (i + 46 > len || rd32(zip + i) != 0x02014b50)
             return -1;
         method = rd16(zip + i + 10);
+        crc = rd32(zip + i + 16);
         csize = rd32(zip + i + 20);
         usize = rd32(zip + i + 24);
         nlen = rd16(zip + i + 28);
@@ -288,6 +302,10 @@ int unzip_first_nes(const uint8_t *zip, size_t len, uint8_t **out, size_t *out_l
             } else if (method != 8 || inflate_raw(zip + data, csize, buf, usize, &got) != 0 || got != usize) {
                 free(buf);
                 return -2; /* unsupported or damaged entry */
+            }
+            if (zip_crc32(buf, got) != crc) {
+                free(buf);
+                return -2; /* CRC mismatch */
             }
             if (name && name_len) {
                 const uint8_t *nm = zip + i + 46;
@@ -364,19 +382,6 @@ static void mk_dir_all(const char *path)
         }
     }
     mk_dir_one(tmp);
-}
-
-static uint32_t zip_crc32(const uint8_t *data, size_t len)
-{
-    uint32_t crc = 0xFFFFFFFFu;
-    size_t i;
-    for (i = 0; i < len; i++) {
-        int b;
-        crc ^= data[i];
-        for (b = 0; b < 8; b++)
-            crc = (crc >> 1) ^ (0xEDB88320u & (uint32_t)(-(int32_t)(crc & 1u)));
-    }
-    return ~crc;
 }
 
 static int safe_rel_entry(const uint8_t *nm, size_t nlen, char *rel, size_t cap)

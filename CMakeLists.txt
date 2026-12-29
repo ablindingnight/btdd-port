@@ -200,6 +200,7 @@ btdd_win_utf8_manifest(btdd_shot)
 add_executable(btdd src/main.c)
 target_link_libraries(btdd PRIVATE btdd_core)
 btdd_warnings(btdd)
+btdd_win_utf8_manifest(btdd)
 
 # Coverage recorder, snapshots, warp/god mode, explorer (tools only; not part of the game exe)
 # M7 mods (our own code hooked at ROM routine addresses; src/mods/mods.h)
@@ -228,10 +229,12 @@ btdd_warnings(btdd_cov)
 add_executable(btdd_explore src/explore_main.c)
 target_link_libraries(btdd_explore PRIVATE btdd_core btdd_cov)
 btdd_warnings(btdd_explore)
+btdd_win_utf8_manifest(btdd_explore)
 
 add_executable(btdd_static src/static_main.c)
 target_link_libraries(btdd_static PRIVATE btdd_core btdd_cov)
 btdd_warnings(btdd_static)
+btdd_win_utf8_manifest(btdd_static)
 
 add_executable(btdd_headless src/headless_main.c)
 target_link_libraries(btdd_headless PRIVATE btdd_core btdd_cov btdd_mods)
@@ -246,19 +249,23 @@ btdd_win_utf8_manifest(btdd_apu_check)
 add_executable(apu_synth_test tests/apu/apu_synth_test.c)
 target_link_libraries(apu_synth_test PRIVATE btdd_core)
 btdd_warnings(apu_synth_test)
+btdd_win_utf8_manifest(apu_synth_test)
 
 add_executable(nestest_check tests/cpu/nestest.c)
 target_link_libraries(nestest_check PRIVATE btdd_core)
 btdd_warnings(nestest_check)
+btdd_win_utf8_manifest(nestest_check)
 
 add_executable(cpu_call_test tests/cpu/call_test.c)
 target_link_libraries(cpu_call_test PRIVATE btdd_core)
 btdd_warnings(cpu_call_test)
+btdd_win_utf8_manifest(cpu_call_test)
 
 # M5: the generator in C (same output as recomp/gen.py), the step the shipped exe runs at first start.
 add_executable(btdd_gen recomp/gen.c)
 target_link_libraries(btdd_gen PRIVATE btdd_core)
 btdd_warnings(btdd_gen)
+btdd_win_utf8_manifest(btdd_gen)
 
 # Sources of the headless runner without src/runtime/cpu.c: recomp/native_cpu.c compiles cpu.c into itself
 # with cpu_run renamed and provides a cpu_run with native dispatch.
@@ -324,6 +331,7 @@ option(BTDD_RELEASE_PATHS "Omit local source/toolchain paths from release binari
 set(BTDD_TINYCC_DIR "${CMAKE_SOURCE_DIR}/../tools/tinycc" CACHE PATH "TinyCC folder (libtcc.h, libtcc.dll)")
 add_executable(btdd_jit ${BTDD_NATIVE_CORE} recomp/native_jit.c recomp/gen.c)
 btdd_warnings(btdd_jit)
+btdd_win_utf8_manifest(btdd_jit)
 target_include_directories(btdd_jit PRIVATE src recomp)
 if(BTDD_LIBM)
     target_link_libraries(btdd_jit PRIVATE ${BTDD_LIBM})
@@ -425,6 +433,7 @@ if(BTDD_SDL)
         target_link_libraries(btdd_netcheck PRIVATE ws2_32 iphlpapi)
     endif()
     btdd_warnings(btdd_netcheck)
+    btdd_win_utf8_manifest(btdd_netcheck)
 
     # Exercise the actual discovery scheduler against fake router and DNS services.
     add_executable(discovery_test tests/net/discovery_test.c src/platform/discovery.c src/platform/upnp.c)
@@ -451,6 +460,7 @@ if(BTDD_SDL)
     add_executable(btdd_gfxshot tools/gfxshot/gfxshot_main.c src/platform/gpu.c)
     target_link_libraries(btdd_gfxshot PRIVATE btdd_screen SDL3::SDL3-static)
     btdd_warnings(btdd_gfxshot)
+    btdd_win_utf8_manifest(btdd_gfxshot)
     target_link_libraries(btdd_play PRIVATE btdd_screen btdd_game SDL3::SDL3-static)
     target_compile_definitions(btdd_play PRIVATE BTDD_HAVE_M15)
     btdd_win_metadata(btdd_play "Pond to Pavement Game Engine" "btdd_play" "btdd_play.exe")

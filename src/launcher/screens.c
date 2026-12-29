@@ -1206,8 +1206,8 @@ static void draw_controls(void)
         theme_box(x, y, w, 374, P->card, 2.5f, 0);
         kit_text(FONT_DISPLAY, 26, x + 14, y + 6, p ? "PLAYER 2" : "PLAYER 1", P->text, 1, ALIGN_LEFT);
         kit_text(FONT_LABEL, 16, x + w - 14, y + 12, p ? "keyboard · pad 2" : "keyboard · pad 1", P->text_dim, 1, ALIGN_RIGHT);
-        kit_text(FONT_LABEL, 15, x + 130, y + 40, "KEY", P->accent, 1, ALIGN_LEFT);
-        kit_text(FONT_LABEL, 15, x + 290, y + 40, "GAMEPAD", P->accent, 1, ALIGN_LEFT);
+        kit_text(FONT_LABEL, 16, x + 130, y + 40, "KEY", P->accent, 1, ALIGN_LEFT);
+        kit_text(FONT_LABEL, 16, x + 290, y + 40, "GAMEPAD", P->accent, 1, ALIGN_LEFT);
         for (b = 0; b < BTN_COUNT; b++) {
             float ry = y + 62 + (float)b * 38;
             int id = p * 16 + b + 1;
@@ -1219,7 +1219,7 @@ static void draw_controls(void)
             if (a->capture == id) {
                 kit_rect(x + 128, ry + 4, 140, 26, ((int)(T() * 2.5) & 1) ? C_YELLOW : C_CARD, 1);
                 kit_frame(x + 128, ry + 4, 140, 26, 2, C_INK, 1);
-                kit_text(FONT_LABEL, 15, x + 198, ry + 7, "PRESS A KEY", C_INK, 1, ALIGN_CENTER);
+                kit_text(FONT_LABEL, 16, x + 198, ry + 6, "PRESS A KEY", C_INK, 1, ALIGN_CENTER);
             } else
                 theme_key(x + 128, ry + 4, kn && kn[0] ? kn : "none", 26);
             kit_text(FONT_LABEL, 16, x + 290, ry + 8, pad[b], P->text_dim, 1, ALIGN_LEFT);
@@ -1333,7 +1333,7 @@ static void draw_gameplay(void)
         snprintf(n, sizeof n, "%d", i);
         kit_text(FONT_DISPLAY, 24, x + w / 2, RY + 6, n, used ? C_INK : P->text, 1, ALIGN_CENTER);
         if (used)
-            kit_text(FONT_LABEL, 14, x + w / 2, RY + 36, when, C_INK, 1, ALIGN_CENTER);
+            kit_text(FONT_LABEL, 16, x + w / 2, RY + 34, when, C_INK, 1, ALIGN_CENTER);
         x += w + 8;
     }
     RY += 74;
@@ -1886,10 +1886,10 @@ static void draw_logs(void)
     const ThemePalette *P = theme_pal();
     int i;
     float y;
-    kit_text(FONT_LABEL, 15, PX + 10, RY, "WHEN", P->accent, 1, ALIGN_LEFT);
-    kit_text(FONT_LABEL, 15, PX + 170, RY, "WHAT", P->accent, 1, ALIGN_LEFT);
-    kit_text(FONT_LABEL, 15, PX + 560, RY, "RESULT", P->accent, 1, ALIGN_LEFT);
-    kit_text(FONT_LABEL, 15, PX + 720, RY, "TIME", P->accent, 1, ALIGN_LEFT);
+    kit_text(FONT_LABEL, 16, PX + 10, RY, "WHEN", P->accent, 1, ALIGN_LEFT);
+    kit_text(FONT_LABEL, 16, PX + 170, RY, "WHAT", P->accent, 1, ALIGN_LEFT);
+    kit_text(FONT_LABEL, 16, PX + 560, RY, "RESULT", P->accent, 1, ALIGN_LEFT);
+    kit_text(FONT_LABEL, 16, PX + 720, RY, "TIME", P->accent, 1, ALIGN_LEFT);
     kit_rect(PX, RY + 22, PR - PX, 3, P->text, 0.8f);
     y = RY + 28;
     if (!a->n_logs)
@@ -2317,7 +2317,7 @@ static void pad_drawing(float x, float y, const int *on, const char *name, const
     theme_box(x, y, w, h, 0xd9d4c8, 3, 6);
     kit_rect(x + 3, y + 3, w - 6, 28, C_INK, 1);
     kit_text(FONT_DISPLAY, 22, x + 14, y + 4, name, C_YELLOW, 1, ALIGN_LEFT);
-    kit_text(FONT_LABEL, 15, x + w - 12, y + 8, dev, C_PAPER, 1, ALIGN_RIGHT);
+    kit_text(FONT_LABEL, 16, x + w - 12, y + 7, dev, C_PAPER, 1, ALIGN_RIGHT);
     cx = x + 90, cy = y + 112; /* d-pad */
     kit_rect(cx - 16, cy - 50, 32, 100, C_INK, 1);
     kit_rect(cx - 50, cy - 16, 100, 32, C_INK, 1);
@@ -2331,7 +2331,7 @@ static void pad_drawing(float x, float y, const int *on, const char *name, const
         float px = x + 170 + (float)k * 62, py = y + 120;
         kit_rrect(px - 3, py - 3, 52, 22, 11, C_INK, 1);
         kit_rrect(px, py, 46, 16, 8, on[BTN_SELECT + k] ? C_YELLOW : 0x6a6a72, 1);
-        kit_text(FONT_LABEL, 13, px + 23, py + 20, k ? "START" : "SELECT", C_INK, 1, ALIGN_CENTER);
+        kit_text(FONT_LABEL, 16, px + 23, py + 21, k ? "START" : "SELECT", C_INK, 1, ALIGN_CENTER);
     }
     for (k = 0; k < 2; k++) { /* B, A */
         float bx = x + 320 + (float)k * 62, by = y + 112;
@@ -2412,7 +2412,7 @@ static void draw_padcheck(void)
             if (frac > 1.0f) frac = 1.0f;
             theme_box(PX + 196, y + 244, 240, 24, C_INK, 2, 0);
             kit_rect(PX + 199, y + 247, 234.0f * frac, 18, C_YELLOW, 1);
-            kit_text(FONT_LABEL, 15, PX + 316, y + 247, "HOLD TO EXIT...", frac > 0.55f ? C_INK : C_PAPER, 1, ALIGN_CENTER);
+            kit_text(FONT_LABEL, 16, PX + 316, y + 246, "HOLD TO EXIT...", frac > 0.55f ? C_INK : C_PAPER, 1, ALIGN_CENTER);
         }
         if (it.clicked || (U.in->back && !U.in->pad) || (a->pad_hold > 0 && a->now - a->pad_hold > 1.2)) {
             a->pad_hold = 0;

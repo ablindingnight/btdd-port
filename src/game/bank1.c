@@ -131,12 +131,12 @@ L_803F:
         b1_sub_808f(m);
         return;
     }
-    RAM(tmp_05) = a;
+    RAM(chr_tile_count) = a;
     y++;
     ea = (uint16_t)((RAM(ptr_01) | ((uint16_t)RAM(ptr_01_hi) << 8)) + y);
     if ((ea >> 8) != RAM(ptr_01_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(ptr_01_hi) << 8) | (ea & 0xFF)));
     a = bus_read(m, ea);
-    RAM(stage_counter) = a;
+    RAM(chr_upload_mode) = a;
     y++;
     ea = (uint16_t)((RAM(ptr_01) | ((uint16_t)RAM(ptr_01_hi) << 8)) + y);
     if ((ea >> 8) != RAM(ptr_01_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(ptr_01_hi) << 8) | (ea & 0xFF)));
@@ -146,7 +146,7 @@ L_803F:
     ea = (uint16_t)((RAM(ptr_01) | ((uint16_t)RAM(ptr_01_hi) << 8)) + y);
     if ((ea >> 8) != RAM(ptr_01_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(ptr_01_hi) << 8) | (ea & 0xFF)));
     a = bus_read(m, ea);
-    RAM(pointer_pair_06_hi) = a;
+    RAM(ptr_06_hi) = a;
     a = y;
     c = 1;
     tmp = RAM(ptr_01);
@@ -160,18 +160,18 @@ L_803F:
     v = ((~(a ^ tmp) & (a ^ sum)) & 0x80) != 0;
     a = (uint8_t)sum;
     RAM(ptr_01_hi) = a;
-    a = RAM(stage_counter);
+    a = RAM(chr_upload_mode);
     if (a == 0x04) {
         m->a = a; m->x = x; m->y = y;
         b1_sub_809c(m);
         return;
     }
 L_8068:
-    if (RAM(tmp_05) == 0)
+    if (RAM(chr_tile_count) == 0)
         goto L_803F;
     bus_write(m, 0x2006, RAM(ptr_03 + 1));
     bus_write(m, 0x2006, RAM(ptr_03));
-    a = RAM(stage_counter);
+    a = RAM(chr_upload_mode);
     c = (a >> 7) & 1;
     a = (uint8_t)(a << 1);
     if (c) {
@@ -219,20 +219,20 @@ void b1_decode_rle_chr_tiles_b1(M6 *m)
     uint16_t ea;
     unsigned sum;
     y = 0x00;
-    ea = (uint16_t)((RAM(ptr_06) | ((uint16_t)RAM(pointer_pair_06_hi) << 8)) + y);
-    if ((ea >> 8) != RAM(pointer_pair_06_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(pointer_pair_06_hi) << 8) | (ea & 0xFF)));
+    ea = (uint16_t)((RAM(ptr_06) | ((uint16_t)RAM(ptr_06_hi) << 8)) + y);
+    if ((ea >> 8) != RAM(ptr_06_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(ptr_06_hi) << 8) | (ea & 0xFF)));
     a = bus_read(m, ea);
     RAM(ptr_21) = a;
     y++;
-    ea = (uint16_t)((RAM(ptr_06) | ((uint16_t)RAM(pointer_pair_06_hi) << 8)) + y);
-    if ((ea >> 8) != RAM(pointer_pair_06_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(pointer_pair_06_hi) << 8) | (ea & 0xFF)));
+    ea = (uint16_t)((RAM(ptr_06) | ((uint16_t)RAM(ptr_06_hi) << 8)) + y);
+    if ((ea >> 8) != RAM(ptr_06_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(ptr_06_hi) << 8) | (ea & 0xFF)));
     a = bus_read(m, ea);
     RAM(ptr_21_hi) = a;
     y++;
     bus_write(m, 0x2006, RAM(ptr_03 + 1));
     bus_write(m, 0x2006, RAM(ptr_03));
     RAM(ptr_1f_hi) = 0x00;
-    a = RAM(tmp_05);
+    a = RAM(chr_tile_count);
     c = (a >> 7) & 1;
     a = (uint8_t)(a << 1);
     tmp = RAM(ptr_1f_hi);
@@ -283,12 +283,12 @@ void b1_decode_rle_chr_tiles_b1(M6 *m)
     do {
         do {
             do {
-                ea = (uint16_t)((RAM(ptr_06) | ((uint16_t)RAM(pointer_pair_06_hi) << 8)) + y);
-                if ((ea >> 8) != RAM(pointer_pair_06_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(pointer_pair_06_hi) << 8) | (ea & 0xFF)));
+                ea = (uint16_t)((RAM(ptr_06) | ((uint16_t)RAM(ptr_06_hi) << 8)) + y);
+                if ((ea >> 8) != RAM(ptr_06_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(ptr_06_hi) << 8) | (ea & 0xFF)));
                 a = bus_read(m, ea);
                 y++;
                 if (y == 0)
-                    RAM(pointer_pair_06_hi)++;
+                    RAM(ptr_06_hi)++;
                 tmp = RAM(ptr_21);
                 c = (a >= tmp);
                 z = (a == tmp);
@@ -319,13 +319,13 @@ L_80FB:
 L_80FF:
         x = 0x00;
 L_8101:
-        ea = (uint16_t)((RAM(ptr_06) | ((uint16_t)RAM(pointer_pair_06_hi) << 8)) + y);
-        if ((ea >> 8) != RAM(pointer_pair_06_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(pointer_pair_06_hi) << 8) | (ea & 0xFF)));
+        ea = (uint16_t)((RAM(ptr_06) | ((uint16_t)RAM(ptr_06_hi) << 8)) + y);
+        if ((ea >> 8) != RAM(ptr_06_hi)) (void)bus_read(m, (uint16_t)(((uint16_t)RAM(ptr_06_hi) << 8) | (ea & 0xFF)));
         a = bus_read(m, ea);
-        RAM(tmp_05) = a;
+        RAM(chr_tile_count) = a;
         y++;
         if (y == 0)
-            RAM(pointer_pair_06_hi)++;
+            RAM(ptr_06_hi)++;
         do {
             bus_write(m, 0x2007, x);
             tmp = (uint8_t)(RAM(ptr_1f) + 1);
@@ -342,8 +342,8 @@ L_8101:
                     return;
                 }
             }
-            tmp = (uint8_t)(RAM(tmp_05) - 1);
-            RAM(tmp_05) = tmp;
+            tmp = (uint8_t)(RAM(chr_tile_count) - 1);
+            RAM(chr_tile_count) = tmp;
             z = (tmp == 0);
         } while (!z);
     } while (z);
@@ -426,11 +426,11 @@ void b1_upload_1bpp_chr_tile_both_planes_b1(M6 *m)
     c = (sum > 0xFF);
     a = (uint8_t)sum;
     RAM(ptr_06) = a;
-    a = RAM(pointer_pair_06_hi);
+    a = RAM(ptr_06_hi);
     tmp = 0x00;
     sum = (unsigned)a + tmp + c;
     a = (uint8_t)sum;
-    RAM(pointer_pair_06_hi) = a;
+    RAM(ptr_06_hi) = a;
     a = RAM(ptr_03);
     tmp = 0x10;
     sum = (unsigned)a + tmp;
@@ -442,7 +442,7 @@ void b1_upload_1bpp_chr_tile_both_planes_b1(M6 *m)
     sum = (unsigned)a + tmp + c;
     a = (uint8_t)sum;
     RAM(ptr_03 + 1) = a;
-    RAM(tmp_05)--;
+    RAM(chr_tile_count)--;
     m->a = a;
 }
 
@@ -468,8 +468,8 @@ void b1_fill_zero_bytes_to_ppudata_b1(M6 *m) {
 
 /* load_stage5_entity_state_and_position (bank 1 $F513-$F53F) */
 void b1_load_stage5_entity_state_and_position(M6 *m) {
-    m->x = RAM(player_1_input);
-    m->a = RAM(tmp_84 + m->x);
+    m->x = RAM(cur_ent_slot);
+    m->a = RAM(ent_timer_584 + m->x);
     
     uint8_t old_a = m->a;
     m->a = old_a + 1;
@@ -479,7 +479,7 @@ void b1_load_stage5_entity_state_and_position(M6 *m) {
     m->n = (m->a & 0x80);
     
     while (1) {
-        RAM(tmp_84 + m->x) = m->a;
+        RAM(ent_timer_584 + m->x) = m->a;
         
         m->y = m->a;
         
@@ -496,7 +496,7 @@ void b1_load_stage5_entity_state_and_position(M6 *m) {
         break;
     }
     
-    RAM(ent_state + m->x) = m->a;
+    RAM(ent_counter_4df + m->x) = m->a;
     
     m->a = bus_read(m, 0xF4C5 + m->y);
     RAM(ent_x + m->x) = m->a;
@@ -534,8 +534,8 @@ void b1_update_boss_shake_and_palette_fade_b1(M6 *m) {
         if (x & 0x80) break;
     }
 
-    RAM(tmp_c7) = 0x03;
-    x = RAM(player_1_input);
+    RAM(boss_phase_flag) = 0x03;
+    x = RAM(cur_ent_slot);
     y = RAM(ent_state_575 + x);
     carry = (y >= 0x05) ? 1 : 0;
 
@@ -613,7 +613,7 @@ void b1_update_boss_shake_and_palette_fade_b1(M6 *m) {
         }
     }
 
-    a = RAM(ent_field_000c);
+    a = RAM(game_timer_half);
     a &= 0x02;
     a ^= RAM(ent_x + x);
     RAM(ent_x + x) = a;

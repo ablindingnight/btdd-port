@@ -215,7 +215,10 @@ def main():
     a = ap.parse_args()
     if not a.allow_dirty:
         gs = subprocess.run(['git', 'status', '--porcelain'], cwd=REPO, capture_output=True, text=True)
-        if gs.returncode == 0 and gs.stdout.strip():
+        if gs.returncode != 0:
+            print('ERROR: git status failed (rc=%d); pass --allow-dirty only for non-release builds' % gs.returncode)
+            return 2
+        if gs.stdout.strip():
             print('ERROR: git working tree is dirty; commit/stash changes or pass --allow-dirty:')
             print(gs.stdout.strip())
             return 2

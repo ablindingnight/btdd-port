@@ -232,7 +232,7 @@ void theme_titlebar(const char *crumb, const char *version)
     {
         float vw = kit_text_width(FONT_LABEL, 15, version) + 14;
         kit_rrect(x, 12, vw, 24, 5, p->dark ? 0x1b253b : 0x1c2233, 1);
-        kit_text(FONT_LABEL, 15, x + 7, 15, version, p->chrome_muted, 1, ALIGN_LEFT);
+        kit_text(FONT_LABEL, 16, x + 7, 14, version, p->chrome_muted, 1, ALIGN_LEFT);
         x += vw;
     }
     if (crumb && crumb[0]) {
@@ -275,7 +275,7 @@ void theme_badge(float x, float y, const char *text, Rgb fill, Rgb fg)
 {
     float w = theme_badge_width(text);
     theme_box(x, y, w, 24, fill, 2, 0);
-    kit_text(FONT_LABEL, 15, x + 8, y + 3, text, fg, 1, ALIGN_LEFT);
+    kit_text(FONT_LABEL, 16, x + 8, y + 2, text, fg, 1, ALIGN_LEFT);
 }
 
 void theme_stamp(float rx, float cy, const char *text, Rgb c)
