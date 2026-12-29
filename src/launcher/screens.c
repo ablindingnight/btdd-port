@@ -1527,6 +1527,8 @@ static It text_field(int id, float x, float y, float w, char *buf, size_t len, c
     } else
         kit_text(FONT_LABEL, 17, x + 14, y + 12, placeholder, C_GREY, 1, ALIGN_LEFT);
     if (it.activate && !editing) {
+        if (a->edit)
+            screens_commit_edit(a);
         snprintf(a->edit_backup, sizeof a->edit_backup, "%s", buf);
         a->edit = id;
         a->osk_idx = U.in->pad ? 0 : -1;

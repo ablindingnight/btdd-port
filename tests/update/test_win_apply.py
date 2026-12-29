@@ -259,7 +259,7 @@ def main():
     if sys.platform != "win32":
         print("SKIP: Windows-only apply test")
         return
-    with tempfile.TemporaryDirectory(prefix="btdd-win-apply-build-") as bdir:
+    with tempfile.TemporaryDirectory(prefix="btdd-win-apply-build-", ignore_cleanup_errors=True) as bdir:
         bpath = Path(bdir)
         helper = compile_harness(bpath)
         run_case(helper, "locked btdd_play.exe (Codex repro)", lock_target="btdd_play.exe")
