@@ -248,6 +248,19 @@ int main(void)
               out[(17 * 2 + 1) * (PPU_W * 2) + (16 * 2)] == base[17 * PPU_W + 16],
               "unreplaced foreground OAM 0 survives overlapping rear matched HD OAM 1");
 
+        /* A hidden OAM 0 must still block a later HD sprite. */
+        ppu.oam[2] = 0x20;
+        ppu.fb[17 * PPU_W + 17] = 0;
+        hdpack_render_frame(&hp, &ppu, &bg_mask, NULL, base, PPU_W, PPU_W, 0, out, PPU_W * 2);
+        check(out[34 * PPU_W * 2 + 34] == base[17 * PPU_W + 17], "hidden OAM 0 blocks HD OAM 1");
+        /* OAM 0's HD art extends into a transparent native texel. A hidden OAM 1 must not clip it. */
+        ppu.oam[1] = 1;
+        ppu.oam[2] = 0;
+        ppu.oam[5] = 2;
+        ppu.oam[6] = 0x20;
+        hdpack_render_frame(&hp, &ppu, &bg_mask, NULL, base, PPU_W, PPU_W, 0, out, PPU_W * 2);
+        check(out[34 * PPU_W * 2 + 34] == 0xFFFF0000u, "hidden OAM 1 preserves HD OAM 0 extension");
+
         /* Reverse overlap: two matched HD sprites (OAM 0 semi-transparent blue over OAM 1 solid red) */
         ppu.oam[1] = 1;
         ppu.oam[4 + 1] = 1;

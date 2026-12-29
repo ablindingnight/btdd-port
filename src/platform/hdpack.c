@@ -381,9 +381,11 @@ static void draw_hd_sprite_tile(const HdPack *hp, const Ppu *ppu, const HdPackEn
                 continue;
             /* Respect higher-priority unreplaced foreground sprites (and behind-BG occluders). */
             own = owner[ny][nx];
-            if (own == 0xFEu)
-                continue;
-            if (own != 0xFFu && (int)(own >> 1) < oam_idx && !tile_matched[own >> 1][own & 1u])
+            if (own != 0xFFu && (own & 0x80u)) {
+                /* An occluded sprite can only block later OAM entries. */
+                if ((int)(own & 0x3Fu) < oam_idx)
+                    continue;
+            } else if (own != 0xFFu && (int)(own >> 1) < oam_idx && !tile_matched[own >> 1][own & 1u])
                 continue;
             sx = flip_h ? (tw - 1 - px) : px;
             sp = e->pixels[sy * tw + sx];
@@ -430,8 +432,9 @@ static void mark_sprite_owner(const Ppu *ppu, const uint8_t *chr, int sx, int sy
             if ((((p0 >> bit) & 1u) | (((p1 >> bit) & 1u) << 1)) == 0)
                 continue;
             /* On NES, the first opaque sprite in OAM 0..63 owns the pixel; if it has behind-BG
-             * over opaque BG, it hides later sprites too (0xFE). */
-            owner[ny][nx] = (behind && !(ppu->fb[ny * PPU_W + nx] & 0x40)) ? 0xFEu : tile_id;
+             * over opaque BG, only later sprites are hidden (0x80..0xBF, preserving OAM index). */
+            owner[ny][nx] = (behind && !(ppu->fb[ny * PPU_W + nx] & 0x40))
+                          ? (uint8_t)(0x80u | (tile_id >> 1)) : tile_id;
         }
     }
 }

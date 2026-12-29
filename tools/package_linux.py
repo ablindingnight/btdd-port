@@ -123,7 +123,7 @@ def main():
     ap.add_argument('--no-audit', action='store_true', help='skip ROM-based release_audit.py (for ROM-free CI)')
     ap.add_argument('--allow-dirty', action='store_true', help='allow packaging from a dirty git working tree')
     a = ap.parse_args()
-    if not a.allow_dirty and not a.skip_build:
+    if not a.allow_dirty:
         gs = subprocess.run(['git', 'status', '--porcelain'], cwd=REPO, capture_output=True, text=True)
         if gs.returncode != 0:
             print('ERROR: git status failed (rc=%d); pass --allow-dirty only for non-release builds' % gs.returncode)

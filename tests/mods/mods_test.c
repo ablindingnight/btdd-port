@@ -483,6 +483,106 @@ static void test_wideplay(const Fm2 *m1p)
         b.ram[0x03C2 + 5] = 0x00u;
     }
 
+    /* Verify offline Wideplay + softlockfix Walker $BF02 walks inward at left-clamped cam_x 0..84 (dx 356..440)
+     * and right-clamped cam_x = map_px - 256 (dx = -240 -> -120). */
+    {
+        int islf = mods_find("softlockfix");
+        const int cams[5] = {0, 1, 56, 57, 84};
+        int all_ok = (islf >= 0), left_ok = (islf >= 0);
+        static Nes w;
+        for (int ci = 0; ci < 5 && islf >= 0; ci++) {
+            int cam = cams[ci], s = 5, pulls = 1, dx0, wx1, end_dx = 9999;
+            nes_init(&w, &rom);
+            nes_power(&w, PPU_MODEL_OLD);
+            cpu_step(&w.cpu);
+            memcpy(w.ram, b.ram, sizeof w.ram);
+            mods_enable(iw, 1);
+            mods_enable(iwp, 1);
+            mods_enable(islf, 1);
+            mods_attach(&w);
+            w.ram[0x008D] = (uint8_t)cam;
+            w.ram[0x008E] = (uint8_t)(cam >> 8);
+            w.ram[0x00A9] = 0x1Eu;
+            w.ram[0x03C2 + s] = 0x0Fu;
+            w.ram[0x0575 + s] = w.ram[0x0539 + s] = w.ram[0x0548 + s] = 0;
+            w.ram[0x04A3 + s] = 0x80u;
+            w.ram[0x03EF + s] = (uint8_t)((cam + 480) >> 8);
+            w.ram[0x03FE + s] = (uint8_t)((cam + 480) & 0xFF);
+            w.ram[0x0485 + s] = (uint8_t)(480 & 0xFF);
+            w.prg_bank = 0;
+            w.cpu.pc = 0x8681u;
+            w.cpu.pc_hook(&w, &w.cpu);
+            dx0 = (int)(int16_t)(((int)w.ram[0x03FE + s] | ((int)w.ram[0x03EF + s] << 8)) - cam);
+            for (int k = 0; k < 120; k++) {
+                int old_wx = (int)w.ram[0x03FE + s] | ((int)w.ram[0x03EF + s] << 8);
+                int cur_dx = (int)(int16_t)(old_wx - cam);
+                int steps = 0;
+                if (cur_dx < 256)
+                    break; /* Walker has re-entered the 4:3 screen */
+                if (k > 0) {
+                    w.ram[0x0485 + s] = (uint8_t)(cur_dx & 0xFF);
+                    w.cpu.pc = 0x8681u;
+                    w.cpu.pc_hook(&w, &w.cpu);
+                    if (((int)w.ram[0x03FE + s] | ((int)w.ram[0x03EF + s] << 8)) != old_wx)
+                        pulls++;
+                    old_wx = (int)w.ram[0x03FE + s] | ((int)w.ram[0x03EF + s] << 8);
+                }
+                w.cpu.pc = 0xBF02u;
+                w.cpu.x = (uint8_t)s;
+                w.cpu.a = w.ram[0x04A3 + s];
+                while (w.cpu.pc != 0xBF0Du && steps++ < 30) {
+                    if (w.cpu.pc_hook_map && w.cpu.pc_hook_map[w.cpu.pc] && w.cpu.pc_hook(&w, &w.cpu))
+                        continue;
+                    cpu_step(&w.cpu);
+                }
+                wx1 = (int)w.ram[0x03FE + s] | ((int)w.ram[0x03EF + s] << 8);
+                end_dx = (int)(int16_t)(wx1 - cam);
+                if (w.cpu.pc != 0xBF0Du || wx1 - old_wx != -1)
+                    all_ok = 0;
+            }
+            if (pulls != 1 || dx0 < 356 || dx0 > 440 || end_dx > dx0 - 100)
+                all_ok = 0;
+        }
+        if (islf >= 0) {
+            int cam = (int)b.ram[0x00BE] * 32 - 256, s = 5, steps = 0, old_wx, wx1;
+            nes_init(&w, &rom);
+            nes_power(&w, PPU_MODEL_OLD);
+            cpu_step(&w.cpu);
+            memcpy(w.ram, b.ram, sizeof w.ram);
+            mods_enable(iw, 1);
+            mods_enable(iwp, 1);
+            mods_enable(islf, 1);
+            mods_attach(&w);
+            w.ram[0x008D] = (uint8_t)(cam & 0xFF);
+            w.ram[0x008E] = (uint8_t)((cam >> 8) & 0xFF);
+            w.ram[0x00A9] = 0x1Eu;
+            w.ram[0x03C2 + s] = 0x0Fu;
+            w.ram[0x0575 + s] = w.ram[0x0539 + s] = w.ram[0x0548 + s] = 0;
+            w.ram[0x04A3 + s] = 0x80u;
+            w.ram[0x03EF + s] = (uint8_t)(((cam - 240) >> 8) & 0xFF);
+            w.ram[0x03FE + s] = (uint8_t)((cam - 240) & 0xFF);
+            w.ram[0x0485 + s] = (uint8_t)((-240) & 0xFF);
+            w.prg_bank = 0;
+            w.cpu.pc = 0x8681u;
+            w.cpu.pc_hook(&w, &w.cpu);
+            old_wx = (int)w.ram[0x03FE + s] | ((int)w.ram[0x03EF + s] << 8);
+            w.cpu.pc = 0xBF02u;
+            w.cpu.x = (uint8_t)s;
+            w.cpu.a = w.ram[0x04A3 + s];
+            while (w.cpu.pc != 0xBF0Du && steps++ < 30) {
+                if (w.cpu.pc_hook_map && w.cpu.pc_hook_map[w.cpu.pc] && w.cpu.pc_hook(&w, &w.cpu))
+                    continue;
+                cpu_step(&w.cpu);
+            }
+            wx1 = (int)w.ram[0x03FE + s] | ((int)w.ram[0x03EF + s] << 8);
+            if (w.cpu.pc != 0xBF0Du || wx1 - old_wx != +1)
+                left_ok = 0;
+        }
+        mods_enable(islf, 0);
+        mods_attach(&b);
+        check(all_ok && left_ok, "wideplay + softlockfix: Walker $BF02 walks inward (-1 right / +1 left, 1 pull) at clamped edges");
+    }
+
     /* Walk back into the right margin, then toggle widescreen OFF: player must snap cleanly back inside 4:3 */
     for (f = 0; f < 200; f++) {
         b.ram[0xA9] = 0x1E;

@@ -318,6 +318,7 @@ function(btdd_collect_sources target out)
 endfunction()
 btdd_collect_sources(btdd_headless BTDD_NATIVE_CORE)
 list(FILTER BTDD_NATIVE_CORE EXCLUDE REGEX "/src/runtime/cpu\\.c$")
+list(FILTER BTDD_NATIVE_CORE EXCLUDE REGEX "/btdd_headless_manifest[.]rc$")
 list(APPEND BTDD_NATIVE_CORE recomp/native_cpu.c)
 # Trees whose Cpu has insn_hook/tick_hook (coverage + APU merged): generated code must call them (native_rt.h).
 file(READ src/runtime/cpu.h BTDD_CPU_H)

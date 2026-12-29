@@ -118,8 +118,35 @@ static void fix_offscreen_enemies(Nes *nes, Cpu *cpu, int value)
     }
 }
 
+/* Offline Wideplay Walker off-screen direction fix (Bank 0 $BF02):
+ * On left-clamped 424px arenas (cam_x 0..56), an enemy pulled just outside the right 424px edge
+ * sits at dx in 384..440 (low byte $80..$B8, bit 7 = 1), which makes $BF02's `eor ent_pos_x,x;
+ * and #$80; tay` mistake it for left-of-screen and walk away (+1). Adjust only cpu->a's bit 7
+ * (immediately overwritten by `lda #$01` at $BF07) from the true signed 16-bit dx so $BF02 picks
+ * Y = $80 (walk LEFT inward) for dx >= 256 and Y = $00 (walk RIGHT inward) for dx < 0 without
+ * mutating ent_pos_x or teleporting inside the visible 424px viewport. */
+static void fix_wideplay_walker_dir(Nes *nes, Cpu *cpu, int value)
+{
+    uint8_t *ram = nes->ram;
+    uint8_t s = cpu->x;
+    int view_x = 0, map_px = 0, cam_x, ex, dx;
+    (void)value;
+    if (!(cpu->a & 0x80u) || s >= 15u)
+        return;
+    if (!mods_enabled(mods_find("wideplay")) || !wideplay_viewport(nes, &view_x, &map_px))
+        return;
+    cam_x = ((int)ram[RAM_CAM_X_HI] << 8) | (int)ram[RAM_CAM_X_LO];
+    ex = ((int)ram[ENT_X_HI + s] << 8) | (int)ram[ENT_X_LO + s];
+    dx = (int)(int16_t)(ex - cam_x);
+    if (dx >= 256)
+        cpu->a = (uint8_t)((ram[ENT_POS_X + s] ^ 0x80u) & 0x80u); /* Y = $80 -> walk LEFT inward */
+    else if (dx < 0)
+        cpu->a = (uint8_t)(ram[ENT_POS_X + s] & 0x80u); /* Y = $00 -> walk RIGHT inward */
+}
+
 static const ModHook hooks[] = {
     {0, 0x8681, MOD_BEFORE, fix_offscreen_enemies, 0},
+    {0, 0xBF02, MOD_BEFORE, fix_wideplay_walker_dir, 0},
 };
 
 const ModDef mod_softlockfix = {
