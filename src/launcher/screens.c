@@ -89,9 +89,14 @@ static It item(float x, float y, float w, float h)
     return it;
 }
 
+static void screens_commit_edit(App *a);
+
 static void go(Screen s)
 {
-    screens_cancel_edit(U.a);
+    if (U.a->edit && U.a->osk_idx < 0)
+        screens_commit_edit(U.a);
+    else
+        screens_cancel_edit(U.a);
     U.a->screen = s;
     U.a->capture = 0;
     U.a->sidebar_focus = 0;
@@ -1460,6 +1465,19 @@ static void draw_mods(void)
 /* ---------------------------------------------------------------- ONLINE */
 enum { EDIT_CODE = 1, EDIT_ADDR = 2 };
 
+static void screens_commit_edit(App *a)
+{
+    int was = a ? a->edit : 0;
+    if (!was)
+        return;
+    a->edit = 0;
+    a->osk_idx = -1;
+    if (U.win)
+        SDL_StopTextInput(U.win);
+    if (was == EDIT_ADDR)
+        app_save_settings(a);
+}
+
 void screens_cancel_edit(App *a)
 {
     if (!a)
@@ -1492,11 +1510,8 @@ static It text_field(int id, float x, float y, float w, char *buf, size_t len, c
     App *a = U.a;
     /* Clicking outside an inline-edited text box commits it cleanly without consuming the click,
      * so buttons like JOIN, PASTE, or sidebar tabs respond on the first mouse click. */
-    if (a->edit == id && a->osk_idx < 0 && U.in->click && !inside(x, y, w, 44)) {
-        a->edit = 0;
-        if (U.win)
-            SDL_StopTextInput(U.win);
-    }
+    if (a->edit == id && a->osk_idx < 0 && U.in->click && !inside(x, y, w, 44))
+        screens_commit_edit(a);
     It it = item(x, y, w, 44);
     int editing = a->edit == id;
     theme_box(x, y, w, 44, editing ? C_CARD : C_INK, 3, 0);
@@ -1543,9 +1558,7 @@ static It text_field(int id, float x, float y, float w, char *buf, size_t len, c
             U.in->accept = 0;
             U.in->enter = 0;
         } else if (U.in->enter && a->osk_idx < 0) {
-            a->edit = 0;
-            a->osk_idx = -1;
-            SDL_StopTextInput(U.win);
+            screens_commit_edit(a);
             U.in->accept = 0;
             U.in->enter = 0;
         }
@@ -1713,7 +1726,10 @@ static void draw_online(void)
     theme_button(lx, y0 + 30, 200, 40, "HOST GAME", C_YELLOW, C_INK, it.focused, a->game != NULL);
     if (it.activate && app_ready(a)) {
         const char *ex[] = {"--host", port, NULL};
-        screens_cancel_edit(a);
+        if (a->edit && a->osk_idx < 0)
+            screens_commit_edit(a);
+        else
+            screens_cancel_edit(a);
         if (app_launch_game(a, "Play · 2P online (host)", ex) == 0)
             app_toast(a, "Hosting: the join code is copied in the game");
     } else if (it.activate)

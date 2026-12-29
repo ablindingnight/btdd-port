@@ -440,15 +440,17 @@ static int ui_test(App *a)
     }
     ui_frame(a, 600, 300, 0, 0, 0); /* idle frame after wheel */
     f += check("graphics: mouse-wheel scroll stays scrolled on idle frame", a->scroll_y[SCR_GRAPHICS] > 50.0f, 1);
-    /* Carbon P1-1: clicking outside an inline-edited Online text field commits edit & clicks target */
+    /* Carbon P1-1 + R2 P2: clicking sidebar while inline-editing EDIT_ADDR commits text & switches screen */
     a->screen = SCR_ONLINE;
-    a->focus[SCR_ONLINE] = 1;
-    a->edit = 1;
+    a->focus[SCR_ONLINE] = 4;
+    snprintf(a->edit_backup, sizeof a->edit_backup, "%s", "192.168.1.1:7845");
+    snprintf(a->cfg.net_join, sizeof a->cfg.net_join, "%s", "10.0.0.2:7845");
+    a->edit = 2; /* EDIT_ADDR */
     a->osk_idx = -1; /* desktop mouse inline edit (no OSK modal) */
     a->sidebar_focus = 0;
     ui_frame(a, 120, 75, 1, 0, 0); /* click HOME in left sidebar */
-    f += check("online: clicking sidebar while inline-editing commits edit & switches screen",
-               a->edit == 0 && a->screen == SCR_HOME, 1);
+    f += check("online: clicking sidebar while inline-editing commits EDIT_ADDR & switches screen",
+               a->edit == 0 && a->screen == SCR_HOME && strcmp(a->cfg.net_join, "10.0.0.2:7845") == 0, 1);
     /* Carbon P1-3: clicking Band 3 stepper on Starting lives steps value without disabling mod */
     {
         int ml = mods_find("lives");
