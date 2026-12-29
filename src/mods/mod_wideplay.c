@@ -48,7 +48,7 @@
 #define ENT_SPEED        0x0566u
 #define ENT_STATE_575    0x0575u
 
-static int wideplay_viewport(const Nes *nes, int *out_view_x, int *out_map_px)
+int wideplay_viewport(const Nes *nes, int *out_view_x, int *out_map_px)
 {
     const uint8_t *ram = nes->ram;
     int idx, cols, map_px, camx, view_x;

@@ -220,6 +220,14 @@ int update_linux_apply(const char *dir, const char *work)
     error = "Could not prepare executable permissions";
     if (chmod(launcher, 0755) || chmod(player, 0755) || access(launcher, X_OK) || access(player, X_OK))
         goto fail;
+    {
+        char runsh[PATH_MAX];
+        if (snprintf(runsh, sizeof runsh, "%s/run-btdd.sh", payload) < (int)sizeof runsh &&
+            lstat(runsh, &st) == 0 && S_ISREG(st.st_mode)) {
+            if (chmod(runsh, 0755) != 0)
+                goto fail;
+        }
+    }
     error = "Install failed while replacing files";
     while (plan) {
         Change *c = plan;

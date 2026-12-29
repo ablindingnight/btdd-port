@@ -23,6 +23,7 @@
 #define ENT_TYPE       0x03C2u
 #define ENT_X_HI       0x03EFu
 #define ENT_X_LO       0x03FEu
+#define ENT_POS_X      0x0485u
 #define ENT_FLAGS_4A3  0x04A3u
 #define ENT_FLAGS_4B2  0x04B2u
 #define ENT_GRAB_539   0x0539u
@@ -30,11 +31,17 @@
 #define ENT_DIR_557    0x0557u
 #define ENT_STATE_575  0x0575u
 
+extern int wideplay_viewport(const Nes *nes, int *out_view_x, int *out_map_px);
+
 static void fix_offscreen_enemies(Nes *nes, Cpu *cpu, int value)
 {
     uint8_t *ram = nes->ram;
     uint8_t stage = ram[RAM_STAGE];
     int cam_x, s;
+    int view_x = 0, map_px = 0;
+    int dash_r = 272, dash_l = -16;
+    int pull_r_trig = 300, pull_r_dst = 276;
+    int pull_l_trig = -48, pull_l_dst = -24;
     (void)cpu;
     (void)value;
 
@@ -42,18 +49,26 @@ static void fix_offscreen_enemies(Nes *nes, Cpu *cpu, int value)
     if (stage == 0x00u || stage == 0x04u)
         return;
 
-    /* Only widen pull thresholds when the synchronized/offline `wideplay` logic mod is active —
-     * NEVER read purely visual `MOD_DISPLAY` flags (like widescreen) inside a `MOD_LOGIC` hook,
-     * or online peers with different local display settings will desync. */
-    int wide = mods_enabled(mods_find("wideplay"));
-    int dash_r = wide ? 356 : 272;
-    int dash_l = wide ? -100 : -16;
-    int pull_r_trig = wide ? 384 : 300;
-    int pull_r_dst  = wide ? 356 : 276;
-    int pull_l_trig = wide ? -132 : -48;
-    int pull_l_dst  = wide ? -104 : -24;
-
     cam_x = ((int)ram[RAM_CAM_X_HI] << 8) | (int)ram[RAM_CAM_X_LO];
+
+    /* Only widen pull thresholds when the synchronized/offline `wideplay` logic mod is active AND
+     * this stage actually has a widened 424px viewport (excludes 4:3 stages $02/$05 and all online
+     * play with pure-visual widescreen). Clamp to the real viewport edges while keeping Walker $BF02
+     * ent_pos_x sign bit consistent (left pull >= -120 so low byte stays in $88..$E8, bit 7 = 1). */
+    if (mods_enabled(mods_find("wideplay")) && wideplay_viewport(nes, &view_x, &map_px)) {
+        int left_dx = view_x - cam_x;          /* -168..0 depending on stage edge clamp */
+        int right_dx = (view_x + 424) - cam_x; /* +256..+424 depending on stage edge clamp */
+        dash_r = right_dx + 16;
+        dash_l = left_dx - 16;
+        pull_r_trig = right_dx + 44;
+        pull_r_dst = right_dx + 16;
+        pull_l_trig = left_dx - 48;
+        pull_l_dst = left_dx - 20;
+        if (pull_l_dst < -120)
+            pull_l_dst = -120;
+        if (pull_l_trig > pull_l_dst - 24)
+            pull_l_trig = pull_l_dst - 24;
+    }
 
     for (s = 2; s < 15; s++) {
         uint8_t et = ram[ENT_TYPE + (unsigned)s];
@@ -88,12 +103,14 @@ static void fix_offscreen_enemies(Nes *nes, Cpu *cpu, int value)
                 int nx = cam_x + pull_r_dst; /* ent_pos_x bit 7 = 0 -> Walker & Williams walk LEFT */
                 ram[ENT_X_HI + (unsigned)s] = (uint8_t)((nx >> 8) & 0xFF);
                 ram[ENT_X_LO + (unsigned)s] = (uint8_t)(nx & 0xFF);
+                ram[ENT_POS_X + (unsigned)s] = (uint8_t)((nx - cam_x) & 0xFF);
                 ram[ENT_FLAGS_4B2 + (unsigned)s] &= 0xFDu;
                 ram[ENT_FLAGS_4A3 + (unsigned)s] &= 0xEFu;
             } else if (dx < pull_l_trig) {
                 int nx = cam_x + pull_l_dst; /* ent_pos_x bit 7 = 1 -> Walker & Williams walk RIGHT */
                 ram[ENT_X_HI + (unsigned)s] = (uint8_t)((nx >> 8) & 0xFF);
                 ram[ENT_X_LO + (unsigned)s] = (uint8_t)(nx & 0xFF);
+                ram[ENT_POS_X + (unsigned)s] = (uint8_t)((nx - cam_x) & 0xFF);
                 ram[ENT_FLAGS_4B2 + (unsigned)s] &= 0xFDu;
                 ram[ENT_FLAGS_4A3 + (unsigned)s] &= 0xEFu;
             }

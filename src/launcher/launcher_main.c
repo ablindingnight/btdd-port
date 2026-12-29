@@ -18,6 +18,7 @@
 #include "update_win.h"
 #endif
 #include "app.h"
+#include "mods/mods.h"
 #include "kit.h"
 #include "screens.h"
 #include "theme.h"
@@ -425,6 +426,48 @@ static int ui_test(App *a)
     a->sidebar_focus = 0;
     ui_frame(a, -1, -1, 0, 0, 0);
     f += check("graphics: bottom focus scrolls viewport cleanly", a->scroll_y[SCR_GRAPHICS] > 10.0f, 1);
+    /* Carbon P1-2: mouse wheel scrolling down must NOT snap back to top on subsequent idle frames */
+    a->focus[SCR_GRAPHICS] = 0;
+    a->scroll_y[SCR_GRAPHICS] = 0.0f;
+    ui_frame(a, -1, -1, 0, 0, 0); /* settle prev_foc = 0 */
+    {
+        UiIn wh;
+        memset(&wh, 0, sizeof wh);
+        wh.mx = 600.0f;
+        wh.my = 300.0f;
+        wh.wheel = -2;
+        screens_draw(a, &wh);
+    }
+    ui_frame(a, 600, 300, 0, 0, 0); /* idle frame after wheel */
+    f += check("graphics: mouse-wheel scroll stays scrolled on idle frame", a->scroll_y[SCR_GRAPHICS] > 50.0f, 1);
+    /* Carbon P1-1: clicking outside an inline-edited Online text field commits edit & clicks target */
+    a->screen = SCR_ONLINE;
+    a->focus[SCR_ONLINE] = 1;
+    a->edit = 1;
+    a->osk_idx = -1; /* desktop mouse inline edit (no OSK modal) */
+    a->sidebar_focus = 0;
+    ui_frame(a, 120, 75, 1, 0, 0); /* click HOME in left sidebar */
+    f += check("online: clicking sidebar while inline-editing commits edit & switches screen",
+               a->edit == 0 && a->screen == SCR_HOME, 1);
+    /* Carbon P1-3: clicking Band 3 stepper on Starting lives steps value without disabling mod */
+    {
+        int ml = mods_find("lives");
+        a->screen = SCR_MODS;
+        a->scroll_y[SCR_MODS] = 0.0f;
+        a->sidebar_focus = 0;
+        mods_enable(ml, 1);
+        mods_set_value(ml, 5);
+        ui_frame(a, -1, -1, 0, 0, 0);
+        /* Card 1 (index 1, top-right column: x = 330 + 448 = 778, y = 128, cw = 432, card_h = 128)
+         * Stepper rect: x + cw - 96 = 1114..1200, y + card_h - 36 = 220..248; right half increments */
+        ui_frame(a, 1180, 232, 1, 0, 0);
+        f += check("mods: clicking right half of Starting lives stepper increments value & keeps enabled",
+                   mods_enabled(ml) == 1 && mods_value(ml) == 6, 1);
+        ui_frame(a, 1130, 232, 1, 0, 0);
+        f += check("mods: clicking left half of Starting lives stepper decrements value & keeps enabled",
+                   mods_enabled(ml) == 1 && mods_value(ml) == 5, 1);
+        mods_enable(ml, 0);
+    }
     printf("%s\n", f ? "FAIL" : "PASS");
     return f ? 1 : 0;
 }

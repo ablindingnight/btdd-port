@@ -25,7 +25,7 @@ static struct {
     App *a;
     UiIn *in;
     int scr, n;
-    int n_prev[SCR_COUNT];
+    int n_prev[SCR_COUNT], prev_foc[SCR_COUNT], prev_foc_init;
     int nav_x_used;
     int sidebar_cur;
     int in_scroll;         /* 1 while drawing inside the clipped settings panel viewport */
@@ -62,7 +62,8 @@ static It item(float x, float y, float w, float h)
 {
     It it;
     int *f = &U.a->focus[U.scr];
-    int modal = (U.a->edit != 0 || U.a->capture != 0);
+    int osk_modal = (U.a->edit != 0 && U.a->osk_idx >= 0);
+    int modal = (osk_modal || U.a->capture != 0);
     int blocked = U.a->sidebar_focus || modal;
     int vis = !U.in_scroll || (U.in->my >= U.vp_y0 && U.in->my <= U.vp_y1);
     it.idx = U.n++;
@@ -686,7 +687,8 @@ static void settings_shell(void)
         const char *t = is_quit ? "QUIT"
                         : is_mode ? (U.a->advanced ? "SIMPLE MODE" : "ALL SETTINGS")
                         : s == SCR_HOME ? "HOME" : PAGE_TITLE[s];
-        int hot = !U.a->edit && !U.a->capture && inside(x, y, 240, btn_h);
+        int osk_modal = (U.a->edit != 0 && U.a->osk_idx >= 0);
+        int hot = !osk_modal && !U.a->capture && inside(x, y, 240, btn_h);
         int activate = 0;
         Rgb fill = sb_foc ? C_YELLOW
                    : is_quit ? (hot ? C_YELLOW : C_RED)
@@ -1430,6 +1432,11 @@ static void draw_mods(void)
                     mods_set_ui(NULL, i, want_on);
                     ch = 1;
                 }
+            } else if (it.clicked && m->value_min != m->value_max && on &&
+                       inside(x + cw - 96, y + card_h - 36, 86, 28)) {
+                int step = U.in->mx < x + cw - 53 ? -1 : 1;
+                mods_set_value(i, mods_value(i) + step);
+                ch = 1;
             } else if (it.activate) {
                 mods_set_ui(NULL, i, !on);
                 ch = 1;
@@ -1483,6 +1490,13 @@ static void paste_code(App *a, const char *text)
 static It text_field(int id, float x, float y, float w, char *buf, size_t len, const char *placeholder)
 {
     App *a = U.a;
+    /* Clicking outside an inline-edited text box commits it cleanly without consuming the click,
+     * so buttons like JOIN, PASTE, or sidebar tabs respond on the first mouse click. */
+    if (a->edit == id && a->osk_idx < 0 && U.in->click && !inside(x, y, w, 44)) {
+        a->edit = 0;
+        if (U.win)
+            SDL_StopTextInput(U.win);
+    }
     It it = item(x, y, w, 44);
     int editing = a->edit == id;
     theme_box(x, y, w, 44, editing ? C_CARD : C_INK, 3, 0);
@@ -2504,7 +2518,13 @@ void screens_poll(App *a)
 void screens_draw(App *a, UiIn *in)
 {
     int *f;
-    int entered_sidebar = 0;
+    int entered_sidebar = 0, nav_moved = 0;
+    if (!U.prev_foc_init) {
+        int pi;
+        for (pi = 0; pi < SCR_COUNT; pi++)
+            U.prev_foc[pi] = -1;
+        U.prev_foc_init = 1;
+    }
     theme_set_mode(a->theme_mode);
     theme_set_reduced_motion(a->reduced_motion);
     U.a = a;
@@ -2521,6 +2541,7 @@ void screens_draw(App *a, UiIn *in)
         if ((U.scr == SCR_HOME || U.scr == SCR_FIRST_RUN) && in->nav_x)
             step = in->nav_x;
         if (step) {
+            nav_moved = 1;
             if (U.scr == SCR_FIRST_RUN) {
                 /* Clamp on first-run (2-item vertical stack: Down/Right -> Look For It, Up/Left -> Drop Box) */
                 int nf = *f + (step > 0 ? 1 : -1);
@@ -2602,11 +2623,17 @@ void screens_draw(App *a, UiIn *in)
             float sy = a->scroll_y[U.scr];
             if (in->wheel && !a->edit && !a->capture && !a->sidebar_focus)
                 sy -= (float)in->wheel * 54.0f;
-            if (U.has_foc_bounds && !a->sidebar_focus) {
+            /* Auto-scroll to keep the focused control visible ONLY when keyboard/pad/programmatic
+             * focus actually moved (never fight mouse-wheel scrolling on idle frames). When reaching
+             * the last focusable item, reveal trailing info/diagrams down to max_scroll. */
+            if ((nav_moved || a->focus[U.scr] != U.prev_foc[U.scr]) && !in->mouse_moved && !in->wheel &&
+                U.has_foc_bounds && !a->sidebar_focus) {
                 if (U.foc_y0 < U.vp_y0 + 10.0f)
                     sy -= (U.vp_y0 + 10.0f - U.foc_y0);
                 else if (U.foc_y1 > U.vp_y1 - 10.0f)
                     sy += (U.foc_y1 - (U.vp_y1 - 10.0f));
+                if (U.n > 0 && a->focus[U.scr] == U.n - 1 && sy < max_scroll)
+                    sy = max_scroll;
             }
             if (sy < 0.0f) sy = 0.0f;
             if (sy > max_scroll) sy = max_scroll;
@@ -2635,5 +2662,6 @@ void screens_draw(App *a, UiIn *in)
         break;
     }
     toast();
+    U.prev_foc[U.scr] = a->focus[U.scr];
     U.n_prev[U.scr] = U.n;
 }

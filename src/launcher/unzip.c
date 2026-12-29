@@ -286,12 +286,15 @@ int unzip_first_nes(const uint8_t *zip, size_t len, uint8_t **out, size_t *out_l
         if (i + 46 + nlen > len)
             return -1;
         if (ends_with_nes(zip + i + 46, nlen) && usize > 0 && usize < 16u * 1024 * 1024) {
-            size_t data, got = 0;
+            size_t data, lh_extra, got = 0;
             uint8_t *buf;
-            if ((size_t)lho + 30 > len || rd32(zip + lho) != 0x04034b50)
+            if ((size_t)lho > len || len - (size_t)lho < 30u || rd32(zip + lho) != 0x04034b50)
                 return -1;
-            data = lho + 30 + rd16(zip + lho + 26) + rd16(zip + lho + 28);
-            if (data + csize > len)
+            lh_extra = (size_t)30u + (size_t)rd16(zip + lho + 26) + (size_t)rd16(zip + lho + 28);
+            if (lh_extra > len - (size_t)lho)
+                return -1;
+            data = (size_t)lho + lh_extra;
+            if ((size_t)csize > len - data)
                 return -1;
             buf = (uint8_t *)malloc(usize);
             if (!buf)

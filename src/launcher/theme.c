@@ -616,6 +616,8 @@ void theme_button(float x, float y, float w, float h, const char *label, Rgb fil
         kit_glow_rrect(x - 3, y - 3, w + sh + 6, h + sh + 6, 8.0f, p->focus_glow, 0.36f);
         kit_rect(x - 5, y - 5, w + sh + 10, h + sh + 10, p->focus_ring, 1);
         kit_rect(x - 2, y - 2, w + sh + 4, h + sh + 4, p->border, 1);
+    } else if (focused) {
+        kit_frame(x - 4, y - 4, w + sh + 8, h + sh + 8, 2.5f, p->focus_ring, 0.85f);
     }
     theme_box(x, y, w, h, fill, 3, sh);
     kit_text(FONT_DISPLAY, h * 0.60f, x + w / 2, y + h * 0.17f, label, fg, 1, ALIGN_CENTER);

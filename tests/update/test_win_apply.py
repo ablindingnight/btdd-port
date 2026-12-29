@@ -53,26 +53,35 @@ static int hook_launch(const wchar_t *exe, const wchar_t *dir)
     return 0;
 }
 
-int main(int argc, char **argv)
+static void to_utf8(const wchar_t *ws, char *out, int cap)
+{
+    if (!ws || WideCharToMultiByte(CP_UTF8, 0, ws, -1, out, cap, NULL, NULL) <= 0)
+        out[0] = 0;
+}
+
+int wmain(int argc, wchar_t **argv)
 {
     UpdateWinOps ops;
+    char arg1[1024], arg2[1024];
     if (argc < 3)
         return 2;
-    if (!strcmp(argv[1], "--cleanup")) {
-        update_win_cleanup_stale(argv[2]);
+    to_utf8(argv[1], arg1, (int)sizeof arg1);
+    to_utf8(argv[2], arg2, (int)sizeof arg2);
+    if (!strcmp(arg1, "--cleanup")) {
+        update_win_cleanup_stale(arg2);
         return 0;
     }
     if (argc < 6)
         return 2;
-    fail_move_at = atoi(argv[3]);
-    fail_restore_at = atoi(argv[4]);
-    sim_startup_rc = atoi(argv[5]);
+    fail_move_at = _wtoi(argv[3]);
+    fail_restore_at = _wtoi(argv[4]);
+    sim_startup_rc = _wtoi(argv[5]);
     if (argc >= 7)
-        MultiByteToWideChar(CP_UTF8, 0, argv[6], -1, started_marker, 1024);
+        wcsncpy(started_marker, argv[6], 1023);
     memset(&ops, 0, sizeof ops);
     ops.move_file = hook_move;
     ops.launch_and_check = hook_launch;
-    return update_win_apply_ops(argv[1], argv[2], &ops) == 0 ? 0 : 1;
+    return update_win_apply_ops(arg1, arg2, &ops) == 0 ? 0 : 1;
 }
 """
 
@@ -107,10 +116,11 @@ def snapshot_tree(root: Path, skip_prefix=".btdd-upgrade-"):
 
 
 def run_case(helper: Path, name: str, fail_move=0, fail_restore=0, startup_rc=0, lock_target=None,
-             block_backup=False, drop_player=False, expect_ok=False, expect_incomplete=False):
+             block_backup=False, drop_player=False, expect_ok=False, expect_incomplete=False, subdir=""):
     # Exercise spaces, apostrophe, ampersand, percent signs, and exclamation mark in directory path
     with tempfile.TemporaryDirectory(prefix="Pond's & %100% ! test ") as tmp:
-        install = Path(tmp)
+        install = (Path(tmp) / subdir) if subdir else Path(tmp)
+        install.mkdir(parents=True, exist_ok=True)
         work = install / ".btdd-upgrade-1234-1"
         payload = work / "stage" / "PondToPavement"
 
@@ -262,12 +272,13 @@ def main():
         run_case(helper, "failed restore reports incomplete rollback", fail_move=4, fail_restore=1,
                  expect_incomplete=True)
         run_case(helper, "full success + spaces/&/%/! path + startup cleanup", expect_ok=True)
+        run_case(helper, "non-ASCII Unicode path (Théo_日本語)", expect_ok=True, subdir="Théo_日本語")
         for idx, entry in enumerate(("btdd_play.exe", "intro.png"), 1):
             wrap_c = bpath / f"wrap_enum_{idx}.c"
             wrap_c.write_text(ENUM_WRAPPER.replace("@ENTRY@", entry), encoding="utf-8")
             ehelper = compile_harness(bpath, uwin_src=wrap_c, exe_name=f"win_enum_{idx}.exe")
             run_case(ehelper, f"directory read fault after {entry}")
-    print("test_win_apply: PASS (14/14 scenarios)")
+    print("test_win_apply: PASS (15/15 scenarios)")
 
 
 if __name__ == "__main__":

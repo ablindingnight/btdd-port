@@ -46,7 +46,7 @@ def run(cmd, **kw):
 
 def build(build_dir):
     cfg = ['cmake', '-S', REPO, '-B', build_dir, '-DCMAKE_BUILD_TYPE=Release',
-           '-DBTDD_SDL=ON', '-DBTDD_LIBTCC=OFF', '-DBTDD_RELEASE_PATHS=ON']
+           '-DBTDD_SDL=ON', '-DBTDD_LIBTCC=OFF', '-DBTDD_RELEASE_PATHS=ON', '-DBTDD_WERROR=ON']
     if shutil.which('ninja'):
         cfg += ['-G', 'Ninja']
     if run(cfg).returncode:
@@ -121,7 +121,17 @@ def main():
     ap.add_argument('--suffix', default='')
     ap.add_argument('--skip-build', action='store_true')
     ap.add_argument('--no-audit', action='store_true', help='skip ROM-based release_audit.py (for ROM-free CI)')
+    ap.add_argument('--allow-dirty', action='store_true', help='allow packaging from a dirty git working tree')
     a = ap.parse_args()
+    if not a.allow_dirty and not a.skip_build:
+        gs = subprocess.run(['git', 'status', '--porcelain'], cwd=REPO, capture_output=True, text=True)
+        if gs.returncode != 0:
+            print('ERROR: git status failed (rc=%d); pass --allow-dirty only for non-release builds' % gs.returncode)
+            return 2
+        if gs.stdout.strip():
+            print('ERROR: git working tree is dirty; commit/stash changes or pass --allow-dirty:')
+            print(gs.stdout.strip())
+            return 2
 
     date = datetime.date.today().strftime('%Y%m%d')
     bin_dir = a.build_dir if a.skip_build else build(a.build_dir)

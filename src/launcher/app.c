@@ -326,6 +326,8 @@ void app_check_rom(App *a)
     RomResult r;
     a->rom_ok = 0;
     a->rom_sha1[0] = 0;
+    done_sha[0] = 0;
+    ini_read(a, done_sha, sizeof done_sha);
     if (!a->cfg.rom[0]) {
         snprintf(a->rom_msg, sizeof a->rom_msg, "No ROM picked yet");
         return;
@@ -342,7 +344,6 @@ void app_check_rom(App *a)
         a->rom_hint[0] = 0;
     } else /* plain words: what is wrong and what to do */
         romcheck_file(a->cfg.rom, a->rom_msg, sizeof a->rom_msg, a->rom_hint, sizeof a->rom_hint);
-    ini_read(a, done_sha, sizeof done_sha);
     a->first_run_done = a->rom_ok && !strcmp(done_sha, a->rom_sha1);
     if (a->first_run_done) {
         int i;

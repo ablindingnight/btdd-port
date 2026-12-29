@@ -325,12 +325,15 @@ static int curl_request_common(const char *start_url, const char *user_agent, co
             goto fail;
         }
         if (pid == 0) {
-            char *argv[24];
+            char *argv[26];
             int k = 0;
             close(fd[0]);
-            dup2(fd[1], STDOUT_FILENO);
-            close(fd[1]);
+            if (fd[1] != STDOUT_FILENO) {
+                dup2(fd[1], STDOUT_FILENO);
+                close(fd[1]);
+            }
             argv[k++] = (char *)"curl";
+            argv[k++] = (char *)"-q";
             argv[k++] = (char *)"-sS";
             argv[k++] = (char *)"--globoff";
             argv[k++] = (char *)"--proto";
@@ -361,15 +364,33 @@ static int curl_request_common(const char *start_url, const char *user_agent, co
             int exited = 0, cancelled = 0;
             if (fl < 0 || fcntl(fd[0], F_SETFL, fl | O_NONBLOCK) < 0) {
                 kill(pid, SIGTERM);
-                while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
-                    ;
+                for (int tries = 0; tries < 6; tries++) {
+                    if (waitpid(pid, &status, WNOHANG) == pid)
+                        break;
+                    struct timespec req = {0, 50000000L}, rem;
+                    while (nanosleep(&req, &rem) < 0 && errno == EINTR)
+                        req = rem;
+                }
+                if (waitpid(pid, &status, WNOHANG) != pid) {
+                    kill(pid, SIGKILL);
+                    while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+                        ;
+                }
                 close(fd[0]);
                 goto fail;
             }
             while (!exited) {
                 pid_t wr;
-                while (mlen + 1 < sizeof meta && (r = read(fd[0], meta + mlen, sizeof meta - 1 - mlen)) > 0)
-                    mlen += (size_t)r;
+                while (mlen + 1 < sizeof meta) {
+                    r = read(fd[0], meta + mlen, sizeof meta - 1 - mlen);
+                    if (r > 0) {
+                        mlen += (size_t)r;
+                        continue;
+                    }
+                    if (r < 0 && errno == EINTR)
+                        continue;
+                    break;
+                }
                 wr = waitpid(pid, &status, WNOHANG);
                 if (wr == pid) {
                     exited = 1;
@@ -395,23 +416,53 @@ static int curl_request_common(const char *start_url, const char *user_agent, co
             }
             if (cancelled) {
                 kill(pid, SIGTERM);
-                while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
-                    ;
+                for (int tries = 0; tries < 6; tries++) {
+                    if (waitpid(pid, &status, WNOHANG) == pid)
+                        break;
+                    struct timespec req = {0, 50000000L}, rem;
+                    while (nanosleep(&req, &rem) < 0 && errno == EINTR)
+                        req = rem;
+                }
+                if (waitpid(pid, &status, WNOHANG) != pid) {
+                    kill(pid, SIGKILL);
+                    while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+                        ;
+                }
                 close(fd[0]);
                 goto fail;
             }
-            while (mlen + 1 < sizeof meta && (r = read(fd[0], meta + mlen, sizeof meta - 1 - mlen)) > 0)
-                mlen += (size_t)r;
+            while (mlen + 1 < sizeof meta) {
+                r = read(fd[0], meta + mlen, sizeof meta - 1 - mlen);
+                if (r > 0) {
+                    mlen += (size_t)r;
+                    continue;
+                }
+                if (r < 0 && errno == EINTR)
+                    continue;
+                break;
+            }
             close(fd[0]);
             meta[mlen] = 0;
             if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
                 goto fail;
         } else {
-            while (mlen + 1 < sizeof meta && (r = read(fd[0], meta + mlen, sizeof meta - 1 - mlen)) > 0)
-                mlen += (size_t)r;
+            while (mlen + 1 < sizeof meta) {
+                r = read(fd[0], meta + mlen, sizeof meta - 1 - mlen);
+                if (r > 0) {
+                    mlen += (size_t)r;
+                    continue;
+                }
+                if (r < 0 && errno == EINTR)
+                    continue;
+                break;
+            }
             close(fd[0]);
             meta[mlen] = 0;
-            if (waitpid(pid, &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+            while (waitpid(pid, &status, 0) < 0) {
+                if (errno != EINTR)
+                    goto fail;
+            }
+            if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
                 goto fail;
         }
 
