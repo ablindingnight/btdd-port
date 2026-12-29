@@ -4502,17 +4502,17 @@ void b5_e_ba99(M6 *m)
         m->a = a; m->x = x; m->y = y; m->c = c; m->z = (a == 0); m->n = (a >> 7) & 1u;
         return;
     }
-    if (RAM(tmp_c7) == 0xFFu) {
+    if (RAM(boss_phase_flag) == 0xFFu) {
         m->a = 0xFFu; m->x = x; m->y = y; m->c = 1u; m->z = 1u; m->n = 0u;
         return;
     }
     {
-        unsigned sx = (unsigned)RAM(ent_x + x) + (unsigned)RAM(tmp_8d);
+        unsigned sx = (unsigned)RAM(ent_x + x) + (unsigned)RAM(camera_x_lo);
         c = (sx > 0xFFu) ? 1u : 0u;
         a = (uint8_t)sx;
         RAM(zp_temp_1b) = a;
         RAM(ptr_21) = a;
-        unsigned hi = (unsigned)RAM(unknown_008e) + c;
+        unsigned hi = (unsigned)RAM(camera_x_hi) + c;
         c = (hi > 0xFFu) ? 1u : 0u;
         a = (uint8_t)hi;
         for (int i = 0; i < 3; i++) {
@@ -4532,10 +4532,10 @@ void b5_e_ba99(M6 *m)
     }
     {
         unsigned sy1 = (unsigned)RAM(ent_y + x) + 0x08u + c;
-        unsigned sy2 = (sy1 & 0xFFu) + (unsigned)RAM(unknown_008f);
+        unsigned sy2 = (sy1 & 0xFFu) + (unsigned)RAM(camera_y_lo);
         c = (sy2 > 0xFFu) ? 1u : 0u;
         RAM(tmp_1c) = (uint8_t)sy2;
-        unsigned yhi = (unsigned)RAM(ent_field_0090) + c;
+        unsigned yhi = (unsigned)RAM(camera_y_hi) + c;
         c = (yhi > 0xFFu) ? 1u : 0u;
         a = (uint8_t)yhi;
         if (a != 0) {
@@ -4573,7 +4573,7 @@ void b5_e_ba99(M6 *m)
             c = (hi >> 7) & 1u;
             hi = nh;
         }
-        unsigned lo = (unsigned)a + (unsigned)RAM(unknown_00bc) + c;
+        unsigned lo = (unsigned)a + (unsigned)RAM(stage_blocks_ptr_lo) + c;
         c = (lo > 0xFFu) ? 1u : 0u;
         RAM(ptr_1f) = (uint8_t)lo;
         unsigned fhi = (unsigned)hi + (unsigned)RAM(stage_blocks_ptr_hi) + c;
@@ -4591,12 +4591,12 @@ void b5_e_ba99(M6 *m)
             return;
         }
     }
-    RAM(unknown_00cd)++;
+    RAM(floor_hit_result)++;
     RAM(tmp_1d) = 0x0Cu;
     RAM(ent_speed + x) = 0x00u;
     RAM(ent_field_5a2 + x) = 0x00u;
     RAM(tmp_1c) = 0x00u;
-    RAM(ent_field_5b1 + x) = 0x80u;
+    RAM(player_state_5b1 + x) = 0x80u;
     RAM(player_invuln_timer + x) = 0x20u;
     a = RAM(unknown_03e2) ^ 0x81u;
     if (a == 0) {
@@ -4665,7 +4665,7 @@ void b5_update_stage6_red_hall_entity_x_and_move_dir(M6 *m)
         b5_check_entity_z_threshold_and_call_handler(m);
         return;
     }
-    if (RAM(tmp_c7) != 0 && x >= 0x02u) {
+    if (RAM(boss_phase_flag) != 0 && x >= 0x02u) {
         if (0x20u >= RAM(ent_x + x)) {
             RAM(ent_x + x) = 0x20u;
             RAM(ent_move_dir + x) = 0x00u;
@@ -4713,7 +4713,7 @@ void b5_update_stage6_red_hall_entity_x_and_move_dir(M6 *m)
 void b5_loc_b261(M6 *m)
 {
     uint8_t a, x = m->x, y = m->y, c = m->c;
-    a = RAM(lives_or_score);
+    a = RAM(level_load_step);
     if (a == 0x08u) {
         if (x >= 0x02u)
             goto done;
@@ -4744,7 +4744,7 @@ void b5_loc_b261(M6 *m)
     }
     if (a != 0x02u)
         goto done;
-    if (RAM(tmp_b2 + x) & 0x08u)
+    if (RAM(ent_flags_4b2 + x) & 0x08u)
         goto done;
     a = RAM(ent_z + x) & 0xE0u;
     if (a != 0xA0u) {
@@ -4766,7 +4766,7 @@ void b5_loc_b261(M6 *m)
     if (a != 0xBBu)
         goto done;
     RAM(ent_pos_x + x) = 0xFFu;
-    RAM(unknown_00cd) = 0x0Au;
+    RAM(floor_hit_result) = 0x0Au;
     a = 0x0Au;
     c = 1;
 done:
@@ -4810,9 +4810,9 @@ void b5_loc_83ae(M6 *m)
 
 void b5_sub_840e(M6 *m)
 {
-    RAM(tmp_34) = m->a;
+    RAM(prg_bank_shadow) = m->a;
     m->y = RAM(saved_slot_y_86);
-    m->x = RAM(player_1_input);
+    m->x = RAM(cur_ent_slot);
     m->z = (m->x == 0);
     m->n = (m->x >> 7) & 1u;
 }
@@ -4908,16 +4908,16 @@ static void b5_tail_9e0d(M6 *m)
     /* $9E19 update_stage4_space_entity_sprite_depth */
     unsigned sum = (unsigned)a + 0x20u + c;
     c = (sum > 0xFFu) ? 1u : 0u;
-    RAM(ent_field_5b1 + y) = (uint8_t)sum;
+    RAM(player_state_5b1 + y) = (uint8_t)sum;
     a = RAM((uint8_t)(tmp_1d + x));
-    RAM(unknown_05b3 + y) = a;
+    RAM(player_weapon_state + y) = a;
     a ^= 0x80u;
-    RAM(unknown_05b3 + x) = a;
+    RAM(player_weapon_state + x) = a;
     a = RAM((uint8_t)(zp_temp_1b + x));
     c = a & 1u;
     a >>= 1;
     sum = (unsigned)a + RAM((uint8_t)(zp_temp_1b + x)) + c;
-    RAM(ent_field_5b1 + x) = (uint8_t)sum;
+    RAM(player_state_5b1 + x) = (uint8_t)sum;
     RAM(tmp_93)--;
     m->a = (uint8_t)sum;
     m->x = x;
@@ -4954,7 +4954,7 @@ void b5_loc_9d7c(M6 *m)
     unsigned sum;
     for (;;) {
         uint8_t j = RAM((uint8_t)(joy_held + x));
-        if ((j & 0x80u) == 0 && RAM(unknown_00da) == 0) {
+        if ((j & 0x80u) == 0 && RAM(stage_end_timer) == 0) {
             sum = (unsigned)a - 0x30u - (unsigned)(1u - c);
             c = (sum < 0x100u) ? 1u : 0u;
             a = c ? (uint8_t)sum : 0x10u;
@@ -4999,7 +4999,7 @@ void b5_loc_9da1(M6 *m)
 {
     uint8_t a, x, y, c;
     unsigned sum;
-    if (RAM(unknown_00da) != 0) {
+    if (RAM(stage_end_timer) != 0) {
         for (x = 3;; x--) {
             RAM((uint8_t)(joy_held + x)) &= 0x10u;
             if (x == 0) break;

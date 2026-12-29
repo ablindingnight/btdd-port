@@ -759,8 +759,8 @@ void b3_music_op_enable_pitch_bend_env(M6 *m);
 void b3_music_op_env_preset(M6 *m);
 void b3_music_op_set_custom_env(M6 *m);
 void b3_music_op_env_off(M6 *m);
-void b3_music_op_set_global_transpose(M6 *m);
-void b3_music_op_add_global_transpose(M6 *m);
+void b3_music_op_set_tempo_step(M6 *m);
+void b3_music_op_add_tempo_step(M6 *m);
 void b3_music_op_set_channel_transpose(M6 *m);
 void b3_music_op_add_channel_transpose(M6 *m);
 void b3_music_op_set_all_ch_transpose(M6 *m);
@@ -2018,8 +2018,8 @@ const M15RoutInfo m15_routs[] = {
     { 3, 0x92E1u, 0x9313u, 0x01u, 76, "music_op_env_preset", b3_music_op_env_preset },
     { 3, 0x9344u, 0x9367u, 0x01u, 62, "music_op_set_custom_env", b3_music_op_set_custom_env },
     { 3, 0x9368u, 0x936Fu, 0x01u, 10, "music_op_env_off", b3_music_op_env_off },
-    { 3, 0x9370u, 0x937Au, 0x01u, 17, "music_op_set_global_transpose", b3_music_op_set_global_transpose },
-    { 3, 0x937Bu, 0x937Fu, 0x01u, 6, "music_op_add_global_transpose", b3_music_op_add_global_transpose },
+    { 3, 0x9370u, 0x937Au, 0x01u, 17, "music_op_set_tempo_step", b3_music_op_set_tempo_step },
+    { 3, 0x937Bu, 0x937Fu, 0x01u, 6, "music_op_add_tempo_step", b3_music_op_add_tempo_step },
     { 3, 0x9380u, 0x938Bu, 0x01u, 19, "music_op_set_channel_transpose", b3_music_op_set_channel_transpose },
     { 3, 0x938Cu, 0x9391u, 0x01u, 7, "music_op_add_channel_transpose", b3_music_op_add_channel_transpose },
     { 3, 0x9392u, 0x93A3u, 0x01u, 26, "music_op_set_all_ch_transpose", b3_music_op_set_all_ch_transpose },

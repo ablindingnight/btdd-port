@@ -333,7 +333,9 @@ extern const int m15_extra_hook_count;
         ram_lines.append('#define %-40s 0x%04Xu' % (nm, addr))
     ram_lines += ['', '#endif', '']
     write_if_changed(os.path.join(out_dir, 'm15_ram.h'), '\n'.join(ram_lines))
-    addr_to_ram_name = {addr: nm for nm, addr in ram_defs if addr < 0x0800}
+    # Build canonical RAM address -> name directly from btdd.meta / src/ram.inc (never from
+    # alphabetically-sorted ram_defs, where stale historical aliases would overwrite 200+ canonical names).
+    addr_to_ram_name = {addr: nm for nm, addr, _, _, _ in m6_test.ram_names() if addr < 0x0800}
 
     # Pre-pass: compute transitive LIVE_SAFE across all 8 banks so on_m15_hook never enters a C routine
     # that could spin inside cpu_call() waiting for a PPU scanline/VBlank/NMI.

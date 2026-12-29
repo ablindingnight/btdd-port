@@ -1,6 +1,6 @@
 btdd.meta 1
 rom sha1=0218a66c6ee9887ec9115213a2f5b64055d79599 prg=262144 mapper=7 banks=8
-source decomp=697287a65304 exporter=tools/export_meta.py cdl_logs=65
+source decomp=530c5b43b27f exporter=tools/export_meta.py cdl_logs=65
 conv farcall stub=$FFCB x=slot_lo y=bank_index bank_table=$FFB3 ptr=$13 slot=$8000+x
 conv xycall bank=0 stub=$85CF x=lo y=hi
 conv entity_slots count=15 slot0=player1 slot1=player2
@@ -298,7 +298,7 @@ code 0 $9A2D $9A5D update_stage4_space_entity_movement_and_state naming=reviewed
 code 0 $9A5E $9A70 set_subarea_id_and_transition_stage naming=reviewed end=jmp src=carve cdl=19/19 conf=verified
 farcall 0 $9A6B bank=5 slot=$8006 target=$A452 init_entity_state_index_and_load_fields
 data 0 $9A71 $9B28 entity_type_ai_jump_table kind=ptrtable naming=reviewed src=carve cdl_read=172/184 cdl_exec=0
-jtable 0 $9A71 count=64 ptr=$1F site=$86BD jmp=$8774 conf=weak
+jtable 0 $9A71 count=92 ptr=$1F site=$86BD jmp=$8774 conf=weak
 jtarget 0 $9A71 0 $8773 e_8773
 jtarget 0 $9A71 1 $A9CB update_player_entity_main
 jtarget 0 $9A71 2 $A9CB update_player_entity_main
@@ -363,6 +363,34 @@ jtarget 0 $9A71 60 $E23C update_robo_manus_boss_ai_e23c
 jtarget 0 $9A71 61 $E1FC update_scroll_gate_and_entity_collision
 jtarget 0 $9A71 62 $DFDF update_stage3_mine_or_spark_dfdf
 jtarget 0 $9A71 63 $DEDF handle_boss_hurt_timer_and_reset_dedf
+jtarget 0 $9A71 64 $DE3D update_stage5_or_stage6_boss_ai_de3d
+jtarget 0 $9A71 65 $A907 e_a907
+jtarget 0 $9A71 66 $A8FA e_a8fa
+jtarget 0 $9A71 67 $FA6D update_stage5_boss_phase_and_timer_fa6d
+jtarget 0 $9A71 68 $FA34 update_stage4_space_entity_state_and_flags
+jtarget 0 $9A71 69 $89D9 check_stage_end_timer_and_player_pos
+jtarget 0 $9A71 70 $FA03 update_boss_explosion_overlay_fa03
+jtarget 0 $9A71 71 $F9A0 e_f9a0
+jtarget 0 $9A71 72 $F96B e_f96b
+jtarget 0 $9A71 73 $F950 update_stage5_boss_projectile_ai_f950
+jtarget 0 $9A71 74 $F838 update_shadow_boss_or_rat_ship_ai_f838
+jtarget 0 $9A71 75 $F821 animate_spark_palette_flash_f821
+jtarget 0 $9A71 76 $F7AA update_stage3_barrier_hazard_f7aa
+jtarget 0 $9A71 77 $F719 spawn_stage3_falling_rock_f719
+jtarget 0 $9A71 78 $F789 update_stage3_shaft_entity_flag_and_call_handler
+jtarget 0 $9A71 79 $F59D init_or_tick_abobo_boss_entry_f59d
+jtarget 0 $9A71 80 $F2CF check_stage2_pickup_or_hazard_hit_f2cf
+jtarget 0 $9A71 81 $F2B3 update_stage2_ship_entity_timer_and_state
+jtarget 0 $9A71 82 $F204 update_big_blag_boss_entry_and_ai_f204
+jtarget 0 $9A71 83 $F198 e_f198
+jtarget 0 $9A71 84 $F0FF update_stage5_turret_or_hazard_f0ff
+jtarget 0 $9A71 85 $EFD8 update_stage3_hoverbike_enemy_ai
+jtarget 0 $9A71 86 $9638 spawn_type50_entities_on_timer
+jtarget 0 $9A71 87 $96F8 update_stage3_shaft_z_threshold
+jtarget 0 $9A71 88 $97F9 update_stage_door_or_warp_trigger_ent
+jtarget 0 $9A71 89 $EE62 update_entity_z_and_decrement_state_timer
+jtarget 0 $9A71 90 $D97E update_roper_or_shadow_boss_ai_d97e
+jtarget 0 $9A71 91 $8777 update_stage7_entity_movement_and_call_handler
 data 0 $9B29 $9B84 entity_type_hit_flags_b0 kind=table naming=reviewed src=carve cdl_read=28/92 cdl_exec=0
 data 0 $9B85 $9BA0 entity_type_gravity_tbl_b0 kind=table naming=reviewed src=carve cdl_read=7/28 cdl_exec=0
 data 0 $9BA1 $9BBD entity_type_gravity_ext_b0 kind=unknown naming=reviewed src=datacarve cdl_read=13/29 cdl_exec=0
@@ -512,6 +540,8 @@ code 0 $A8A0 $A8BC clear_entity_flag_and_calc_x_distance naming=reviewed end=jmp
 data 0 $A8BD $A8C8 unused_flag_shift_stub_b0 kind=unknown naming=reviewed src=datacarve cdl_read=12/12 cdl_exec=0
 code 0 $A8C9 $A9AA handle_entity_hit_response naming=reviewed end=rts src=carve cdl=226/226 conf=verified
 entry 0 $A8DE e_a8de in=handle_entity_hit_response via=jmp@$A8D7
+entry 0 $A8FA e_a8fa in=handle_entity_hit_response via=jtable
+entry 0 $A907 e_a907 in=handle_entity_hit_response via=jtable
 entry 0 $A99F e_a99f in=handle_entity_hit_response via=jmp@$A944,jmp@$A94A
 data 0 $A9AB $A9B2 ent_hit_response_sfx_b0 kind=table naming=reviewed src=datacarve cdl_read=8/8 cdl_exec=0
 data 0 $A9B3 $A9B3 ent_hit_response_sfx_end_b0 kind=unknown naming=reviewed src=datacarve cdl_read=0/1 cdl_exec=0
@@ -1268,6 +1298,7 @@ code 0 $F0E7 $F0F6 check_entity_speed_and_call_handler naming=reviewed end=rts s
 entry 0 $F0F6 e_f0f6 in=check_entity_speed_and_call_handler via=bne@$F138
 code 0 $F0F7 $F0FE rotate_entity_z_threshold_bits naming=reviewed end=rts src=carve cdl=8/8 conf=verified
 code 0 $F0FF $F1D7 update_stage5_turret_or_hazard_f0ff naming=reviewed end=jmp src=carve cdl=217/217 conf=verified
+entry 0 $F198 e_f198 in=update_stage5_turret_or_hazard_f0ff via=jtable
 farcall 0 $F1C7 bank=4 slot=$801B target=$AB77 update_entity_position_and_state
 code 0 $F1D8 $F1EF handle_player_1_input_for_state naming=reviewed end=rts src=carve cdl=24/24 conf=verified
 farcall 0 $F1EA bank=2 slot=$801B target=$F60F load_entity_state_from_stage_table
@@ -1329,6 +1360,8 @@ entry 0 $F860 e_f860 in=update_shadow_boss_or_rat_ship_ai_f838 via=jmp@$D98E,jmp
 farcall 0 $F87E bank=5 slot=$800C target=$8323 decompress_chr_rle_table_entry
 entry 0 $F90F e_f90f in=update_shadow_boss_or_rat_ship_ai_f838 via=jsr@$F89B
 code 0 $F950 $FA02 update_stage5_boss_projectile_ai_f950 naming=reviewed end=jmp src=carve cdl=179/179 conf=verified
+entry 0 $F96B e_f96b in=update_stage5_boss_projectile_ai_f950 via=jtable
+entry 0 $F9A0 e_f9a0 in=update_stage5_boss_projectile_ai_f950 via=jtable
 farcall 0 $FA00 bank=3 slot=$802D target=$C63C generate_starfield_oam_coords tail
 code 0 $FA03 $FA2A update_boss_explosion_overlay_fa03 naming=reviewed end=jmp src=carve cdl=40/40 conf=verified
 code 0 $FA2B $FA33 increment_title_screen_stage_and_clear_collision naming=reviewed end=jmp src=carve cdl=9/9 conf=verified
@@ -1611,7 +1644,7 @@ data 2 $FB19 $FB2B cutscene_script_18_b2 kind=unknown naming=reviewed src=carve 
 data 2 $FB2C $FB46 cutscene_script_19_b2 kind=unknown naming=reviewed src=carve cdl_read=27/27 cdl_exec=0
 data 2 $FB47 $FB4F cutscene_script_20_b2 kind=unknown naming=reviewed src=carve cdl_read=9/9 cdl_exec=0
 code 2 $FB50 $FB9D format_playtime_ascii_or_ages_str naming=reviewed end=rts src=carve cdl=78/78 conf=verified
-data 2 $FB9E $FBA5 playtime_ages_ascii_b2 kind=table naming=reviewed src=datacarve cdl_read=0/8 cdl_exec=0
+data 2 $FB9E $FBA5 playtime_ages_ascii_b2 kind=text naming=reviewed src=datacarve cdl_read=0/8 cdl_exec=0
 data 2 $FBA6 $FBB9 playtime_bcd_divisors_b2 kind=table naming=reviewed src=datacarve cdl_read=20/20 cdl_exec=0
 code 2 $FBBA $FC08 align_player_pos_for_stage_cutscene naming=reviewed end=rts src=carve cdl=79/79 conf=verified
 data 2 $FC09 $FC0A cutscene_player_align_x_b2 kind=table naming=reviewed src=datacarve cdl_read=2/2 cdl_exec=0
@@ -1751,7 +1784,7 @@ indirect 3 $89A6 ptr=$4B targets=unknown
 code 3 $89A9 $89D0 dmc_sample_player_tick naming=reviewed end=rts src=carve cdl=40/40 conf=verified
 timing 3 $89AC pcm_write reg=$4011
 timing 3 $89B1 delay_loop loop=$89B2
-data 3 $89D1 $8A14 pcm_tom_envelope_table kind=table naming=reviewed src=datacarve cdl_read=0/68 cdl_exec=0
+data 3 $89D1 $8A14 pcm_tom_envelope_table kind=music naming=reviewed src=datacarve cdl_read=0/68 cdl_exec=0
 data 3 $8A15 $8AF4 pcm_drum_env_tables_b3 kind=table naming=reviewed src=datacarve cdl_read=223/224 cdl_exec=0 fmt=snd_sample_gen_b
 code 3 $8AF5 $8AFB pcm_drum_exit naming=reviewed end=jmp src=carve cdl=7/7 conf=verified
 code 3 $8AFC $8B8C pcm_drum_synth_kick naming=reviewed end=fall src=carve cdl=145/145 conf=verified
@@ -1788,7 +1821,7 @@ entry 3 $8FD0 e_8fd0 in=sfx_write_channel_regs via=jtable
 entry 3 $8FDF e_8fdf in=sfx_write_channel_regs via=jmp@$8D5F
 indirect 3 $8FEF ptr=$40 tables=$8FF2
 data 3 $8FF2 $9099 music_opcode_jump_table kind=ptrtable naming=reviewed src=carve cdl_read=134/168 cdl_exec=0 fmt=snd_cmd_jumptab
-jtable 3 $8FF2 count=64 ptr=$40 site=$8FE3 jmp=$8FEF conf=strong
+jtable 3 $8FF2 count=84 ptr=$40 site=$8FE3 jmp=$8FEF conf=strong
 jtarget 3 $8FF2 0 $909A music_op_stop_channel
 xref 3 $8FF2 data from=$8024 in=music_opcode_jump_table
 jtarget 3 $8FF2 1 $912F music_op_jump
@@ -1806,8 +1839,8 @@ jtarget 3 $8FF2 12 $92B8 music_op_set_volume_short
 jtarget 3 $8FF2 13 $92E1 music_op_env_preset
 jtarget 3 $8FF2 14 $9344 music_op_set_custom_env
 jtarget 3 $8FF2 15 $9368 music_op_env_off
-jtarget 3 $8FF2 16 $9370 music_op_set_global_transpose
-jtarget 3 $8FF2 17 $937B music_op_add_global_transpose
+jtarget 3 $8FF2 16 $9370 music_op_set_tempo_step
+jtarget 3 $8FF2 17 $937B music_op_add_tempo_step
 jtarget 3 $8FF2 18 $9380 music_op_set_channel_transpose
 jtarget 3 $8FF2 19 $938C music_op_add_channel_transpose
 jtarget 3 $8FF2 20 $9392 music_op_set_all_ch_transpose
@@ -1854,6 +1887,26 @@ jtarget 3 $8FF2 60 $92B8 music_op_set_volume_short
 jtarget 3 $8FF2 61 $92B8 music_op_set_volume_short
 jtarget 3 $8FF2 62 $92B8 music_op_set_volume_short
 jtarget 3 $8FF2 63 $92B8 music_op_set_volume_short
+jtarget 3 $8FF2 64 $92B8 music_op_set_volume_short
+jtarget 3 $8FF2 65 $92B8 music_op_set_volume_short
+jtarget 3 $8FF2 66 $92B8 music_op_set_volume_short
+jtarget 3 $8FF2 67 $92B8 music_op_set_volume_short
+jtarget 3 $8FF2 68 $90D9 music_op_set_length_preset
+jtarget 3 $8FF2 69 $90D9 music_op_set_length_preset
+jtarget 3 $8FF2 70 $90D9 music_op_set_length_preset
+jtarget 3 $8FF2 71 $90D9 music_op_set_length_preset
+jtarget 3 $8FF2 72 $90D9 music_op_set_length_preset
+jtarget 3 $8FF2 73 $90D9 music_op_set_length_preset
+jtarget 3 $8FF2 74 $90D9 music_op_set_length_preset
+jtarget 3 $8FF2 75 $90D9 music_op_set_length_preset
+jtarget 3 $8FF2 76 $90D9 music_op_set_length_preset
+jtarget 3 $8FF2 77 $90F9 music_load_instrument_and_volume
+jtarget 3 $8FF2 78 $90F9 music_load_instrument_and_volume
+jtarget 3 $8FF2 79 $90F9 music_load_instrument_and_volume
+jtarget 3 $8FF2 80 $90F9 music_load_instrument_and_volume
+jtarget 3 $8FF2 81 $90F9 music_load_instrument_and_volume
+jtarget 3 $8FF2 82 $90F9 music_load_instrument_and_volume
+jtarget 3 $8FF2 83 $90F9 music_load_instrument_and_volume
 code 3 $909A $90A1 music_op_stop_channel naming=reviewed end=jmp src=carve cdl=8/8 conf=verified
 code 3 $90A2 $90AD sfx_op_clear_id_bit0 naming=reviewed end=jmp src=carve cdl=12/12 conf=verified
 code 3 $90AE $90B5 music_op_clear_note_len naming=reviewed end=jmp src=carve cdl=8/8 conf=verified
@@ -1892,12 +1945,12 @@ entry 3 $930E e_930e in=music_op_env_preset via=jmp@$9365
 data 3 $9314 $9323 music_env_atk_rate_table kind=table naming=reviewed src=datacarve cdl_read=15/16 cdl_exec=0 fmt=snd_env_delay
 data 3 $9324 $9333 music_env_dec_rate_table kind=table naming=reviewed src=datacarve cdl_read=15/16 cdl_exec=0 fmt=snd_env_rate
 data 3 $9334 $9342 music_env_sustain_table kind=table naming=reviewed src=datacarve cdl_read=15/15 cdl_exec=0 fmt=snd_env_target
-data 3 $9343 $9343 music_env_preset_tail_b3 kind=unknown naming=reviewed src=datacarve cdl_read=0/1 cdl_exec=0
+data 3 $9343 $9343 music_env_preset_tail_b3 kind=music naming=reviewed src=datacarve cdl_read=0/1 cdl_exec=0
 code 3 $9344 $9367 music_op_set_custom_env naming=reviewed end=jmp src=carve cdl=36/36 conf=verified
 code 3 $9368 $936F music_op_env_off naming=reviewed end=jmp src=carve cdl=8/8 conf=verified
-code 3 $9370 $937A music_op_set_global_transpose naming=reviewed end=jmp src=carve cdl=11/11 conf=verified
-entry 3 $9372 e_9372 in=music_op_set_global_transpose via=jmp@$937D
-code 3 $937B $937F music_op_add_global_transpose naming=reviewed end=jmp src=carve cdl=5/5 conf=verified
+code 3 $9370 $937A music_op_set_tempo_step naming=reviewed end=jmp src=carve cdl=11/11 conf=verified
+entry 3 $9372 e_9372 in=music_op_set_tempo_step via=jmp@$937D
+code 3 $937B $937F music_op_add_tempo_step naming=reviewed end=jmp src=carve cdl=5/5 conf=verified
 code 3 $9380 $938B music_op_set_channel_transpose naming=reviewed end=jmp src=carve cdl=12/12 conf=verified
 entry 3 $9382 e_9382 in=music_op_set_channel_transpose via=jmp@$938F
 code 3 $938C $9391 music_op_add_channel_transpose naming=reviewed end=jmp src=carve cdl=6/6 conf=verified
@@ -1974,7 +2027,7 @@ data 3 $B4AF $B509 st1_ship_spr_init_1_b3 kind=unknown naming=reviewed src=datac
 code 3 $B50A $B57D decode_huffman_text_string naming=reviewed end=rts src=carve cdl=116/116 conf=verified
 entry 3 $B540 e_b540 in=decode_huffman_text_string via=jmp@$B544
 code 3 $B57E $B5A9 decode_huffman_next_symbol naming=reviewed end=rts src=carve cdl=44/44 conf=verified
-data 3 $B5AA $B695 huffman_decode_tree_table kind=table naming=reviewed src=datacarve cdl_read=234/236 cdl_exec=0
+data 3 $B5AA $B695 huffman_decode_tree_table kind=text naming=reviewed src=datacarve cdl_read=234/236 cdl_exec=0
 data 3 $B696 $C01C huffman_dialogue_stream_b3 kind=text naming=reviewed src=datacarve cdl_read=2438/2439 cdl_exec=0 fmt=text_huffman
 data 3 $C01D $C06B music_track_data_c01d_b3 kind=music naming=reviewed src=datacarve cdl_read=79/79 cdl_exec=0 fmt=snd_stream
 data 3 $C06C $C0B0 music_track_data_c06c_b3 kind=music naming=reviewed src=datacarve cdl_read=69/69 cdl_exec=0 fmt=snd_stream
@@ -2005,7 +2058,7 @@ data 3 $C61C $C63B music_track_data_c61c_b3 kind=music naming=reviewed src=datac
 code 3 $C63C $C68B generate_starfield_oam_coords naming=reviewed end=rts src=carve cdl=80/80 conf=verified
 data 3 $C68C $C7AE music_track_data_c68c_b3 kind=music naming=reviewed src=datacarve cdl_read=278/291 cdl_exec=0 fmt=snd_stream
 data 3 $C7AF $CE92 music_track_data_c7af_b3 kind=music naming=reviewed src=datacarve cdl_read=1764/1764 cdl_exec=0 fmt=snd_stream
-data 3 $CE93 $CEDA music_track_data_ce93_b3 kind=unknown naming=reviewed src=datacarve cdl_read=0/72 cdl_exec=0
+data 3 $CE93 $CEDA music_track_data_ce93_b3 kind=music naming=reviewed src=datacarve cdl_read=0/72 cdl_exec=0
 data 3 $CEDB $CFA6 music_track_and_hud_cedb_b3 kind=music naming=reviewed src=datacarve cdl_read=199/204 cdl_exec=0 fmt=snd_stream
 code 3 $CFA7 $D05C update_hud_score_and_lives_tiles naming=reviewed end=rts src=carve cdl=182/182 conf=verified
 entry 3 $CFDD e_cfdd in=update_hud_score_and_lives_tiles via=jmp@$8048,jsr@$D06A
@@ -4082,13 +4135,14 @@ ram $0585 1 stage2_ship_camera_x kind=var naming=proposed
 ram $0592 15 ent_stage_flag kind=array naming=proposed stride=1 index=slot
 ram $0593 15 ent_field_593 kind=array naming=reviewed stride=1 index=slot
 ram $05A2 15 ent_field_5a2 kind=array naming=reviewed stride=1 index=slot
-ram $05B1 15 ent_field_5b1 kind=array naming=reviewed stride=1 index=slot
-ram $05B3 15 ent_weapon_state_5b3 kind=array naming=reviewed stride=1 index=slot
-ram $05B5 1 unknown_05b5 kind=var naming=proposed
-ram $05B7 15 ent_index kind=array naming=proposed stride=1 index=slot
-ram $05B9 1 unknown_05b9 kind=var naming=proposed
-ram $05BD 15 ent_state_5bd kind=array naming=reviewed stride=1 index=slot
-ram $05BF 15 unknown_05bf kind=array naming=proposed stride=1 index=slot
+ram $05B1 1 player_state_5b1 kind=var naming=reviewed
+ram $05B3 1 player_weapon_state kind=var naming=reviewed
+ram $05B5 1 player_land_timer kind=var naming=reviewed
+ram $05B7 1 player_spr_offset kind=var naming=reviewed
+ram $05B9 1 player_held_weapon kind=var naming=reviewed
+ram $05BB 1 player_hazard_bounce kind=var naming=reviewed
+ram $05BD 1 player_state_5bd kind=var naming=reviewed
+ram $05BF 1 player_tumble_tmr kind=var naming=reviewed
 ram $05C1 1 player_invuln_timer kind=var naming=reviewed
 ram $05C2 1 side_cnt_cur_m1 kind=var naming=reviewed
 ram $05C3 1 side_cnt_cur kind=var naming=reviewed
@@ -4197,8 +4251,9 @@ ram $06D7 1 cutscene_script_ptr_lo kind=var naming=reviewed
 ram $06D8 1 cutscene_script_ptr_hi kind=var naming=reviewed
 ram $06D9 1 cur_actor_slot kind=var naming=reviewed
 ram $06DA 1 actor_type kind=var naming=reviewed
-ram $06E0 15 unknown_06e0 kind=array naming=proposed stride=1 index=slot
+ram $06E0 1 actor_x_frac kind=var naming=reviewed
 ram $06E6 1 actor_x kind=var naming=reviewed
+ram $06EC 1 actor_y_frac kind=var naming=reviewed
 ram $06F2 1 actor_y kind=var naming=reviewed
 ram $06F8 1 actor_script_id kind=var naming=reviewed
 ram $06FE 1 actor_param_6fe kind=var naming=reviewed

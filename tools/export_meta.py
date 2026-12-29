@@ -705,7 +705,7 @@ def find_jump_tables(bk):
             limit = ts.end if ts and ts.kind != 'code' else T + 63
             targets, misses = [], 0
             k = 0
-            while T + 2 * k + 1 <= limit and k < 64:
+            while T + 2 * k + 1 <= limit and k < 256:
                 t = word(mem, T + 2 * k)
                 if t is None or t < 0x8000 or T <= t <= T + 2 * k + 1:
                     break
@@ -763,9 +763,9 @@ def apply_data_kinds(bk, b):
 
 def data_kind(s, music, b):
     n = s.name.lower()
-    if (b, s.name) in music:
+    if (b, s.name) in music or n.startswith(('music_', 'sfx_', 'pcm_')):
         return 'music'
-    if n.endswith('_text') or '_text_' in n:
+    if n.endswith('_text') or '_text_' in n or 'huffman' in n or 'ascii' in n:
         return 'text'
     if 'tile' in n or 'chr' in n or 'gfx' in n:
         return 'graphics'

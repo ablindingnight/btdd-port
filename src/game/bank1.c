@@ -663,23 +663,23 @@ void b1_upload_inverted_chr_tiles_817e(M6 *m)
 void b1_init_stage_entry_camera_and_players_b1(M6 *m)
 {
     uint8_t a, x, y;
-    RAM(unknown_0449) = RAM(stage_transition_flag);
-    RAM(stage_transition_flag) = 0xFEu;
-    RAM(unknown_00c2) = 0x00u;
+    RAM(ent_x_frac) = RAM(level_id);
+    RAM(level_id) = 0xFEu;
+    RAM(split_scroll_y) = 0x00u;
     bus_write(m, 0x2001u, 0x00u);
 
-    y = RAM(unknown_00dd);
+    y = RAM(stage_phase_idx);
     RAM(tmp_93) = (uint8_t)(m15_rom_read(m, 1u, (uint16_t)(0xF697u + y)) & 0x7Fu);
     far_call(m, 0x16u, 0x18u);
 
-    y = RAM(unknown_00dd);
-    RAM(unknown_008e) = m15_rom_read(m, 1u, (uint16_t)(0xF68Cu + y));
-    RAM(tmp_8d) = m15_rom_read(m, 1u, (uint16_t)(0xF68Du + y));
-    RAM(ent_field_0090) = m15_rom_read(m, 1u, (uint16_t)(0xF695u + y));
-    RAM(unknown_008f) = m15_rom_read(m, 1u, (uint16_t)(0xF696u + y));
+    y = RAM(stage_phase_idx);
+    RAM(camera_x_hi) = m15_rom_read(m, 1u, (uint16_t)(0xF68Cu + y));
+    RAM(camera_x_lo) = m15_rom_read(m, 1u, (uint16_t)(0xF68Du + y));
+    RAM(camera_y_hi) = m15_rom_read(m, 1u, (uint16_t)(0xF695u + y));
+    RAM(camera_y_lo) = m15_rom_read(m, 1u, (uint16_t)(0xF696u + y));
 
     for (x = 1u;; x--) {
-        RAM(unknown_03d1 + x) = 0x00u;
+        RAM(ent_sprite_frame + x) = 0x00u;
         RAM(ent_x_hi + x) = m15_rom_read(m, 1u, (uint16_t)(0xF68Eu + y));
         RAM(ent_x + x) = m15_rom_read(m, 1u, (uint16_t)(0xF68Fu + y));
         RAM(ent_z_hi + x) = m15_rom_read(m, 1u, (uint16_t)(0xF690u + y));
@@ -690,7 +690,7 @@ void b1_init_stage_entry_camera_and_players_b1(M6 *m)
             RAM(ent_y + x) = m15_rom_read(m, 1u, (uint16_t)(0xF693u + y));
             RAM(ent_y_frac + x) = 0x00u;
         }
-        RAM(tmp_84 + x) = m15_rom_read(m, 1u, (uint16_t)(0xF694u + y));
+        RAM(ent_timer_584 + x) = m15_rom_read(m, 1u, (uint16_t)(0xF694u + y));
         RAM(ent_move_dir + x) = (uint8_t)(m15_rom_read(m, 1u, (uint16_t)(0xF697u + y)) & 0x80u);
         RAM(ent_flags_4a3 + x) = (uint8_t)((RAM(ent_flags_4a3 + x) & 0xDFu) | m15_rom_read(m, 1u, (uint16_t)(0xF699u + y)));
         if (x == 0)
@@ -698,7 +698,7 @@ void b1_init_stage_entry_camera_and_players_b1(M6 *m)
     }
     a = m15_rom_read(m, 1u, (uint16_t)(0xF698u + y));
     RAM(zp_temp_1b) = a;
-    RAM(tmp_34) = 0x00u;
+    RAM(prg_bank_shadow) = 0x00u;
     m->a = a; m->x = 0x00u; m->y = y; m->z = 1; m->n = 0;
     m15_delay_cycles(m, 220);
 }

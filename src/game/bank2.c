@@ -345,12 +345,12 @@ void b2_update_stage4_space_entity_flags(M6 *m) {
     RAM(unknown_00e5) = 0x06;
     RAM(unknown_00e6) = 0x06;
     RAM(unknown_00e7) = 0x58;
-    RAM(unknown_00ee) = 0x03;
+    RAM(nmi_save_1b) = 0x03;
 
     // Advance the stage counter if the condition at $EA is met
     uint8_t ea_value = RAM(stage5_subarea_id);
     if (ea_value >= 0xA0) {
-        RAM(unknown_00ee) = (RAM(unknown_00ee) + 1) & 0xFF;
+        RAM(nmi_save_1b) = (RAM(nmi_save_1b) + 1) & 0xFF;
     }
 }
 
@@ -755,10 +755,10 @@ void b2_init_stage_oam_and_06xx_state_table(M6 *m) {
     RAM(unknown_06c8) = tmp;
     RAM(unknown_06ca) = tmp;
 
-    RAM(unknown_06ae) = bus_read(m, 0xF539 + y_idx);
-    RAM(unknown_06ad) = bus_read(m, 0xF53A + y_idx);
+    RAM(cutscene_wait_hi) = bus_read(m, 0xF539 + y_idx);
+    RAM(cutscene_wait_lo) = bus_read(m, 0xF53A + y_idx);
     RAM(unknown_06af) = bus_read(m, 0xF53B + y_idx);
-    RAM(unknown_06d3) = bus_read(m, 0xF53C + y_idx);
+    RAM(cutscene_spr_y) = bus_read(m, 0xF53C + y_idx);
     RAM(player1_x) = bus_read(m, 0xF53D + y_idx);
 
     RAM(unknown_06cc) = 0;
@@ -1236,9 +1236,9 @@ void b2_loc_fc8f(M6 *m)
 
 void b2_sub_fd44(M6 *m)
 {
-    uint8_t saved_34 = RAM(tmp_34);
+    uint8_t saved_34 = RAM(prg_bank_shadow);
     far_call(m, 0x04u, m->x);
-    RAM(tmp_34) = saved_34;
+    RAM(prg_bank_shadow) = saved_34;
     m->a = saved_34;
     m->z = (saved_34 == 0);
     m->n = (saved_34 >> 7) & 1u;
@@ -1262,7 +1262,7 @@ void b2_load_stage3_shaft_entity_sprite_data(M6 *m)
 
 static void stage_sprite_chr_rows(M6 *m, uint8_t x, uint8_t a, uint8_t y, uint8_t c)
 {
-    RAM(unknown_00a2) = x;
+    RAM(chr_copy_flag_a2) = x;
     RAM(ptr_a3) = a;
     if (c) {
         RAM(zp_temp_1b) = m15_rom_read(m, 2, (uint16_t)(0xFF08u + y));
@@ -1291,8 +1291,8 @@ void b2_update_stage1_ship_entity_sprite_buffer(M6 *m)
 void b2_e_fd79(M6 *m)
 {
     uint8_t a, x, y, c;
-    if (RAM(unknown_00e3) != 0) {
-        RAM(unknown_00c2) = 0x90u;
+    if (RAM(stage_split_work) != 0) {
+        RAM(split_scroll_y) = 0x90u;
         m->a = 0x90u; m->z = 0; m->n = 1;
         m15_delay_cycles(m, 20);
         return;
@@ -1309,14 +1309,14 @@ void b2_e_fd79(M6 *m)
         m->x = 0x27u;
         b2_sub_fd44(m);
     } else if (a == 0x02u) {
-        RAM(unknown_00c2) = 0x81u;
+        RAM(split_scroll_y) = 0x81u;
         b2_load_stage3_shaft_entity_sprite_data(m);
         if ((RAM(game_timer) & 0x01u) != 0) {
-            RAM(unknown_00c2)--;
+            RAM(split_scroll_y)--;
             m->a = RAM(game_timer) >> 1;
             m->c = 1u;
-            m->z = (RAM(unknown_00c2) == 0);
-            m->n = (RAM(unknown_00c2) >> 7) & 1u;
+            m->z = (RAM(split_scroll_y) == 0);
+            m->n = (RAM(split_scroll_y) >> 7) & 1u;
             m15_delay_cycles(m, 65);
             return;
         }
@@ -1326,11 +1326,11 @@ void b2_e_fd79(M6 *m)
     x = 0x00u;
     if (RAM(p2_anim_id) != RAM(0x03D2u)) {
         x = 0x01u;
-        if (RAM(unknown_03b6) != RAM(ent_sprite_frame)) {
+        if (RAM(player_anim_id) != RAM(ent_sprite_frame)) {
             x = (uint8_t)(RAM(ship_spr_toggle) & 0x01u);
         }
     }
-    a = RAM(unknown_03b6 + x);
+    a = RAM(player_anim_id + x);
     RAM(ent_sprite_frame + x) = a;
     c = (a >> 7) & 1u;
     y = (uint8_t)(a << 1);

@@ -70,7 +70,7 @@ void b3_music_fetch_and_play_next_event(M6 *m);
 void b3_music_jump_to_stream_ptr_at_y(M6 *m);
 void b3_music_load_instrument_and_volume(M6 *m);
 void b3_music_op_add_channel_transpose(M6 *m);
-void b3_music_op_add_global_transpose(M6 *m);
+void b3_music_op_add_tempo_step(M6 *m);
 void b3_music_op_call_subroutine(M6 *m);
 void b3_music_op_clear_note_len(M6 *m);
 void b3_music_op_clear_pitch_bend(M6 *m);
@@ -86,10 +86,10 @@ void b3_music_op_set_all_ch_transpose(M6 *m);
 void b3_music_op_set_channel_transpose(M6 *m);
 void b3_music_op_set_custom_env(M6 *m);
 void b3_music_op_set_envelope_param(M6 *m);
-void b3_music_op_set_global_transpose(M6 *m);
 void b3_music_op_set_length_preset(M6 *m);
 void b3_music_op_set_note_len(M6 *m);
 void b3_music_op_set_regs(M6 *m);
+void b3_music_op_set_tempo_step(M6 *m);
 void b3_music_op_set_volume_short(M6 *m);
 void b3_music_op_slide_down(M6 *m);
 void b3_music_op_slide_up(M6 *m);
@@ -520,7 +520,7 @@ void b3_sfx_op_clear_id_bit0(M6 *m) {
 /* sub_90ae (bank 3 $90AE-$90B5) */
 void b3_music_op_clear_note_len(M6 *m) {
     m->a = 0;
-    RAM(unknown_0351 + m->x) = m->a;
+    RAM(music_note_len_ovrd + m->x) = m->a;
     b3_e_8d5a(m);
 }
 
@@ -1052,7 +1052,7 @@ void b3_music_op_clear_pitch_bend(M6 *m) {
     m->n = 0;
     m->v = 0;
     m->c = 0;
-    RAM(unknown_0371 + m->x) = m->a;
+    RAM(music_pitch_bend + m->x) = m->a;
     b3_e_8d5a(m);
 }
 
@@ -1160,7 +1160,7 @@ void b3_music_op_env_off(M6 *m) {
 }
 
 /* sub_9370 (bank 3 $9370-$937A) */
-void b3_music_op_set_global_transpose(M6 *m)
+void b3_music_op_set_tempo_step(M6 *m)
 {
     uint8_t a, y = m->y, c = 0, z = 0, n = 0, v = 0, tmp;
     uint16_t ea;
@@ -1182,7 +1182,7 @@ void b3_music_op_set_global_transpose(M6 *m)
 }
 
 /* sub_937b (bank 3 $937B-$937F) */
-void b3_music_op_add_global_transpose(M6 *m) {
+void b3_music_op_add_tempo_step(M6 *m) {
     m->a = RAM(music_tempo_step);
     m->z = (m->a == 0);
     m->n = (m->a & 0x80) != 0;
@@ -1460,7 +1460,7 @@ void b3_load_stage1_ship_entity_sprite_data(M6 *m) {
     RAM(unknown_06b8) = y;
     uint8_t x = RAM(unknown_06d5) >> 3;
     a = x | 0xE0;
-    RAM(unknown_06e0 + y) = a;
+    RAM(actor_x_frac + y) = a;
     RAM(ent_field_71c + y) = a;
     RAM(actor_x + y) = 0x20;
 
@@ -2033,9 +2033,9 @@ void b3_read_3byte_stage_spawn_record(M6 *m) {
     
     RAM(anim_script_op) = bus_read(m, (uint16_t)(base + m->y));
     m->y++;
-    RAM(unknown_007f) = bus_read(m, (uint16_t)(base + m->y));
+    RAM(anim_script_arg0) = bus_read(m, (uint16_t)(base + m->y));
     m->y++;
-    RAM(unknown_0080) = bus_read(m, (uint16_t)(base + m->y));
+    RAM(anim_script_arg1) = bus_read(m, (uint16_t)(base + m->y));
     m->y -= 2;
     
     m->a = 0;
@@ -3157,16 +3157,16 @@ void b3_queue_sfx_ch3(M6 *m) { sfx_queue_ch(m, 0x0C); }
 
 void b3_init_music_track(M6 *m)
 {
-    uint8_t song = RAM(unknown_0039);
+    uint8_t song = RAM(music_tempo_accum);
     uint8_t y = song;
-    RAM(tmp_3f) = (uint8_t)(song << 3);
-    RAM(unknown_0039) = 0x00u;
-    RAM(unknown_0055) = 0x00u;
-    RAM(unknown_0048) = 0x00u;
+    RAM(sfx_far_call_param) = (uint8_t)(song << 3);
+    RAM(music_tempo_accum) = 0x00u;
+    RAM(pcm_drum_dur) = 0x00u;
+    RAM(pcm_drum_pitch) = 0x00u;
 
     uint8_t tempo = m15_rom_read(m, 3, (uint16_t)(0x9D89u + y));
-    RAM(unknown_003a) = (uint8_t)(tempo & 0xFEu);
-    RAM(unknown_003c) = (uint8_t)(tempo & 0x01u);
+    RAM(music_tempo_step) = (uint8_t)(tempo & 0xFEu);
+    RAM(music_swing_flag) = (uint8_t)(tempo & 0x01u);
 
     m->a = 0x03u;
     m->x = 0x00u;
@@ -3176,22 +3176,22 @@ void b3_init_music_track(M6 *m)
     uint8_t x = 0x00u;
     y = m->y;
     do {
-        RAM(unknown_0301 + x) = y;
-        y = RAM(tmp_3f);
+        RAM(music_ch_active + x) = y;
+        y = RAM(sfx_far_call_param);
         RAM(music_ch_ptr_lo + x) = m15_rom_read(m, 3, (uint16_t)(0x9DA1u + y));
         RAM(music_ch_ptr_hi + x) = m15_rom_read(m, 3, (uint16_t)(0x9DA2u + y));
         RAM(music_ch_timer + x) = 0x01u;
         RAM(music_loop_sp + x) = 0xFDu;
-        RAM(unknown_0351 + x) = 0x00u;
-        RAM(unknown_0361 + x) = 0x00u;
-        RAM(unknown_03a1 + x) = 0x00u;
-        RAM(unknown_0354 + x) = 0x00u;
-        RAM(unknown_0371 + x) = 0x00u;
+        RAM(music_note_len_ovrd + x) = 0x00u;
+        RAM(music_vib_depth + x) = 0x00u;
+        RAM(music_pitch_slide + x) = 0x00u;
+        RAM(music_ch_transpose + x) = 0x00u;
+        RAM(music_pitch_bend + x) = 0x00u;
         RAM(music_env_active + x) = 0x00u;
-        RAM(unknown_03a4 + x) = 0x00u;
-        RAM(unknown_03a3 + x) = 0x80u;
+        RAM(music_ret_ptr_lo + x) = 0x00u;
+        RAM(music_ret_ptr_hi + x) = 0x80u;
         y = (uint8_t)(y + 2u);
-        RAM(tmp_3f) = y;
+        RAM(sfx_far_call_param) = y;
         x = (uint8_t)(x + 4u);
     } while (x < 0x10u);
 
@@ -3214,11 +3214,11 @@ void b3_music_write_regs_branch_or_rts(M6 *m)
     unsigned diff;
     if (!m->z)
         return;
-    a = (uint8_t)((RAM(music_apu_ctrl + m->x) & 0xE0u) | RAM(unknown_0352 + m->x));
+    a = (uint8_t)((RAM(music_apu_ctrl + m->x) & 0xE0u) | RAM(music_ch_vol + m->x));
     bus_write(m, (uint16_t)(0x4000u + m->x), a);
-    a = RAM(unknown_0323 + m->x);
+    a = RAM(music_apu_lo + m->x);
     bus_write(m, (uint16_t)(0x4002u + m->x), a);
-    a = RAM(unknown_0324 + m->x);
+    a = RAM(music_apu_hi + m->x);
     diff = (unsigned)a - (unsigned)RAM(music_vm_ptr_lo);
     m->a = a;
     m->c = (diff < 0x100u) ? 1u : 0u;
