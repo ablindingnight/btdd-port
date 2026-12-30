@@ -186,24 +186,33 @@ This document captures concrete failure modes uncovered during independent adver
   - **Unified host audio lifecycle & defensive DSP (`audio_dsp.c`, `play_main.c`):** Route local, online, and jukebox producers through one `audio_submit_block()` helper that checks the queue ceiling *before* running DSP, tracks host `skipped_samples` separately from APU overflow, checks `SDL_PutAudioStreamData()` return status, deduplicates discontinuities per gap (`gap_active`), and increments `fades_applied` only when a ramp actually begins on delivered audio; always reset stream queue & `1.0f` ratio via `audio_reset_stream()` on `net_stop`, `power_on`, `soft_reset`, `slot_load`, pause, and rewind. In `AUDIO_DSP_CLEAN`, recover from non-finite inputs and flush `< 1e-20f` filter tails to zero to prevent subnormal slowdowns.
   - When optional temporal motion smoothing (`smooth_motion = 1`) is enabled on 90/120/144 Hz screens, blend monotonically from `prev` (`N-1`) to `cur` (`N`) across `alpha in [0, 1]` on EVERY present (including sim-frame ticks) rather than flashing `cur` at `alpha = 0` and pulling backward to `0.5*(prev+cur)` at mid-frame; keep `smooth_motion = 0` as the zero-added-latency default and bypass ARGB blending only when `GPU_PRESET_CRT_COMPOSITE` has a live `v->idx` palette carrier (`v->idx != NULL`).
 
-## 16. Pre-Push & Pre-Audit Engineering Process Checklist (Anti-Regression Discipline)
+## 16. Pre-Push, Review & Handoff Process Checklist (Codex + Antigravity Standard)
 
-Every independent audit defect from `v0.4.1` through `v0.5.0` fell into one of six repeatable structural patterns. Run through all six gates **before pushing a feature commit or requesting an audit**:
+Every independent audit defect from `v0.4.1` through `v0.5.0` fell into repeatable structural patterns around caller integration, state transitions, adjacent failure cases, recovery behavior, and overly broad verification claims. Apply this checklist proportionally to every change before pushing or requesting a review:
 
-1. **Test the caller, not only the helper:** Never stop at isolated unit tests (`audio_dsp_test`, `pace_test`). Always add or extend a real-caller integration gate (`btdd_play --selftest-host`, `PondToPavement --ui-test`, `test_mixed_display.py`, `test_win_apply.py`) that exercises the actual SDL3/player/launcher code paths and runs in CI on Windows + Linux.
-2. **Single source of truth for triggers, ownership, and eligibility:** Never split scheduling, resource resets, or feature gating across two independent call sites (e.g., sim-tick vs. wait-loop presentation, local vs. online audio submission, or capture vs. extra-present eligibility). Route every path through one shared predicate/helper (`pace_should_present`, `interactive_high_refresh`, `audio_submit_block`, `audio_reset_stream`).
-3. **Full 7-transition state-cut matrix:** For any stateful buffer, filter, playback ratio, history frame, or timer, explicitly trace and test all 7 lifecycle cuts:
+### Before implementation
+1. **Write one observable invariant per feature:** state exact units, expected output, and tolerance; name the single function that owns the decision and every caller that can mutate it.
+2. **Single source of truth for triggers, ownership, and eligibility:** never split scheduling, resource resets, or feature gating across two independent call sites (e.g., sim-tick vs. wait-loop presentation, local vs. online audio submission, or capture vs. extra-present eligibility). Route every path through one shared predicate/helper (`pace_should_present`, `interactive_high_refresh`, `audio_submit_block`, `audio_reset_stream`).
+3. **Design the 4-case test matrix upfront:** pick (a) the normal case, (b) the **reverse transition** (e.g. both sprite priority directions, connect + disconnect), (c) an **adjacent failure case** (e.g. failing the recovery path itself), and (d) a **negative control** that would expose a broken implementation.
+
+### Before marking a finding closed or a feature complete
+4. **Reproduce before fixing & keep the regression + nearby variant:** reproduce the failure on the earlier pin first, verify the same case passes on the fix, keep it as a permanent regression, and add one nearby case that changes assumptions (reverse order for ordering bugs; second fault during rollback for recovery bugs).
+5. **Test the production caller & prove the path actually ran:** never stop at isolated unit tests (`audio_dsp_test`, `pace_test`). Always exercise the production entry point (`btdd_play --selftest-host`, `PondToPavement --ui-test`, `test_mixed_display.py`, `test_win_apply.py`) and count what actually reached the output — **zero mismatches with zero eligible events is inconclusive** (always pair negative assertions with a positive control confirming the feature triggers when eligible).
+6. **Full 7-transition state-cut matrix:** for any stateful buffer, filter, playback ratio, history frame, or timer, explicitly trace and test all 7 lifecycle cuts:
    - `cold startup` (no spurious discontinuities or uninitialized history)
    - `pause / menu open & close` (no counter spam across held frames; rebase timers on exit)
    - `rewind` (clear audio + invalidate history; rebase on exit)
    - `save / load state` (local `F7` + online `net_slot_loaded`)
    - `soft reset (F1)` and `power cycle (Ctrl+F1)` (clear queued audio, restore `1.0×` ratio, invalidate frame history)
-   - `online start / leave / disconnect` (never leak network ratio or stale state into offline play)
+   - `online start / leave / disconnect` (never leak network ratio or stale state into offline play, whether queue is full or drained)
    - `live mode / display / dimension hot-swap` (`F8`/`F9`/`F10`, HD packs `1×–4×`, fullscreen, `SDL_EVENT_WINDOW_DISPLAY_CHANGED`, `SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED`).
-4. **Adversarial & boundary inputs before happy-path sign-off:** Explicitly probe empty queues, overflow queues (`> ceiling`), rollback re-simulation (`resim = 1`), short/long stalls (`99 ms`, `2 s`), non-finite floats (`NaN`/`Inf`), subnormal tails, `float32` saturation edge rounding (`tanhf -> 1.0f`), `0 Hz` dummy drivers, and automation/movie exclusion (`--movie`, `--selftest-*`).
-5. **Assert quantitative invariants, never just exit code 0:** Measure actual Hz cadence, exact counter deltas (`skipped`, `discont`, `fades`, `smooth_frames`), exact output pixels after cuts, and exact cycle-stamped RAM/state/FB/APU logs (`m15_lockstep`).
-6. **Mandatory 4-gate pre-push sweep:**
+7. **Adversarial & boundary inputs:** explicitly probe empty queues, overflow queues (`> ceiling`), rollback re-simulation (`resim = 1`), short/long stalls (`99 ms`, `2 s`), non-finite floats (`NaN`/`Inf`), subnormal tails, `float32` saturation edge rounding (`tanhf -> 1.0f`), `0 Hz` dummy drivers, and automation/movie exclusion (`--movie`, `--selftest-*`).
+8. **Mandatory 4-gate pre-push sweep:**
    - **Dual-compiler `-Werror`:** MSVC `/O2 /W4 /WX` AND Clang `-O3 -Wall -Wextra -Werror` (zero warnings).
    - **Save-state ABI lock:** `nes_state_size() == 16,552` B and `nes_state_fingerprint() == 0x86439F3C` unchanged unless an intentional protocol/ABI version bump is planned.
    - **ROM policy:** `git add -N` all new files and verify `release_audit.py --rom` reports `CLEAN`.
-   - **Docs & test-count parity:** Update `README.md` and `docs/ENGINEERING_LESSONS.md` in the same commit so published metrics never drift.
+   - **Docs & test-count parity:** update `README.md` and `docs/ENGINEERING_LESSONS.md` in the same commit so published metrics never drift.
+
+### Handoff & release-readiness format
+9. **Separate the 4 verification tiers & mark every claim explicitly:** every audit handoff must distinguish **(a) unit/stock tests**, **(b) deterministic parity**, **(c) production-path / instrumented integration**, and **(d) physical hardware** (real display refresh, audible listening, physical controllers, handheld frame-time headroom, WAN). Label every claim **passed**, **failed**, or **unverified** with commit SHA, command, expected vs. actual result, exercised-case count, and untested conditions.
+10. **Stabilization phase before release packaging:** freeze new features before bumping `VERSION` and staging release packages — finish fixes, consolidate regressions, verify independent second-reviewer checks (derived from intended behavior before reading the first reviewer's tests), and benchmark target hardware where available.

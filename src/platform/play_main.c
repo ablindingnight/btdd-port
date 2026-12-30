@@ -2665,8 +2665,15 @@ static int run_host_selftest(void)
         pixels[0] = 0xFFCCDDEEu;
         cur_fb_valid = 1;
         pace_note_sim_frame(&pace, 1000000000ULL);
-        HOST_CHK(present_pixels_for_now(&v, 1, 1000000000ULL)[0] == 0xFFCCDDEEu,
+        HOST_CHK(present_pixels_for_now(&v, 1, 1000000000ULL)[0] == 0xFFCCDDEEu && pace.smooth_frames == 0,
                  "P2-1 cut invalidation: first frame after reset displays new pixel (no stale pre-cut frame)");
+
+        /* Positive control: subsequent interactive high-refresh frame DOES blend and increments smooth_frames */
+        smooth_capture_prev(1);
+        pixels[0] = 0xFF000000u;
+        const uint32_t *pos = present_pixels_for_now(&v, 1, 1000000000ULL + pace.sim_period_ns / 2);
+        HOST_CHK(pos == blend_pixels && pos[0] == 0xFF666F77u && pace.smooth_frames == 1,
+                 "P2-1 positive control: ordinary interactive high-refresh frame blends prev->cur");
     }
 
     /* 4. P2-1: Dynamic 256/424 x 1x..4x framebuffer transitions blend cleanly */
@@ -2753,6 +2760,11 @@ static int run_host_selftest(void)
         audio_reset_stream(st, 1);
         HOST_CHK(SDL_GetAudioStreamQueued(st) == 0 && SDL_GetAudioStreamFrequencyRatio(st) == 1.0f,
                  "P2-3 reset from prefilled stream: clears queue & restores 1.000x ratio");
+
+        /* Accounting conservation: delivered (2 * 799) + skipped (2 * 799) == total submitted (4 * 799) */
+        HOST_CHK(audio_dsp.stats.samples_processed == 1598 && audio_dsp.stats.skipped_samples == 1598 &&
+                     audio_dsp.stats.samples_processed + audio_dsp.stats.skipped_samples == 4u * 799u,
+                 "P2-2 accounting conservation: processed + skipped equals exact total submitted samples");
 
         /* Reset from already-empty 0.995x stream (disconnect) -> restores 1.000x, dedupes gap */
         SDL_SetAudioStreamFrequencyRatio(st, 0.995f);
