@@ -1,4 +1,4 @@
-/* Unit tests for Phase 3.3 host-side audio DSP, recovery fades, rate correction & telemetry. */
+/* Unit tests for Phase 3.3 host-side audio DSP, recovery fades, skip accounting, defensive filtering & telemetry. */
 #include "platform/audio_dsp.h"
 #include <math.h>
 #include <stdio.h>
@@ -53,13 +53,16 @@ int main(void)
               "telemetry: counts clipped samples separately from queue discontinuities");
     }
 
-    /* 3. Click-free recovery fade-in ramps smoothly from 0 -> 1 over fade_len samples */
+    /* 3. Click-free recovery fade-in counts on delivery, deduplicates repeated gaps, ramps 0 -> 1 */
     {
         AudioDsp d;
         float buf[128];
         int mono_ok = 1;
         audio_dsp_init(&d, 48000, AUDIO_DSP_OFF);
         audio_dsp_note_discontinuity(&d, 1);
+        audio_dsp_note_discontinuity(&d, 1); /* same gap must not double-count */
+        check(d.stats.queue_discontinuities == 1 && d.stats.fades_applied == 0,
+              "recovery fade: deduplicates repeated gap signals & defers fades_applied until audio arrives");
         for (int i = 0; i < 128; i++)
             buf[i] = 0.5f;
         audio_dsp_process(&d, buf, 128);
@@ -71,7 +74,22 @@ int main(void)
               "recovery fade: raised-cosine ramp 0 -> 1 over fade_len with exact telemetry");
     }
 
-    /* 4. Band-limited AUDIO_DSP_CLEAN preserves 1 kHz passband and attenuates 20 kHz aliasing */
+    /* 4. Host skipped-sample accounting & single recovery fade after multi-block skip */
+    {
+        AudioDsp d;
+        float buf[128];
+        audio_dsp_init(&d, 48000, AUDIO_DSP_CLEAN);
+        audio_dsp_note_skipped(&d, 799, 1);
+        audio_dsp_note_skipped(&d, 799, 1);
+        for (int i = 0; i < 128; i++)
+            buf[i] = 0.4f;
+        audio_dsp_process(&d, buf, 128);
+        check(d.stats.skipped_samples == 1598 && d.stats.queue_discontinuities == 1 &&
+                  d.stats.fades_applied == 1 && buf[0] == 0.0f,
+              "skip recovery: counts skipped_samples, deduplicates gap, fades next delivered block");
+    }
+
+    /* 5. Band-limited AUDIO_DSP_CLEAN preserves 1 kHz passband and attenuates 20 kHz aliasing */
     {
         float r_1k_off = rms_sine(AUDIO_DSP_OFF, 1000.0, 48000);
         float r_1k_clean = rms_sine(AUDIO_DSP_CLEAN, 1000.0, 48000);
@@ -84,7 +102,7 @@ int main(void)
               "AUDIO_DSP_CLEAN: 1 kHz passband flat (>0.96) & 20 kHz stopband attenuated (<0.35)");
     }
 
-    /* 5. Soft-knee limiter keeps hot transients strictly inside (-1, 1) with no NaN/Inf */
+    /* 6. Soft-knee limiter keeps hot transients strictly inside (-1, 1) with no NaN/Inf */
     {
         AudioDsp d;
         float buf[128];
@@ -100,7 +118,28 @@ int main(void)
               "AUDIO_DSP_CLEAN: soft-knee limiter bounds hot transients strictly inside (-1, 1)");
     }
 
-    /* 6. Gentle dynamic rate-correction ratio clamping & deadband */
+    /* 7. Defensive non-finite recovery & zero subnormal filter tails in AUDIO_DSP_CLEAN (Codex P3) */
+    {
+        AudioDsp d;
+        float nan_buf[4] = {NAN, 0.25f, INFINITY, -0.25f};
+        float imp_buf[8192];
+        int subnormals = 0;
+        audio_dsp_init(&d, 48000, AUDIO_DSP_CLEAN);
+        audio_dsp_process(&d, nan_buf, 4);
+        check(isfinite(nan_buf[0]) && isfinite(nan_buf[1]) && isfinite(nan_buf[2]) && isfinite(nan_buf[3]) &&
+                  nan_buf[0] == 0.0f && nan_buf[1] != 0.0f,
+              "AUDIO_DSP_CLEAN: recovers cleanly from NaN/Inf inputs without poisoning filter state");
+        audio_dsp_init(&d, 48000, AUDIO_DSP_CLEAN);
+        memset(imp_buf, 0, sizeof imp_buf);
+        imp_buf[0] = 1.0f;
+        audio_dsp_process(&d, imp_buf, 8192);
+        for (int i = 0; i < 8192; i++)
+            if (fpclassify(imp_buf[i]) == FP_SUBNORMAL)
+                subnormals++;
+        check(subnormals == 0, "AUDIO_DSP_CLEAN: unit impulse tail produces zero subnormal floats");
+    }
+
+    /* 8. Gentle dynamic rate-correction ratio clamping & deadband */
     {
         float r_mid = audio_dsp_rate_ratio(10000, 10000);
         float r_dead = audio_dsp_rate_ratio(11000, 10000);

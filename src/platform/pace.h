@@ -2,9 +2,9 @@
  *
  * Strictly OUTSIDE deterministic NES simulation and save states:
  *   - Game logic & physics remain locked at authentic NTSC 60.0988 Hz (zero Nes/M15/netplay changes).
- *   - On 90 Hz (Steam Deck OLED), 120 Hz, 144 Hz, or VRR displays, decouples presentation cadence
- *     from simulation ticks with nanosecond pacing and optional branchless ARGB temporal smoothing
- *     between consecutive 60 Hz frames. */
+ *   - On 90 Hz (Steam Deck OLED), 120 Hz, 144 Hz, or VRR displays, uses ONE unified presentation
+ *     deadline across both simulation and idle-wait iterations, skipping elapsed deadlines
+ *     arithmetically (zero catch-up bursts) with optional monotonic ARGB temporal smoothing. */
 #ifndef BTDD_PACE_H
 #define BTDD_PACE_H
 
@@ -26,6 +26,7 @@ typedef struct Pace {
     double target_hz;
     int mode;
     int smooth_motion;
+    int deadline_valid;
     uint64_t sim_period_ns;
     uint64_t present_period_ns;
     uint64_t last_sim_ns;
@@ -38,8 +39,11 @@ typedef struct Pace {
 int pace_mode_from_name(const char *name);
 void pace_init(Pace *p, double sim_hz, double display_hz, int mode, int smooth_motion, uint64_t now_ns);
 void pace_configure(Pace *p, double display_hz, int mode, int smooth_motion);
+/* Rebase presentation schedule cleanly after pause, menu exit, window restore, or mode change. */
+void pace_rebase(Pace *p, uint64_t now_ns);
 int pace_is_high_refresh(const Pace *p);
 void pace_note_sim_frame(Pace *p, uint64_t now_ns);
+/* Returns 1 when a presentation deadline is due and consumes it (advancing strictly past now_ns in O(1)). */
 int pace_should_present(Pace *p, uint64_t now_ns);
 float pace_subframe_alpha(const Pace *p, uint64_t now_ns);
 uint64_t pace_sleep_ns(const Pace *p, uint64_t now_ns, uint64_t next_sim_ns);

@@ -40,6 +40,8 @@ static double clamp_hz(double hz)
 
 void pace_configure(Pace *p, double display_hz, int mode, int smooth_motion)
 {
+    double prev_hz = p->target_hz;
+    int prev_mode = p->mode;
     p->display_hz = clamp_hz(display_hz);
     p->mode = (mode >= 0 && mode < PRESENT_COUNT) ? mode : PRESENT_AUTO;
     p->smooth_motion = smooth_motion != 0;
@@ -63,6 +65,15 @@ void pace_configure(Pace *p, double display_hz, int mode, int smooth_motion)
             p->present_period_ns = p->sim_period_ns;
         }
     }
+    if (p->target_hz != prev_hz || p->mode != prev_mode)
+        p->deadline_valid = 0; /* rebase cleanly on next present */
+}
+
+void pace_rebase(Pace *p, uint64_t now_ns)
+{
+    p->last_sim_ns = now_ns;
+    p->next_present_ns = now_ns;
+    p->deadline_valid = 0;
 }
 
 void pace_init(Pace *p, double sim_hz, double display_hz, int mode, int smooth_motion, uint64_t now_ns)
@@ -71,8 +82,7 @@ void pace_init(Pace *p, double sim_hz, double display_hz, int mode, int smooth_m
     p->sim_hz = (sim_hz >= 24.0 && sim_hz <= 240.0) ? sim_hz : 60.098813897440515;
     p->sim_period_ns = (uint64_t)(1e9 / p->sim_hz + 0.5);
     pace_configure(p, display_hz, mode, smooth_motion);
-    p->last_sim_ns = now_ns;
-    p->next_present_ns = now_ns;
+    pace_rebase(p, now_ns);
 }
 
 int pace_is_high_refresh(const Pace *p)
@@ -92,11 +102,20 @@ int pace_should_present(Pace *p, uint64_t now_ns)
         p->present_frames++;
         return 1;
     }
+    if (!p->deadline_valid) {
+        p->next_present_ns = now_ns + p->present_period_ns;
+        p->deadline_valid = 1;
+        p->present_frames++;
+        return 1;
+    }
     if (now_ns < p->next_present_ns)
         return 0;
-    p->next_present_ns += p->present_period_ns;
-    if (now_ns > p->next_present_ns + 100000000ULL)
-        p->next_present_ns = now_ns + p->present_period_ns;
+    /* Skip any elapsed periods arithmetically in O(1) so stalls never trigger catch-up bursts */
+    {
+        uint64_t behind = now_ns - p->next_present_ns;
+        uint64_t skips = behind / p->present_period_ns + 1ULL;
+        p->next_present_ns += skips * p->present_period_ns;
+    }
     p->present_frames++;
     return 1;
 }
@@ -124,7 +143,7 @@ uint64_t pace_sleep_ns(const Pace *p, uint64_t now_ns, uint64_t next_sim_ns)
     uint64_t margin;
     if (p->mode == PRESENT_UNLOCKED)
         return 0;
-    if (pace_is_high_refresh(p) && p->next_present_ns > now_ns &&
+    if (pace_is_high_refresh(p) && p->deadline_valid && p->next_present_ns > now_ns &&
         (wake == 0 || p->next_present_ns < wake))
         wake = p->next_present_ns;
     if (wake <= now_ns)
