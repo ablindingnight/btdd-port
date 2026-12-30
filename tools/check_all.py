@@ -216,6 +216,10 @@ def gate_unit(build):
         for t in ('cpu_call_test', 'apu_synth_test', 'audio_dsp_test', 'pace_test'):
             code, o = run([exe(build, t)])
             res.append((t, code == 0 and 'FAIL' not in o))
+        play = exe(build, 'btdd_play')
+        if os.path.isfile(play):
+            code, o = run([play, '--selftest-host'], env=dict(os.environ, SDL_AUDIODRIVER='dummy'))
+            res.append(('play_host', code == 0 and 'FAIL' not in o))
         bad = [n for n, ok in res if not ok]
         return ('FAIL' if bad else 'PASS'), ('failed: ' + ', '.join(bad)) if bad else ', '.join(n for n, _ in res)
     return g

@@ -2606,6 +2606,190 @@ static int fail(const char *what)
     return 1;
 }
 
+static int run_host_selftest(void)
+{
+    static Video v;
+    static float blk[799];
+    static float pad[8000];
+    SDL_AudioSpec spec = {SDL_AUDIO_F32, 1, AUDIO_RATE};
+    SDL_AudioStream *st = NULL;
+    int fail = 0;
+    int target_bytes = (int)(QUEUE_TARGET_FRAMES * AUDIO_RATE / FRAME_HZ) * (int)sizeof(float);
+    int max_gentle = (int)(6 * AUDIO_RATE / FRAME_HZ) * (int)sizeof(float);
+
+#define HOST_CHK(cond, label)                                                                                          \
+    do {                                                                                                               \
+        int _ok = (cond) != 0;                                                                                         \
+        printf("%s: %s\n", _ok ? "ok  " : "FAIL", (label));                                                            \
+        if (!_ok)                                                                                                      \
+            fail = 1;                                                                                                  \
+    } while (0)
+
+    if (!SDL_Init(SDL_INIT_AUDIO)) {
+        fprintf(stderr, "FAIL: SDL_Init(AUDIO): %s\n", SDL_GetError());
+        return 1;
+    }
+
+    /* 1. Save-state ABI lock: host DSP & pacing must never alter Nes layout */
+    HOST_CHK(nes_state_size() == 16552u && nes_state_fingerprint() == 0x86439F3Cu,
+             "ABI lock: nes_state_size == 16552 B and fingerprint == 0x86439F3C");
+
+    /* 2. P2-1: Automation/movie exclusion prevents smooth capture, allocation & blending */
+    {
+        Fm2 mv = {0};
+        Fm2Frame dummy = {0};
+        mv.frames = &dummy;
+        mv.count = 1;
+        pace_init(&pace, FRAME_HZ, 144.0, PRESENT_UNLOCKED, 1, 0);
+        cur_fb_w = 256;
+        cur_fb_h = 240;
+        cur_fb_valid = 1;
+        display_pixels = pixels;
+        int hi = interactive_high_refresh(0, &mv, NULL, 0, 0);
+        int sm = smooth_motion_active(&v, hi);
+        smooth_capture_prev(sm);
+        HOST_CHK(!hi && !sm && prev_pixels == NULL && smooth_pixels_cap == 0,
+                 "P2-1 movie exclusion: disables high-Hz/smooth with zero history allocation");
+    }
+
+    /* 3. P2-1: Cut/reset invalidates cur_fb_valid so pre-cut pixel never appears */
+    {
+        pace_init(&pace, FRAME_HZ, 120.0, PRESENT_AUTO, 1, 0);
+        cur_fb_w = 256;
+        cur_fb_h = 240;
+        cur_fb_valid = 1;
+        display_pixels = pixels;
+        pixels[0] = 0xFF112233u;
+        smooth_reset_history();
+        smooth_capture_prev(1);
+        pixels[0] = 0xFFCCDDEEu;
+        cur_fb_valid = 1;
+        pace_note_sim_frame(&pace, 1000000000ULL);
+        HOST_CHK(present_pixels_for_now(&v, 1, 1000000000ULL)[0] == 0xFFCCDDEEu,
+                 "P2-1 cut invalidation: first frame after reset displays new pixel (no stale pre-cut frame)");
+    }
+
+    /* 4. P2-1: Dynamic 256/424 x 1x..4x framebuffer transitions blend cleanly */
+    {
+        uint32_t *scratch = malloc(424u * 240u * 16u * sizeof(*scratch));
+        unsigned bad = 0;
+        if (!scratch) {
+            HOST_CHK(0, "P2-1 dynamic buffers: allocation");
+        } else {
+            display_pixels = scratch;
+            for (int k = 0; k < 64; k++) {
+                int sc = 1 + (k / 2) % 4;
+                cur_fb_w = (k % 2 ? 424 : 256) * sc;
+                cur_fb_h = 240 * sc;
+                cur_fb_valid = 1;
+                size_t n = (size_t)cur_fb_w * (size_t)cur_fb_h;
+                for (size_t j = 0; j < n; j++)
+                    scratch[j] = 0xFF000000u;
+                smooth_capture_prev(1);
+                for (size_t j = 0; j < n; j++)
+                    scratch[j] = 0xFFFFFFFFu;
+                const uint32_t *out = present_pixels_for_now(&v, 1, 1000000000ULL + pace.sim_period_ns / 2);
+                if (out[0] != 0xFF808080u || out[n - 1] != 0xFF808080u)
+                    bad++;
+            }
+            HOST_CHK(bad == 0 && smooth_pixels_cap == 424u * 240u * 16u,
+                     "P2-1 dynamic buffers: 64 alternating 256/424 x 1x..4x midpoint blends exact");
+            free(scratch);
+            display_pixels = pixels;
+        }
+    }
+
+    /* 5. P3: Composite bypass applies only when v.idx != NULL (1x native); HD fallback blends */
+    {
+        v.gpu = (Gpu *)&v;
+        v.preset = GPU_PRESET_CRT_COMPOSITE;
+        v.idx = pixel_idx;
+        int bypass_1x = !smooth_motion_active(&v, 1);
+        v.idx = NULL;
+        int blend_hd = smooth_motion_active(&v, 1);
+        v.gpu = NULL;
+        HOST_CHK(bypass_1x && blend_hd, "P3 composite: bypasses 1x palette carrier and allows HD RGB CRT blend");
+    }
+
+    /* 6-8. P2-2 + P2-3: Real SDL3 AudioStream lifecycle (cold start, drain, overflow skip, resets) */
+    audio_dsp_init(&audio_dsp, AUDIO_RATE, AUDIO_DSP_CLEAN);
+    st = SDL_CreateAudioStream(&spec, &spec);
+    HOST_CHK(st != NULL, "SDL_CreateAudioStream created for host lifecycle check");
+    if (st) {
+        float readback[16];
+        for (int i = 0; i < 799; i++)
+            blk[i] = 0.4f;
+        memset(pad, 0, sizeof pad);
+        audio_submit_block(st, blk, 799, max_gentle, target_bytes, 1);
+        HOST_CHK(SDL_GetAudioStreamQueued(st) == 799 * (int)sizeof(float) &&
+                     audio_dsp.stats.queue_discontinuities == 0 && audio_dsp.stats.fades_applied == 0 &&
+                     audio_dsp.stats.skipped_samples == 0,
+                 "P2-2 cold start: enqueues cleanly with 0 spurious discontinuities or fades");
+
+        /* Forced drain -> 1 discontinuity + 1 fade starting at 0.0f */
+        SDL_ClearAudioStream(st);
+        for (int i = 0; i < 799; i++)
+            blk[i] = 0.4f;
+        audio_submit_block(st, blk, 799, max_gentle, target_bytes, 1);
+        int got_rb = SDL_GetAudioStreamData(st, readback, (int)sizeof readback);
+        HOST_CHK(got_rb == (int)sizeof readback && readback[0] == 0.0f &&
+                     audio_dsp.stats.queue_discontinuities == 1 && audio_dsp.stats.fades_applied == 1,
+                 "P2-2 forced drain: records 1 discontinuity, starts fade at 0.0f, counts 1 fade");
+
+        /* High-queue overflow (> 6 frames): skips BEFORE DSP, dedupes gap, sets 1.005x rate */
+        SDL_PutAudioStreamData(st, pad, (int)sizeof pad);
+        int q_pre = SDL_GetAudioStreamQueued(st);
+        uint64_t proc_pre = audio_dsp.stats.samples_processed;
+        for (int i = 0; i < 799; i++)
+            blk[i] = 0.4f;
+        audio_submit_block(st, blk, 799, max_gentle, target_bytes, 1);
+        audio_submit_block(st, blk, 799, max_gentle, target_bytes, 1);
+        HOST_CHK(SDL_GetAudioStreamQueued(st) == q_pre && audio_dsp.stats.samples_processed == proc_pre &&
+                     audio_dsp.stats.skipped_samples == 1598 && audio_dsp.stats.queue_discontinuities == 2 &&
+                     audio_dsp.stats.fades_applied == 1 && SDL_GetAudioStreamFrequencyRatio(st) > 1.0f,
+                 "P2-2 overflow skip: skips before DSP, counts skipped_samples, dedupes gap, nudges rate");
+
+        /* Reset from prefilled 1.005x stream (F1 / load) -> clears queue & restores 1.000x */
+        audio_reset_stream(st, 1);
+        HOST_CHK(SDL_GetAudioStreamQueued(st) == 0 && SDL_GetAudioStreamFrequencyRatio(st) == 1.0f,
+                 "P2-3 reset from prefilled stream: clears queue & restores 1.000x ratio");
+
+        /* Reset from already-empty 0.995x stream (disconnect) -> restores 1.000x, dedupes gap */
+        SDL_SetAudioStreamFrequencyRatio(st, 0.995f);
+        uint64_t d_pre = audio_dsp.stats.queue_discontinuities;
+        audio_reset_stream(st, 1);
+        HOST_CHK(SDL_GetAudioStreamQueued(st) == 0 && SDL_GetAudioStreamFrequencyRatio(st) == 1.0f &&
+                     audio_dsp.stats.queue_discontinuities == d_pre,
+                 "P2-3 reset from empty 0.995x stream: restores 1.000x ratio without double-counting gap");
+
+        SDL_DestroyAudioStream(st);
+    }
+
+    /* 9. P1: Display mode switch & stall recovery rebase cleanly without bursts */
+    {
+        pace_init(&pace, FRAME_HZ, 120.0, PRESENT_AUTO, 1, 0);
+        (void)pace_should_present(&pace, 0);
+        int burst_99 = 0;
+        for (int k = 0; k < 12; k++)
+            burst_99 += pace_should_present(&pace, 99000000ULL);
+        pace_configure(&pace, 144.0, PRESENT_AUTO, 1);
+        pace_rebase(&pace, 100000000ULL);
+        int post_rebase = pace_should_present(&pace, 100000000ULL) + pace_should_present(&pace, 100000000ULL);
+        HOST_CHK(burst_99 == 1 && post_rebase == 1 && pace.target_hz == 144.0,
+                 "P1 rebase & stall: 99 ms stall emits 1 present; 120->144 Hz rebase emits 1 present");
+    }
+
+    free(prev_pixels);
+    prev_pixels = NULL;
+    free(blend_pixels);
+    blend_pixels = NULL;
+    smooth_pixels_cap = 0;
+    SDL_Quit();
+    printf("btdd_play --selftest-host: %s\n", fail ? "FAIL" : "PASS");
+#undef HOST_CHK
+    return fail;
+}
+
 int main(int argc, char **argv)
 {
     Config cfg;
@@ -2645,6 +2829,9 @@ int main(int argc, char **argv)
         }
         console_setup(want_console);
     }
+    for (i = 1; i < argc; i++)
+        if (!strcmp(argv[i], "--selftest-host"))
+            return run_host_selftest();
     memset(&rb, 0, sizeof rb);
     stage(NULL);
     /* Gamepads are initialized after the first frame is on screen (see the frame loop): their init enumerates
