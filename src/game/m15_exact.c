@@ -384,21 +384,42 @@ static void timing(const Nes *n, const M15RoutInfo *ri, M15Path *p)
     }
 }
 
+int m15_plan_cost(const Nes *n, const M15RoutInfo *ri, M15Path *path)
+{
+    if (!m15_has_contract(ri))
+        return 0;
+    timing(n, ri, path);
+    return path->cycles != 0;
+}
+
 int m15_plan(const Nes *n, const M15RoutInfo *ri, M15Path *path)
 {
     int32_t budget = n->cpu.budget;
-    if (budget <= 0 || !m15_has_contract(ri))
+    if (budget <= 0 || !m15_plan_cost(n, ri, path))
         return 0;
-    timing(n, ri, path);
-    if (!path->cycles)
-        return 0;
-    /* The dot scheduler often grants just one dot. During visible new-PPU
-     * lines it never reads CPU time or CPU RAM and cannot assert NMI. Count
-     * only complete future visible lines before the frame boundary. Overshoot
-     * is carried by cpu_run. The old PPU observes CPU time in begin_line,
-     * so there we require the entire leaf to fit the current slice. */
-    if (n->ppu.model == PPU_MODEL_NEW && n->ppu.sl >= 1 && n->ppu.sl < 240)
+    /* The dot scheduler often grants small slices. During visible lines the PPU
+     * never reads CPU RAM and cannot assert NMI. Count complete future visible
+     * lines before the frame boundary; overshoot is carried by cpu_run. On the
+     * old PPU, begin_line() calls refresh_line() with fix_pending == 0, so we
+     * skip scanline 0 (odd-frame 340-dot quirk / frame-1 VBlank) and avoid
+     * landing inside the 4-dot FIX_PIXEL (268..271) window on a future line. */
+    if (n->ppu.model == PPU_MODEL_NEW && n->ppu.sl >= 1 && n->ppu.sl < 240) {
         budget += (240 - n->ppu.sl) * 341 * 16;
+    } else if (n->ppu.model == PPU_MODEL_OLD && !n->ppu.dead_frames &&
+               n->ppu.scanline >= 1 && n->ppu.scanline < 239) {
+        int32_t multi = budget + (238 - n->ppu.scanline) * 341 * 16;
+        if ((int64_t)path->cycles * CPU_CYCLE_UNITS > budget &&
+            (int64_t)path->cycles * CPU_CYCLE_UNITS <= multi) {
+            int64_t now_after = (int64_t)(n->cpu.cycles + path->cycles) * CPU_CYCLE_UNITS;
+            int64_t off = (now_after - n->ppu.line_start) % (341 * 16);
+            int landing_px;
+            if (off < 0)
+                off += 341 * 16;
+            landing_px = (int)(off / 16);
+            if (landing_px < 264 || landing_px >= 274)
+                budget = multi;
+        }
+    }
     return path->cycles * CPU_CYCLE_UNITS <= (unsigned)budget &&
            nes_can_batch_ticks(n, path->cycles);
 }

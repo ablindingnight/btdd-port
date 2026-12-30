@@ -110,6 +110,96 @@ static int run(const M15RoutInfo *ri, unsigned i)
     return 1;
 }
 
+static int far_call_tests(int *calls_out)
+{
+    /* Exercise exact $FFCB far_call_trampoline across bank 0/2 contracted jump-table
+     * targets: both direct $FFCB entry (3-byte stack / jmp $FFCB tail-call shape)
+     * and cpu_call(0xFFCB) (5-byte stack / jsr $FFCB shape), plus nametable bit 4
+     * (bank_index 0x10..0x17) and safety deferrals (ram[0x14] != 0x80, y >= 0x18). */
+    static const struct { uint8_t caller_bank, target_bank, slot; } cases[] = {
+        { 1, 0, 0x03 }, { 3, 0, 0x15 }, { 6, 0, 0x2D },
+        { 0, 2, 0x1B }, { 5, 2, 0x24 }, { 0, 2, 0x1B }
+    };
+    for (unsigned ci = 0; ci < sizeof cases / sizeof cases[0]; ++ci) {
+        for (unsigned iter = 0; iter < 64; ++iter) {
+            Cpu *c = &n.cpu;
+            uint8_t sp;
+            unsigned steps = 0;
+            uint8_t bank_idx = (uint8_t)(cases[ci].target_bank | ((iter & 1u) ? 0x10u : 0u));
+            int use_jsr_shape = (ci == 5) || ((iter & 2u) != 0);
+
+            nes_power(&n, PPU_MODEL_OLD);
+            m15_attach(&n);
+            for (unsigned j = 0; j < sizeof n.ram; ++j)
+                n.ram[j] = next_byte();
+            n.ram[0x14] = 0x80u;
+            n.prg_bank = cases[ci].caller_bank;
+            c->pc = 0xFFCB;
+            c->cycles = 1000;
+            c->instructions = 0;
+            c->budget = 300 * CPU_CYCLE_UNITS;
+            c->irq = 0;
+            c->p = next_byte();
+            c->a = next_byte();
+            c->x = cases[ci].slot;
+            c->y = bank_idx;
+            sp = c->s = (uint8_t)(0x40u + iter);
+            if (use_jsr_shape) {
+                /* Simulate caller's JSR $FFCB return address on stack (5 bytes total during callee). */
+                n.ram[0x100u | sp] = 0x91u;
+                n.ram[0x100u | (uint8_t)(sp - 1u)] = 0x23u;
+                c->s = (uint8_t)(sp - 2u);
+            }
+            sp = c->s;
+
+            ref = n;
+            ref.cpu.ctx = &ref;
+            ref.ppu.cpu = &ref.cpu;
+            if (!c->pc_hook_map[0xFFCB] || !c->pc_hook(&n, c)) {
+                fprintf(stderr, "far_call unexpected fallback ci=%u iter=%u\n", ci, iter);
+                return 1;
+            }
+            do {
+                cpu_step(&ref.cpu);
+                ++steps;
+            } while (steps < 400 && (ref.cpu.last_op != 0x60 || ref.cpu.s != (uint8_t)(sp + 2u)));
+            if (memcmp(&ref.cpu, c, offsetof(Cpu, ctx)) ||
+                memcmp(ref.ram, n.ram, sizeof n.ram) ||
+                ref.prg_bank != n.prg_bank ||
+                ref.ppu.nt_page != n.ppu.nt_page ||
+                ref.stats.mapper_writes != n.stats.mapper_writes) {
+                fprintf(stderr, "far_call mismatch ci=%u iter=%u cyc %llu/%llu ins %llu/%u "
+                        "A %02X/%02X X %02X/%02X Y %02X/%02X P %02X/%02X S %02X/%02X bank %d/%d nt %d/%d\n",
+                        ci, iter, (unsigned long long)c->cycles, (unsigned long long)ref.cpu.cycles,
+                        (unsigned long long)c->instructions, steps,
+                        c->a, ref.cpu.a, c->x, ref.cpu.x, c->y, ref.cpu.y,
+                        c->p, ref.cpu.p, c->s, ref.cpu.s,
+                        n.prg_bank, ref.prg_bank, n.ppu.nt_page, ref.ppu.nt_page);
+                return 1;
+            }
+            (*calls_out)++;
+        }
+    }
+    /* Negative deferral guards for $FFCB: ram[0x14] != 0x80, bank_index >= 0x18, insufficient budget. */
+    nes_power(&n, PPU_MODEL_OLD);
+    m15_attach(&n);
+    n.prg_bank = 0;
+    n.cpu.pc = 0xFFCB;
+    n.cpu.x = 0x1B;
+    n.cpu.y = 2;
+    n.cpu.budget = 300 * CPU_CYCLE_UNITS;
+    n.cpu.irq = 0;
+    n.ram[0x14] = 0x81u;
+    if (n.cpu.pc_hook(&n, &n.cpu)) return 1;
+    n.ram[0x14] = 0x80u;
+    n.cpu.y = 0x18u;
+    if (n.cpu.pc_hook(&n, &n.cpu)) return 1;
+    n.cpu.y = 2;
+    n.cpu.budget = 50 * CPU_CYCLE_UNITS;
+    if (n.cpu.pc_hook(&n, &n.cpu)) return 1;
+    return 0;
+}
+
 static int guards(void)
 {
     Cpu *c = &n.cpu;
@@ -159,6 +249,7 @@ int main(int argc, char **argv)
             calls += result;
         }
     }
+    failures += far_call_tests(&calls);
     failures += guards();
     printf("%d entries, %d native comparisons, %d failures\n", entries, calls, failures);
     return failures || !entries || !calls;
