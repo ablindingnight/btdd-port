@@ -153,8 +153,21 @@ static const M15DagDesc *find_dag(const M15RoutInfo *ri)
 typedef struct M15Inl {
     uint8_t a, x, y, s;
     uint8_t c, z, v, n, fl_rest;
+    uint8_t bus, last_op, p_before;
     unsigned cyc, flushed, ins;
 } M15Inl;
+
+static inline uint8_t inl_pack_p(const M15Inl *s)
+{
+    return (uint8_t)(s->fl_rest | (s->c ? CPU_C : 0) | (s->z ? CPU_Z : 0) |
+                     (s->v ? CPU_V : 0) | (s->n ? CPU_N : 0));
+}
+
+static inline void inl_begin(M15Inl *s, uint8_t op)
+{
+    s->p_before = inl_pack_p(s);
+    s->last_op = op;
+}
 
 static void inl_init(M15Inl *s, const Nes *n)
 {
@@ -167,6 +180,9 @@ static void inl_init(M15Inl *s, const Nes *n)
     s->v = (n->cpu.p & CPU_V) != 0;
     s->n = (n->cpu.p & CPU_N) != 0;
     s->fl_rest = (uint8_t)(n->cpu.p & 0x3Cu);
+    s->bus = n->cpu.bus;
+    s->last_op = n->cpu.last_op;
+    s->p_before = n->cpu.p_before;
     s->cyc = 0;
     s->flushed = 0;
     s->ins = 0;
@@ -222,16 +238,19 @@ static uint8_t inl_mmio_rd(Nes *n, M15Inl *s, uint16_t addr, unsigned insn_cyc, 
 {
     Cpu *c = &n->cpu;
     unsigned d = s->cyc + insn_cyc;
+    uint8_t v;
     s->flushed += d;
     s->cyc = 0;
     cpu_add_cycles(c, (int)d);
     if (c->tick_hook)
         c->tick_hook(n, c);
     c->bus = hi_bus;
-    return cpu_bus_read(c, addr);
+    v = cpu_bus_read(c, addr);
+    s->bus = c->bus;
+    return v;
 }
 
-static void inl_mmio_wr(Nes *n, M15Inl *s, uint16_t addr, uint8_t val, unsigned insn_cyc)
+static int inl_mmio_wr(Nes *n, M15Inl *s, uint16_t addr, uint8_t val, unsigned insn_cyc)
 {
     Cpu *c = &n->cpu;
     unsigned d = s->cyc + insn_cyc;
@@ -241,9 +260,11 @@ static void inl_mmio_wr(Nes *n, M15Inl *s, uint16_t addr, uint8_t val, unsigned 
     if (c->tick_hook)
         c->tick_hook(n, c);
     cpu_bus_write(c, addr, val);
+    s->bus = c->bus;
+    return (c->irq != 0) || ((addr == 0x4015u || addr == 0x4017u) && n->apu_on);
 }
 
-static void inl_mmio_wr_idx(Nes *n, M15Inl *s, uint16_t base, uint16_t ea, uint8_t val, unsigned insn_cyc)
+static int inl_mmio_wr_idx(Nes *n, M15Inl *s, uint16_t base, uint16_t ea, uint8_t val, unsigned insn_cyc)
 {
     Cpu *c = &n->cpu;
     unsigned d = s->cyc + insn_cyc;
@@ -255,6 +276,8 @@ static void inl_mmio_wr_idx(Nes *n, M15Inl *s, uint16_t base, uint16_t ea, uint8
     c->bus = (uint8_t)(base >> 8);
     (void)cpu_bus_read(c, (uint16_t)((ea & 0x00FFu) | (base & 0xFF00u)));
     cpu_bus_write(c, ea, val);
+    s->bus = c->bus;
+    return (c->irq != 0) || ((ea == 0x4015u || ea == 0x4017u) && n->apu_on);
 }
 
 static void inl_commit_regs(Nes *n, const M15Inl *s)
@@ -264,9 +287,10 @@ static void inl_commit_regs(Nes *n, const M15Inl *s)
     c->x = s->x;
     c->y = s->y;
     c->s = s->s;
-    c->p = (uint8_t)(s->fl_rest | (s->c ? CPU_C : 0) | (s->z ? CPU_Z : 0) |
-                     (s->v ? CPU_V : 0) | (s->n ? CPU_N : 0));
-    c->p_before = c->p;
+    c->p = inl_pack_p(s);
+    c->p_before = s->p_before;
+    c->bus = s->bus;
+    c->last_op = s->last_op;
     if (s->cyc) {
         cpu_add_cycles(c, (int)s->cyc);
         if (c->tick_hook)
@@ -275,23 +299,21 @@ static void inl_commit_regs(Nes *n, const M15Inl *s)
     c->instructions += s->ins;
 }
 
-static void inl_yield(Nes *n, const M15Inl *s, uint16_t next_pc, uint8_t last_op)
+static void inl_yield(Nes *n, const M15Inl *s, uint16_t next_pc)
 {
-    Cpu *c = &n->cpu;
     inl_commit_regs(n, s);
-    c->pc = next_pc;
-    c->last_op = last_op;
+    n->cpu.pc = next_pc;
 }
 
-static void inl_rts(Nes *n, const M15Inl *s)
+static void inl_rts(Nes *n, M15Inl *s)
 {
     Cpu *c = &n->cpu;
     uint8_t lo, hi;
+    inl_begin(s, 0x60u);
     inl_commit_regs(n, s);
     lo = cpu_bus_read(c, (uint16_t)(0x100u | ++c->s));
     hi = cpu_bus_read(c, (uint16_t)(0x100u | ++c->s));
     c->pc = (uint16_t)((((uint16_t)hi << 8) | lo) + 1u);
-    c->last_op = 0x60;
 }
 
 typedef int (*M15InlineFn)(Nes *n, unsigned limit_cyc, uint16_t entry_pc);
@@ -368,13 +390,12 @@ static unsigned m15_inline_avail_cyc(const Nes *n, int is_mmio)
     unsigned ppu_cyc, apu_cyc;
     if (eff_budget <= 0)
         return 0;
-    if (!is_mmio) {
-        if (n->ppu.model == PPU_MODEL_NEW && n->ppu.sl >= 1 && n->ppu.sl < 240)
-            eff_budget += (240 - n->ppu.sl) * 341 * 16;
-        else if (n->ppu.model == PPU_MODEL_OLD && !n->ppu.dead_frames &&
-                 n->ppu.scanline >= 1 && n->ppu.scanline < 239)
-            eff_budget += (238 - n->ppu.scanline) * 341 * 16;
-    }
+    /* Only extend across visible scanlines on PPU_MODEL_NEW (dot-exact scheduler).
+     * PPU_MODEL_OLD inline routines stay strictly within the current CPU slice so variable-length
+     * inline execution can never cross a scanline boundary and land inside the FIX_PIXEL / sprite-0
+     * lookahead window (dots 265..271) of a future line. */
+    if (!is_mmio && n->ppu.model == PPU_MODEL_NEW && n->ppu.sl >= 1 && n->ppu.sl < 240)
+        eff_budget += (240 - n->ppu.sl) * 341 * 16;
     ppu_cyc = (unsigned)(eff_budget / CPU_CYCLE_UNITS);
     apu_cyc = nes_batch_tick_limit(n);
     return ppu_cyc < apu_cyc ? ppu_cyc : apu_cyc;
@@ -692,7 +713,7 @@ int m15_plan(const Nes *n, const M15RoutInfo *ri, M15Path *path)
             if (off < 0)
                 off += 341 * 16;
             landing_px = (int)(off / 16);
-            if (landing_px < 264 || landing_px >= 274)
+            if (landing_px < 260 || landing_px >= 276)
                 budget = multi;
         }
     }

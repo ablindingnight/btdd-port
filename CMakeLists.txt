@@ -488,12 +488,16 @@ if(BTDD_SDL)
     btdd_win_utf8_manifest(btdd_gfxshot)
     target_link_libraries(btdd_play PRIVATE btdd_screen btdd_game SDL3::SDL3-static)
     target_compile_definitions(btdd_play PRIVATE BTDD_HAVE_M15)
+    set(_btdd_asset_dir "$<IF:$<BOOL:${CMAKE_CONFIGURATION_TYPES}>,${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>,${CMAKE_CURRENT_BINARY_DIR}>")
+    add_custom_target(btdd_runtime_assets
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${_btdd_asset_dir}/fonts"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${_btdd_asset_dir}/art"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/res/fonts" "${_btdd_asset_dir}/fonts"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/res/art" "${_btdd_asset_dir}/art"
+        COMMENT "Staging runtime fonts and art assets")
+
     btdd_win_metadata(btdd_play "Pond to Pavement Game Engine" "btdd_play" "btdd_play.exe")
-    add_custom_command(TARGET btdd_play POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:btdd_play>/art"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_SOURCE_DIR}/res/art/icon.png" "$<TARGET_FILE_DIR:btdd_play>/art/icon.png"
-        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/res/fonts" "$<TARGET_FILE_DIR:btdd_play>/fonts")
+    add_dependencies(btdd_play btdd_runtime_assets)
     btdd_warnings(btdd_play)
     if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
         target_compile_options(btdd_play PRIVATE -Wno-format-truncation)
@@ -546,7 +550,5 @@ if(BTDD_SDL)
         # display strings and paths are cut to their boxes on purpose (snprintf into fixed buffers)
         target_compile_options(btdd_launcher PRIVATE -Wno-format-truncation)
     endif()
-    add_custom_command(TARGET btdd_launcher POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/res/fonts" "$<TARGET_FILE_DIR:btdd_launcher>/fonts"
-        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/res/art" "$<TARGET_FILE_DIR:btdd_launcher>/art")
+    add_dependencies(btdd_launcher btdd_runtime_assets)
 endif()

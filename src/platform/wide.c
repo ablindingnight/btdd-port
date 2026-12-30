@@ -332,14 +332,14 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
             widened[y] = 1;
             if (in_strip) {
                 int sy = y - best_dy;
-                const uint8_t *bg = s->bg_idx[y];
+                const uint8_t *fb = n->ppu.fb + y * PPU_W;
                 for (x = 0; x < win_x; x++) {
                     int o = 0, m = stage2_strip_pixel_o(n, &L, view_x + x, sy, camy, &o);
                     out[y][x] = (uint8_t)(m < 0 ? 0x0F : m);
                     bg_opaque[y * WIDE_W + x] = (uint8_t)(m >= 0 && o);
                 }
                 for (x = 0; x < PPU_W; x++)
-                    bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)!(bg[x] & 0x40u);
+                    bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)!(fb[x] & 0x40u);
                 if (hide_left8) {
                     for (x = 0; x < 8; x++) {
                         int o = 0, m = stage2_strip_pixel_o(n, &L, camx + x, sy, camy, &o);
@@ -578,9 +578,9 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
             }
             /* Record inner NES window background opacity for seamless behind-BG sprites straddling x=256 */
             {
-                const uint8_t *bg = s->bg_idx[y];
+                const uint8_t *fb = n->ppu.fb + y * PPU_W;
                 for (x = 0; x < PPU_W; x++)
-                    bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)!(bg[x] & 0x40u);
+                    bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)!(fb[x] & 0x40u);
             }
             /* Hidden leftmost 8 pixels of NES window: fill seamlessly with no seam */
             if (hide_left8) {

@@ -151,10 +151,10 @@ static int run_inline(const M15RoutInfo *ri, unsigned i)
 
     if (c->pc != ref.cpu.pc || c->a != ref.cpu.a || c->x != ref.cpu.x ||
         c->y != ref.cpu.y || c->s != ref.cpu.s || c->p != ref.cpu.p ||
-        (c->p_before & CPU_I) != (ref.cpu.p_before & CPU_I) ||
+        c->p_before != ref.cpu.p_before || c->bus != ref.cpu.bus ||
+        c->last_op != ref.cpu.last_op ||
         c->cycles != ref.cpu.cycles || c->budget != ref.cpu.budget ||
         c->instructions != ref.cpu.instructions ||
-        (c->last_op == 0x60 && (ref.cpu.last_op != 0x60 || c->bus != ref.cpu.bus || c->p_before != ref.cpu.p_before)) ||
         memcmp(ref.ram, n.ram, sizeof n.ram) ||
         memcmp(ref.apu_regs, n.apu_regs, sizeof n.apu_regs) ||
         memcmp(ref.pad_bit, n.pad_bit, sizeof n.pad_bit) ||
@@ -167,12 +167,14 @@ static int run_inline(const M15RoutInfo *ri, unsigned i)
         for (int j = 0; j < (int)sizeof n.ram; ++j)
             if (ref.ram[j] != n.ram[j]) { rdiff = j; break; }
         fprintf(stderr, "INLINE b%u:%04X case %u pc %04X/%04X cyc %llu/%llu ins %llu "
-                "A %02X/%02X X %02X/%02X Y %02X/%02X S %02X/%02X P %02X/%02X op %02X/%02X ramdiff=%d\n",
+                "A %02X/%02X X %02X/%02X Y %02X/%02X S %02X/%02X P %02X/%02X pb %02X/%02X "
+                "bus %02X/%02X op %02X/%02X ramdiff=%d\n",
                 ri->bank, ri->start, i, c->pc, ref.cpu.pc,
                 (unsigned long long)c->cycles, (unsigned long long)ref.cpu.cycles,
                 (unsigned long long)c->instructions,
                 c->a, ref.cpu.a, c->x, ref.cpu.x, c->y, ref.cpu.y,
-                c->s, ref.cpu.s, c->p, ref.cpu.p, c->last_op, ref.cpu.last_op, rdiff);
+                c->s, ref.cpu.s, c->p, ref.cpu.p, c->p_before, ref.cpu.p_before,
+                c->bus, ref.cpu.bus, c->last_op, ref.cpu.last_op, rdiff);
         return -1;
     }
     return 1;
@@ -327,9 +329,119 @@ static int far_call_tests(int *calls_out)
     return 0;
 }
 
+/* Codex P1-1 regression: VBlank PPUCTRL ($2000) write inside an MMIO continuation ($9616)
+ * raises CPU_INT_NMI2 and MUST yield immediately after the completed instruction so poll_interrupts
+ * promotes NMI2 -> NMI and vectors to $FE05 after LDX #$00 (before LDY #$01 / JSR $FFCB). */
+static int mmio_nmi_tests(int *calls_out)
+{
+    for (int model = 0; model < 2; ++model) {
+        for (int apu = 0; apu < 2; ++apu) {
+            for (int mode = 0; mode < 3; ++mode) {
+                int vb = (mode != 1), enabled = (mode == 2);
+                nes_init(&n, &rom);
+                nes_power(&n, model ? PPU_MODEL_NEW : PPU_MODEL_OLD);
+                if (apu)
+                    nes_enable_apu(&n, 48000);
+                n.cpu.irq = 0;
+                n.cpu.pc = 0x9616u;
+                n.cpu.s = 0xF0u;
+                n.cpu.budget = 0;
+                n.cpu.cycles = 0;
+                n.ppu.dead_frames = 0;
+                n.ppu.ctrl = enabled ? 0x80u : 0x00u;
+                n.ppu.status = vb ? 0x80u : 0x00u;
+                n.prg_bank = 0;
+                ref = n;
+                ref.cpu.ctx = &ref;
+                ref.ppu.cpu = &ref.cpu;
+                if (apu)
+                    nes_enable_apu(&ref, 48000);
+                m15_attach(&n);
+                cpu_run(&n.cpu, 120);
+                cpu_run(&ref.cpu, 120);
+                if (n.cpu.pc != ref.cpu.pc || n.cpu.s != ref.cpu.s || n.cpu.a != ref.cpu.a ||
+                    n.cpu.x != ref.cpu.x || n.cpu.y != ref.cpu.y || n.cpu.p != ref.cpu.p ||
+                    n.cpu.p_before != ref.cpu.p_before || n.cpu.bus != ref.cpu.bus ||
+                    n.cpu.last_op != ref.cpu.last_op || n.cpu.irq != ref.cpu.irq ||
+                    n.cpu.cycles != ref.cpu.cycles || n.cpu.instructions != ref.cpu.instructions ||
+                    memcmp(n.ram, ref.ram, sizeof n.ram)) {
+                    fprintf(stderr, "MMIO_NMI m=%d apu=%d mode=%d pc %04X/%04X sp %02X/%02X irq %u/%u cyc %llu/%llu\n",
+                            model, apu, mode, n.cpu.pc, ref.cpu.pc, n.cpu.s, ref.cpu.s,
+                            n.cpu.irq, ref.cpu.irq, (unsigned long long)n.cpu.cycles,
+                            (unsigned long long)ref.cpu.cycles);
+                    return 1;
+                }
+                ++*calls_out;
+            }
+        }
+    }
+    return 0;
+}
+
+/* Codex P1-2 regression: PPU_MODEL_OLD must NEVER extend variable-length inline routines across
+ * scanline boundaries (preventing FIX_PIXEL / sprite-0 lookahead landing bugs at dots 265..271),
+ * and m15_plan() on whole-routine contracts must reject landings inside dots 260..275. */
+static int old_ppu_fix_pixel_tests(int *calls_out)
+{
+    const M15RoutInfo *ri_leaf = NULL;
+    for (int k = 0; k < m15_rout_count; ++k) {
+        if (m15_routs[k].bank == 0 && m15_routs[k].start == 0x83EBu) {
+            ri_leaf = &m15_routs[k];
+            break;
+        }
+    }
+    if (!ri_leaf)
+        return 1;
+    /* 1. Inline routine (b1:$F569, max_step_cyc > 1) on old PPU scanline 12 with 1-dot budget MUST defer. */
+    nes_init(&n, &rom);
+    nes_power(&n, PPU_MODEL_OLD);
+    m15_attach(&n);
+    n.prg_bank = 1;
+    n.cpu.pc = 0xF569u;
+    n.cpu.s = 0xF0u;
+    n.cpu.x = 0;
+    n.cpu.y = 1;
+    n.cpu.irq = 0;
+    n.cpu.budget = 16;
+    n.ppu.scanline = 12;
+    n.ppu.dead_frames = 0;
+    if (n.cpu.pc_hook(&n, &n.cpu)) {
+        fprintf(stderr, "FIX_PIXEL: old-PPU inline routine crossed scanline boundary with budget=16\n");
+        return 1;
+    }
+    ++*calls_out;
+    /* 2. Whole-routine m15_plan() must reject old-PPU future landings in dots 260..275 and admit 250 / 280. */
+    nes_init(&n, &rom);
+    nes_power(&n, PPU_MODEL_OLD);
+    n.prg_bank = 0;
+    n.cpu.pc = 0x83EBu;
+    n.cpu.cycles = 1000;
+    n.cpu.budget = 16;
+    n.cpu.irq = 0;
+    n.ppu.scanline = 12;
+    n.ppu.dead_frames = 0;
+    n.ram[0x0080] = 0; /* 14-cycle path for b0:$83EB */
+    for (int dot = 250; dot <= 285; ++dot) {
+        M15Path path;
+        int want = (dot < 260 || dot >= 276);
+        int got;
+        n.ppu.line_start = (int64_t)(1000 + 14) * CPU_CYCLE_UNITS - (int64_t)dot * 16;
+        got = m15_plan(&n, ri_leaf, &path);
+        if (got != want) {
+            fprintf(stderr, "FIX_PIXEL: m15_plan dot=%d got=%d want=%d\n", dot, got, want);
+            return 1;
+        }
+        ++*calls_out;
+    }
+    return 0;
+}
+
 static int guards(void)
 {
     Cpu *c = &n.cpu;
+    nes_init(&n, &rom);
+    nes_power(&n, PPU_MODEL_OLD);
+    m15_attach(&n);
     c->pc = 0x83EB;
     n.prg_bank = 0;
     c->budget = 1;
@@ -387,6 +499,8 @@ int main(int argc, char **argv)
         }
     }
     failures += far_call_tests(&calls);
+    failures += mmio_nmi_tests(&calls);
+    failures += old_ppu_fix_pixel_tests(&calls);
     failures += guards();
     printf("%d entries, %d native comparisons, %d failures\n", entries, calls, failures);
     return failures || !entries || !calls;

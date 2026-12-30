@@ -1141,7 +1141,7 @@ static void net_summary(const Config *cfg, const char *sha1_hex, char *out, size
         char cpu_tag[24];
 #ifdef BTDD_HAVE_M15
         if (use_m15)
-            snprintf(cpu_tag, sizeof cpu_tag, "m15-exact2-%d", m15_routine_count());
+            snprintf(cpu_tag, sizeof cpu_tag, "m15-exact3");
         else
 #endif
             snprintf(cpu_tag, sizeof cpu_tag, "interp");

@@ -611,17 +611,19 @@ def emit_inline_fn(bank, start, end, name, insns, targets, int_jsr_rets, cont_en
         if pc in targets:
             lines.append(f"    {pfx}{pc:04X}:")
         fallthrough_exit = (pc + ln > end) and mn not in ("RTS", "JMP")
+        next_pc = (pc + ln) & 0xFFFF
 
         if mn == "RTS":
             if int_jsr_rets:
                 lines.append("        if (int_depth > 0u) {")
+                lines.append("            inl_begin(&s, 0x60u);")
                 lines.append("            uint8_t lo = n->ram[0x100u | (uint8_t)(++s.s)];")
                 lines.append("            uint8_t hi = n->ram[0x100u | (uint8_t)(++s.s)];")
                 lines.append("            uint16_t ret = (uint16_t)((((uint16_t)hi << 8) | lo) + 1u);")
-                lines.append("            s.cyc += 6u; s.ins += 1u; --int_depth;")
-                lines.append("            if (s.cyc + s.flushed >= limit_cyc) { inl_yield(n, &s, ret, 0x60u); return 1; }")
+                lines.append("            s.bus = hi; s.cyc += 6u; s.ins += 1u; --int_depth;")
+                lines.append("            if (s.cyc + s.flushed >= limit_cyc) { inl_yield(n, &s, ret); return 1; }")
                 cases = " ".join(f"case 0x{r:04X}u: goto {pfx}{r:04X};" for r in int_jsr_rets)
-                lines.append(f"            switch (ret) {{ {cases} default: inl_yield(n, &s, ret, 0x60u); return 1; }}")
+                lines.append(f"            switch (ret) {{ {cases} default: inl_yield(n, &s, ret); return 1; }}")
                 lines.append("        }")
             lines.append("        s.cyc += 6u; s.ins += 1u; inl_rts(n, &s); return 1;")
             continue
@@ -629,22 +631,22 @@ def emit_inline_fn(bank, start, end, name, insns, targets, int_jsr_rets, cont_en
         if mn == "JSR":
             ret_m1 = (pc + 2) & 0xFFFF
             if start <= arg <= end and arg in addr_set:
-                lines.append(f"        if (int_depth >= 8u || s.cyc + s.flushed >= limit_cyc) {{ if (!s.ins) return 0; inl_yield(n, &s, 0x{pc:04X}u, 0u); return 1; }}")
-                lines.append(f"        n->ram[0x100u | s.s--] = 0x{(ret_m1 >> 8):02X}u; n->ram[0x100u | s.s--] = 0x{(ret_m1 & 0xFF):02X}u;")
-                lines.append(f"        s.cyc += 6u; s.ins += 1u; ++int_depth; goto {pfx}{arg:04X};")
+                lines.append(f"        if (int_depth >= 8u || s.cyc + s.flushed >= limit_cyc) {{ if (!s.ins) return 0; inl_yield(n, &s, 0x{pc:04X}u); return 1; }}")
+                lines.append(f"        inl_begin(&s, 0x20u); n->ram[0x100u | s.s--] = 0x{(ret_m1 >> 8):02X}u; n->ram[0x100u | s.s--] = 0x{(ret_m1 & 0xFF):02X}u;")
+                lines.append(f"        s.bus = 0x{(arg >> 8):02X}u; s.cyc += 6u; s.ins += 1u; ++int_depth; goto {pfx}{arg:04X};")
             else:
-                lines.append(f"        n->ram[0x100u | s.s--] = 0x{(ret_m1 >> 8):02X}u; n->ram[0x100u | s.s--] = 0x{(ret_m1 & 0xFF):02X}u;")
-                lines.append(f"        s.cyc += 6u; s.ins += 1u; inl_yield(n, &s, 0x{arg:04X}u, 0x20u); return 1;")
+                lines.append(f"        inl_begin(&s, 0x20u); n->ram[0x100u | s.s--] = 0x{(ret_m1 >> 8):02X}u; n->ram[0x100u | s.s--] = 0x{(ret_m1 & 0xFF):02X}u;")
+                lines.append(f"        s.bus = 0x{(arg >> 8):02X}u; s.cyc += 6u; s.ins += 1u; inl_yield(n, &s, 0x{arg:04X}u); return 1;")
             continue
 
         if mn == "JMP":
             if start <= arg <= end and arg in addr_set:
                 if arg <= pc:
-                    lines.append(f"        s.cyc += 3u; s.ins += 1u; if (s.cyc + s.flushed >= limit_cyc) {{ inl_yield(n, &s, 0x{arg:04X}u, 0x4Cu); return 1; }} goto {pfx}{arg:04X};")
+                    lines.append(f"        inl_begin(&s, 0x4Cu); s.bus = 0x{(arg >> 8):02X}u; s.cyc += 3u; s.ins += 1u; if (s.cyc + s.flushed >= limit_cyc) {{ inl_yield(n, &s, 0x{arg:04X}u); return 1; }} goto {pfx}{arg:04X};")
                 else:
-                    lines.append(f"        s.cyc += 3u; s.ins += 1u; goto {pfx}{arg:04X};")
+                    lines.append(f"        inl_begin(&s, 0x4Cu); s.bus = 0x{(arg >> 8):02X}u; s.cyc += 3u; s.ins += 1u; goto {pfx}{arg:04X};")
             else:
-                lines.append(f"        s.cyc += 3u; s.ins += 1u; inl_yield(n, &s, 0x{arg:04X}u, 0x4Cu); return 1;")
+                lines.append(f"        inl_begin(&s, 0x4Cu); s.bus = 0x{(arg >> 8):02X}u; s.cyc += 3u; s.ins += 1u; inl_yield(n, &s, 0x{arg:04X}u); return 1;")
             continue
 
         if mode == "rel":
@@ -653,58 +655,58 @@ def emit_inline_fn(bank, start, end, name, insns, targets, int_jsr_rets, cont_en
             taken_cyc = 4 if (((pc + 2) ^ tgt) & 0xFF00) else 3
             if start <= tgt <= end and tgt in addr_set:
                 if tgt <= pc:
-                    lines.append(f"        s.ins += 1u; if ({BRANCH_COND[mn]}) {{ s.cyc += {taken_cyc}u; if (s.cyc + s.flushed >= limit_cyc) {{ inl_yield(n, &s, 0x{tgt:04X}u, 0x{op:02X}u); return 1; }} goto {pfx}{tgt:04X}; }} s.cyc += 2u;")
+                    lines.append(f"        inl_begin(&s, 0x{op:02X}u); s.ins += 1u; if ({BRANCH_COND[mn]}) {{ s.bus = 0x{arg:02X}u; s.cyc += {taken_cyc}u; if (s.cyc + s.flushed >= limit_cyc) {{ inl_yield(n, &s, 0x{tgt:04X}u); return 1; }} goto {pfx}{tgt:04X}; }} s.bus = 0x{op:02X}u; s.cyc += 2u;")
                 else:
-                    lines.append(f"        s.ins += 1u; if ({BRANCH_COND[mn]}) {{ s.cyc += {taken_cyc}u; goto {pfx}{tgt:04X}; }} s.cyc += 2u;")
+                    lines.append(f"        inl_begin(&s, 0x{op:02X}u); s.ins += 1u; if ({BRANCH_COND[mn]}) {{ s.bus = 0x{arg:02X}u; s.cyc += {taken_cyc}u; goto {pfx}{tgt:04X}; }} s.bus = 0x{op:02X}u; s.cyc += 2u;")
             else:
-                lines.append(f"        s.ins += 1u; if ({BRANCH_COND[mn]}) {{ s.cyc += {taken_cyc}u; inl_yield(n, &s, 0x{tgt:04X}u, 0x{op:02X}u); return 1; }} s.cyc += 2u;")
+                lines.append(f"        inl_begin(&s, 0x{op:02X}u); s.ins += 1u; if ({BRANCH_COND[mn]}) {{ s.bus = 0x{arg:02X}u; s.cyc += {taken_cyc}u; inl_yield(n, &s, 0x{tgt:04X}u); return 1; }} s.bus = 0x{op:02X}u; s.cyc += 2u;")
             if fallthrough_exit:
-                lines.append(f"        inl_yield(n, &s, 0x{(pc + 2) & 0xFFFF:04X}u, 0x{op:02X}u); return 1;")
+                lines.append(f"        inl_yield(n, &s, 0x{(pc + 2) & 0xFFFF:04X}u); return 1;")
             continue
 
         # Simple implied / accumulator / stack ops
         emitted = None
         if mn == "NOP":
-            emitted = "s.cyc += 2u; s.ins += 1u;"
+            emitted = f"inl_begin(&s, 0x{op:02X}u); s.bus = 0x{op:02X}u; s.cyc += 2u; s.ins += 1u;"
         elif mn == "CLC":
-            emitted = "s.c = 0; s.cyc += 2u; s.ins += 1u;"
+            emitted = f"inl_begin(&s, 0x{op:02X}u); s.c = 0; s.bus = 0x{op:02X}u; s.cyc += 2u; s.ins += 1u;"
         elif mn == "SEC":
-            emitted = "s.c = 1; s.cyc += 2u; s.ins += 1u;"
+            emitted = f"inl_begin(&s, 0x{op:02X}u); s.c = 1; s.bus = 0x{op:02X}u; s.cyc += 2u; s.ins += 1u;"
         elif mn == "CLV":
-            emitted = "s.v = 0; s.cyc += 2u; s.ins += 1u;"
+            emitted = f"inl_begin(&s, 0x{op:02X}u); s.v = 0; s.bus = 0x{op:02X}u; s.cyc += 2u; s.ins += 1u;"
         elif mn == "TAX":
-            emitted = "s.x = s.a; inl_nz(&s, s.x); s.cyc += 2u; s.ins += 1u;"
+            emitted = f"inl_begin(&s, 0x{op:02X}u); s.x = s.a; inl_nz(&s, s.x); s.bus = 0x{op:02X}u; s.cyc += 2u; s.ins += 1u;"
         elif mn == "TAY":
-            emitted = "s.y = s.a; inl_nz(&s, s.y); s.cyc += 2u; s.ins += 1u;"
+            emitted = f"inl_begin(&s, 0x{op:02X}u); s.y = s.a; inl_nz(&s, s.y); s.bus = 0x{op:02X}u; s.cyc += 2u; s.ins += 1u;"
         elif mn == "TXA":
-            emitted = "s.a = s.x; inl_nz(&s, s.a); s.cyc += 2u; s.ins += 1u;"
+            emitted = f"inl_begin(&s, 0x{op:02X}u); s.a = s.x; inl_nz(&s, s.a); s.bus = 0x{op:02X}u; s.cyc += 2u; s.ins += 1u;"
         elif mn == "TYA":
-            emitted = "s.a = s.y; inl_nz(&s, s.a); s.cyc += 2u; s.ins += 1u;"
+            emitted = f"inl_begin(&s, 0x{op:02X}u); s.a = s.y; inl_nz(&s, s.a); s.bus = 0x{op:02X}u; s.cyc += 2u; s.ins += 1u;"
         elif mn == "INX":
-            emitted = "s.x = (uint8_t)(s.x + 1u); inl_nz(&s, s.x); s.cyc += 2u; s.ins += 1u;"
+            emitted = f"inl_begin(&s, 0x{op:02X}u); s.x = (uint8_t)(s.x + 1u); inl_nz(&s, s.x); s.bus = 0x{op:02X}u; s.cyc += 2u; s.ins += 1u;"
         elif mn == "INY":
-            emitted = "s.y = (uint8_t)(s.y + 1u); inl_nz(&s, s.y); s.cyc += 2u; s.ins += 1u;"
+            emitted = f"inl_begin(&s, 0x{op:02X}u); s.y = (uint8_t)(s.y + 1u); inl_nz(&s, s.y); s.bus = 0x{op:02X}u; s.cyc += 2u; s.ins += 1u;"
         elif mn == "DEX":
-            emitted = "s.x = (uint8_t)(s.x - 1u); inl_nz(&s, s.x); s.cyc += 2u; s.ins += 1u;"
+            emitted = f"inl_begin(&s, 0x{op:02X}u); s.x = (uint8_t)(s.x - 1u); inl_nz(&s, s.x); s.bus = 0x{op:02X}u; s.cyc += 2u; s.ins += 1u;"
         elif mn == "DEY":
-            emitted = "s.y = (uint8_t)(s.y - 1u); inl_nz(&s, s.y); s.cyc += 2u; s.ins += 1u;"
+            emitted = f"inl_begin(&s, 0x{op:02X}u); s.y = (uint8_t)(s.y - 1u); inl_nz(&s, s.y); s.bus = 0x{op:02X}u; s.cyc += 2u; s.ins += 1u;"
         elif mn == "PHA":
-            emitted = "n->ram[0x100u | s.s--] = s.a; s.cyc += 3u; s.ins += 1u;"
+            emitted = f"inl_begin(&s, 0x{op:02X}u); n->ram[0x100u | s.s--] = s.a; s.bus = s.a; s.cyc += 3u; s.ins += 1u;"
         elif mn == "PLA":
-            emitted = "s.a = n->ram[0x100u | (uint8_t)(++s.s)]; inl_nz(&s, s.a); s.cyc += 4u; s.ins += 1u;"
+            emitted = f"inl_begin(&s, 0x{op:02X}u); s.a = n->ram[0x100u | (uint8_t)(++s.s)]; inl_nz(&s, s.a); s.bus = s.a; s.cyc += 4u; s.ins += 1u;"
         elif mn == "TXS":
-            emitted = "s.s = s.x; s.cyc += 2u; s.ins += 1u;"
+            emitted = f"inl_begin(&s, 0x{op:02X}u); s.s = s.x; s.bus = 0x{op:02X}u; s.cyc += 2u; s.ins += 1u;"
         elif mn == "TSX":
-            emitted = "s.x = s.s; inl_nz(&s, s.x); s.cyc += 2u; s.ins += 1u;"
+            emitted = f"inl_begin(&s, 0x{op:02X}u); s.x = s.s; inl_nz(&s, s.x); s.bus = 0x{op:02X}u; s.cyc += 2u; s.ins += 1u;"
         elif mode == "acc":
             if mn == "ASL":
-                emitted = "s.c = s.a >> 7; s.a = (uint8_t)(s.a << 1); inl_nz(&s, s.a); s.cyc += 2u; s.ins += 1u;"
+                emitted = f"inl_begin(&s, 0x{op:02X}u); s.c = s.a >> 7; s.a = (uint8_t)(s.a << 1); inl_nz(&s, s.a); s.bus = 0x{op:02X}u; s.cyc += 2u; s.ins += 1u;"
             elif mn == "LSR":
-                emitted = "s.c = s.a & 1u; s.a >>= 1; inl_nz(&s, s.a); s.cyc += 2u; s.ins += 1u;"
+                emitted = f"inl_begin(&s, 0x{op:02X}u); s.c = s.a & 1u; s.a >>= 1; inl_nz(&s, s.a); s.bus = 0x{op:02X}u; s.cyc += 2u; s.ins += 1u;"
             elif mn == "ROL":
-                emitted = "{ uint8_t oc = s.c; s.c = s.a >> 7; s.a = (uint8_t)((s.a << 1) | oc); inl_nz(&s, s.a); } s.cyc += 2u; s.ins += 1u;"
+                emitted = f"{{ inl_begin(&s, 0x{op:02X}u); uint8_t oc = s.c; s.c = s.a >> 7; s.a = (uint8_t)((s.a << 1) | oc); inl_nz(&s, s.a); s.bus = 0x{op:02X}u; }} s.cyc += 2u; s.ins += 1u;"
             elif mn == "ROR":
-                emitted = "{ uint8_t oc = s.c; s.c = s.a & 1u; s.a = (uint8_t)((s.a >> 1) | (oc << 7)); inl_nz(&s, s.a); } s.cyc += 2u; s.ins += 1u;"
+                emitted = f"{{ inl_begin(&s, 0x{op:02X}u); uint8_t oc = s.c; s.c = s.a & 1u; s.a = (uint8_t)((s.a >> 1) | (oc << 7)); inl_nz(&s, s.a); s.bus = 0x{op:02X}u; }} s.cyc += 2u; s.ins += 1u;"
 
         if emitted is not None:
             lines.append(f"        {emitted}")
@@ -717,47 +719,48 @@ def emit_inline_fn(bank, start, end, name, insns, targets, int_jsr_rets, cont_en
                 if is_store:
                     reg = {"STA": "s.a", "STX": "s.x", "STY": "s.y"}[mn]
                     if mode in ("abx", "aby"):
-                        lines.append(f"        {{ uint16_t ea_ = {ea_code}; if (ea_ == 0x4014u || ea_ >= 0x4020u) {{ if (!s.ins) return 0; inl_yield(n, &s, 0x{pc:04X}u, 0u); return 1; }} inl_mmio_wr_idx(n, &s, 0x{arg:04X}u, ea_, {reg}, {cyc}u); s.ins += 1u; }}")
+                        lines.append(f"        {{ uint16_t ea_ = {ea_code}; if (ea_ == 0x4014u || ea_ >= 0x4020u) {{ if (!s.ins) return 0; inl_yield(n, &s, 0x{pc:04X}u); return 1; }} inl_begin(&s, 0x{op:02X}u); int y_ = inl_mmio_wr_idx(n, &s, 0x{arg:04X}u, ea_, {reg}, {cyc}u); s.ins += 1u; if (y_) {{ inl_yield(n, &s, 0x{next_pc:04X}u); return 1; }} }}")
                     else:
-                        lines.append(f"        {{ inl_mmio_wr(n, &s, 0x{arg:04X}u, {reg}, {cyc}u); s.ins += 1u; }}")
+                        lines.append(f"        {{ inl_begin(&s, 0x{op:02X}u); int y_ = inl_mmio_wr(n, &s, 0x{arg:04X}u, {reg}, {cyc}u); s.ins += 1u; if (y_) {{ inl_yield(n, &s, 0x{next_pc:04X}u); return 1; }} }}")
                 else:
                     rd_expr = f"inl_mmio_rd(n, &s, 0x{arg:04X}u, {cyc}u, 0x{(arg >> 8):02X}u)"
+                    irq_chk = f"if (n->cpu.irq) {{ inl_yield(n, &s, 0x{next_pc:04X}u); return 1; }}"
                     if mn == "LDA":
-                        lines.append(f"        {{ s.a = {rd_expr}; inl_nz(&s, s.a); s.ins += 1u; }}")
+                        lines.append(f"        {{ inl_begin(&s, 0x{op:02X}u); s.a = {rd_expr}; inl_nz(&s, s.a); s.ins += 1u; {irq_chk} }}")
                     elif mn == "LDX":
-                        lines.append(f"        {{ s.x = {rd_expr}; inl_nz(&s, s.x); s.ins += 1u; }}")
+                        lines.append(f"        {{ inl_begin(&s, 0x{op:02X}u); s.x = {rd_expr}; inl_nz(&s, s.x); s.ins += 1u; {irq_chk} }}")
                     elif mn == "LDY":
-                        lines.append(f"        {{ s.y = {rd_expr}; inl_nz(&s, s.y); s.ins += 1u; }}")
+                        lines.append(f"        {{ inl_begin(&s, 0x{op:02X}u); s.y = {rd_expr}; inl_nz(&s, s.y); s.ins += 1u; {irq_chk} }}")
                     elif mn == "ORA":
-                        lines.append(f"        {{ s.a |= {rd_expr}; inl_nz(&s, s.a); s.ins += 1u; }}")
+                        lines.append(f"        {{ inl_begin(&s, 0x{op:02X}u); s.a |= {rd_expr}; inl_nz(&s, s.a); s.ins += 1u; {irq_chk} }}")
                     elif mn == "AND":
-                        lines.append(f"        {{ s.a &= {rd_expr}; inl_nz(&s, s.a); s.ins += 1u; }}")
+                        lines.append(f"        {{ inl_begin(&s, 0x{op:02X}u); s.a &= {rd_expr}; inl_nz(&s, s.a); s.ins += 1u; {irq_chk} }}")
                     elif mn == "EOR":
-                        lines.append(f"        {{ s.a ^= {rd_expr}; inl_nz(&s, s.a); s.ins += 1u; }}")
+                        lines.append(f"        {{ inl_begin(&s, 0x{op:02X}u); s.a ^= {rd_expr}; inl_nz(&s, s.a); s.ins += 1u; {irq_chk} }}")
                     elif mn == "BIT":
-                        lines.append(f"        {{ uint8_t v = {rd_expr}; s.z = (s.a & v) == 0; s.n = v >> 7; s.v = (v >> 6) & 1u; s.ins += 1u; }}")
+                        lines.append(f"        {{ inl_begin(&s, 0x{op:02X}u); uint8_t v = {rd_expr}; s.z = (s.a & v) == 0; s.n = v >> 7; s.v = (v >> 6) & 1u; s.ins += 1u; {irq_chk} }}")
                     elif mn == "ADC":
-                        lines.append(f"        {{ inl_adc(&s, {rd_expr}); s.ins += 1u; }}")
+                        lines.append(f"        {{ inl_begin(&s, 0x{op:02X}u); inl_adc(&s, {rd_expr}); s.ins += 1u; {irq_chk} }}")
                     elif mn == "SBC":
-                        lines.append(f"        {{ inl_adc(&s, (uint8_t)(({rd_expr}) ^ 0xFFu)); s.ins += 1u; }}")
+                        lines.append(f"        {{ inl_begin(&s, 0x{op:02X}u); inl_adc(&s, (uint8_t)(({rd_expr}) ^ 0xFFu)); s.ins += 1u; {irq_chk} }}")
                     elif mn == "CMP":
-                        lines.append(f"        {{ inl_cmp(&s, s.a, {rd_expr}); s.ins += 1u; }}")
+                        lines.append(f"        {{ inl_begin(&s, 0x{op:02X}u); inl_cmp(&s, s.a, {rd_expr}); s.ins += 1u; {irq_chk} }}")
                     elif mn == "CPX":
-                        lines.append(f"        {{ inl_cmp(&s, s.x, {rd_expr}); s.ins += 1u; }}")
+                        lines.append(f"        {{ inl_begin(&s, 0x{op:02X}u); inl_cmp(&s, s.x, {rd_expr}); s.ins += 1u; {irq_chk} }}")
                     elif mn == "CPY":
-                        lines.append(f"        {{ inl_cmp(&s, s.y, {rd_expr}); s.ins += 1u; }}")
+                        lines.append(f"        {{ inl_begin(&s, 0x{op:02X}u); inl_cmp(&s, s.y, {rd_expr}); s.ins += 1u; {irq_chk} }}")
             else:
                 if mode == "imm":
                     pre = ""
                     val_code = f"0x{arg:02X}u"
                     cyc_code = f"{cyc}u"
                 elif mode == "izy":
-                    pre = f"uint16_t ea = 0; unsigned pg = 0; if (!inl_izy_addr(n, &s, 0x{arg:02X}u, {1 if is_store else 0}, &ea, &pg)) {{ if (!s.ins) return 0; inl_yield(n, &s, 0x{pc:04X}u, 0u); return 1; }} "
+                    pre = f"uint16_t ea = 0; unsigned pg = 0; if (!inl_izy_addr(n, &s, 0x{arg:02X}u, {1 if is_store else 0}, &ea, &pg)) {{ if (!s.ins) return 0; inl_yield(n, &s, 0x{pc:04X}u); return 1; }} "
                     ea_code = "ea"
                     val_code = f"inl_rd(n, {bank}u, ea)"
                     cyc_code = f"{cyc}u + pg" if pg is not None else f"{cyc}u"
                 elif mode == "izx":
-                    pre = f"uint16_t ea = 0; if (!inl_izx_addr(n, &s, 0x{arg:02X}u, {1 if is_store else 0}, &ea)) {{ if (!s.ins) return 0; inl_yield(n, &s, 0x{pc:04X}u, 0u); return 1; }} "
+                    pre = f"uint16_t ea = 0; if (!inl_izx_addr(n, &s, 0x{arg:02X}u, {1 if is_store else 0}, &ea)) {{ if (!s.ins) return 0; inl_yield(n, &s, 0x{pc:04X}u); return 1; }} "
                     ea_code = "ea"
                     val_code = f"inl_rd(n, {bank}u, ea)"
                     cyc_code = f"{cyc}u"
@@ -769,7 +772,7 @@ def emit_inline_fn(bank, start, end, name, insns, targets, int_jsr_rets, cont_en
 
                 if is_store:
                     reg = {"STA": "s.a", "STX": "s.x", "STY": "s.y"}[mn]
-                    lines.append(f"        {{ {pre}n->ram[({ea_code}) & 0x7FFu] = {reg}; s.cyc += {cyc_code}; s.ins += 1u; }}")
+                    lines.append(f"        {{ {pre}inl_begin(&s, 0x{op:02X}u); n->ram[({ea_code}) & 0x7FFu] = {reg}; s.bus = {reg}; s.cyc += {cyc_code}; s.ins += 1u; }}")
                 elif is_rmw:
                     if mn == "INC":
                         op_c = "v = (uint8_t)(v + 1u); inl_nz(&s, v);"
@@ -783,41 +786,40 @@ def emit_inline_fn(bank, start, end, name, insns, targets, int_jsr_rets, cont_en
                         op_c = "uint8_t oc = s.c; s.c = v >> 7; v = (uint8_t)((v << 1) | oc); inl_nz(&s, v);"
                     elif mn == "ROR":
                         op_c = "uint8_t oc = s.c; s.c = v & 1u; v = (uint8_t)((v >> 1) | (oc << 7)); inl_nz(&s, v);"
-                    lines.append(f"        {{ uint16_t a_ = ({ea_code}) & 0x7FFu; uint8_t v = n->ram[a_]; {op_c} n->ram[a_] = v; s.cyc += {cyc_code}; s.ins += 1u; }}")
+                    lines.append(f"        {{ inl_begin(&s, 0x{op:02X}u); uint16_t a_ = ({ea_code}) & 0x7FFu; uint8_t v = n->ram[a_]; {op_c} n->ram[a_] = v; s.bus = v; s.cyc += {cyc_code}; s.ins += 1u; }}")
                 elif mn == "LDA":
-                    lines.append(f"        {{ {pre}s.a = {val_code}; inl_nz(&s, s.a); s.cyc += {cyc_code}; s.ins += 1u; }}")
+                    lines.append(f"        {{ {pre}inl_begin(&s, 0x{op:02X}u); s.a = {val_code}; s.bus = s.a; inl_nz(&s, s.a); s.cyc += {cyc_code}; s.ins += 1u; }}")
                 elif mn == "LDX":
-                    lines.append(f"        {{ {pre}s.x = {val_code}; inl_nz(&s, s.x); s.cyc += {cyc_code}; s.ins += 1u; }}")
+                    lines.append(f"        {{ {pre}inl_begin(&s, 0x{op:02X}u); s.x = {val_code}; s.bus = s.x; inl_nz(&s, s.x); s.cyc += {cyc_code}; s.ins += 1u; }}")
                 elif mn == "LDY":
-                    lines.append(f"        {{ {pre}s.y = {val_code}; inl_nz(&s, s.y); s.cyc += {cyc_code}; s.ins += 1u; }}")
+                    lines.append(f"        {{ {pre}inl_begin(&s, 0x{op:02X}u); s.y = {val_code}; s.bus = s.y; inl_nz(&s, s.y); s.cyc += {cyc_code}; s.ins += 1u; }}")
                 elif mn == "ORA":
-                    lines.append(f"        {{ {pre}s.a |= {val_code}; inl_nz(&s, s.a); s.cyc += {cyc_code}; s.ins += 1u; }}")
+                    lines.append(f"        {{ {pre}inl_begin(&s, 0x{op:02X}u); uint8_t v_ = {val_code}; s.bus = v_; s.a |= v_; inl_nz(&s, s.a); s.cyc += {cyc_code}; s.ins += 1u; }}")
                 elif mn == "AND":
-                    lines.append(f"        {{ {pre}s.a &= {val_code}; inl_nz(&s, s.a); s.cyc += {cyc_code}; s.ins += 1u; }}")
+                    lines.append(f"        {{ {pre}inl_begin(&s, 0x{op:02X}u); uint8_t v_ = {val_code}; s.bus = v_; s.a &= v_; inl_nz(&s, s.a); s.cyc += {cyc_code}; s.ins += 1u; }}")
                 elif mn == "EOR":
-                    lines.append(f"        {{ {pre}s.a ^= {val_code}; inl_nz(&s, s.a); s.cyc += {cyc_code}; s.ins += 1u; }}")
+                    lines.append(f"        {{ {pre}inl_begin(&s, 0x{op:02X}u); uint8_t v_ = {val_code}; s.bus = v_; s.a ^= v_; inl_nz(&s, s.a); s.cyc += {cyc_code}; s.ins += 1u; }}")
                 elif mn == "BIT":
-                    lines.append(f"        {{ uint8_t v = {val_code}; s.z = (s.a & v) == 0; s.n = v >> 7; s.v = (v >> 6) & 1u; s.cyc += {cyc_code}; s.ins += 1u; }}")
+                    lines.append(f"        {{ inl_begin(&s, 0x{op:02X}u); uint8_t v = {val_code}; s.bus = v; s.z = (s.a & v) == 0; s.n = v >> 7; s.v = (v >> 6) & 1u; s.cyc += {cyc_code}; s.ins += 1u; }}")
                 elif mn == "ADC":
-                    lines.append(f"        {{ {pre}inl_adc(&s, {val_code}); s.cyc += {cyc_code}; s.ins += 1u; }}")
+                    lines.append(f"        {{ {pre}inl_begin(&s, 0x{op:02X}u); uint8_t v_ = {val_code}; s.bus = v_; inl_adc(&s, v_); s.cyc += {cyc_code}; s.ins += 1u; }}")
                 elif mn == "SBC":
-                    lines.append(f"        {{ {pre}inl_adc(&s, (uint8_t)(({val_code}) ^ 0xFFu)); s.cyc += {cyc_code}; s.ins += 1u; }}")
+                    lines.append(f"        {{ {pre}inl_begin(&s, 0x{op:02X}u); uint8_t v_ = {val_code}; s.bus = v_; inl_adc(&s, (uint8_t)(v_ ^ 0xFFu)); s.cyc += {cyc_code}; s.ins += 1u; }}")
                 elif mn == "CMP":
-                    lines.append(f"        {{ {pre}inl_cmp(&s, s.a, {val_code}); s.cyc += {cyc_code}; s.ins += 1u; }}")
+                    lines.append(f"        {{ {pre}inl_begin(&s, 0x{op:02X}u); uint8_t v_ = {val_code}; s.bus = v_; inl_cmp(&s, s.a, v_); s.cyc += {cyc_code}; s.ins += 1u; }}")
                 elif mn == "CPX":
-                    lines.append(f"        {{ inl_cmp(&s, s.x, {val_code}); s.cyc += {cyc_code}; s.ins += 1u; }}")
+                    lines.append(f"        {{ inl_begin(&s, 0x{op:02X}u); uint8_t v_ = {val_code}; s.bus = v_; inl_cmp(&s, s.x, v_); s.cyc += {cyc_code}; s.ins += 1u; }}")
                 elif mn == "CPY":
-                    lines.append(f"        {{ inl_cmp(&s, s.y, {val_code}); s.cyc += {cyc_code}; s.ins += 1u; }}")
+                    lines.append(f"        {{ inl_begin(&s, 0x{op:02X}u); uint8_t v_ = {val_code}; s.bus = v_; inl_cmp(&s, s.y, v_); s.cyc += {cyc_code}; s.ins += 1u; }}")
 
         if fallthrough_exit:
-            lines.append(f"        inl_yield(n, &s, 0x{(pc + ln) & 0xFFFF:04X}u, 0x{op:02X}u); return 1;")
+            lines.append(f"        inl_yield(n, &s, 0x{next_pc:04X}u); return 1;")
         elif idx + 1 < len(insns) and insns[idx + 1][0] != pc + ln:
             # Discontiguous decoded block (unreachable gap skipped by BFS): jump to next sequential address!
-            nxt_pc = (pc + ln) & 0xFFFF
-            if nxt_pc in addr_set:
-                lines.append(f"        goto {pfx}{nxt_pc:04X};")
+            if next_pc in addr_set:
+                lines.append(f"        goto {pfx}{next_pc:04X};")
             else:
-                lines.append(f"        inl_yield(n, &s, 0x{nxt_pc:04X}u, 0x{op:02X}u); return 1;")
+                lines.append(f"        inl_yield(n, &s, 0x{next_pc:04X}u); return 1;")
 
     lines.append("}")
     return "\n".join(lines)

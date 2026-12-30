@@ -233,30 +233,45 @@ static void test_widescreen(const Fm2 *m, PpuModel model, long frames, const cha
         check(stage2_widened >= 5000, text);
     }
 
-    /* Codex P2.5: exercise live clamp_edges = 1 path and verify sprite pixels in x=240..255 are never overwritten */
+    /* Codex P2.5 + P3: exercise live clamp_edges = 1 path (including Stage 2 Blag Alley, shake,
+     * Speeder Bike & Big Blag boss room on the 2P trajectory) and verify sprite pixels in x=240..255
+     * are never overwritten. */
     {
         static WideState ws_c;
-        long clamped_widened = 0, spr_clobber = 0;
+        long clamped_widened = 0, st2_clamped = 0, st2_shake = 0, st2_boss = 0, spr_clobber = 0;
+        long limit = (frames >= 20000 && model == PPU_MODEL_OLD) ? 19200 : 2000;
         nes_init(&b, &rom);
         nes_power(&b, model);
         screen_attach(&sb, &b.ppu);
         ws_c.sprites = 1;
         ws_c.clamp_edges = 1;
         ws_c.hud = 1;
-        for (f = 0; f < frames && f < m->count && f < 2000; f++) {
+        for (f = 0; f < frames && f < m->count && f < limit; f++) {
             int y, x;
             nes_set_pads(&b, m->frames[f].pad[0], m->frames[f].pad[1]);
             nes_run_frame(&b);
+            if (limit > 2000 && f >= 2000 && b.ram[0x10] != 5)
+                continue;
             wide_render(&ws_c, &b, &sb, widx);
             clamped_widened += ws_c.lines_widened > 150;
+            if (b.ram[0x10] == 5 && ws_c.lines_widened > 150) {
+                st2_clamped++;
+                if (b.ram[0x89] != 0xA0u)
+                    st2_shake++;
+                if (f >= 18700 && f < 19200)
+                    st2_boss++;
+            }
             for (y = ws_c.hud_lines; y < PPU_H; y++)
                 for (x = PPU_W - 16; x < PPU_W; x++)
                     if (sb.spr_mask[y][x] && widx[y][ws_c.win_x + x] != (sb.idx[y][x] & 0x3Fu))
                         spr_clobber++;
         }
-        snprintf(text, sizeof text, "widescreen %s (clamp_edges=1): %ld widened frames, %ld sprite pixels clobbered in right seam",
-                 label, clamped_widened, spr_clobber);
-        check(clamped_widened > 0 && spr_clobber == 0, text);
+        snprintf(text, sizeof text,
+                 "widescreen %s (clamp_edges=1): %ld widened (%ld Stage 2, %ld shake, %ld Big Blag), %ld sprite pixels clobbered in right seam",
+                 label, clamped_widened, st2_clamped, st2_shake, st2_boss, spr_clobber);
+        check(clamped_widened > 0 && spr_clobber == 0 &&
+                  (limit <= 2000 || (st2_clamped >= 5000 && st2_shake > 0 && st2_boss > 100)),
+              text);
     }
 }
 
