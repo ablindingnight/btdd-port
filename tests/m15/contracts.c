@@ -66,7 +66,7 @@ static int run(const M15RoutInfo *ri, unsigned i)
         n.ram[zp + 1u] = (i % 64u == 0u) ? 0x20u : (uint8_t)(0x80u | (n.ram[zp + 1u] & 0x3Eu));
     }
     if (ri->bank == 3 && ri->start == 0xD73F)
-        n.ram[0x1B] &= 0x0Fu; /* valid spawn-table index when Y == $FF */
+        n.ram[0x1B] = (uint8_t)(1u + (n.ram[0x1B] % 15u)); /* valid non-zero spawn-table index when Y == $FF */
     if (ri->bank == 6 && ri->start == 0x9FF1) {
         uint8_t y0 = n.ram[0x06D9];
         n.ram[(0x0728u + y0) & 0x7FFu] &= 7u; /* valid cutscene anim table index */
@@ -237,7 +237,62 @@ static int far_call_tests(int *calls_out)
             (*calls_out)++;
         }
     }
-    /* Negative deferral guards for $FFCB: ram[0x14] != 0x80, bank_index >= 0x18, insufficient budget. */
+    /* Exercise split $FFCB entry (39c) + $FFDF return (25c) directly on non-Phase-1 targets. */
+    for (unsigned iter = 0; iter < 64; ++iter) {
+        Cpu *c = &n.cpu;
+        nes_power(&n, PPU_MODEL_OLD);
+        m15_attach(&n);
+        for (unsigned j = 0; j < sizeof n.ram; ++j)
+            n.ram[j] = next_byte();
+        n.ram[0x14] = 0x80u;
+        n.prg_bank = (uint8_t)(iter & 7u);
+        c->pc = 0xFFCB;
+        c->cycles = 500;
+        c->instructions = 0;
+        c->budget = 100 * CPU_CYCLE_UNITS;
+        c->irq = 0;
+        c->p = next_byte();
+        c->a = next_byte();
+        c->x = 0x03u; /* bank 6 slot $03 -> $80D9 (Tier 2B inline call tree) */
+        c->y = (uint8_t)(6u | ((iter & 1u) ? 0x10u : 0u));
+        c->s = (uint8_t)(0x80u + iter);
+        ref = n;
+        ref.cpu.ctx = &ref;
+        ref.ppu.cpu = &ref.cpu;
+        if (!c->pc_hook_map[0xFFCB] || !c->pc_hook(&n, c)) {
+            fprintf(stderr, "split $FFCB unexpected fallback iter=%u\n", iter);
+            return 1;
+        }
+        for (unsigned k = 0; k < 11u; ++k)
+            cpu_step(&ref.cpu);
+        if (memcmp(&ref.cpu, c, offsetof(Cpu, ctx)) || memcmp(ref.ram, n.ram, sizeof n.ram) ||
+            ref.prg_bank != n.prg_bank || ref.ppu.nt_page != n.ppu.nt_page ||
+            ref.stats.mapper_writes != n.stats.mapper_writes) {
+            fprintf(stderr, "split $FFCB entry mismatch iter=%u\n", iter);
+            return 1;
+        }
+        /* Now simulate callee RTS returning to $FFDF and verify $FFDF epilogue (25c, 6 insns). */
+        c->s = (uint8_t)(c->s + 2u);
+        c->pc = 0xFFDF;
+        c->budget = 100 * CPU_CYCLE_UNITS;
+        ref = n;
+        ref.cpu.ctx = &ref;
+        ref.ppu.cpu = &ref.cpu;
+        if (!c->pc_hook_map[0xFFDF] || !c->pc_hook(&n, c)) {
+            fprintf(stderr, "split $FFDF unexpected fallback iter=%u\n", iter);
+            return 1;
+        }
+        for (unsigned k = 0; k < 6u; ++k)
+            cpu_step(&ref.cpu);
+        if (memcmp(&ref.cpu, c, offsetof(Cpu, ctx)) || memcmp(ref.ram, n.ram, sizeof n.ram) ||
+            ref.prg_bank != n.prg_bank || ref.ppu.nt_page != n.ppu.nt_page ||
+            ref.stats.mapper_writes != n.stats.mapper_writes) {
+            fprintf(stderr, "split $FFDF return mismatch iter=%u\n", iter);
+            return 1;
+        }
+        (*calls_out) += 2;
+    }
+    /* Negative deferral guards for $FFCB/$FFDF: ram[0x14] != 0x80, bank_index >= 0x18, insufficient budget. */
     nes_power(&n, PPU_MODEL_OLD);
     m15_attach(&n);
     n.prg_bank = 0;
@@ -252,7 +307,11 @@ static int far_call_tests(int *calls_out)
     n.cpu.y = 0x18u;
     if (n.cpu.pc_hook(&n, &n.cpu)) return 1;
     n.cpu.y = 2;
-    n.cpu.budget = 50 * CPU_CYCLE_UNITS;
+    n.cpu.budget = 30 * CPU_CYCLE_UNITS;
+    if (n.cpu.pc_hook(&n, &n.cpu)) return 1;
+    n.cpu.pc = 0xFFDF;
+    n.cpu.budget = 20 * CPU_CYCLE_UNITS;
+    n.ram[0x34] = 0;
     if (n.cpu.pc_hook(&n, &n.cpu)) return 1;
     return 0;
 }

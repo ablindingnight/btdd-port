@@ -16,5 +16,7 @@ int m15_has_inline(const M15RoutInfo *ri);
 int m15_plan_cost(const Nes *n, const M15RoutInfo *ri, M15Path *path);
 int m15_plan(const Nes *n, const M15RoutInfo *ri, M15Path *path);
 int m15_exec_inline(Nes *n, const M15RoutInfo *ri);
+void m15_register_cont_hooks(uint8_t *hook_pure, uint8_t *hook_all);
+int m15_exec_cont(Nes *n, uint16_t pc, int pure_only, const uint8_t *mod_watch_map);
 void m15_live_out(M6 *m, const M15Path *path);
 #endif

@@ -416,8 +416,9 @@ def emit_dag_fn(bank, start, end, name, insns, targets):
 
 
 def decode_inline_span(rom_prg, bank, start, end):
-    """Tier 2B-1: decode reachable pure RAM/ROM CFG inside [start..end] allowing loops,
-    PHA/PLA/TXS/TSX, internal JSR, and clean RTS / external-JMP / external-Bxx / fallthrough exits."""
+    """Tier 2B: decode reachable pure RAM/ROM CFG inside [start..end] allowing loops,
+    PHA/PLA/TXS/TSX, internal & external JSR (with post-JSR continuation entries),
+    and clean RTS / external-JMP / external-Bxx / fallthrough exits."""
     off = bank * 0x8000
     decoded = {}
     work = [start]
@@ -438,9 +439,8 @@ def decode_inline_span(rom_prg, bank, start, end):
         elif ln == 3:
             arg = rom_prg[off + (pc - 0x8000) + 1] | (rom_prg[off + (pc - 0x8000) + 2] << 8)
         if mn == "JSR":
-            if arg < start or arg > end:
-                return None, "ext_jsr"
-            work.append(arg)
+            if start <= arg <= end:
+                work.append(arg)
             if pc + 3 <= end:
                 work.append(pc + 3)
         elif mn == "JMP":
@@ -469,22 +469,30 @@ def decode_inline_span(rom_prg, bank, start, end):
         return None, "empty"
 
     # Validate that every internal target lands on a decoded instruction boundary and detect
-    # targets / internal JSR return sites / back-edges.
+    # targets / internal & external JSR return sites / back-edges.
     insns = [decoded[k] for k in sorted(decoded)]
     targets = set()
     int_jsr_rets = set()
+    ext_jsr_rets = set()
     has_loop = False
     for pc, op, mn, mode, ln, cyc, pg, arg in insns:
         if mn == "JSR":
-            if arg not in decoded:
-                return None, "bad_int_jsr"
-            targets.add(arg)
-            has_loop = True  # yield-check before JSR breaks cycles
-            if pc + 3 <= end:
-                if (pc + 3) not in decoded:
-                    return None, "bad_jsr_ret"
-                int_jsr_rets.add(pc + 3)
-                targets.add(pc + 3)
+            if start <= arg <= end:
+                if arg not in decoded:
+                    return None, "bad_int_jsr"
+                targets.add(arg)
+                has_loop = True  # yield-check before internal JSR breaks cycles
+                if pc + 3 <= end:
+                    if (pc + 3) not in decoded:
+                        return None, "bad_jsr_ret"
+                    int_jsr_rets.add(pc + 3)
+                    targets.add(pc + 3)
+            else:
+                if pc + 3 <= end:
+                    if (pc + 3) not in decoded:
+                        return None, "bad_ext_jsr_ret"
+                    ext_jsr_rets.add(pc + 3)
+                    targets.add(pc + 3)
         elif mn == "JMP":
             if start <= arg <= end:
                 if arg not in decoded:
@@ -502,6 +510,13 @@ def decode_inline_span(rom_prg, bank, start, end):
                 if tgt <= pc:
                     has_loop = True
 
+    # If a routine has BOTH internal and external JSRs, also expose internal JSR return
+    # sites as continuation entries so returning after an external JSR inside an internal
+    # sub seamlessly re-enters the caller natively.
+    cont_entries = set(ext_jsr_rets)
+    if ext_jsr_rets and int_jsr_rets:
+        cont_entries |= int_jsr_rets
+
     # Compute exact max_step_cyc: longest forward acyclic path between entry / yield checks and exit / next yield check.
     dp = {}
     for pc, op, mn, mode, ln, cyc, pg, arg in reversed(insns):
@@ -509,7 +524,7 @@ def decode_inline_span(rom_prg, bank, start, end):
         if mn == "RTS":
             dp[pc] = 6
         elif mn == "JSR":
-            dp[pc] = 6  # yields before jumping into callee if cyc >= limit_cyc
+            dp[pc] = 6  # yields before jumping into internal/external callee
         elif mn == "JMP":
             if start <= arg <= end and arg > pc:
                 dp[pc] = 3 + dp.get(arg, 0)
@@ -531,12 +546,12 @@ def decode_inline_span(rom_prg, bank, start, end):
     max_step_cyc = max(dp.values()) + 6  # +6 headroom for internal RTS pop if any
     if max_step_cyc > 65000:
         return None, "huge_step"
-    return (insns, targets, sorted(int_jsr_rets), has_loop, max_step_cyc), "ok"
+    return (insns, targets, sorted(int_jsr_rets), sorted(cont_entries), has_loop, max_step_cyc), "ok"
 
 
-def emit_inline_fn(bank, start, end, name, insns, targets, int_jsr_rets, has_loop):
-    """Tier 2B-1: emit an inline-timed exact native C routine executing directly on Nes*."""
-    lines = [f"static int inl_b{bank}_{start:04X}(Nes *n, unsigned limit_cyc) /* {name} (${start:04X}-${end:04X}) */", "{"]
+def emit_inline_fn(bank, start, end, name, insns, targets, int_jsr_rets, cont_entries, has_loop):
+    """Tier 2B: emit an inline-timed exact native C routine executing directly on Nes*."""
+    lines = [f"static int inl_b{bank}_{start:04X}(Nes *n, unsigned limit_cyc, uint16_t entry_pc) /* {name} (${start:04X}-${end:04X}) */", "{"]
     lines.append("    M15Inl s;")
     lines.append("    inl_init(&s, n);")
     if int_jsr_rets:
@@ -544,6 +559,11 @@ def emit_inline_fn(bank, start, end, name, insns, targets, int_jsr_rets, has_loo
     if not has_loop:
         lines.append("    (void)limit_cyc;")
     pfx = f"I_{bank}_{start:04X}_"
+    if cont_entries:
+        cases = " ".join(f"case 0x{c:04X}u: goto {pfx}{c:04X};" for c in cont_entries)
+        lines.append(f"    switch (entry_pc) {{ case 0x{start:04X}u: break; {cases} default: return 0; }}")
+    else:
+        lines.append("    (void)entry_pc;")
 
     def ea_expr(mode, arg):
         if mode == "zp":
@@ -582,9 +602,13 @@ def emit_inline_fn(bank, start, end, name, insns, targets, int_jsr_rets, has_loo
 
         if mn == "JSR":
             ret_m1 = (pc + 2) & 0xFFFF
-            lines.append(f"        if (int_depth >= 8u || s.cyc >= limit_cyc) {{ if (!s.ins) return 0; inl_yield(n, &s, 0x{pc:04X}u, 0u); return 1; }}")
-            lines.append(f"        n->ram[0x100u | s.s--] = 0x{(ret_m1 >> 8):02X}u; n->ram[0x100u | s.s--] = 0x{(ret_m1 & 0xFF):02X}u;")
-            lines.append(f"        s.cyc += 6u; s.ins += 1u; ++int_depth; goto {pfx}{arg:04X};")
+            if start <= arg <= end and arg in addr_set:
+                lines.append(f"        if (int_depth >= 8u || s.cyc >= limit_cyc) {{ if (!s.ins) return 0; inl_yield(n, &s, 0x{pc:04X}u, 0u); return 1; }}")
+                lines.append(f"        n->ram[0x100u | s.s--] = 0x{(ret_m1 >> 8):02X}u; n->ram[0x100u | s.s--] = 0x{(ret_m1 & 0xFF):02X}u;")
+                lines.append(f"        s.cyc += 6u; s.ins += 1u; ++int_depth; goto {pfx}{arg:04X};")
+            else:
+                lines.append(f"        n->ram[0x100u | s.s--] = 0x{(ret_m1 >> 8):02X}u; n->ram[0x100u | s.s--] = 0x{(ret_m1 & 0xFF):02X}u;")
+                lines.append(f"        s.cyc += 6u; s.ins += 1u; inl_yield(n, &s, 0x{arg:04X}u, 0x20u); return 1;")
             continue
 
         if mn == "JMP":
@@ -748,16 +772,18 @@ def main():
     rom_prg = args.rom.read_bytes()[16:]
     disp = (REPO / "src" / "game" / "m15_dispatch.c").read_text(encoding="utf-8")
     linked = []
+    all_starts = set()
     for m in re.finditer(r'\{\s*(\d+),\s*0x([0-9A-Fa-f]+)u,\s*0x([0-9A-Fa-f]+)u,\s*0x([0-9A-Fa-f]+)u,\s*(\d+),\s*"([^"]+)",\s*(\w+|NULL)\s*\}', disp):
         b, st, en, fl, est, name, fn = int(m.group(1)), int(m.group(2), 16), int(m.group(3), 16), int(m.group(4), 16), int(m.group(5)), m.group(6), m.group(7)
+        all_starts.add((b, st))
         if fn != "NULL" and (b, st) not in HANDWRITTEN:
-            linked.append((b, st, en, name))
+            linked.append((b, st, en, fl, name))
 
     leaves = []
     dags = []
     inlines = []
     reasons = {}
-    for b, st, en, name in linked:
+    for b, st, en, fl, name in linked:
         dec, why = decode_span(rom_prg, b, st, en)
         if dec:
             insns, targets = dec
@@ -770,19 +796,21 @@ def main():
             continue
         idec, iwhy = decode_inline_span(rom_prg, b, st, en)
         if idec:
-            insns, targets, int_jsr_rets, has_loop, max_step_cyc = idec
-            inlines.append((b, st, en, name, insns, targets, int_jsr_rets, has_loop, max_step_cyc))
+            insns, targets, int_jsr_rets, cont_entries, has_loop, max_step_cyc = idec
+            cont_entries = [c for c in cont_entries if (b, c) not in all_starts and c != 0xFFCB]
+            inlines.append((b, st, en, fl, name, insns, targets, int_jsr_rets, cont_entries, has_loop, max_step_cyc))
         else:
             reasons[iwhy] = reasons.get(iwhy, 0) + 1
 
+    total_conts = sum(len(r[8]) for r in inlines)
     print(f"Tier 1A simple straight-line leaves: {len(leaves)}")
     print(f"Tier 1B DAG & full-flag leaves:      {len(dags)}")
-    print(f"Tier 2B-1 inline pure loops/stack:   {len(inlines)}")
+    print(f"Tier 2B inline pure/call-tree routs: {len(inlines)} (+ {total_conts} post-JSR continuation entries)")
     print(f"Total auto-generated contracts:      {len(leaves) + len(dags) + len(inlines)} (+ 18 hand-written = {len(leaves) + len(dags) + len(inlines) + 18})")
     by_bank = {}
     for b, *_ in inlines:
         by_bank[b] = by_bank.get(b, 0) + 1
-    print("  Tier 2B-1 by bank:", dict(sorted(by_bank.items())))
+    print("  Tier 2B by bank:", dict(sorted(by_bank.items())))
     print("  Remaining rejections:", sorted(reasons.items(), key=lambda kv: -kv[1])[:10])
 
     if args.write_leaf:
@@ -825,20 +853,29 @@ def main():
 
     if args.write_inline:
         inlines.sort(key=lambda r: (r[0], r[1]))
+        conts = []
+        for b, st, en, fl, name, insns, targets, int_jsr_rets, cont_entries, has_loop, max_step_cyc in inlines:
+            is_pure = 1 if (fl & 0x02) else 0
+            for cpc in cont_entries:
+                conts.append((b, cpc, st, en, max_step_cyc, is_pure, name))
+        conts.sort(key=lambda r: (r[0], r[1]))
         inl_lines = [
             "/* Auto-generated by tools/m6/m15_gen_contracts.py -- DO NOT EDIT BY HAND.",
-            " * Tier 2B-1 inline-timed exact pure RAM/ROM routines (loops, stack, internal JSR, tail exits).",
+            " * Tier 2B inline-timed exact pure RAM/ROM routines (loops, stack, JSR + continuations, tail exits).",
             " * Contains ZERO ROM data bytes (runtime rom_read); verified by m15_contracts + 1P/2P m15_lockstep. */",
             "#ifdef M15_INLINE_FUNCS",
         ]
-        for b, st, en, name, insns, targets, int_jsr_rets, has_loop, max_step_cyc in inlines:
-            inl_lines.append(emit_inline_fn(b, st, en, name, insns, targets, int_jsr_rets, has_loop))
+        for b, st, en, fl, name, insns, targets, int_jsr_rets, cont_entries, has_loop, max_step_cyc in inlines:
+            inl_lines.append(emit_inline_fn(b, st, en, name, insns, targets, int_jsr_rets, cont_entries, has_loop))
         inl_lines.append("#elif defined(M15_INLINE_TABLE)")
-        for b, st, en, name, insns, targets, int_jsr_rets, has_loop, max_step_cyc in inlines:
+        for b, st, en, fl, name, insns, targets, int_jsr_rets, cont_entries, has_loop, max_step_cyc in inlines:
             inl_lines.append(f"    {{ ENTRY({b}, 0x{st:04X}u), 0x{en:04X}u, {max_step_cyc}u, inl_b{b}_{st:04X} }}, /* {name} */")
+        inl_lines.append("#elif defined(M15_CONT_TABLE)")
+        for b, cpc, st, en, max_step_cyc, is_pure, name in conts:
+            inl_lines.append(f"    {{ ENTRY({b}, 0x{cpc:04X}u), 0x{st:04X}u, 0x{en:04X}u, {max_step_cyc}u, {is_pure}u, inl_b{b}_{st:04X} }}, /* {name} +${cpc - st:X} */")
         inl_lines.append("#endif")
         args.write_inline.write_text("\n".join(inl_lines) + "\n", encoding="utf-8", newline="\n")
-        print(f"Wrote {len(inlines)} Tier 2B-1 inline entries to {args.write_inline}")
+        print(f"Wrote {len(inlines)} Tier 2B inline entries + {len(conts)} continuation entries to {args.write_inline}")
 
 
 if __name__ == "__main__":

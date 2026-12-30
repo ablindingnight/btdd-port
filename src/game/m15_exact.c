@@ -252,7 +252,7 @@ static void inl_rts(Nes *n, const M15Inl *s)
     c->last_op = 0x60;
 }
 
-typedef int (*M15InlineFn)(Nes *n, unsigned limit_cyc);
+typedef int (*M15InlineFn)(Nes *n, unsigned limit_cyc, uint16_t entry_pc);
 
 typedef struct M15InlineDesc {
     unsigned key;
@@ -260,6 +260,15 @@ typedef struct M15InlineDesc {
     uint16_t max_step_cyc;
     M15InlineFn fn;
 } M15InlineDesc;
+
+typedef struct M15ContDesc {
+    unsigned key;
+    uint16_t span_start;
+    uint16_t span_end;
+    uint16_t max_step_cyc;
+    uint8_t is_pure;
+    M15InlineFn fn;
+} M15ContDesc;
 
 #define M15_INLINE_FUNCS
 #include "m15_inline_contracts.inc"
@@ -269,6 +278,12 @@ static const M15InlineDesc generated_inlines[] = {
 #define M15_INLINE_TABLE
 #include "m15_inline_contracts.inc"
 #undef M15_INLINE_TABLE
+};
+
+static const M15ContDesc generated_conts[] = {
+#define M15_CONT_TABLE
+#include "m15_inline_contracts.inc"
+#undef M15_CONT_TABLE
 };
 
 static const M15InlineDesc *find_inline(const M15RoutInfo *ri)
@@ -287,6 +302,38 @@ static const M15InlineDesc *find_inline(const M15RoutInfo *ri)
     return NULL;
 }
 
+static const M15ContDesc *find_cont(uint8_t bank, uint16_t pc)
+{
+    unsigned key = ENTRY(bank, pc);
+    unsigned lo = 0, hi = (unsigned)(sizeof generated_conts / sizeof generated_conts[0]);
+    while (lo < hi) {
+        unsigned mid = lo + (hi - lo) / 2u;
+        if (generated_conts[mid].key < key)
+            lo = mid + 1u;
+        else if (generated_conts[mid].key > key)
+            hi = mid;
+        else
+            return &generated_conts[mid];
+    }
+    return NULL;
+}
+
+static unsigned m15_inline_avail_cyc(const Nes *n)
+{
+    int32_t eff_budget = n->cpu.budget;
+    unsigned ppu_cyc, apu_cyc;
+    if (eff_budget <= 0)
+        return 0;
+    if (n->ppu.model == PPU_MODEL_NEW && n->ppu.sl >= 1 && n->ppu.sl < 240)
+        eff_budget += (240 - n->ppu.sl) * 341 * 16;
+    else if (n->ppu.model == PPU_MODEL_OLD && !n->ppu.dead_frames &&
+             n->ppu.scanline >= 1 && n->ppu.scanline < 239)
+        eff_budget += (238 - n->ppu.scanline) * 341 * 16;
+    ppu_cyc = (unsigned)(eff_budget / CPU_CYCLE_UNITS);
+    apu_cyc = nes_batch_tick_limit(n);
+    return ppu_cyc < apu_cyc ? ppu_cyc : apu_cyc;
+}
+
 int m15_has_inline(const M15RoutInfo *ri)
 {
     return find_inline(ri) != NULL;
@@ -295,22 +342,40 @@ int m15_has_inline(const M15RoutInfo *ri)
 int m15_exec_inline(Nes *n, const M15RoutInfo *ri)
 {
     const M15InlineDesc *d = find_inline(ri);
-    int32_t eff_budget;
-    unsigned ppu_cyc, apu_cyc, avail_cyc;
-    if (!d || n->cpu.budget <= 0)
+    unsigned avail_cyc;
+    if (!d)
         return 0;
-    eff_budget = n->cpu.budget;
-    if (n->ppu.model == PPU_MODEL_NEW && n->ppu.sl >= 1 && n->ppu.sl < 240)
-        eff_budget += (240 - n->ppu.sl) * 341 * 16;
-    else if (n->ppu.model == PPU_MODEL_OLD && !n->ppu.dead_frames &&
-             n->ppu.scanline >= 1 && n->ppu.scanline < 239)
-        eff_budget += (238 - n->ppu.scanline) * 341 * 16;
-    ppu_cyc = (unsigned)(eff_budget / CPU_CYCLE_UNITS);
-    apu_cyc = nes_batch_tick_limit(n);
-    avail_cyc = ppu_cyc < apu_cyc ? ppu_cyc : apu_cyc;
+    avail_cyc = m15_inline_avail_cyc(n);
     if (avail_cyc < d->max_step_cyc)
         return 0;
-    return d->fn(n, avail_cyc - d->max_step_cyc);
+    return d->fn(n, avail_cyc - d->max_step_cyc, ri->start);
+}
+
+void m15_register_cont_hooks(uint8_t *hook_pure, uint8_t *hook_all)
+{
+    for (unsigned i = 0; i < sizeof generated_conts / sizeof generated_conts[0]; ++i) {
+        uint16_t pc = (uint16_t)(generated_conts[i].key & 0xFFFFu);
+        hook_all[pc] = 1;
+        if (generated_conts[i].is_pure)
+            hook_pure[pc] = 1;
+    }
+}
+
+int m15_exec_cont(Nes *n, uint16_t pc, int pure_only, const uint8_t *mod_watch_map)
+{
+    const M15ContDesc *d = find_cont((uint8_t)(n->prg_bank & 7), pc);
+    unsigned avail_cyc;
+    if (!d || (pure_only && !d->is_pure))
+        return 0;
+    if (n->cpu.exec_hook || mod_watch_map) {
+        for (unsigned a = d->span_start; a <= d->span_end; ++a)
+            if ((n->cpu.exec_hook && n->cpu.exec_watch[a]) || (mod_watch_map && mod_watch_map[a]))
+                return 0;
+    }
+    avail_cyc = m15_inline_avail_cyc(n);
+    if (avail_cyc < d->max_step_cyc)
+        return 0;
+    return d->fn(n, avail_cyc - d->max_step_cyc, pc);
 }
 
 static const M15LeafDesc *find_leaf(const M15RoutInfo *ri)

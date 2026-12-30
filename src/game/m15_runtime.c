@@ -108,11 +108,15 @@ static void init_tables(void)
                 g_hook_map_all[ri->start] = 1;
         }
     }
+    /* Register post-JSR continuation points for Tier 2B inline call trees. */
+    m15_register_cont_hooks(g_hook_map_pure, g_hook_map_all);
     g_tables_ready = 1;
-    /* Always enable the $FFCB far_call_trampoline hook slot so exact cross-bank
-     * calls to contracted routines execute natively with exact stack/cycle timing. */
+    /* Enable $FFCB entry and $FFDF epilogue far_call_trampoline hooks so every
+     * cross-bank call executes natively with exact stack and cycle timing. */
     g_hook_map_pure[0xFFCB] = 1;
     g_hook_map_all[0xFFCB] = 1;
+    g_hook_map_pure[0xFFDF] = 1;
+    g_hook_map_all[0xFFDF] = 1;
 }
 
 static inline void sync_to_cpu(const M6 *m, Cpu *c)
@@ -255,6 +259,89 @@ void far_call(M6 *m, uint8_t bank_index, uint8_t slot)
 
 /* ---- Exact $FFCB far_call_trampoline native execution ---- */
 
+static int try_far_call_entry_only(Nes *nes, Cpu *cpu, uint8_t bank_index, uint8_t slot,
+                                   uint8_t caller_shadow, uint8_t bank_byte, uint16_t target_pc)
+{
+    uint8_t old_13;
+    if (cpu->budget < (int32_t)(39u * CPU_CYCLE_UNITS) || !nes_can_batch_ticks(nes, 39u))
+        return 0;
+    if (cpu->exec_hook || g_mod_watch_map) {
+        for (unsigned a = 0xFFCB; a <= 0xFFDE; ++a)
+            if (is_mod_watched(cpu, (uint16_t)a))
+                return 0;
+        for (unsigned a = 0x8000; a <= 0x8002; ++a)
+            if (is_mod_watched(cpu, (uint16_t)a))
+                return 0;
+        for (unsigned a = (unsigned)(0x8000u + slot); a <= (unsigned)(0x8002u + slot); ++a)
+            if (is_mod_watched(cpu, (uint16_t)a))
+                return 0;
+    }
+    old_13 = nes->ram[0x13];
+    nes->ram[0x34] = caller_shadow;
+    nes->ram[0x100u | cpu->s--] = old_13;
+    nes->ram[0x13] = slot;
+    cpu_add_cycles(cpu, 25);
+    if (cpu->tick_hook)
+        cpu->tick_hook(nes, cpu);
+    cpu_bus_write(cpu, (uint16_t)(0xFFB3u + bank_index), bank_byte);
+    nes->ram[0x100u | cpu->s--] = 0xFFu;
+    nes->ram[0x100u | cpu->s--] = 0xDEu;
+    cpu_add_cycles(cpu, 14);
+    if (cpu->tick_hook)
+        cpu->tick_hook(nes, cpu);
+    cpu->a = bank_byte;
+    cpu->p = (uint8_t)((cpu->p & ~(CPU_N | CPU_Z)) | (bank_byte == 0 ? CPU_Z : 0) | (bank_byte & CPU_N));
+    cpu->p_before = cpu->p;
+    cpu->pc = target_pc;
+    cpu->last_op = 0x4C;
+    cpu->bus = (uint8_t)(target_pc >> 8);
+    cpu->instructions += 11u;
+    g_stat_far_calls++;
+    return 1;
+}
+
+static int try_far_call_return(Nes *nes, Cpu *cpu)
+{
+    uint8_t bank = (uint8_t)(nes->prg_bank & 7);
+    uint8_t ret_idx = nes->ram[0x34];
+    uint8_t ret_byte, lo, hi;
+
+    if (cpu->budget < (int32_t)(25u * CPU_CYCLE_UNITS) || ret_idx >= 0x18u ||
+        !nes_can_batch_ticks(nes, 25u))
+        return 0;
+    if (rom_read(nes->rom, bank, 0xFFDF) != 0xA4u ||
+        rom_read(nes->rom, bank, 0xFFE1) != 0x68u ||
+        rom_read(nes->rom, bank, 0xFFE2) != 0x85u ||
+        rom_read(nes->rom, bank, 0xFFE4) != 0xB9u ||
+        rom_read(nes->rom, bank, 0xFFE7) != 0x99u ||
+        rom_read(nes->rom, bank, 0xFFEA) != 0x60u)
+        return 0;
+    if (cpu->exec_hook || g_mod_watch_map) {
+        for (unsigned a = 0xFFDF; a <= 0xFFEA; ++a)
+            if (is_mod_watched(cpu, (uint16_t)a))
+                return 0;
+    }
+    nes->ram[0x13] = nes->ram[0x100u | (uint8_t)(++cpu->s)];
+    ret_byte = rom_read(nes->rom, bank, (uint16_t)(0xFFB3u + ret_idx));
+    cpu_add_cycles(cpu, 19);
+    if (cpu->tick_hook)
+        cpu->tick_hook(nes, cpu);
+    cpu_bus_write(cpu, (uint16_t)(0xFFB3u + ret_idx), ret_byte);
+    cpu_add_cycles(cpu, 6);
+    if (cpu->tick_hook)
+        cpu->tick_hook(nes, cpu);
+    lo = cpu_bus_read(cpu, (uint16_t)(0x100u | ++cpu->s));
+    hi = cpu_bus_read(cpu, (uint16_t)(0x100u | ++cpu->s));
+    cpu->pc = (uint16_t)((((uint16_t)hi << 8) | lo) + 1u);
+    cpu->last_op = 0x60;
+    cpu->a = ret_byte;
+    cpu->y = ret_idx;
+    cpu->p = (uint8_t)((cpu->p & ~(CPU_N | CPU_Z)) | (ret_byte == 0 ? CPU_Z : 0) | (ret_byte & CPU_N));
+    cpu->p_before = cpu->p;
+    cpu->instructions += 6u;
+    return 1;
+}
+
 static int try_far_call_trampoline(Nes *nes, Cpu *cpu)
 {
     uint8_t bank_index = cpu->y;
@@ -294,17 +381,12 @@ static int try_far_call_trampoline(Nes *nes, Cpu *cpu)
     if (target_pc < 0x8000u)
         return 0;
     eid = g_entry_id[target_bank][target_pc - 0x8000u];
-    if (eid < 0)
-        return 0;
-    ri = get_rout_info(eid);
-    if (!(ri->flags & M15_FLAG_HAS_C) || !ri->fn || !m15_has_contract(ri))
-        return 0;
-    if (g_m15_mode == 0 && !(ri->flags & M15_FLAG_PURE))
-        return 0;
-    if (g_m15_mode != 0 && !(ri->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE)))
-        return 0;
-    if (is_entry_mod_watched(cpu, eid, target_pc))
-        return 0;
+    ri = (eid >= 0) ? get_rout_info(eid) : NULL;
+    if (!ri || !(ri->flags & M15_FLAG_HAS_C) || !ri->fn || !m15_has_contract(ri) ||
+        (g_m15_mode == 0 && !(ri->flags & M15_FLAG_PURE)) ||
+        (g_m15_mode != 0 && !(ri->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE))) ||
+        is_entry_mod_watched(cpu, eid, target_pc))
+        return try_far_call_entry_only(nes, cpu, bank_index, slot, caller_shadow, bank_byte, target_pc);
     if (cpu->exec_hook || g_mod_watch_map) {
         for (unsigned a = 0xFFCB; a <= 0xFFEA; ++a)
             if (is_mod_watched(cpu, (uint16_t)a))
@@ -350,7 +432,7 @@ static int try_far_call_trampoline(Nes *nes, Cpu *cpu)
         cpu->p = old_p;
         cpu->s = old_s;
         nes->prg_bank = caller_bank;
-        return 0;
+        return try_far_call_entry_only(nes, cpu, bank_index, slot, caller_shadow, bank_byte, target_pc);
     }
 
     /* Require the entire trampoline + callee to fit the current CPU slice and
@@ -367,7 +449,7 @@ static int try_far_call_trampoline(Nes *nes, Cpu *cpu)
         cpu->p = old_p;
         cpu->s = old_s;
         nes->prg_bank = caller_bank;
-        return 0;
+        return try_far_call_entry_only(nes, cpu, bank_index, slot, caller_shadow, bank_byte, target_pc);
     }
 
     /* Exact entry sta $FFB3,y timestamp (+25 cycles from $FFCB entry). */
@@ -444,10 +526,17 @@ static int on_m15_hook(void *ctx, Cpu *cpu)
         return 0;
     if (pc == 0xFFCB)
         return try_far_call_trampoline(nes, cpu);
+    if (pc == 0xFFDF)
+        return try_far_call_return(nes, cpu);
     bank = nes->prg_bank & 7;
     eid = g_entry_id[bank][pc - 0x8000u];
-    if (eid < 0)
+    if (eid < 0) {
+        if (m15_exec_cont(nes, pc, g_m15_mode == 0, g_mod_watch_map)) {
+            g_stat_c_calls++;
+            return 1;
+        }
         return 0;
+    }
     if (is_entry_mod_watched(cpu, eid, pc))
         return 0;
     ri = get_rout_info(eid);
