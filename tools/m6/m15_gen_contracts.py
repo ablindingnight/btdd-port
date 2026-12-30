@@ -415,13 +415,37 @@ def emit_dag_fn(bank, start, end, name, insns, targets):
     return "\n".join(lines)
 
 
-def decode_inline_span(rom_prg, bank, start, end):
-    """Tier 2B: decode reachable pure RAM/ROM CFG inside [start..end] allowing loops,
-    PHA/PLA/TXS/TSX, internal & external JSR (with post-JSR continuation entries),
-    and clean RTS / external-JMP / external-Bxx / fallthrough exits."""
+SAFE_MMIO_WR = {0x2000, 0x2001, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007,
+                0x4000, 0x4001, 0x4002, 0x4003, 0x4004, 0x4005, 0x4006, 0x4007,
+                0x4008, 0x400A, 0x400B, 0x400C, 0x400E, 0x400F, 0x4010, 0x4011,
+                0x4012, 0x4013, 0x4015, 0x4016, 0x4017}
+SAFE_MMIO_RD = {0x4016, 0x4017}
+
+
+def is_safe_mmio_access(mn, mode, arg):
+    """True if an absolute/indexed MMIO access can be executed cycle-exactly in single-slice inline mode."""
+    if mode not in ("abs", "abx", "aby"):
+        return False
+    is_store = mn in ("STA", "STX", "STY")
+    if is_store:
+        if mode == "abs":
+            return arg in SAFE_MMIO_WR
+        # Indexed APU/PPU writes (e.g., STA $4000..$4003,X in Bank 3 audio driver):
+        # allow only when base is in $4000..$400F (no $4014 DMA risk when X < 16; runtime guards X).
+        return 0x4000 <= arg <= 0x400F
+    if mn in ("LDA", "LDX", "LDY", "ORA", "AND", "EOR", "ADC", "SBC", "CMP", "CPX", "CPY", "BIT"):
+        return mode == "abs" and arg in SAFE_MMIO_RD
+    return False
+
+
+def decode_inline_span(rom_prg, bank, start, end, flags=0):
+    """Tier 2B: decode reachable CFG inside [start..end] allowing loops, PHA/PLA/TXS/TSX,
+    internal & external JSR (with post-JSR continuation entries), clean external/fallthrough exits,
+    and safe single-slice MMIO (no $2002 polling, no $4014 DMA, no mapper writes)."""
     off = bank * 0x8000
     decoded = {}
     work = [start]
+    has_mmio = False
     while work:
         pc = work.pop()
         if pc in decoded or pc < start or pc > end:
@@ -456,10 +480,12 @@ def decode_inline_span(rom_prg, bank, start, end):
         elif mn != "RTS":
             if ln == 3:
                 if 0x2000 <= arg < 0x8000:
-                    return None, "mmio"
-                if mn in WRITES_MEM and mode != "acc" and arg >= 0x8000:
+                    if (flags & 0x04) or not is_safe_mmio_access(mn, mode, arg):
+                        return None, "mmio"
+                    has_mmio = True
+                elif mn in WRITES_MEM and mode != "acc" and arg >= 0x8000:
                     return None, "mapper_write"
-                if mode in ("abx", "aby") and arg < 0x2000 and arg + 255 >= 0x2000:
+                elif mode in ("abx", "aby") and arg < 0x2000 and arg + 255 >= 0x2000:
                     return None, "indexed_mmio_risk"
             if pc + ln <= end:
                 work.append(pc + ln)
@@ -546,7 +572,7 @@ def decode_inline_span(rom_prg, bank, start, end):
     max_step_cyc = max(dp.values()) + 6  # +6 headroom for internal RTS pop if any
     if max_step_cyc > 65000:
         return None, "huge_step"
-    return (insns, targets, sorted(int_jsr_rets), sorted(cont_entries), has_loop, max_step_cyc), "ok"
+    return (insns, targets, sorted(int_jsr_rets), sorted(cont_entries), has_loop, has_mmio, max_step_cyc), "ok"
 
 
 def emit_inline_fn(bank, start, end, name, insns, targets, int_jsr_rets, cont_entries, has_loop):
@@ -593,7 +619,7 @@ def emit_inline_fn(bank, start, end, name, insns, targets, int_jsr_rets, cont_en
                 lines.append("            uint8_t hi = n->ram[0x100u | (uint8_t)(++s.s)];")
                 lines.append("            uint16_t ret = (uint16_t)((((uint16_t)hi << 8) | lo) + 1u);")
                 lines.append("            s.cyc += 6u; s.ins += 1u; --int_depth;")
-                lines.append("            if (s.cyc >= limit_cyc) { inl_yield(n, &s, ret, 0x60u); return 1; }")
+                lines.append("            if (s.cyc + s.flushed >= limit_cyc) { inl_yield(n, &s, ret, 0x60u); return 1; }")
                 cases = " ".join(f"case 0x{r:04X}u: goto {pfx}{r:04X};" for r in int_jsr_rets)
                 lines.append(f"            switch (ret) {{ {cases} default: inl_yield(n, &s, ret, 0x60u); return 1; }}")
                 lines.append("        }")
@@ -603,7 +629,7 @@ def emit_inline_fn(bank, start, end, name, insns, targets, int_jsr_rets, cont_en
         if mn == "JSR":
             ret_m1 = (pc + 2) & 0xFFFF
             if start <= arg <= end and arg in addr_set:
-                lines.append(f"        if (int_depth >= 8u || s.cyc >= limit_cyc) {{ if (!s.ins) return 0; inl_yield(n, &s, 0x{pc:04X}u, 0u); return 1; }}")
+                lines.append(f"        if (int_depth >= 8u || s.cyc + s.flushed >= limit_cyc) {{ if (!s.ins) return 0; inl_yield(n, &s, 0x{pc:04X}u, 0u); return 1; }}")
                 lines.append(f"        n->ram[0x100u | s.s--] = 0x{(ret_m1 >> 8):02X}u; n->ram[0x100u | s.s--] = 0x{(ret_m1 & 0xFF):02X}u;")
                 lines.append(f"        s.cyc += 6u; s.ins += 1u; ++int_depth; goto {pfx}{arg:04X};")
             else:
@@ -614,7 +640,7 @@ def emit_inline_fn(bank, start, end, name, insns, targets, int_jsr_rets, cont_en
         if mn == "JMP":
             if start <= arg <= end and arg in addr_set:
                 if arg <= pc:
-                    lines.append(f"        s.cyc += 3u; s.ins += 1u; if (s.cyc >= limit_cyc) {{ inl_yield(n, &s, 0x{arg:04X}u, 0x4Cu); return 1; }} goto {pfx}{arg:04X};")
+                    lines.append(f"        s.cyc += 3u; s.ins += 1u; if (s.cyc + s.flushed >= limit_cyc) {{ inl_yield(n, &s, 0x{arg:04X}u, 0x4Cu); return 1; }} goto {pfx}{arg:04X};")
                 else:
                     lines.append(f"        s.cyc += 3u; s.ins += 1u; goto {pfx}{arg:04X};")
             else:
@@ -627,7 +653,7 @@ def emit_inline_fn(bank, start, end, name, insns, targets, int_jsr_rets, cont_en
             taken_cyc = 4 if (((pc + 2) ^ tgt) & 0xFF00) else 3
             if start <= tgt <= end and tgt in addr_set:
                 if tgt <= pc:
-                    lines.append(f"        s.ins += 1u; if ({BRANCH_COND[mn]}) {{ s.cyc += {taken_cyc}u; if (s.cyc >= limit_cyc) {{ inl_yield(n, &s, 0x{tgt:04X}u, 0x{op:02X}u); return 1; }} goto {pfx}{tgt:04X}; }} s.cyc += 2u;")
+                    lines.append(f"        s.ins += 1u; if ({BRANCH_COND[mn]}) {{ s.cyc += {taken_cyc}u; if (s.cyc + s.flushed >= limit_cyc) {{ inl_yield(n, &s, 0x{tgt:04X}u, 0x{op:02X}u); return 1; }} goto {pfx}{tgt:04X}; }} s.cyc += 2u;")
                 else:
                     lines.append(f"        s.ins += 1u; if ({BRANCH_COND[mn]}) {{ s.cyc += {taken_cyc}u; goto {pfx}{tgt:04X}; }} s.cyc += 2u;")
             else:
@@ -685,67 +711,103 @@ def emit_inline_fn(bank, start, end, name, insns, targets, int_jsr_rets, cont_en
         else:
             is_store = mn in ("STA", "STX", "STY")
             is_rmw = mn in ("INC", "DEC", "ASL", "LSR", "ROL", "ROR")
-            if mode == "imm":
-                pre = ""
-                val_code = f"0x{arg:02X}u"
-                cyc_code = f"{cyc}u"
-            elif mode == "izy":
-                pre = f"uint16_t ea = 0; unsigned pg = 0; if (!inl_izy_addr(n, &s, 0x{arg:02X}u, {1 if is_store else 0}, &ea, &pg)) {{ if (!s.ins) return 0; inl_yield(n, &s, 0x{pc:04X}u, 0u); return 1; }} "
-                ea_code = "ea"
-                val_code = f"inl_rd(n, {bank}u, ea)"
-                cyc_code = f"{cyc}u + pg" if pg is not None else f"{cyc}u"
-            elif mode == "izx":
-                pre = f"uint16_t ea = 0; if (!inl_izx_addr(n, &s, 0x{arg:02X}u, {1 if is_store else 0}, &ea)) {{ if (!s.ins) return 0; inl_yield(n, &s, 0x{pc:04X}u, 0u); return 1; }} "
-                ea_code = "ea"
-                val_code = f"inl_rd(n, {bank}u, ea)"
-                cyc_code = f"{cyc}u"
+            is_mmio = (ln == 3 and 0x2000 <= arg < 0x8000)
+            if is_mmio:
+                ea_code, _ = ea_expr(mode, arg)
+                if is_store:
+                    reg = {"STA": "s.a", "STX": "s.x", "STY": "s.y"}[mn]
+                    if mode in ("abx", "aby"):
+                        lines.append(f"        {{ uint16_t ea_ = {ea_code}; if (ea_ == 0x4014u || ea_ >= 0x4020u) {{ if (!s.ins) return 0; inl_yield(n, &s, 0x{pc:04X}u, 0u); return 1; }} inl_mmio_wr_idx(n, &s, 0x{arg:04X}u, ea_, {reg}, {cyc}u); s.ins += 1u; }}")
+                    else:
+                        lines.append(f"        {{ inl_mmio_wr(n, &s, 0x{arg:04X}u, {reg}, {cyc}u); s.ins += 1u; }}")
+                else:
+                    rd_expr = f"inl_mmio_rd(n, &s, 0x{arg:04X}u, {cyc}u, 0x{(arg >> 8):02X}u)"
+                    if mn == "LDA":
+                        lines.append(f"        {{ s.a = {rd_expr}; inl_nz(&s, s.a); s.ins += 1u; }}")
+                    elif mn == "LDX":
+                        lines.append(f"        {{ s.x = {rd_expr}; inl_nz(&s, s.x); s.ins += 1u; }}")
+                    elif mn == "LDY":
+                        lines.append(f"        {{ s.y = {rd_expr}; inl_nz(&s, s.y); s.ins += 1u; }}")
+                    elif mn == "ORA":
+                        lines.append(f"        {{ s.a |= {rd_expr}; inl_nz(&s, s.a); s.ins += 1u; }}")
+                    elif mn == "AND":
+                        lines.append(f"        {{ s.a &= {rd_expr}; inl_nz(&s, s.a); s.ins += 1u; }}")
+                    elif mn == "EOR":
+                        lines.append(f"        {{ s.a ^= {rd_expr}; inl_nz(&s, s.a); s.ins += 1u; }}")
+                    elif mn == "BIT":
+                        lines.append(f"        {{ uint8_t v = {rd_expr}; s.z = (s.a & v) == 0; s.n = v >> 7; s.v = (v >> 6) & 1u; s.ins += 1u; }}")
+                    elif mn == "ADC":
+                        lines.append(f"        {{ inl_adc(&s, {rd_expr}); s.ins += 1u; }}")
+                    elif mn == "SBC":
+                        lines.append(f"        {{ inl_adc(&s, (uint8_t)(({rd_expr}) ^ 0xFFu)); s.ins += 1u; }}")
+                    elif mn == "CMP":
+                        lines.append(f"        {{ inl_cmp(&s, s.a, {rd_expr}); s.ins += 1u; }}")
+                    elif mn == "CPX":
+                        lines.append(f"        {{ inl_cmp(&s, s.x, {rd_expr}); s.ins += 1u; }}")
+                    elif mn == "CPY":
+                        lines.append(f"        {{ inl_cmp(&s, s.y, {rd_expr}); s.ins += 1u; }}")
             else:
-                ea_code, pg_expr = ea_expr(mode, arg)
-                pre = ""
-                val_code = f"inl_rd(n, {bank}u, {ea_code})"
-                cyc_code = f"{cyc}u + {pg_expr}" if (pg is not None and pg_expr) else f"{cyc}u"
+                if mode == "imm":
+                    pre = ""
+                    val_code = f"0x{arg:02X}u"
+                    cyc_code = f"{cyc}u"
+                elif mode == "izy":
+                    pre = f"uint16_t ea = 0; unsigned pg = 0; if (!inl_izy_addr(n, &s, 0x{arg:02X}u, {1 if is_store else 0}, &ea, &pg)) {{ if (!s.ins) return 0; inl_yield(n, &s, 0x{pc:04X}u, 0u); return 1; }} "
+                    ea_code = "ea"
+                    val_code = f"inl_rd(n, {bank}u, ea)"
+                    cyc_code = f"{cyc}u + pg" if pg is not None else f"{cyc}u"
+                elif mode == "izx":
+                    pre = f"uint16_t ea = 0; if (!inl_izx_addr(n, &s, 0x{arg:02X}u, {1 if is_store else 0}, &ea)) {{ if (!s.ins) return 0; inl_yield(n, &s, 0x{pc:04X}u, 0u); return 1; }} "
+                    ea_code = "ea"
+                    val_code = f"inl_rd(n, {bank}u, ea)"
+                    cyc_code = f"{cyc}u"
+                else:
+                    ea_code, pg_expr = ea_expr(mode, arg)
+                    pre = ""
+                    val_code = f"inl_rd(n, {bank}u, {ea_code})"
+                    cyc_code = f"{cyc}u + {pg_expr}" if (pg is not None and pg_expr) else f"{cyc}u"
 
-            if is_store:
-                reg = {"STA": "s.a", "STX": "s.x", "STY": "s.y"}[mn]
-                lines.append(f"        {{ {pre}n->ram[({ea_code}) & 0x7FFu] = {reg}; s.cyc += {cyc_code}; s.ins += 1u; }}")
-            elif is_rmw:
-                if mn == "INC":
-                    op_c = "v = (uint8_t)(v + 1u); inl_nz(&s, v);"
-                elif mn == "DEC":
-                    op_c = "v = (uint8_t)(v - 1u); inl_nz(&s, v);"
-                elif mn == "ASL":
-                    op_c = "s.c = v >> 7; v = (uint8_t)(v << 1); inl_nz(&s, v);"
-                elif mn == "LSR":
-                    op_c = "s.c = v & 1u; v >>= 1; inl_nz(&s, v);"
-                elif mn == "ROL":
-                    op_c = "uint8_t oc = s.c; s.c = v >> 7; v = (uint8_t)((v << 1) | oc); inl_nz(&s, v);"
-                elif mn == "ROR":
-                    op_c = "uint8_t oc = s.c; s.c = v & 1u; v = (uint8_t)((v >> 1) | (oc << 7)); inl_nz(&s, v);"
-                lines.append(f"        {{ uint16_t a_ = ({ea_code}) & 0x7FFu; uint8_t v = n->ram[a_]; {op_c} n->ram[a_] = v; s.cyc += {cyc_code}; s.ins += 1u; }}")
-            elif mn == "LDA":
-                lines.append(f"        {{ {pre}s.a = {val_code}; inl_nz(&s, s.a); s.cyc += {cyc_code}; s.ins += 1u; }}")
-            elif mn == "LDX":
-                lines.append(f"        {{ {pre}s.x = {val_code}; inl_nz(&s, s.x); s.cyc += {cyc_code}; s.ins += 1u; }}")
-            elif mn == "LDY":
-                lines.append(f"        {{ {pre}s.y = {val_code}; inl_nz(&s, s.y); s.cyc += {cyc_code}; s.ins += 1u; }}")
-            elif mn == "ORA":
-                lines.append(f"        {{ {pre}s.a |= {val_code}; inl_nz(&s, s.a); s.cyc += {cyc_code}; s.ins += 1u; }}")
-            elif mn == "AND":
-                lines.append(f"        {{ {pre}s.a &= {val_code}; inl_nz(&s, s.a); s.cyc += {cyc_code}; s.ins += 1u; }}")
-            elif mn == "EOR":
-                lines.append(f"        {{ {pre}s.a ^= {val_code}; inl_nz(&s, s.a); s.cyc += {cyc_code}; s.ins += 1u; }}")
-            elif mn == "BIT":
-                lines.append(f"        {{ uint8_t v = {val_code}; s.z = (s.a & v) == 0; s.n = v >> 7; s.v = (v >> 6) & 1u; s.cyc += {cyc_code}; s.ins += 1u; }}")
-            elif mn == "ADC":
-                lines.append(f"        {{ {pre}inl_adc(&s, {val_code}); s.cyc += {cyc_code}; s.ins += 1u; }}")
-            elif mn == "SBC":
-                lines.append(f"        {{ {pre}inl_adc(&s, (uint8_t)(({val_code}) ^ 0xFFu)); s.cyc += {cyc_code}; s.ins += 1u; }}")
-            elif mn == "CMP":
-                lines.append(f"        {{ {pre}inl_cmp(&s, s.a, {val_code}); s.cyc += {cyc_code}; s.ins += 1u; }}")
-            elif mn == "CPX":
-                lines.append(f"        {{ inl_cmp(&s, s.x, {val_code}); s.cyc += {cyc_code}; s.ins += 1u; }}")
-            elif mn == "CPY":
-                lines.append(f"        {{ inl_cmp(&s, s.y, {val_code}); s.cyc += {cyc_code}; s.ins += 1u; }}")
+                if is_store:
+                    reg = {"STA": "s.a", "STX": "s.x", "STY": "s.y"}[mn]
+                    lines.append(f"        {{ {pre}n->ram[({ea_code}) & 0x7FFu] = {reg}; s.cyc += {cyc_code}; s.ins += 1u; }}")
+                elif is_rmw:
+                    if mn == "INC":
+                        op_c = "v = (uint8_t)(v + 1u); inl_nz(&s, v);"
+                    elif mn == "DEC":
+                        op_c = "v = (uint8_t)(v - 1u); inl_nz(&s, v);"
+                    elif mn == "ASL":
+                        op_c = "s.c = v >> 7; v = (uint8_t)(v << 1); inl_nz(&s, v);"
+                    elif mn == "LSR":
+                        op_c = "s.c = v & 1u; v >>= 1; inl_nz(&s, v);"
+                    elif mn == "ROL":
+                        op_c = "uint8_t oc = s.c; s.c = v >> 7; v = (uint8_t)((v << 1) | oc); inl_nz(&s, v);"
+                    elif mn == "ROR":
+                        op_c = "uint8_t oc = s.c; s.c = v & 1u; v = (uint8_t)((v >> 1) | (oc << 7)); inl_nz(&s, v);"
+                    lines.append(f"        {{ uint16_t a_ = ({ea_code}) & 0x7FFu; uint8_t v = n->ram[a_]; {op_c} n->ram[a_] = v; s.cyc += {cyc_code}; s.ins += 1u; }}")
+                elif mn == "LDA":
+                    lines.append(f"        {{ {pre}s.a = {val_code}; inl_nz(&s, s.a); s.cyc += {cyc_code}; s.ins += 1u; }}")
+                elif mn == "LDX":
+                    lines.append(f"        {{ {pre}s.x = {val_code}; inl_nz(&s, s.x); s.cyc += {cyc_code}; s.ins += 1u; }}")
+                elif mn == "LDY":
+                    lines.append(f"        {{ {pre}s.y = {val_code}; inl_nz(&s, s.y); s.cyc += {cyc_code}; s.ins += 1u; }}")
+                elif mn == "ORA":
+                    lines.append(f"        {{ {pre}s.a |= {val_code}; inl_nz(&s, s.a); s.cyc += {cyc_code}; s.ins += 1u; }}")
+                elif mn == "AND":
+                    lines.append(f"        {{ {pre}s.a &= {val_code}; inl_nz(&s, s.a); s.cyc += {cyc_code}; s.ins += 1u; }}")
+                elif mn == "EOR":
+                    lines.append(f"        {{ {pre}s.a ^= {val_code}; inl_nz(&s, s.a); s.cyc += {cyc_code}; s.ins += 1u; }}")
+                elif mn == "BIT":
+                    lines.append(f"        {{ uint8_t v = {val_code}; s.z = (s.a & v) == 0; s.n = v >> 7; s.v = (v >> 6) & 1u; s.cyc += {cyc_code}; s.ins += 1u; }}")
+                elif mn == "ADC":
+                    lines.append(f"        {{ {pre}inl_adc(&s, {val_code}); s.cyc += {cyc_code}; s.ins += 1u; }}")
+                elif mn == "SBC":
+                    lines.append(f"        {{ {pre}inl_adc(&s, (uint8_t)(({val_code}) ^ 0xFFu)); s.cyc += {cyc_code}; s.ins += 1u; }}")
+                elif mn == "CMP":
+                    lines.append(f"        {{ {pre}inl_cmp(&s, s.a, {val_code}); s.cyc += {cyc_code}; s.ins += 1u; }}")
+                elif mn == "CPX":
+                    lines.append(f"        {{ inl_cmp(&s, s.x, {val_code}); s.cyc += {cyc_code}; s.ins += 1u; }}")
+                elif mn == "CPY":
+                    lines.append(f"        {{ inl_cmp(&s, s.y, {val_code}); s.cyc += {cyc_code}; s.ins += 1u; }}")
 
         if fallthrough_exit:
             lines.append(f"        inl_yield(n, &s, 0x{(pc + ln) & 0xFFFF:04X}u, 0x{op:02X}u); return 1;")
@@ -776,36 +838,38 @@ def main():
     for m in re.finditer(r'\{\s*(\d+),\s*0x([0-9A-Fa-f]+)u,\s*0x([0-9A-Fa-f]+)u,\s*0x([0-9A-Fa-f]+)u,\s*(\d+),\s*"([^"]+)",\s*(\w+|NULL)\s*\}', disp):
         b, st, en, fl, est, name, fn = int(m.group(1)), int(m.group(2), 16), int(m.group(3), 16), int(m.group(4), 16), int(m.group(5)), m.group(6), m.group(7)
         all_starts.add((b, st))
-        if fn != "NULL" and (b, st) not in HANDWRITTEN:
-            linked.append((b, st, en, fl, name))
+        if (b, st) not in HANDWRITTEN:
+            linked.append((b, st, en, fl, name, fn != "NULL"))
 
     leaves = []
     dags = []
     inlines = []
     reasons = {}
-    for b, st, en, fl, name in linked:
-        dec, why = decode_span(rom_prg, b, st, en)
-        if dec:
-            insns, targets = dec
-            simple = analyze_simple_leaf(insns, targets, b, st, en)
-            if simple:
-                simple["name"] = name
-                leaves.append(simple)
-            else:
-                dags.append((b, st, en, name, insns, targets))
-            continue
-        idec, iwhy = decode_inline_span(rom_prg, b, st, en)
+    for b, st, en, fl, name, has_c in linked:
+        if has_c:
+            dec, why = decode_span(rom_prg, b, st, en)
+            if dec:
+                insns, targets = dec
+                simple = analyze_simple_leaf(insns, targets, b, st, en)
+                if simple:
+                    simple["name"] = name
+                    leaves.append(simple)
+                else:
+                    dags.append((b, st, en, name, insns, targets))
+                continue
+        idec, iwhy = decode_inline_span(rom_prg, b, st, en, fl)
         if idec:
-            insns, targets, int_jsr_rets, cont_entries, has_loop, max_step_cyc = idec
-            cont_entries = [c for c in cont_entries if (b, c) not in all_starts and c != 0xFFCB]
-            inlines.append((b, st, en, fl, name, insns, targets, int_jsr_rets, cont_entries, has_loop, max_step_cyc))
+            insns, targets, int_jsr_rets, cont_entries, has_loop, has_mmio, max_step_cyc = idec
+            cont_entries = [c for c in cont_entries if (b, c) not in all_starts and c not in (0xFFCB, 0xFFDF)]
+            inlines.append((b, st, en, fl, name, insns, targets, int_jsr_rets, cont_entries, has_loop, has_mmio, max_step_cyc))
         else:
             reasons[iwhy] = reasons.get(iwhy, 0) + 1
 
     total_conts = sum(len(r[8]) for r in inlines)
+    mmio_cnt = sum(1 for r in inlines if r[10])
     print(f"Tier 1A simple straight-line leaves: {len(leaves)}")
     print(f"Tier 1B DAG & full-flag leaves:      {len(dags)}")
-    print(f"Tier 2B inline pure/call-tree routs: {len(inlines)} (+ {total_conts} post-JSR continuation entries)")
+    print(f"Tier 2B inline exact routs:          {len(inlines)} ({mmio_cnt} single-slice MMIO, {total_conts} post-JSR continuations)")
     print(f"Total auto-generated contracts:      {len(leaves) + len(dags) + len(inlines)} (+ 18 hand-written = {len(leaves) + len(dags) + len(inlines) + 18})")
     by_bank = {}
     for b, *_ in inlines:
@@ -854,25 +918,28 @@ def main():
     if args.write_inline:
         inlines.sort(key=lambda r: (r[0], r[1]))
         conts = []
-        for b, st, en, fl, name, insns, targets, int_jsr_rets, cont_entries, has_loop, max_step_cyc in inlines:
+        seen_cont = set()
+        for b, st, en, fl, name, insns, targets, int_jsr_rets, cont_entries, has_loop, has_mmio, max_step_cyc in inlines:
             is_pure = 1 if (fl & 0x02) else 0
             for cpc in cont_entries:
-                conts.append((b, cpc, st, en, max_step_cyc, is_pure, name))
+                if (b, cpc) not in seen_cont:
+                    seen_cont.add((b, cpc))
+                    conts.append((b, cpc, st, en, max_step_cyc, is_pure, 1 if has_mmio else 0, name))
         conts.sort(key=lambda r: (r[0], r[1]))
         inl_lines = [
             "/* Auto-generated by tools/m6/m15_gen_contracts.py -- DO NOT EDIT BY HAND.",
-            " * Tier 2B inline-timed exact pure RAM/ROM routines (loops, stack, JSR + continuations, tail exits).",
+            " * Tier 2B inline-timed exact routines (loops, stack, JSR + continuations, tail exits, single-slice MMIO).",
             " * Contains ZERO ROM data bytes (runtime rom_read); verified by m15_contracts + 1P/2P m15_lockstep. */",
             "#ifdef M15_INLINE_FUNCS",
         ]
-        for b, st, en, fl, name, insns, targets, int_jsr_rets, cont_entries, has_loop, max_step_cyc in inlines:
+        for b, st, en, fl, name, insns, targets, int_jsr_rets, cont_entries, has_loop, has_mmio, max_step_cyc in inlines:
             inl_lines.append(emit_inline_fn(b, st, en, name, insns, targets, int_jsr_rets, cont_entries, has_loop))
         inl_lines.append("#elif defined(M15_INLINE_TABLE)")
-        for b, st, en, fl, name, insns, targets, int_jsr_rets, cont_entries, has_loop, max_step_cyc in inlines:
-            inl_lines.append(f"    {{ ENTRY({b}, 0x{st:04X}u), 0x{en:04X}u, {max_step_cyc}u, inl_b{b}_{st:04X} }}, /* {name} */")
+        for b, st, en, fl, name, insns, targets, int_jsr_rets, cont_entries, has_loop, has_mmio, max_step_cyc in inlines:
+            inl_lines.append(f"    {{ ENTRY({b}, 0x{st:04X}u), 0x{en:04X}u, {max_step_cyc}u, {1 if has_mmio else 0}u, inl_b{b}_{st:04X} }}, /* {name} */")
         inl_lines.append("#elif defined(M15_CONT_TABLE)")
-        for b, cpc, st, en, max_step_cyc, is_pure, name in conts:
-            inl_lines.append(f"    {{ ENTRY({b}, 0x{cpc:04X}u), 0x{st:04X}u, 0x{en:04X}u, {max_step_cyc}u, {is_pure}u, inl_b{b}_{st:04X} }}, /* {name} +${cpc - st:X} */")
+        for b, cpc, st, en, max_step_cyc, is_pure, is_mmio, name in conts:
+            inl_lines.append(f"    {{ ENTRY({b}, 0x{cpc:04X}u), 0x{st:04X}u, 0x{en:04X}u, {max_step_cyc}u, {is_pure}u, {is_mmio}u, inl_b{b}_{st:04X} }}, /* {name} +${cpc - st:X} */")
         inl_lines.append("#endif")
         args.write_inline.write_text("\n".join(inl_lines) + "\n", encoding="utf-8", newline="\n")
         print(f"Wrote {len(inlines)} Tier 2B inline entries + {len(conts)} continuation entries to {args.write_inline}")

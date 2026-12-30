@@ -113,8 +113,12 @@ static int run(const M15RoutInfo *ri, unsigned i)
 static int run_inline(const M15RoutInfo *ri, unsigned i)
 {
     Cpu *c = &n.cpu;
+    nes_power(&n, PPU_MODEL_OLD);
+    m15_attach(&n);
     for (unsigned j = 0; j < sizeof n.ram; ++j)
         n.ram[j] = next_byte();
+    n.pad[0] = next_byte();
+    n.pad[1] = next_byte();
     n.prg_bank = ri->bank;
     c->pc = ri->start;
     c->cycles = c->instructions = 0;
@@ -151,7 +155,14 @@ static int run_inline(const M15RoutInfo *ri, unsigned i)
         c->cycles != ref.cpu.cycles || c->budget != ref.cpu.budget ||
         c->instructions != ref.cpu.instructions ||
         (c->last_op == 0x60 && (ref.cpu.last_op != 0x60 || c->bus != ref.cpu.bus || c->p_before != ref.cpu.p_before)) ||
-        memcmp(ref.ram, n.ram, sizeof n.ram)) {
+        memcmp(ref.ram, n.ram, sizeof n.ram) ||
+        memcmp(ref.apu_regs, n.apu_regs, sizeof n.apu_regs) ||
+        memcmp(ref.pad_bit, n.pad_bit, sizeof n.pad_bit) ||
+        ref.strobe != n.strobe ||
+        ref.ppu.ctrl != n.ppu.ctrl || ref.ppu.mask != n.ppu.mask ||
+        ref.ppu.v != n.ppu.v || ref.ppu.t != n.ppu.t ||
+        ref.ppu.fine_x != n.ppu.fine_x || ref.ppu.latch != n.ppu.latch ||
+        ref.ppu.oam_addr != n.ppu.oam_addr) {
         int rdiff = -1;
         for (int j = 0; j < (int)sizeof n.ram; ++j)
             if (ref.ram[j] != n.ram[j]) { rdiff = j; break; }

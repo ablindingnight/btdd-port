@@ -94,6 +94,10 @@ static void init_tables(void)
                         g_hook_map_pure[ri->start] = 1;
                     g_hook_map_all[ri->start] = 1;
                 }
+            } else if (m15_has_inline(ri)) {
+                if (ri->flags & M15_FLAG_PURE)
+                    g_hook_map_pure[ri->start] = 1;
+                g_hook_map_all[ri->start] = 1;
             }
         }
     }
@@ -540,8 +544,6 @@ static int on_m15_hook(void *ctx, Cpu *cpu)
     if (is_entry_mod_watched(cpu, eid, pc))
         return 0;
     ri = get_rout_info(eid);
-    if (!(ri->flags & M15_FLAG_HAS_C) || !ri->fn)
-        return 0;
     if (g_m15_mode == 0 && !(ri->flags & M15_FLAG_PURE))
         return 0;
 
@@ -560,6 +562,8 @@ static int on_m15_hook(void *ctx, Cpu *cpu)
         return 0;
     }
 
+    if (!(ri->flags & M15_FLAG_HAS_C) || !ri->fn)
+        return 0;
     if (g_m15_mode != 0 && !(ri->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE)))
         return 0;
 
