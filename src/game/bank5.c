@@ -2904,13 +2904,15 @@ void b5_update_stage6_entity_x_and_clamp_y(M6 *m) {
 /* clamp_entity_y_to_table_bounds (bank 5 $B79F-$B7B7) */
 void b5_clamp_entity_y_to_table_bounds(M6 *m) {
     // Skip if the entity's high Y coordinate is non-zero (matches BNE after CMP #$00)
-    if (RAM(ent_y_hi + m->x) != 0) return;
+    m->a = RAM(ent_y_hi + m->x);
+    if (m->a != 0) return;
 
     uint8_t current_y = RAM(ent_y + m->x);
     uint8_t candidate;
 
     // Check first ROM table value
     candidate = bus_read(m, 0xB792 + m->y);
+    m->a = candidate;
     if (candidate >= current_y) {
         RAM(ent_y + m->x) = candidate;
         return;
@@ -2918,6 +2920,7 @@ void b5_clamp_entity_y_to_table_bounds(M6 *m) {
 
     // Check second ROM table value
     candidate = bus_read(m, 0xB798 + m->y);
+    m->a = candidate;
     if (candidate >= current_y) return;
 
     // Use the second value if it's smaller than current Y
@@ -3001,6 +3004,7 @@ void b5_check_stage4_asteroid_wall_collision(M6 *m)
 /* sub_fe1d (bank 5 $FE1D-$FE25) */
 void b5_decelerate_entity_speed(M6 *m) {
     uint8_t speed = RAM(ent_speed + m->x);
+    m->a = speed;
     if (speed != 0) {
         RAM(ent_speed + m->x) = speed - 1;
     }

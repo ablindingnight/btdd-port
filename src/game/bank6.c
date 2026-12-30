@@ -7742,10 +7742,12 @@ void b6_advance_cutscene_actor_timer_16(M6 *m) {
     uint8_t val = RAM(actor_state + m->x);
 
     // Skip if both the field flag and the value are zero.
-    if ((field | val) == 0) return;
+    m->a = (uint8_t)(field | val);
+    if (m->a == 0) return;
 
     // Add 0x0D to the value, wrapping at 8 bits.
     uint8_t sum = val + 0x0D;
+    m->a = sum;
     RAM(actor_state + m->x) = sum;
 
     // If the addition overflowed, increment the field flag.
@@ -7757,9 +7759,11 @@ void b6_advance_cutscene_actor_timer_16(M6 *m) {
 /* decrement_stage6_entity_timer (bank 6 $F081-$F08F) */
 void b6_dec_cutscene_actor_script_half_rate(M6 *m) {
     uint8_t flags = RAM(cutscene_timer_lo);
+    m->a = (uint8_t)(flags >> 1);
     if ((flags & 1) == 0) return;
 
     uint8_t dir = RAM(actor_script_id + m->x);
+    m->a = dir;
     if (dir == 0) return;
 
     RAM(actor_script_id + m->x) = dir - 1;
@@ -8148,7 +8152,8 @@ void b6_decrement_stage1_ship_entity_timer(M6 *m) {
     uint8_t old_hp = RAM(actor_state + idx);
     
     // Decrease HP by 2, wrapping at 0
-    RAM(actor_state + idx) = old_hp - 2;
+    m->a = (uint8_t)(old_hp - 2u);
+    RAM(actor_state + idx) = m->a;
     
     // If the subtraction underflowed (borrow occurred), decrement the field timer
     if (old_hp < 2) {

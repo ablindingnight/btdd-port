@@ -57,6 +57,20 @@ static int run(const M15RoutInfo *ri, unsigned i)
         if (i & 1) n.ram[0x94] &= 0xF0u;
         if (i & 2) n.ram[0x95] = (uint8_t)(0xF0u + ((i >> 2) & 0x0Fu));
     }
+    if ((ri->bank == 3 && (ri->start == 0x9217 || ri->start == 0x925B)) ||
+        (ri->bank == 3 && ri->start == 0xD73F) ||
+        (ri->bank == 5 && ri->start == 0xB151)) {
+        uint8_t zp = (ri->start == 0x9217 || ri->start == 0x925B) ? 0x3Du
+                   : (ri->start == 0xB151) ? 0x21u : 0x1Fu;
+        /* 63/64 valid ROM/RAM pointers (incl. page crosses); 1/64 deliberate MMIO deferral */
+        n.ram[zp + 1u] = (i % 64u == 0u) ? 0x20u : (uint8_t)(0x80u | (n.ram[zp + 1u] & 0x3Eu));
+    }
+    if (ri->bank == 3 && ri->start == 0xD73F)
+        n.ram[0x1B] &= 0x0Fu; /* valid spawn-table index when Y == $FF */
+    if (ri->bank == 6 && ri->start == 0x9FF1) {
+        uint8_t y0 = n.ram[0x06D9];
+        n.ram[(0x0728u + y0) & 0x7FFu] &= 7u; /* valid cutscene anim table index */
+    }
 
     ref = n;
     ref.cpu.ctx = &ref;
@@ -70,6 +84,12 @@ static int run(const M15RoutInfo *ri, unsigned i)
             return 0;
         if (ri->start == 0x81EB && (c->x & 3u) != 0)
             return 0;
+        if ((ri->bank == 3 && (ri->start == 0x9217 || ri->start == 0x925B || ri->start == 0xD73F)) ||
+            (ri->bank == 5 && ri->start == 0xB151) ||
+            (ri->bank == 6 && ri->start == 0x9FF1)) {
+            if (i % 64u == 0u)
+                return 0; /* expected MMIO deferral */
+        }
         fprintf(stderr, "unexpected fallback b%u:%04X case %u\n", ri->bank, ri->start, i);
         return -1;
     }
@@ -78,9 +98,13 @@ static int run(const M15RoutInfo *ri, unsigned i)
         ++steps;
     } while (steps < 600 && (ref.cpu.last_op != 0x60 || ref.cpu.s != (uint8_t)(sp + 2)));
     if (memcmp(&ref.cpu, c, offsetof(Cpu, ctx)) || memcmp(ref.ram, n.ram, sizeof n.ram)) {
-        fprintf(stderr, "b%u:%04X case %u cycles %llu/%llu insns %llu/%u P %02X/%02X\n",
+        int rdiff = -1;
+        for (int j = 0; j < (int)sizeof n.ram; ++j)
+            if (ref.ram[j] != n.ram[j]) { rdiff = j; break; }
+        fprintf(stderr, "b%u:%04X case %u cyc %llu/%llu ins %llu/%u A %02X/%02X X %02X/%02X Y %02X/%02X P %02X/%02X ramdiff=%d\n",
                 ri->bank, ri->start, i, (unsigned long long)c->cycles, (unsigned long long)ref.cpu.cycles,
-                (unsigned long long)c->instructions, steps, c->p, ref.cpu.p);
+                (unsigned long long)c->instructions, steps, c->a, ref.cpu.a, c->x, ref.cpu.x,
+                c->y, ref.cpu.y, c->p, ref.cpu.p, rdiff);
         return -1;
     }
     return 1;

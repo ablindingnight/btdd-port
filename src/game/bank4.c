@@ -1397,28 +1397,10 @@ void b4_add_camera_y_signed_delta(M6 *m) {
     if (m->a < 0xF0) {
         // branch taken, skip adjustment
     } else {
-        // sbc #$10
-        uint8_t a_before = m->a;
-        m->a -= 0x10;
-        if (!c1) m->a--;
-        // c2 is the carry flag after sbc #$10
-        uint8_t c2 = (a_before >= 0x10) && (c1 || a_before >= 0x11);
-
-        // bcs @LB8F6
-        if (c2) {
-            // branch taken, skip further adjustment
-        } else {
-            // @LB8EE: adc $89 (carry is 0)
-            m->a += val;
-            // cmp #$F0 / bcc @LB8F6
-            if (m->a < 0xF0) {
-                // branch taken
-            } else {
-                // adc #$0F
-                m->a += 0x0F;
-            }
-        }
+        // cmp #$F0 set C=1 (>= $F0), so sbc #$10 subtracts $10 and always leaves C=1 (bcs @LB8F6)
+        m->a = (uint8_t)(m->a - 0x10u);
     }
+    (void)c1;
 
     RAM(nt_scroll_y_base) = m->a;
 }

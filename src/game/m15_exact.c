@@ -20,6 +20,134 @@ static const M15LeafDesc generated_leaves[] = {
 #include "m15_leaf_contracts.inc"
 };
 
+typedef struct {
+    uint8_t a, x, y, c, z, n, v;
+    unsigned cyc, ins;
+    uint16_t wa[16];
+    uint8_t wv[16];
+    unsigned wn;
+} M15Sim;
+
+static void sim_init(M15Sim *s, const Nes *n)
+{
+    s->a = n->cpu.a;
+    s->x = n->cpu.x;
+    s->y = n->cpu.y;
+    s->c = (n->cpu.p & CPU_C) != 0;
+    s->z = (n->cpu.p & CPU_Z) != 0;
+    s->n = (n->cpu.p & CPU_N) != 0;
+    s->v = (n->cpu.p & CPU_V) != 0;
+    s->cyc = 0;
+    s->ins = 0;
+    s->wn = 0;
+}
+
+/* Guard against MSVC 14.52 /O2 known-bits miscompile folding (((x & 0x80) >> 1) == 0) to 1. */
+#if defined(_MSC_VER)
+__declspec(noinline)
+#endif
+static void sim_nz(M15Sim *s, uint8_t v)
+{
+    s->z = v == 0;
+    s->n = v >> 7;
+}
+
+static uint8_t sim_rd(const Nes *n, uint8_t bank, const M15Sim *s, uint16_t addr)
+{
+    if (addr < 0x2000u) {
+        uint16_t a = addr & 0x07FFu;
+        for (unsigned i = s->wn; i > 0; --i)
+            if (s->wa[i - 1] == a)
+                return s->wv[i - 1];
+        return n->ram[a];
+    }
+    return rom_read(n->rom, bank, addr);
+}
+
+static void sim_wr(M15Sim *s, uint16_t addr, uint8_t v)
+{
+    uint16_t a = addr & 0x07FFu;
+    for (unsigned i = 0; i < s->wn; ++i) {
+        if (s->wa[i] == a) {
+            s->wv[i] = v;
+            return;
+        }
+    }
+    if (s->wn < 16u) {
+        s->wa[s->wn] = a;
+        s->wv[s->wn] = v;
+        s->wn++;
+    }
+}
+
+static int sim_izy(const Nes *n, uint8_t bank, const M15Sim *s, uint8_t zp, int is_write,
+                   uint16_t *out_ea, unsigned *out_pg)
+{
+    uint8_t lo = sim_rd(n, bank, s, zp);
+    uint8_t hi = sim_rd(n, bank, s, (uint8_t)(zp + 1u));
+    unsigned sum = (unsigned)lo + s->y;
+    uint16_t ea = (uint16_t)(((unsigned)hi << 8) + sum);
+    if (ea >= 0x2000u && ea < 0x8000u)
+        return 0; /* MMIO: defer to interpreter */
+    if (is_write && ea >= 0x8000u)
+        return 0; /* mapper write: defer to interpreter */
+    *out_ea = ea;
+    *out_pg = sum >> 8;
+    return 1;
+}
+
+static void sim_adc(M15Sim *s, uint8_t v)
+{
+    unsigned sum = (unsigned)s->a + v + s->c;
+    s->v = (~(s->a ^ v) & (s->a ^ sum) & 0x80u) != 0;
+    s->c = sum > 0xFFu;
+    s->a = (uint8_t)sum;
+    sim_nz(s, s->a);
+}
+
+static void sim_cmp(M15Sim *s, uint8_t lhs, uint8_t rhs)
+{
+    unsigned diff = (unsigned)lhs - rhs;
+    s->c = lhs >= rhs;
+    sim_nz(s, (uint8_t)diff);
+}
+
+static void sim_finish(const M15Sim *s, M15Path *p)
+{
+    p->cycles = s->cyc;
+    p->instructions = s->ins;
+    p->nz_source = NZ_EXACT;
+    p->nz_value = (uint8_t)((s->n << 1) | s->z);
+    p->carry = s->c;
+    p->overflow = s->v;
+}
+
+typedef void (*M15DagFn)(const Nes *n, M15Path *p);
+
+typedef struct {
+    unsigned key, end;
+    M15DagFn fn;
+} M15DagDesc;
+
+#define M15_DAG_FUNCS
+#include "m15_dag_contracts.inc"
+#undef M15_DAG_FUNCS
+
+static const M15DagDesc generated_dags[] = {
+#define M15_DAG_TABLE
+#include "m15_dag_contracts.inc"
+#undef M15_DAG_TABLE
+};
+
+static const M15DagDesc *find_dag(const M15RoutInfo *ri)
+{
+    unsigned key = ENTRY(ri->bank, ri->start);
+    for (unsigned i = 0; i < sizeof generated_dags / sizeof generated_dags[0]; ++i)
+        if (generated_dags[i].key == key)
+            return generated_dags[i].end == ri->end ? &generated_dags[i] : NULL;
+    return NULL;
+}
+
 static const M15LeafDesc *find_leaf(const M15RoutInfo *ri)
 {
     unsigned key = ENTRY(ri->bank, ri->start);
@@ -46,7 +174,7 @@ int m15_has_contract(const M15RoutInfo *ri)
     for (unsigned i = 0; i < sizeof reviewed / sizeof reviewed[0]; ++i)
         if (reviewed[i].key == ENTRY(ri->bank, ri->start))
             return reviewed[i].end == ri->end;
-    return find_leaf(ri) != NULL;
+    return find_leaf(ri) != NULL || find_dag(ri) != NULL;
 }
 
 static void cost(M15Path *p, unsigned cycles, unsigned instructions)
@@ -246,6 +374,10 @@ static void timing(const Nes *n, const M15RoutInfo *ri, M15Path *p)
             p->carry = d->carry;
             p->overflow = d->overflow;
             cost(p, cyc, d->instructions);
+        } else {
+            const M15DagDesc *g = find_dag(ri);
+            if (g)
+                g->fn(n, p);
         }
         break;
     }
@@ -273,7 +405,10 @@ int m15_plan(const Nes *n, const M15RoutInfo *ri, M15Path *path)
 
 void m15_live_out(M6 *m, const M15Path *path)
 {
-    if (path->nz_source != NZ_LIFT) {
+    if (path->nz_source == NZ_EXACT) {
+        m->n = (path->nz_value >> 1) & 1u;
+        m->z = path->nz_value & 1u;
+    } else if (path->nz_source != NZ_LIFT) {
         uint8_t value = path->nz_source == NZ_A ? m->a
                       : path->nz_source == NZ_X ? m->x
                       : path->nz_source == NZ_Y ? m->y

@@ -349,6 +349,7 @@ void b2_update_stage4_space_entity_flags(M6 *m) {
 
     // Advance the stage counter if the condition at $EA is met
     uint8_t ea_value = RAM(stage5_subarea_id);
+    m->a = ea_value;
     if (ea_value >= 0xA0) {
         RAM(nmi_save_1b) = (RAM(nmi_save_1b) + 1) & 0xFF;
     }

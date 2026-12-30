@@ -892,6 +892,7 @@ void b3_music_read_vibrato_params(M6 *m) {
     val ^= 0xFF;
     RAM(music_vib_step + x) = val;
 
+    m->a = val;
     m->y = y;
 }
 

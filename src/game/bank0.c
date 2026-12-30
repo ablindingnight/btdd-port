@@ -5189,7 +5189,8 @@ void b0_update_stage4_entity_position_from_table(M6 *m) {
     // Add ROM offset at $9E45+Y to the entity's Y coordinate.
     uint8_t offset_y = bus_read(m, 0x9E45 + y);
     uint16_t sum_y = (uint16_t)offset_y + RAM(ent_y + idx) + carry;
-    RAM(ent_y + idx) = (uint8_t)sum_y;
+    m->a = (uint8_t)sum_y;
+    RAM(ent_y + idx) = m->a;
 }
 
 /* update_stage4_space_entity_hp_and_position (bank 0 $9E8A-$9EF0) */
@@ -8092,6 +8093,7 @@ void b0_init_ship_entity_state(M6 *m) {
 
     // Return player 1 input in x
     x = RAM(cur_ent_slot);
+    m->a = a;
     m->x = x;
     m->y = y;
 }
@@ -16336,6 +16338,7 @@ void b0_set_boss_palette_shift_from_timer(M6 *m) {
     val = (val >> 2) | 0x80;
     
     // Store the result to unknown_003a
+    m->a = val;
     RAM(music_tempo_step) = val;
 }
 
@@ -16760,6 +16763,7 @@ void b0_set_entity_speed_and_clear_action(M6 *m) {
     // Reset player action and facing direction
     RAM(ent_field_52a + m->y) = 0;
     RAM(ent_field_5a2 + m->x) = 0;
+    m->a = 0;
 }
 
 /* loc_db1f (bank 0 $DB1F-$DB42) */
@@ -17083,6 +17087,7 @@ void b0_handle_entity_landing(M6 *m)
 void b0_init_stage5_entity_action_from_state(M6 *m) {
     uint8_t val = RAM(ent_z_hi + m->x);
     if (val == 0x3F) {
+        m->a = val;
         m->z = 1;
         return;
     }
@@ -18291,6 +18296,7 @@ void b0_update_stage5_entity_facing_dir_and_x(M6 *m) {
 
     // Compare the result with the updated facing direction
     uint8_t facing = RAM(ent_field_5a2 + m->x);
+    m->a = val;
     m->c = val >= facing;
 }
 
@@ -21828,8 +21834,10 @@ void b0_set_boss_active_flag_c7_and_sfx_cf(M6 *m) {
     uint8_t val = RAM(pending_sfx_id);
     if (val == 0x3C || val == 0x04) {
         // Reset it to 8 if it matches either expected value.
-        RAM(pending_sfx_id) = 8;
+        val = 8;
+        RAM(pending_sfx_id) = val;
     }
+    m->a = val;
 }
 
 /* sub_f593 (bank 0 $F593-$F59C) */
