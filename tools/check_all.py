@@ -213,7 +213,7 @@ def gate_unit(build):
             code, o = run([exe(build, 'nestest_check'), nt, os.path.join(TESTROMS, 'nestest.log')])
             ok = code == 0 and '00 00 = official tests passed' in o
             res.append(('nestest', ok))
-        for t in ('cpu_call_test', 'apu_synth_test'):
+        for t in ('cpu_call_test', 'apu_synth_test', 'audio_dsp_test', 'pace_test'):
             code, o = run([exe(build, t)])
             res.append((t, code == 0 and 'FAIL' not in o))
         bad = [n for n, ok in res if not ok]

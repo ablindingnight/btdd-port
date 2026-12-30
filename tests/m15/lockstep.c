@@ -11,6 +11,39 @@ static Nes live, control;
 static Rom rom;
 static uint8_t state_a[sizeof(Nes)], state_b[sizeof(Nes)];
 
+#define APU_LOG_MAX 4096
+typedef struct ApuEv {
+    uint64_t cycle;
+    uint16_t addr;
+    uint8_t val;
+} ApuEv;
+
+typedef struct ApuLog {
+    ApuEv ev[APU_LOG_MAX];
+    size_t count;
+    int overflow;
+    uint64_t total_writes;
+    uint64_t pcm_writes;
+} ApuLog;
+
+static ApuLog apu_live, apu_ctrl;
+
+static void on_apu_write(void *user, uint64_t cycle, uint16_t addr, uint8_t val)
+{
+    ApuLog *log = user;
+    log->total_writes++;
+    if (addr == 0x4011u)
+        log->pcm_writes++;
+    if (log->count < APU_LOG_MAX) {
+        log->ev[log->count].cycle = cycle;
+        log->ev[log->count].addr = addr;
+        log->ev[log->count].val = val;
+        log->count++;
+    } else {
+        log->overflow = 1;
+    }
+}
+
 static int check_ram(FILE *f, long frame)
 {
     uint8_t record[4 + sizeof live.ram];
@@ -58,15 +91,39 @@ static int compare(FILE *f, const Fm2 *movie, PpuModel model)
     nes_power(&control, model);
     nes_enable_apu(&live, 48000);
     nes_enable_apu(&control, 48000);
+    memset(&apu_live, 0, sizeof apu_live);
+    memset(&apu_ctrl, 0, sizeof apu_ctrl);
+    live.apu_hook = on_apu_write;
+    live.apu_user = &apu_live;
+    control.apu_hook = on_apu_write;
+    control.apu_user = &apu_ctrl;
     m15_reset_stats();
     m15_attach(&live);
     if (check_ram(f, 0))
         return 1;
     for (long i = 0; i < movie->count; ++i) {
+        apu_live.count = apu_ctrl.count = 0;
+        apu_live.overflow = apu_ctrl.overflow = 0;
         step(&live, &movie->frames[i], model);
         step(&control, &movie->frames[i], model);
         if (check_ram(f, i + 1))
             return 1;
+        if (apu_live.overflow || apu_ctrl.overflow || apu_live.count != apu_ctrl.count) {
+            fprintf(stderr, "frame %ld APU write count mismatch: M15=%zu ref=%zu (ovf=%d/%d)\n",
+                    i + 1, apu_live.count, apu_ctrl.count, apu_live.overflow, apu_ctrl.overflow);
+            return 1;
+        }
+        for (size_t e = 0; e < apu_live.count; ++e) {
+            if (apu_live.ev[e].cycle != apu_ctrl.ev[e].cycle ||
+                apu_live.ev[e].addr != apu_ctrl.ev[e].addr ||
+                apu_live.ev[e].val != apu_ctrl.ev[e].val) {
+                fprintf(stderr, "frame %ld APU write #%zu mismatch: M15 (%llu,$%04X,$%02X) vs ref (%llu,$%04X,$%02X)\n",
+                        i + 1, e,
+                        (unsigned long long)apu_live.ev[e].cycle, apu_live.ev[e].addr, apu_live.ev[e].val,
+                        (unsigned long long)apu_ctrl.ev[e].cycle, apu_ctrl.ev[e].addr, apu_ctrl.ev[e].val);
+                return 1;
+            }
+        }
         if (!m15_is_attached(&live) || live.cpu.jammed || live.stats.unofficial_ops) {
             fprintf(stderr, "hook detached or trap at frame %ld\n", i + 1);
             return 1;
@@ -95,9 +152,10 @@ static int compare(FILE *f, const Fm2 *movie, PpuModel model)
         return 1;
     }
     printf("PASS %s PPU, %ld frames + power-on, %llu native calls in %ld frames, "
-           "%llu far calls, %llu cycles, zero RAM/state/framebuffer differences\n",
+           "%llu far calls, %llu cycles, %llu APU writes (%llu PCM $4011), zero RAM/state/FB/APU differences\n",
            model == PPU_MODEL_NEW ? "new" : "old", movie->count, (unsigned long long)calls, active,
-           (unsigned long long)far_calls, (unsigned long long)live.cpu.cycles);
+           (unsigned long long)far_calls, (unsigned long long)live.cpu.cycles,
+           (unsigned long long)apu_live.total_writes, (unsigned long long)apu_live.pcm_writes);
     return 0;
 }
 

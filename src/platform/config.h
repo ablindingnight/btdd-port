@@ -17,6 +17,9 @@ typedef struct Config {
     int ppu_new;          /* 0 = FCEUX old-PPU timing (default), 1 = new-PPU timing */
     float volume;         /* 0..1 */
     int audio_tone;       /* APU_TONE_* (apu.h): 0 authentic, 1 warm, 2 crisp */
+    int audio_dsp;        /* AUDIO_DSP_* (audio_dsp.h): 0 off (authentic), 1 clean (band-limited + limiter) */
+    int present_rate;     /* PRESENT_* (pace.h): auto, 60, match, unlocked */
+    int smooth_motion;    /* 0 = off (zero latency), 1 = temporal blend between 60 Hz frames on high-Hz screens */
     int filter;           /* FILTER_* in video.h: nearest, sharp, bilinear */
     int scanlines;
     char palette[1024];   /* optional .pal file (64 or 512 RGB triplets); empty = generated palette */

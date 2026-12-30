@@ -397,10 +397,17 @@ static int ui_test(App *a)
     }
     f += check("online: OSK click does not toggle STUN underneath", a->cfg.net_stun[0] != 0, 1);
     screens_cancel_edit(a);
-    /* Display: launcher theme toggle works and stays in content */
+    /* Display: refresh rate stepper & launcher theme toggle work and stay in content */
     a->screen = SCR_DISPLAY;
+    a->cfg.present_rate = 0;
+    a->focus[SCR_DISPLAY] = 2; /* Refresh rate row */
+    a->sidebar_focus = 0;
+    ui_frame(a, -1, -1, 0, 0, 0);
+    ui_frame(a, -1, -1, 0, 1, 0);
+    f += check("display: Right cycles refresh rate from Auto to 60 Hz", a->cfg.present_rate, 1);
+    a->cfg.present_rate = 0;
     a->theme_mode = 0;
-    a->focus[SCR_DISPLAY] = 6; /* Launcher theme row */
+    a->focus[SCR_DISPLAY] = 8; /* Launcher theme row */
     a->sidebar_focus = 0;
     ui_frame(a, -1, -1, 0, 0, 0);
     ui_frame(a, -1, -1, 0, 1, 0);
@@ -408,6 +415,15 @@ static int ui_test(App *a)
     ui_frame(a, -1, -1, 0, -1, 0);
     f += check("display: Left returns launcher theme to Enamel Print without sidebar steal",
                a->theme_mode == 0 && a->sidebar_focus == 0, 1);
+    /* Audio: Host audio DSP toggle works */
+    a->screen = SCR_AUDIO;
+    a->cfg.audio_dsp = 0;
+    a->focus[SCR_AUDIO] = 2; /* Host audio DSP row */
+    a->sidebar_focus = 0;
+    ui_frame(a, -1, -1, 0, 0, 0);
+    ui_frame(a, -1, -1, 0, 0, 1);
+    f += check("audio: Accept toggles Host audio DSP on", a->cfg.audio_dsp, 1);
+    a->cfg.audio_dsp = 0;
     /* Did You Know?: Left/Right on category filter switches category without sidebar steal */
     a->screen = SCR_FACTS;
     a->fact_cat = 0;

@@ -272,6 +272,19 @@ target_link_libraries(apu_synth_test PRIVATE btdd_core)
 btdd_warnings(apu_synth_test)
 btdd_win_utf8_manifest(apu_synth_test)
 
+add_executable(audio_dsp_test tests/platform/audio_dsp_test.c src/platform/audio_dsp.c)
+target_include_directories(audio_dsp_test PRIVATE src)
+if(BTDD_LIBM)
+    target_link_libraries(audio_dsp_test PRIVATE ${BTDD_LIBM})
+endif()
+btdd_warnings(audio_dsp_test)
+btdd_win_utf8_manifest(audio_dsp_test)
+
+add_executable(pace_test tests/platform/pace_test.c src/platform/pace.c)
+target_include_directories(pace_test PRIVATE src)
+btdd_warnings(pace_test)
+btdd_win_utf8_manifest(pace_test)
+
 add_executable(nestest_check tests/cpu/nestest.c)
 target_link_libraries(nestest_check PRIVATE btdd_core)
 btdd_warnings(nestest_check)
@@ -473,7 +486,7 @@ if(BTDD_SDL)
 
     # M2: the game in a window
     add_executable(btdd_play WIN32 src/platform/play_main.c src/platform/console.c src/platform/config.c src/platform/video.c src/platform/pixfont.c src/platform/gpu.c
-                             src/platform/menu.c src/platform/udp.c src/platform/upnp.c src/platform/discovery.c src/launcher/stb_impl.c)
+                             src/platform/menu.c src/platform/audio_dsp.c src/platform/pace.c src/platform/udp.c src/platform/upnp.c src/platform/discovery.c src/launcher/stb_impl.c)
     target_include_directories(btdd_play PRIVATE third_party/stb)
     target_link_libraries(btdd_play PRIVATE libminiupnpc-static)
     target_compile_definitions(btdd_play PRIVATE MINIUPNP_STATICLIB)
@@ -523,7 +536,7 @@ if(BTDD_SDL)
     add_executable(btdd_launcher WIN32
         src/launcher/launcher_main.c src/launcher/app.c src/launcher/screens.c src/launcher/theme.c
         src/launcher/kit.c src/launcher/unzip.c src/launcher/romcheck.c src/launcher/romscan.c src/launcher/update.c src/platform/http_get.c
-        src/platform/config.c src/platform/video.c src/platform/pixfont.c src/platform/gpu.c src/platform/menu.c src/platform/console.c)
+        src/platform/config.c src/platform/pace.c src/platform/video.c src/platform/pixfont.c src/platform/gpu.c src/platform/menu.c src/platform/console.c)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_sources(btdd_launcher PRIVATE src/launcher/update_linux.c)
     elseif(WIN32)

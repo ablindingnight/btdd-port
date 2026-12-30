@@ -330,8 +330,9 @@ static int far_call_tests(int *calls_out)
 }
 
 /* Codex P1-1 regression: VBlank PPUCTRL ($2000) write inside an MMIO continuation ($9616)
- * raises CPU_INT_NMI2 and MUST yield immediately after the completed instruction so poll_interrupts
- * promotes NMI2 -> NMI and vectors to $FE05 after LDX #$00 (before LDY #$01 / JSR $FFCB). */
+ * raises CPU_INT_NMI2 and MUST yield at $961B so poll_interrupts promotes NMI2 -> NMI,
+ * executes LDX #$30 ($961B..$961D), and vectors to NMI ($FDE0) before LDY #$03 / JSR $FFCB
+ * (sampling PC=$FE05 at the end of the 120-dot run). */
 static int mmio_nmi_tests(int *calls_out)
 {
     for (int model = 0; model < 2; ++model) {

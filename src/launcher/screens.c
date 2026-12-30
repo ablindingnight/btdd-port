@@ -7,6 +7,8 @@
 #endif
 #include "nes/apu.h"
 #include "platform/gpu.h"
+#include "platform/audio_dsp.h"
+#include "platform/pace.h"
 #include "platform/hdpack.h"
 #include "platform/video.h"
 #include "platform/menu.h"
@@ -921,6 +923,18 @@ static void draw_display(void)
     }
     if (row_toggle("Fullscreen", "start the game fullscreen", c->fullscreen, 0))
         c->fullscreen = !c->fullscreen, ch = 1;
+    {
+        static const char *const pr_labels[PRESENT_COUNT] = {"Auto", "60 Hz", "Match display", "Unlocked (VRR)"};
+        int pr = SDL_clamp(c->present_rate, 0, PRESENT_COUNT - 1);
+        if ((d = row_choice("Refresh rate", "game physics stay at 60 Hz; smooths 90/120/144 Hz display pacing",
+                            pr_labels[pr], 0))) {
+            c->present_rate = (pr + d + PRESENT_COUNT) % PRESENT_COUNT;
+            ch = 1;
+        }
+        if (row_toggle("Smooth motion", "optional sub-frame blend on 90/120/144 Hz screens (+1 frame)",
+                       c->smooth_motion, 0))
+            c->smooth_motion = !c->smooth_motion, ch = 1;
+    }
     if (!mods_shelved(wi)) {
         RY += 8;
         group("WIDESCREEN");
@@ -1183,6 +1197,11 @@ static void draw_audio(void)
             a->cfg.audio_tone = (tn + d + APU_TONE_COUNT) % APU_TONE_COUNT;
             app_save_settings(a);
         }
+    }
+    if (row_toggle("Host audio DSP", "optional band-limited low-pass + soft limiter (never alters gameplay)",
+                   a->cfg.audio_dsp == AUDIO_DSP_CLEAN, 0)) {
+        a->cfg.audio_dsp = (a->cfg.audio_dsp == AUDIO_DSP_CLEAN) ? AUDIO_DSP_OFF : AUDIO_DSP_CLEAN;
+        app_save_settings(a);
     }
     if (row_toggle("Music while waiting online", "the title song until player 2 joins; only you hear it",
                    a->cfg.lobby_music != 0, 0)) {

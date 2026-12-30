@@ -33,6 +33,8 @@
 #include "net/netplay.h"
 #include "platform/console.h"
 #include "platform/menu.h"
+#include "platform/audio_dsp.h"
+#include "platform/pace.h"
 #include "platform/udp.h"
 #include "platform/jukebox.h"
 #include "platform/discovery.h"
@@ -68,9 +70,77 @@ static int pixels_w = PPU_W;
 static HdPack hdpack;
 static uint32_t *hd_pixels = NULL;
 static size_t hd_pixels_cap = 0;
+static uint32_t *prev_pixels = NULL;
+static uint32_t *blend_pixels = NULL;
+static size_t smooth_pixels_cap = 0;
+static int cur_fb_w = 0, cur_fb_h = 0;
+static int prev_fb_w = 0, prev_fb_h = 0;
 static const uint32_t *display_pixels = pixels;
 static float samples[AUDIO_RATE / 10];
+static AudioDsp audio_dsp;
+static Pace pace;
 static WideState wide_state;
+
+static void audio_clear_stream(SDL_AudioStream *st)
+{
+    if (!st)
+        return;
+    SDL_ClearAudioStream(st);
+    SDL_SetAudioStreamFrequencyRatio(st, 1.0f);
+    audio_dsp_note_discontinuity(&audio_dsp, 1);
+}
+
+static double query_display_hz(SDL_Window *win)
+{
+    SDL_DisplayID disp = win ? SDL_GetDisplayForWindow(win) : 0;
+    const SDL_DisplayMode *dm = disp ? SDL_GetCurrentDisplayMode(disp) : NULL;
+    if (dm && dm->refresh_rate >= 24.0f && dm->refresh_rate <= 480.0f)
+        return (double)dm->refresh_rate;
+    return 60.0;
+}
+
+static void smooth_reset_history(void)
+{
+    prev_fb_w = 0;
+    prev_fb_h = 0;
+}
+
+static void smooth_capture_prev(void)
+{
+    size_t need;
+    if (!pace.smooth_motion || !display_pixels || cur_fb_w <= 0 || cur_fb_h <= 0)
+        return;
+    need = (size_t)cur_fb_w * (size_t)cur_fb_h;
+    if (need > smooth_pixels_cap) {
+        uint32_t *np = realloc(prev_pixels, need * sizeof(uint32_t));
+        uint32_t *nb = realloc(blend_pixels, need * sizeof(uint32_t));
+        if (np)
+            prev_pixels = np;
+        if (nb)
+            blend_pixels = nb;
+        if (np && nb)
+            smooth_pixels_cap = need;
+        else
+            return;
+    }
+    if (!prev_pixels || !blend_pixels || smooth_pixels_cap < need)
+        return;
+    memcpy(prev_pixels, display_pixels, need * sizeof(uint32_t));
+    prev_fb_w = cur_fb_w;
+    prev_fb_h = cur_fb_h;
+}
+
+static const uint32_t *present_pixels_for_now(const Video *v, Uint64 now_ns)
+{
+    if (!pace.smooth_motion || !pace_is_high_refresh(&pace) || !prev_pixels || !blend_pixels ||
+        prev_fb_w != cur_fb_w || prev_fb_h != cur_fb_h || cur_fb_w <= 0 || cur_fb_h <= 0)
+        return display_pixels;
+    if (v->gpu && v->preset == GPU_PRESET_CRT_COMPOSITE)
+        return display_pixels; /* composite shader decodes v->idx palette carrier directly */
+    pace_blend_argb(prev_pixels, display_pixels, blend_pixels, cur_fb_w, cur_fb_h, pace_subframe_alpha(&pace, now_ns));
+    pace.smooth_frames++;
+    return blend_pixels;
+}
 static int net_on;
 static int (*chained_mods_hook)(void *, Cpu *);
 static const uint8_t *chained_mods_map;
@@ -276,6 +346,7 @@ static void power_on(PpuModel model)
     attach_apu();
     attach_engine_hooks();
     wide_reset(&wide_state);
+    smooth_reset_history();
 }
 
 static void say(const char *text);
@@ -321,12 +392,16 @@ static void make_picture(Video *v, const Config *cfg)
             const HdPackBgMask bg_mask = {screen.bg_idx, screen.spr_mask, screen.emph};
             hdpack_render_frame(&hdpack, &nes.ppu, &bg_mask, oam_ovr, pixels, pixels_w, pixels_w, x_off, hd_pixels, out_w);
             display_pixels = hd_pixels;
+            cur_fb_w = out_w;
+            cur_fb_h = out_h;
             v->idx = NULL;
             return;
         }
     }
     video_set_scale(v, 1);
     display_pixels = pixels;
+    cur_fb_w = pixels_w;
+    cur_fb_h = PPU_H;
     if (v->gpu) { /* for the composite preset: its decode starts from palette indices (cheap, so always) */
         int x, y;
         for (y = 0; y < PPU_H; y++)
@@ -413,6 +488,7 @@ static void soft_reset(void)
     attach_apu();
     mods_forget_pending();
     wide_reset(&wide_state);
+    smooth_reset_history();
     screen.lag_valid = screen.lag_chr_valid = screen.lag_use = 0;
 }
 
@@ -1031,9 +1107,9 @@ static void net_slot_loaded(void *ctx, int slot, uint32_t frame)
     (void)ctx;
     mods_forget_pending(); /* the routine frames of pending after-hooks are gone */
     wide_reset(&wide_state);
+    smooth_reset_history();
     screen.lag_valid = screen.lag_chr_valid = screen.lag_use = 0;
-    if (net_audio)
-        SDL_ClearAudioStream(net_audio);
+    audio_clear_stream(net_audio);
     SDL_Log("netplay: loaded slot %d at frame %u", slot, frame);
 }
 
@@ -1070,8 +1146,12 @@ static void net_frame(void *ctx, Nes *n, uint8_t p1, uint8_t p2, int resim)
     apu_render(&n->apu, n->cpu.cycles);
     k = apu_take(&n->apu);
     if (!resim && net_audio && k) {
+        int target_bytes = (int)(QUEUE_TARGET_FRAMES * AUDIO_RATE / FRAME_HZ) * (int)sizeof(float);
         int max_gentle = (int)(6 * AUDIO_RATE / FRAME_HZ) * (int)sizeof(float);
-        if (SDL_GetAudioStreamQueued(net_audio) <= max_gentle)
+        int queued = SDL_GetAudioStreamQueued(net_audio);
+        audio_dsp_process(&audio_dsp, samples, k);
+        SDL_SetAudioStreamFrequencyRatio(net_audio, audio_dsp_rate_ratio(queued, target_bytes));
+        if (queued <= max_gentle)
             SDL_PutAudioStreamData(net_audio, samples, (int)(k * sizeof(float)));
     }
     apu_set_buffer(&n->apu, samples, sizeof samples / sizeof samples[0]);
@@ -1545,7 +1625,8 @@ enum {
 };
 enum {
     ID_RESUME = 1, ID_RESET, ID_POWER, ID_QUIT, ID_SLOT, ID_SAVE, ID_LOAD, ID_SCALE, ID_FULLSCREEN, ID_ASPECT,
-    ID_FILTER, ID_SCANLINES, ID_VIDEO, ID_SHADER, ID_HDPACK, ID_VOLUME, ID_AUDIO_TONE, ID_REBIND_ALL, ID_RESET_KEYS,
+    ID_PRESENT_RATE, ID_SMOOTH_MOTION,
+    ID_FILTER, ID_SCANLINES, ID_VIDEO, ID_SHADER, ID_HDPACK, ID_VOLUME, ID_AUDIO_TONE, ID_AUDIO_DSP, ID_REBIND_ALL, ID_RESET_KEYS,
     ID_HOLD_START, ID_HANDHELD_SHORTCUTS, ID_PAD_LAYOUT, ID_REWIND, ID_FF, ID_BACK,
     ID_EVEN, ID_CROP, ID_CRT_CURVE, ID_CRT_CORNERS, ID_CRT_SCAN, ID_CRT_MASK, ID_CRT_BRIGHT,
     ID_NET_HOST, ID_NET_ADDR, ID_NET_JOIN, ID_NET_DELAY, ID_NET_LEAVE, ID_NET_RESYNC, ID_NET_JOINCODE,
@@ -1582,8 +1663,7 @@ static void jb_stop(SDL_AudioStream *audio)
     if (jb_playing) {
         jukebox_stop(&jbox);
         jb_playing = 0;
-        if (audio)
-            SDL_ClearAudioStream(audio);
+        audio_clear_stream(audio);
     }
 }
 
@@ -1596,8 +1676,10 @@ static void jb_feed(SDL_AudioStream *audio)
         return;
     while (SDL_GetAudioStreamQueued(audio) < (int)(4 * AUDIO_RATE / 60 * sizeof(float)) && guard++ < 8) {
         size_t n = jukebox_frame(&jbox, buf, sizeof buf / sizeof buf[0]);
-        if (n)
+        if (n) {
+            audio_dsp_process(&audio_dsp, buf, n);
             SDL_PutAudioStreamData(audio, buf, (int)(n * sizeof(float)));
+        }
     }
 }
 static const int rewind_choices[] = {0, 10, 30, 60, 120, 300, 600};
@@ -1675,6 +1757,14 @@ static void build_page(Menu *m, PlayCtx *c)
         snprintf(h, sizeof h, "window %dx%d (clamped to screen)", ww, wh);
         menu_add(m, ITEM_CHOICE, ID_SCALE, "Window size", v, h);
         menu_add(m, ITEM_CHOICE, ID_FULLSCREEN, "Fullscreen", onoff(c->cfg->fullscreen), "F11 / Alt+Enter in game");
+        {
+            static const char *const pr_names[PRESENT_COUNT] = {"auto", "60 Hz", "match", "unlocked"};
+            int pr = SDL_clamp(c->cfg->present_rate, 0, PRESENT_COUNT - 1);
+            snprintf(h, sizeof h, "display %.0f Hz; game logic stays 60 Hz", pace.display_hz);
+            menu_add(m, ITEM_CHOICE, ID_PRESENT_RATE, "Refresh rate", pr_names[pr], h);
+            menu_add(m, ITEM_CHOICE, ID_SMOOTH_MOTION, "Smooth motion", onoff(c->cfg->smooth_motion),
+                     "blend between 60 Hz frames on 90/120/144 Hz (+1f)");
+        }
 #ifdef BTDD_HAVE_MODS
         if (iw >= 0 && !mods_shelved(iw)) {
             int iwp = mods_find("wideplay"), ihud = mods_find("widehud"), ifade = mods_find("widefade");
@@ -1758,6 +1848,9 @@ static void build_page(Menu *m, PlayCtx *c)
         snprintf(v, sizeof v, "%d%%", (int)(c->cfg->volume * 100.0f + 0.5f));
         menu_add(m, ITEM_CHOICE, ID_VOLUME, "Volume", v, c->audio ? "left/right in 5% steps" : "no audio device");
         menu_add(m, ITEM_CHOICE, ID_AUDIO_TONE, "Audio tone", tone_names[tn], tone_help[tn]);
+        menu_add(m, ITEM_CHOICE, ID_AUDIO_DSP, "Host audio DSP",
+                 c->cfg->audio_dsp == AUDIO_DSP_CLEAN ? "band-limited" : "off",
+                 "optional 14.5 kHz LP + DC block + soft limiter");
         menu_add(m, ITEM_CHOICE, ID_JB_LOBBY, "Lobby music",
                  c->cfg->lobby_music ? jukebox_song_name(c->cfg->lobby_music) : "off",
                  "music played while waiting online");
@@ -2056,8 +2149,8 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         }
         if (slot_load(*c->slot, c->frame, c->hash, c->status, sizeof c->status)) {
             rewind_record(*c->frame);
-            if (c->audio)
-                SDL_ClearAudioStream(c->audio);
+            smooth_reset_history();
+            audio_clear_stream(c->audio);
             menu_leave(c);
         }
         say(c->status);
@@ -2072,6 +2165,18 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         SDL_SetWindowFullscreen(c->video->win, cfg->fullscreen);
         if (!cfg->fullscreen)
             window_size(c->video, cfg);
+        pace_configure(&pace, query_display_hz(c->video->win), cfg->present_rate, cfg->smooth_motion);
+        c->dirty = 1;
+        break;
+    case ID_PRESENT_RATE:
+        cfg->present_rate = wrap(cfg->present_rate + (dir ? dir : 1), 0, PRESENT_COUNT - 1);
+        pace_configure(&pace, query_display_hz(c->video->win), cfg->present_rate, cfg->smooth_motion);
+        c->dirty = 1;
+        break;
+    case ID_SMOOTH_MOTION:
+        cfg->smooth_motion = !cfg->smooth_motion;
+        pace_configure(&pace, query_display_hz(c->video->win), cfg->present_rate, cfg->smooth_motion);
+        smooth_reset_history();
         c->dirty = 1;
         break;
     case ID_ASPECT:
@@ -2179,7 +2284,7 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         if (id == ID_JB_PLAY) {
             int before = jukebox_unlocked(cfg->jukebox_heard);
             jukebox_stop(&jbox);
-            SDL_ClearAudioStream(c->audio);
+            audio_clear_stream(c->audio);
             jukebox_play_song(&jbox, jb_song);
             if (jukebox_song_is_game(jb_song) && !(cfg->jukebox_heard >> jb_song & 1)) {
                 cfg->jukebox_heard |= 1ul << jb_song;
@@ -2210,6 +2315,11 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         apu_set_tone(&nes.apu, current_audio_tone);
         if (jb_ready)
             apu_set_tone(&jbox.nes.apu, current_audio_tone);
+        c->dirty = 1;
+        break;
+    case ID_AUDIO_DSP:
+        cfg->audio_dsp = (cfg->audio_dsp == AUDIO_DSP_CLEAN) ? AUDIO_DSP_OFF : AUDIO_DSP_CLEAN;
+        audio_dsp_set_mode(&audio_dsp, cfg->audio_dsp);
         c->dirty = 1;
         break;
     case ID_REBIND_ALL:
@@ -2559,6 +2669,17 @@ int main(int argc, char **argv)
         }
         else if (!strcmp(argv[i], "--no-audio"))
             no_audio = 1;
+        else if (!strcmp(argv[i], "--audio-dsp") && i + 1 < argc) {
+            const char *dm = argv[++i];
+            cfg.audio_dsp = (!SDL_strcasecmp(dm, "clean") || !SDL_strcasecmp(dm, "on") || !strcmp(dm, "1"))
+                                ? AUDIO_DSP_CLEAN
+                                : AUDIO_DSP_OFF;
+        } else if (!strcmp(argv[i], "--present-rate") && i + 1 < argc) {
+            int pr = pace_mode_from_name(argv[++i]);
+            if (pr >= 0)
+                cfg.present_rate = pr;
+        } else if (!strcmp(argv[i], "--smooth-motion"))
+            cfg.smooth_motion = 1;
         else if (!strcmp(argv[i], "--no-log"))
             no_log = 1;
 #ifdef BTDD_HAVE_M15
@@ -2685,6 +2806,8 @@ int main(int argc, char **argv)
     }
     rewind_setup(&cfg);
     current_audio_tone = cfg.audio_tone;
+    audio_dsp_init(&audio_dsp, AUDIO_RATE, cfg.audio_dsp);
+    pace_init(&pace, FRAME_HZ, query_display_hz(video.win), cfg.present_rate, cfg.smooth_motion, SDL_GetTicksNS());
     power_on(cfg.ppu_new ? PPU_MODEL_NEW : PPU_MODEL_OLD);
 #ifdef BTDD_HAVE_M15
     if (use_m15)
@@ -2727,7 +2850,7 @@ int main(int argc, char **argv)
     ctx.hash = hash;
     ctx.have_cfg = have_cfg;
     {
-        int audio_paused = 1, minimized = 0;
+        int audio_paused = 1, minimized = 0, audio_was_empty = 0;
         uint64_t audio_queue_empty = 0;
         int menu_stick_x = 0, menu_stick_y = 0;
         Uint64 menu_stick_x_ns = 0, menu_stick_y_ns = 0;
@@ -2790,6 +2913,9 @@ int main(int argc, char **argv)
             case SDL_EVENT_WINDOW_RESTORED:
                 minimized = 0;
                 next_tick = SDL_GetTicksNS();
+                break;
+            case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+                pace_configure(&pace, query_display_hz(video.win), cfg.present_rate, cfg.smooth_motion);
                 break;
             case SDL_EVENT_GAMEPAD_ADDED:
             case SDL_EVENT_GAMEPAD_REMOVED:
@@ -2936,6 +3062,7 @@ int main(int argc, char **argv)
                     SDL_SetWindowFullscreen(video.win, cfg.fullscreen);
                     if (!cfg.fullscreen)
                         window_size(&video, &cfg);
+                    pace_configure(&pace, query_display_hz(video.win), cfg.present_rate, cfg.smooth_motion);
                     if (have_cfg)
                         config_save(&cfg);
                 } else if (ev.key.key == SDLK_F2) { /* aspect: 8:7, stretch, square, 4:3 */
@@ -2993,8 +3120,8 @@ int main(int argc, char **argv)
                         slot_save(slot, frame, hash, msg, sizeof msg);
                     } else if (slot_load(slot, &frame, hash, msg, sizeof msg)) {
                         rewind_record(frame);
-                        if (audio)
-                            SDL_ClearAudioStream(audio);
+                        smooth_reset_history();
+                        audio_clear_stream(audio);
                     }
                     say(msg);
                 } else if (ev.key.key >= SDLK_0 && ev.key.key <= SDLK_9 && !(ev.key.mod & SDL_KMOD_ALT) &&
@@ -3043,8 +3170,8 @@ int main(int argc, char **argv)
                     SDL_PauseAudioStreamDevice(audio);
                     audio_paused = 1;
                 }
-                if (audio)
-                    SDL_ClearAudioStream(audio);
+                if (audio && SDL_GetAudioStreamQueued(audio) > 0)
+                    audio_clear_stream(audio);
             }
             if (net_on) { /* online: keep talking so the other player does not see a dropped connection */
                 net_conn_tick(&cfg);
@@ -3175,7 +3302,15 @@ int main(int argc, char **argv)
                 audio_paused = 0;
             }
             if (now < next_tick) {
-                SDL_DelayPrecise(1000000);
+                int hi_hz = pace_is_high_refresh(&pace) && !states_test && !movie.frames && !vjoy &&
+                            !netpad_test && !netsave_test;
+                if (hi_hz && frame > 0 && pace_should_present(&pace, now))
+                    video_present(&video, present_pixels_for_now(&video, now), lines, overlay(&rb, &cfg, 0, lines));
+                {
+                    Uint64 sl = hi_hz ? pace_sleep_ns(&pace, SDL_GetTicksNS(), next_tick) : 1000000ULL;
+                    if (sl > 0)
+                        SDL_DelayPrecise(sl);
+                }
                 continue;
             }
             next_tick = (now - next_tick > 100000000u) ? now : next_tick + (Uint64)(1e9 / FRAME_HZ);
@@ -3215,7 +3350,7 @@ int main(int argc, char **argv)
                 jb_stop(audio); /* player 2 is here: the game's own sound from now on */
             }
             if (audio && SDL_GetAudioStreamQueued(audio) > (int)(16 * AUDIO_RATE / FRAME_HZ) * (int)sizeof(float))
-                SDL_ClearAudioStream(audio); /* extreme safety valve only; normal drift is paced gently in net_frame */
+                audio_clear_stream(audio); /* extreme safety valve only; normal drift is paced gently in net_frame */
             if (net.state == NET_DESYNC && net.stats.desync_frame >= 0 && net.stats.desync_frame != net_logged_desync) {
                 char path[1200], *slash;
                 net_logged_desync = net.stats.desync_frame;
@@ -3246,9 +3381,16 @@ int main(int argc, char **argv)
             if ((movie.frames && (long)net.reported >= movie.count) || (max_frames >= 0 && (long)net.reported >= max_frames) ||
                 ((netsave_test || netpad_test) && net.state == NET_GONE)) /* the self-test's other instance finished first */
                 quit = 1;
+            if (pace.smooth_motion)
+                smooth_capture_prev();
             make_picture(&video, &cfg);
-            net_card_update();
-            video_present(&video, display_pixels, lines, overlay(&rb, &cfg, 0, lines));
+            {
+                Uint64 pnow = SDL_GetTicksNS();
+                pace_note_sim_frame(&pace, pnow);
+                pace.present_frames++;
+                net_card_update();
+                video_present(&video, present_pixels_for_now(&video, pnow), lines, overlay(&rb, &cfg, 0, lines));
+            }
             if (window_shot && SDL_GetTicksNS() - start_ns > (Uint64)window_shot_ms * 1000000u) {
                 if (!shot_asked) {
                     video_request_shot(window_shot);
@@ -3261,8 +3403,9 @@ int main(int argc, char **argv)
 
         if (rewinding) { /* one step back per frame period, sound muted */
             Uint64 now = SDL_GetTicksNS();
-            if (audio)
-                SDL_ClearAudioStream(audio);
+            if (audio && SDL_GetAudioStreamQueued(audio) > 0)
+                audio_clear_stream(audio);
+            smooth_reset_history();
             if (now < next_tick) {
                 SDL_DelayPrecise(1000000);
                 continue;
@@ -3286,8 +3429,15 @@ int main(int argc, char **argv)
         } else if (audio) {
             int target_bytes = (int)(QUEUE_TARGET_FRAMES * AUDIO_RATE / FRAME_HZ) * (int)sizeof(float);
             int queued = SDL_GetAudioStreamQueued(audio);
-            if (!audio_paused && queued == 0 && frame > QUEUE_TARGET_FRAMES)
-                audio_queue_empty++;
+            if (!audio_paused && queued == 0 && frame > QUEUE_TARGET_FRAMES) {
+                if (!audio_was_empty) {
+                    audio_was_empty = 1;
+                    audio_queue_empty++;
+                    audio_dsp_note_discontinuity(&audio_dsp, 0);
+                }
+            } else if (queued > 0) {
+                audio_was_empty = 0;
+            }
             if (audio_paused && pads_ready && queued >= target_bytes - (int)(AUDIO_RATE / FRAME_HZ * sizeof(float))) {
                 SDL_ResumeAudioStreamDevice(audio);
                 audio_paused = 0;
@@ -3303,7 +3453,16 @@ int main(int argc, char **argv)
             }
         }
         if (!run_frame) {
-            SDL_DelayPrecise(1000000);
+            int hi_hz = pace_is_high_refresh(&pace) && !states_test && !movie.frames && !vjoy &&
+                        !netpad_test && !netsave_test;
+            Uint64 now = SDL_GetTicksNS();
+            if (hi_hz && frame > 0 && pace_should_present(&pace, now))
+                video_present(&video, present_pixels_for_now(&video, now), lines, overlay(&rb, &cfg, 0, lines));
+            {
+                Uint64 sl = hi_hz ? pace_sleep_ns(&pace, SDL_GetTicksNS(), audio ? 0 : next_tick) : 1000000ULL;
+                if (sl > 0)
+                    SDL_DelayPrecise(sl);
+            }
             continue;
         }
         if (ff)
@@ -3383,6 +3542,7 @@ int main(int argc, char **argv)
             apu_render(&nes.apu, nes.cpu.cycles);
             n = apu_take(&nes.apu);
             if (audio && n && step == steps - 1) {
+                audio_dsp_process(&audio_dsp, samples, n);
                 SDL_PutAudioStreamData(audio, samples, (int)(n * sizeof(float)));
                 if (audio_paused && pads_ready &&
                     SDL_GetAudioStreamQueued(audio) >=
@@ -3404,8 +3564,15 @@ int main(int argc, char **argv)
             if (states_test && st_phase == 4)
                 steps = cfg.ff_speed; /* the rest of the movie with fast-forward's frame loop */
         }
+        if (pace.smooth_motion)
+            smooth_capture_prev();
         make_picture(&video, &cfg);
-        video_present(&video, display_pixels, lines, overlay(&rb, &cfg, 0, lines));
+        {
+            Uint64 pnow = SDL_GetTicksNS();
+            pace_note_sim_frame(&pace, pnow);
+            pace.present_frames++;
+            video_present(&video, present_pixels_for_now(&video, pnow), lines, overlay(&rb, &cfg, 0, lines));
+        }
         if (window_shot && SDL_GetTicksNS() - start_ns > (Uint64)window_shot_ms * 1000000u) {
             if (!shot_asked) {
                 video_request_shot(window_shot);
@@ -3424,13 +3591,23 @@ int main(int argc, char **argv)
 #ifdef BTDD_HAVE_M15
         uint64_t cc = 0, fc = 0;
         m15_get_stats(&cc, &fc);
-        SDL_Log("session summary: %ld frames in %.2fs (%.1f fps) | lag_frames=%u | audio_dropped=%llu | audio_queue_empty=%llu | m15_calls=%llu",
+        SDL_Log("session summary: %ld frames in %.2fs (%.1f fps) | lag_frames=%u | audio_dropped=%llu | "
+                "audio_queue_empty=%llu | audio_clipped=%llu | audio_discont=%llu | audio_fades=%llu | "
+                "present_hz=%.1f | present_frames=%llu | m15_calls=%llu",
                 frame, secs, fps, (unsigned)screen.lag_frames, (unsigned long long)nes.apu.samples_dropped,
-                (unsigned long long)audio_queue_empty, (unsigned long long)cc);
+                (unsigned long long)audio_queue_empty, (unsigned long long)audio_dsp.stats.clipped_samples,
+                (unsigned long long)audio_dsp.stats.queue_discontinuities,
+                (unsigned long long)audio_dsp.stats.fades_applied, pace.target_hz,
+                (unsigned long long)pace.present_frames, (unsigned long long)cc);
 #else
-        SDL_Log("session summary: %ld frames in %.2fs (%.1f fps) | lag_frames=%u | audio_dropped=%llu | audio_queue_empty=%llu",
+        SDL_Log("session summary: %ld frames in %.2fs (%.1f fps) | lag_frames=%u | audio_dropped=%llu | "
+                "audio_queue_empty=%llu | audio_clipped=%llu | audio_discont=%llu | audio_fades=%llu | "
+                "present_hz=%.1f | present_frames=%llu",
                 frame, secs, fps, (unsigned)screen.lag_frames, (unsigned long long)nes.apu.samples_dropped,
-                (unsigned long long)audio_queue_empty);
+                (unsigned long long)audio_queue_empty, (unsigned long long)audio_dsp.stats.clipped_samples,
+                (unsigned long long)audio_dsp.stats.queue_discontinuities,
+                (unsigned long long)audio_dsp.stats.fades_applied, pace.target_hz,
+                (unsigned long long)pace.present_frames);
 #endif
     }
     }
@@ -3500,6 +3677,10 @@ int main(int argc, char **argv)
     hdpack_free(&hdpack);
     free(hd_pixels);
     hd_pixels = NULL;
+    free(prev_pixels);
+    prev_pixels = NULL;
+    free(blend_pixels);
+    blend_pixels = NULL;
     fm2_free(&movie);
     net_stop();
     discovery_shutdown();

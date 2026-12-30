@@ -1,4 +1,6 @@
 #include "config.h"
+#include "audio_dsp.h"
+#include "pace.h"
 #include "nes/apu.h"
 #include "video.h"
 #include "mods/mods.h"
@@ -125,6 +127,16 @@ static void apply(Config *c, const char *key, const char *val)
             c->audio_tone = APU_TONE_CRISP;
         else
             c->audio_tone = APU_TONE_AUTHENTIC;
+    } else if (!strcmp(key, "audio_dsp")) {
+        c->audio_dsp = (!SDL_strcasecmp(val, "clean") || !SDL_strcasecmp(val, "on") || atoi(val) == 1)
+                           ? AUDIO_DSP_CLEAN
+                           : AUDIO_DSP_OFF;
+    } else if (!strcmp(key, "present_rate")) {
+        int pr = pace_mode_from_name(val);
+        if (pr >= 0)
+            c->present_rate = pr;
+    } else if (!strcmp(key, "smooth_motion")) {
+        c->smooth_motion = atoi(val) != 0;
     } else if (!strcmp(key, "rewind_seconds"))
         c->rewind_seconds = SDL_clamp(atoi(val), 0, 600);
     else if (!strcmp(key, "net_port"))
@@ -197,6 +209,11 @@ static int write_file(const Config *c, const char *path)
     fprintf(f, "# audio_tone = authentic (NES front-loader) | warm (CRT TV) | crisp (full bass, wide treble)\n");
     fprintf(f, "audio_tone = %s\n",
             c->audio_tone == APU_TONE_WARM ? "warm" : c->audio_tone == APU_TONE_CRISP ? "crisp" : "authentic");
+    fprintf(f, "# audio_dsp = off (direct APU) | clean (optional host band-limited LP + DC blocker + soft limiter)\n");
+    fprintf(f, "audio_dsp = %s\n", c->audio_dsp == AUDIO_DSP_CLEAN ? "clean" : "off");
+    fprintf(f, "# present_rate = auto (60 Hz / match >=75 Hz) | 60 | match | unlocked; smooth_motion = 0 | 1\n");
+    fprintf(f, "present_rate = %s\nsmooth_motion = %d\n",
+            pace_mode_names[SDL_clamp(c->present_rate, 0, PRESENT_COUNT - 1)], c->smooth_motion);
     fprintf(f, "# filter = nearest | sharp | bilinear; scanlines = 0 | 1\n");
     fprintf(f, "filter = %s\nscanlines = %d\n", video_filter_names[c->filter], c->scanlines);
     fprintf(f, "# palette = path to a .pal file (64 or 512 RGB colors); empty = built-in palette\n");
