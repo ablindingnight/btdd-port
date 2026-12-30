@@ -110,6 +110,63 @@ static int run(const M15RoutInfo *ri, unsigned i)
     return 1;
 }
 
+static int run_inline(const M15RoutInfo *ri, unsigned i)
+{
+    Cpu *c = &n.cpu;
+    for (unsigned j = 0; j < sizeof n.ram; ++j)
+        n.ram[j] = next_byte();
+    n.prg_bank = ri->bank;
+    c->pc = ri->start;
+    c->cycles = c->instructions = 0;
+    c->budget = 800 * CPU_CYCLE_UNITS;
+    c->irq = 0;
+    c->p = next_byte();
+    c->a = next_byte();
+    c->x = (uint8_t)i;
+    c->y = next_byte();
+    c->s = (uint8_t)(i >> 1);
+    /* Bias common zero-page pointers ($1F/$21/$3D) toward valid ROM/RAM pages 7/8 of the time
+     * so (zp),Y routines exercise deep loops, while still testing 1/8 random MMIO deferrals. */
+    if ((i & 7u) != 0) {
+        static const uint8_t zps[] = { 0x1Fu, 0x21u, 0x3Du };
+        for (unsigned k = 0; k < sizeof zps; ++k) {
+            uint8_t hi = n.ram[zps[k] + 1u];
+            if (hi >= 0x20u && hi < 0x80u)
+                n.ram[zps[k] + 1u] = (uint8_t)(0x80u | (hi & 0x3Eu));
+        }
+    }
+
+    ref = n;
+    ref.cpu.ctx = &ref;
+    ref.ppu.cpu = &ref.cpu;
+    if (!c->pc_hook_map[c->pc] || !c->pc_hook(&n, c))
+        return 0; /* deferred cleanly before instruction 0 (e.g. MMIO or budget < max_step_cyc) */
+
+    for (uint64_t k = 0; k < c->instructions; ++k)
+        cpu_step(&ref.cpu);
+
+    if (c->pc != ref.cpu.pc || c->a != ref.cpu.a || c->x != ref.cpu.x ||
+        c->y != ref.cpu.y || c->s != ref.cpu.s || c->p != ref.cpu.p ||
+        (c->p_before & CPU_I) != (ref.cpu.p_before & CPU_I) ||
+        c->cycles != ref.cpu.cycles || c->budget != ref.cpu.budget ||
+        c->instructions != ref.cpu.instructions ||
+        (c->last_op == 0x60 && (ref.cpu.last_op != 0x60 || c->bus != ref.cpu.bus || c->p_before != ref.cpu.p_before)) ||
+        memcmp(ref.ram, n.ram, sizeof n.ram)) {
+        int rdiff = -1;
+        for (int j = 0; j < (int)sizeof n.ram; ++j)
+            if (ref.ram[j] != n.ram[j]) { rdiff = j; break; }
+        fprintf(stderr, "INLINE b%u:%04X case %u pc %04X/%04X cyc %llu/%llu ins %llu "
+                "A %02X/%02X X %02X/%02X Y %02X/%02X S %02X/%02X P %02X/%02X op %02X/%02X ramdiff=%d\n",
+                ri->bank, ri->start, i, c->pc, ref.cpu.pc,
+                (unsigned long long)c->cycles, (unsigned long long)ref.cpu.cycles,
+                (unsigned long long)c->instructions,
+                c->a, ref.cpu.a, c->x, ref.cpu.x, c->y, ref.cpu.y,
+                c->s, ref.cpu.s, c->p, ref.cpu.p, c->last_op, ref.cpu.last_op, rdiff);
+        return -1;
+    }
+    return 1;
+}
+
 static int far_call_tests(int *calls_out)
 {
     /* Exercise exact $FFCB far_call_trampoline across bank 0/2 contracted jump-table
@@ -237,16 +294,26 @@ int main(int argc, char **argv)
     nes_power(&n, PPU_MODEL_OLD);
     m15_attach(&n);
     for (int k = 0; k < m15_rout_count; ++k) {
-        if (!m15_has_contract(&m15_routs[k]))
-            continue;
-        ++entries;
-        for (unsigned i = 0; i < 1024; ++i) {
-            int result = run(&m15_routs[k], i);
-            if (result < 0) {
-                ++failures;
-                break;
+        if (m15_has_contract(&m15_routs[k])) {
+            ++entries;
+            for (unsigned i = 0; i < 1024; ++i) {
+                int result = run(&m15_routs[k], i);
+                if (result < 0) {
+                    ++failures;
+                    break;
+                }
+                calls += result;
             }
-            calls += result;
+        } else if (m15_has_inline(&m15_routs[k])) {
+            ++entries;
+            for (unsigned i = 0; i < 256; ++i) {
+                int result = run_inline(&m15_routs[k], i);
+                if (result < 0) {
+                    ++failures;
+                    break;
+                }
+                calls += result;
+            }
         }
     }
     failures += far_call_tests(&calls);

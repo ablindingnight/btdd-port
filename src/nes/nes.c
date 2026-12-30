@@ -1,6 +1,7 @@
 /* Bus, mapper, controllers and APU sink. Read/write behaviour follows FCEUX 2.6 where real hardware
  * and FCEUX differ, because FCEUX is what the TAS movies were verified in. */
 #include "nes.h"
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -60,6 +61,23 @@ int nes_can_batch_ticks(const Nes *n, unsigned cycles)
      * after its tick. Count that time too. No frame IRQ, DMA or DAC change. */
     elapsed = n->cpu.cycles - a->last_tick + cycles;
     return elapsed < ((uint64_t)a->step_timer + 47) / 48;
+}
+
+unsigned nes_batch_tick_limit(const Nes *n)
+{
+    const Apu *a = &n->apu;
+    uint64_t step_cyc, already;
+    if (!n->cpu.tick_hook)
+        return UINT_MAX;
+    if (n->cpu.tick_hook != apu_tick_hook || !n->apu_on || a->dmc_remaining ||
+        a->dmc_playing || a->dmc_buffer_full || a->step_timer <= 0)
+        return 0;
+    step_cyc = ((uint64_t)a->step_timer + 47) / 48;
+    already = n->cpu.cycles - a->last_tick;
+    if (already + 1 >= step_cyc)
+        return 0;
+    step_cyc -= already + 1;
+    return step_cyc > (uint64_t)UINT_MAX ? UINT_MAX : (unsigned)step_cyc;
 }
 
 static uint8_t apu_host_read(void *ctx, uint16_t addr)

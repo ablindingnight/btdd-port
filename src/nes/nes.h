@@ -57,6 +57,8 @@ void nes_run_frame(Nes *nes);         /* one frame, from the end of line 239 to 
 void nes_enable_apu(Nes *nes, int sample_rate);
 /* May a RAM-only CPU leaf tick once at its final RTS without skipping an APU event? */
 int nes_can_batch_ticks(const Nes *nes, unsigned cycles);
+/* Maximum CPU cycles safe to batch before the next APU tick event (UINT_MAX if APU tick hook is off). */
+unsigned nes_batch_tick_limit(const Nes *nes);
 uint8_t nes_peek(Nes *nes, uint16_t addr); /* side-effect-free read for tools */
 
 #endif

@@ -124,6 +124,15 @@ BRANCH_COND = {
     "BCC": "!s.c", "BCS": "s.c", "BNE": "!s.z", "BEQ": "s.z",
 }
 
+INLINE_EXTRA_OPS = {
+    0x48: ("PHA", "imp", 1, 3, None),
+    0x68: ("PLA", "imp", 1, 4, None),
+    0x9A: ("TXS", "imp", 1, 2, None),
+    0xBA: ("TSX", "imp", 1, 2, None),
+    0x20: ("JSR", "abs", 3, 6, None),
+}
+INLINE_OPS = {**OPS, **INLINE_EXTRA_OPS}
+
 
 def decode_span(rom_prg, bank, start, end):
     """Decode [start..end] into a list of instructions, validating single-span acyclic RTS-only DAG."""
@@ -406,11 +415,334 @@ def emit_dag_fn(bank, start, end, name, insns, targets):
     return "\n".join(lines)
 
 
+def decode_inline_span(rom_prg, bank, start, end):
+    """Tier 2B-1: decode reachable pure RAM/ROM CFG inside [start..end] allowing loops,
+    PHA/PLA/TXS/TSX, internal JSR, and clean RTS / external-JMP / external-Bxx / fallthrough exits."""
+    off = bank * 0x8000
+    decoded = {}
+    work = [start]
+    while work:
+        pc = work.pop()
+        if pc in decoded or pc < start or pc > end:
+            continue
+        op = rom_prg[off + (pc - 0x8000)]
+        info = INLINE_OPS.get(op)
+        if not info:
+            return None, f"op_{op:02X}"
+        mn, mode, ln, cyc, pg = info
+        if pc + ln - 1 > end:
+            return None, "overrun"
+        arg = 0
+        if ln == 2:
+            arg = rom_prg[off + (pc - 0x8000) + 1]
+        elif ln == 3:
+            arg = rom_prg[off + (pc - 0x8000) + 1] | (rom_prg[off + (pc - 0x8000) + 2] << 8)
+        if mn == "JSR":
+            if arg < start or arg > end:
+                return None, "ext_jsr"
+            work.append(arg)
+            if pc + 3 <= end:
+                work.append(pc + 3)
+        elif mn == "JMP":
+            if start <= arg <= end:
+                work.append(arg)
+        elif mode == "rel":
+            rel = arg - 256 if arg >= 128 else arg
+            tgt = pc + 2 + rel
+            if start <= tgt <= end:
+                work.append(tgt)
+            if pc + 2 <= end:
+                work.append(pc + 2)
+        elif mn != "RTS":
+            if ln == 3:
+                if 0x2000 <= arg < 0x8000:
+                    return None, "mmio"
+                if mn in WRITES_MEM and mode != "acc" and arg >= 0x8000:
+                    return None, "mapper_write"
+                if mode in ("abx", "aby") and arg < 0x2000 and arg + 255 >= 0x2000:
+                    return None, "indexed_mmio_risk"
+            if pc + ln <= end:
+                work.append(pc + ln)
+        decoded[pc] = (pc, op, mn, mode, ln, cyc, pg, arg)
+
+    if not decoded:
+        return None, "empty"
+
+    # Validate that every internal target lands on a decoded instruction boundary and detect
+    # targets / internal JSR return sites / back-edges.
+    insns = [decoded[k] for k in sorted(decoded)]
+    targets = set()
+    int_jsr_rets = set()
+    has_loop = False
+    for pc, op, mn, mode, ln, cyc, pg, arg in insns:
+        if mn == "JSR":
+            if arg not in decoded:
+                return None, "bad_int_jsr"
+            targets.add(arg)
+            has_loop = True  # yield-check before JSR breaks cycles
+            if pc + 3 <= end:
+                if (pc + 3) not in decoded:
+                    return None, "bad_jsr_ret"
+                int_jsr_rets.add(pc + 3)
+                targets.add(pc + 3)
+        elif mn == "JMP":
+            if start <= arg <= end:
+                if arg not in decoded:
+                    return None, "bad_int_jmp"
+                targets.add(arg)
+                if arg <= pc:
+                    has_loop = True
+        elif mode == "rel":
+            rel = arg - 256 if arg >= 128 else arg
+            tgt = pc + 2 + rel
+            if start <= tgt <= end:
+                if tgt not in decoded:
+                    return None, "bad_int_br"
+                targets.add(tgt)
+                if tgt <= pc:
+                    has_loop = True
+
+    # Compute exact max_step_cyc: longest forward acyclic path between entry / yield checks and exit / next yield check.
+    dp = {}
+    for pc, op, mn, mode, ln, cyc, pg, arg in reversed(insns):
+        wc = cyc + (1 if pg is not None else 0)
+        if mn == "RTS":
+            dp[pc] = 6
+        elif mn == "JSR":
+            dp[pc] = 6  # yields before jumping into callee if cyc >= limit_cyc
+        elif mn == "JMP":
+            if start <= arg <= end and arg > pc:
+                dp[pc] = 3 + dp.get(arg, 0)
+            else:
+                dp[pc] = 3  # external exit or back-edge yield check
+        elif mode == "rel":
+            rel = arg - 256 if arg >= 128 else arg
+            tgt = pc + 2 + rel
+            fall = dp.get(pc + 2, 0) if (pc + 2) <= end else 0
+            taken = (4 if (((pc + 2) ^ tgt) & 0xFF00) else 3)
+            if start <= tgt <= end and tgt > pc:
+                dp[pc] = max(2 + fall, taken + dp.get(tgt, 0))
+            else:
+                dp[pc] = max(2 + fall, taken)  # external exit or back-edge yield check
+        else:
+            nxt = dp.get(pc + ln, 0) if (pc + ln) <= end else 0
+            dp[pc] = wc + nxt
+
+    max_step_cyc = max(dp.values()) + 6  # +6 headroom for internal RTS pop if any
+    if max_step_cyc > 65000:
+        return None, "huge_step"
+    return (insns, targets, sorted(int_jsr_rets), has_loop, max_step_cyc), "ok"
+
+
+def emit_inline_fn(bank, start, end, name, insns, targets, int_jsr_rets, has_loop):
+    """Tier 2B-1: emit an inline-timed exact native C routine executing directly on Nes*."""
+    lines = [f"static int inl_b{bank}_{start:04X}(Nes *n, unsigned limit_cyc) /* {name} (${start:04X}-${end:04X}) */", "{"]
+    lines.append("    M15Inl s;")
+    lines.append("    inl_init(&s, n);")
+    if int_jsr_rets:
+        lines.append("    unsigned int_depth = 0;")
+    if not has_loop:
+        lines.append("    (void)limit_cyc;")
+    pfx = f"I_{bank}_{start:04X}_"
+
+    def ea_expr(mode, arg):
+        if mode == "zp":
+            return f"0x{arg:02X}u", None
+        if mode == "zpx":
+            return f"((uint16_t)(uint8_t)(0x{arg:02X}u + s.x))", None
+        if mode == "zpy":
+            return f"((uint16_t)(uint8_t)(0x{arg:02X}u + s.y))", None
+        if mode == "abs":
+            return f"0x{arg:04X}u", None
+        if mode == "abx":
+            return f"((uint16_t)(0x{arg:04X}u + s.x))", f"(((0x{arg & 0xFF:02X}u + s.x) >> 8))"
+        if mode == "aby":
+            return f"((uint16_t)(0x{arg:04X}u + s.y))", f"(((0x{arg & 0xFF:02X}u + s.y) >> 8))"
+        raise ValueError(mode)
+
+    addr_set = {x[0] for x in insns}
+    for idx, (pc, op, mn, mode, ln, cyc, pg, arg) in enumerate(insns):
+        if pc in targets:
+            lines.append(f"    {pfx}{pc:04X}:")
+        fallthrough_exit = (pc + ln > end) and mn not in ("RTS", "JMP")
+
+        if mn == "RTS":
+            if int_jsr_rets:
+                lines.append("        if (int_depth > 0u) {")
+                lines.append("            uint8_t lo = n->ram[0x100u | (uint8_t)(++s.s)];")
+                lines.append("            uint8_t hi = n->ram[0x100u | (uint8_t)(++s.s)];")
+                lines.append("            uint16_t ret = (uint16_t)((((uint16_t)hi << 8) | lo) + 1u);")
+                lines.append("            s.cyc += 6u; s.ins += 1u; --int_depth;")
+                lines.append("            if (s.cyc >= limit_cyc) { inl_yield(n, &s, ret, 0x60u); return 1; }")
+                cases = " ".join(f"case 0x{r:04X}u: goto {pfx}{r:04X};" for r in int_jsr_rets)
+                lines.append(f"            switch (ret) {{ {cases} default: inl_yield(n, &s, ret, 0x60u); return 1; }}")
+                lines.append("        }")
+            lines.append("        s.cyc += 6u; s.ins += 1u; inl_rts(n, &s); return 1;")
+            continue
+
+        if mn == "JSR":
+            ret_m1 = (pc + 2) & 0xFFFF
+            lines.append(f"        if (int_depth >= 8u || s.cyc >= limit_cyc) {{ if (!s.ins) return 0; inl_yield(n, &s, 0x{pc:04X}u, 0u); return 1; }}")
+            lines.append(f"        n->ram[0x100u | s.s--] = 0x{(ret_m1 >> 8):02X}u; n->ram[0x100u | s.s--] = 0x{(ret_m1 & 0xFF):02X}u;")
+            lines.append(f"        s.cyc += 6u; s.ins += 1u; ++int_depth; goto {pfx}{arg:04X};")
+            continue
+
+        if mn == "JMP":
+            if start <= arg <= end and arg in addr_set:
+                if arg <= pc:
+                    lines.append(f"        s.cyc += 3u; s.ins += 1u; if (s.cyc >= limit_cyc) {{ inl_yield(n, &s, 0x{arg:04X}u, 0x4Cu); return 1; }} goto {pfx}{arg:04X};")
+                else:
+                    lines.append(f"        s.cyc += 3u; s.ins += 1u; goto {pfx}{arg:04X};")
+            else:
+                lines.append(f"        s.cyc += 3u; s.ins += 1u; inl_yield(n, &s, 0x{arg:04X}u, 0x4Cu); return 1;")
+            continue
+
+        if mode == "rel":
+            rel = arg - 256 if arg >= 128 else arg
+            tgt = (pc + 2 + rel) & 0xFFFF
+            taken_cyc = 4 if (((pc + 2) ^ tgt) & 0xFF00) else 3
+            if start <= tgt <= end and tgt in addr_set:
+                if tgt <= pc:
+                    lines.append(f"        s.ins += 1u; if ({BRANCH_COND[mn]}) {{ s.cyc += {taken_cyc}u; if (s.cyc >= limit_cyc) {{ inl_yield(n, &s, 0x{tgt:04X}u, 0x{op:02X}u); return 1; }} goto {pfx}{tgt:04X}; }} s.cyc += 2u;")
+                else:
+                    lines.append(f"        s.ins += 1u; if ({BRANCH_COND[mn]}) {{ s.cyc += {taken_cyc}u; goto {pfx}{tgt:04X}; }} s.cyc += 2u;")
+            else:
+                lines.append(f"        s.ins += 1u; if ({BRANCH_COND[mn]}) {{ s.cyc += {taken_cyc}u; inl_yield(n, &s, 0x{tgt:04X}u, 0x{op:02X}u); return 1; }} s.cyc += 2u;")
+            if fallthrough_exit:
+                lines.append(f"        inl_yield(n, &s, 0x{(pc + 2) & 0xFFFF:04X}u, 0x{op:02X}u); return 1;")
+            continue
+
+        # Simple implied / accumulator / stack ops
+        emitted = None
+        if mn == "NOP":
+            emitted = "s.cyc += 2u; s.ins += 1u;"
+        elif mn == "CLC":
+            emitted = "s.c = 0; s.cyc += 2u; s.ins += 1u;"
+        elif mn == "SEC":
+            emitted = "s.c = 1; s.cyc += 2u; s.ins += 1u;"
+        elif mn == "CLV":
+            emitted = "s.v = 0; s.cyc += 2u; s.ins += 1u;"
+        elif mn == "TAX":
+            emitted = "s.x = s.a; inl_nz(&s, s.x); s.cyc += 2u; s.ins += 1u;"
+        elif mn == "TAY":
+            emitted = "s.y = s.a; inl_nz(&s, s.y); s.cyc += 2u; s.ins += 1u;"
+        elif mn == "TXA":
+            emitted = "s.a = s.x; inl_nz(&s, s.a); s.cyc += 2u; s.ins += 1u;"
+        elif mn == "TYA":
+            emitted = "s.a = s.y; inl_nz(&s, s.a); s.cyc += 2u; s.ins += 1u;"
+        elif mn == "INX":
+            emitted = "s.x = (uint8_t)(s.x + 1u); inl_nz(&s, s.x); s.cyc += 2u; s.ins += 1u;"
+        elif mn == "INY":
+            emitted = "s.y = (uint8_t)(s.y + 1u); inl_nz(&s, s.y); s.cyc += 2u; s.ins += 1u;"
+        elif mn == "DEX":
+            emitted = "s.x = (uint8_t)(s.x - 1u); inl_nz(&s, s.x); s.cyc += 2u; s.ins += 1u;"
+        elif mn == "DEY":
+            emitted = "s.y = (uint8_t)(s.y - 1u); inl_nz(&s, s.y); s.cyc += 2u; s.ins += 1u;"
+        elif mn == "PHA":
+            emitted = "n->ram[0x100u | s.s--] = s.a; s.cyc += 3u; s.ins += 1u;"
+        elif mn == "PLA":
+            emitted = "s.a = n->ram[0x100u | (uint8_t)(++s.s)]; inl_nz(&s, s.a); s.cyc += 4u; s.ins += 1u;"
+        elif mn == "TXS":
+            emitted = "s.s = s.x; s.cyc += 2u; s.ins += 1u;"
+        elif mn == "TSX":
+            emitted = "s.x = s.s; inl_nz(&s, s.x); s.cyc += 2u; s.ins += 1u;"
+        elif mode == "acc":
+            if mn == "ASL":
+                emitted = "s.c = s.a >> 7; s.a = (uint8_t)(s.a << 1); inl_nz(&s, s.a); s.cyc += 2u; s.ins += 1u;"
+            elif mn == "LSR":
+                emitted = "s.c = s.a & 1u; s.a >>= 1; inl_nz(&s, s.a); s.cyc += 2u; s.ins += 1u;"
+            elif mn == "ROL":
+                emitted = "{ uint8_t oc = s.c; s.c = s.a >> 7; s.a = (uint8_t)((s.a << 1) | oc); inl_nz(&s, s.a); } s.cyc += 2u; s.ins += 1u;"
+            elif mn == "ROR":
+                emitted = "{ uint8_t oc = s.c; s.c = s.a & 1u; s.a = (uint8_t)((s.a >> 1) | (oc << 7)); inl_nz(&s, s.a); } s.cyc += 2u; s.ins += 1u;"
+
+        if emitted is not None:
+            lines.append(f"        {emitted}")
+        else:
+            is_store = mn in ("STA", "STX", "STY")
+            is_rmw = mn in ("INC", "DEC", "ASL", "LSR", "ROL", "ROR")
+            if mode == "imm":
+                pre = ""
+                val_code = f"0x{arg:02X}u"
+                cyc_code = f"{cyc}u"
+            elif mode == "izy":
+                pre = f"uint16_t ea = 0; unsigned pg = 0; if (!inl_izy_addr(n, &s, 0x{arg:02X}u, {1 if is_store else 0}, &ea, &pg)) {{ if (!s.ins) return 0; inl_yield(n, &s, 0x{pc:04X}u, 0u); return 1; }} "
+                ea_code = "ea"
+                val_code = f"inl_rd(n, {bank}u, ea)"
+                cyc_code = f"{cyc}u + pg" if pg is not None else f"{cyc}u"
+            elif mode == "izx":
+                pre = f"uint16_t ea = 0; if (!inl_izx_addr(n, &s, 0x{arg:02X}u, {1 if is_store else 0}, &ea)) {{ if (!s.ins) return 0; inl_yield(n, &s, 0x{pc:04X}u, 0u); return 1; }} "
+                ea_code = "ea"
+                val_code = f"inl_rd(n, {bank}u, ea)"
+                cyc_code = f"{cyc}u"
+            else:
+                ea_code, pg_expr = ea_expr(mode, arg)
+                pre = ""
+                val_code = f"inl_rd(n, {bank}u, {ea_code})"
+                cyc_code = f"{cyc}u + {pg_expr}" if (pg is not None and pg_expr) else f"{cyc}u"
+
+            if is_store:
+                reg = {"STA": "s.a", "STX": "s.x", "STY": "s.y"}[mn]
+                lines.append(f"        {{ {pre}n->ram[({ea_code}) & 0x7FFu] = {reg}; s.cyc += {cyc_code}; s.ins += 1u; }}")
+            elif is_rmw:
+                if mn == "INC":
+                    op_c = "v = (uint8_t)(v + 1u); inl_nz(&s, v);"
+                elif mn == "DEC":
+                    op_c = "v = (uint8_t)(v - 1u); inl_nz(&s, v);"
+                elif mn == "ASL":
+                    op_c = "s.c = v >> 7; v = (uint8_t)(v << 1); inl_nz(&s, v);"
+                elif mn == "LSR":
+                    op_c = "s.c = v & 1u; v >>= 1; inl_nz(&s, v);"
+                elif mn == "ROL":
+                    op_c = "uint8_t oc = s.c; s.c = v >> 7; v = (uint8_t)((v << 1) | oc); inl_nz(&s, v);"
+                elif mn == "ROR":
+                    op_c = "uint8_t oc = s.c; s.c = v & 1u; v = (uint8_t)((v >> 1) | (oc << 7)); inl_nz(&s, v);"
+                lines.append(f"        {{ uint16_t a_ = ({ea_code}) & 0x7FFu; uint8_t v = n->ram[a_]; {op_c} n->ram[a_] = v; s.cyc += {cyc_code}; s.ins += 1u; }}")
+            elif mn == "LDA":
+                lines.append(f"        {{ {pre}s.a = {val_code}; inl_nz(&s, s.a); s.cyc += {cyc_code}; s.ins += 1u; }}")
+            elif mn == "LDX":
+                lines.append(f"        {{ {pre}s.x = {val_code}; inl_nz(&s, s.x); s.cyc += {cyc_code}; s.ins += 1u; }}")
+            elif mn == "LDY":
+                lines.append(f"        {{ {pre}s.y = {val_code}; inl_nz(&s, s.y); s.cyc += {cyc_code}; s.ins += 1u; }}")
+            elif mn == "ORA":
+                lines.append(f"        {{ {pre}s.a |= {val_code}; inl_nz(&s, s.a); s.cyc += {cyc_code}; s.ins += 1u; }}")
+            elif mn == "AND":
+                lines.append(f"        {{ {pre}s.a &= {val_code}; inl_nz(&s, s.a); s.cyc += {cyc_code}; s.ins += 1u; }}")
+            elif mn == "EOR":
+                lines.append(f"        {{ {pre}s.a ^= {val_code}; inl_nz(&s, s.a); s.cyc += {cyc_code}; s.ins += 1u; }}")
+            elif mn == "BIT":
+                lines.append(f"        {{ uint8_t v = {val_code}; s.z = (s.a & v) == 0; s.n = v >> 7; s.v = (v >> 6) & 1u; s.cyc += {cyc_code}; s.ins += 1u; }}")
+            elif mn == "ADC":
+                lines.append(f"        {{ {pre}inl_adc(&s, {val_code}); s.cyc += {cyc_code}; s.ins += 1u; }}")
+            elif mn == "SBC":
+                lines.append(f"        {{ {pre}inl_adc(&s, (uint8_t)(({val_code}) ^ 0xFFu)); s.cyc += {cyc_code}; s.ins += 1u; }}")
+            elif mn == "CMP":
+                lines.append(f"        {{ {pre}inl_cmp(&s, s.a, {val_code}); s.cyc += {cyc_code}; s.ins += 1u; }}")
+            elif mn == "CPX":
+                lines.append(f"        {{ inl_cmp(&s, s.x, {val_code}); s.cyc += {cyc_code}; s.ins += 1u; }}")
+            elif mn == "CPY":
+                lines.append(f"        {{ inl_cmp(&s, s.y, {val_code}); s.cyc += {cyc_code}; s.ins += 1u; }}")
+
+        if fallthrough_exit:
+            lines.append(f"        inl_yield(n, &s, 0x{(pc + ln) & 0xFFFF:04X}u, 0x{op:02X}u); return 1;")
+        elif idx + 1 < len(insns) and insns[idx + 1][0] != pc + ln:
+            # Discontiguous decoded block (unreachable gap skipped by BFS): jump to next sequential address!
+            nxt_pc = (pc + ln) & 0xFFFF
+            if nxt_pc in addr_set:
+                lines.append(f"        goto {pfx}{nxt_pc:04X};")
+            else:
+                lines.append(f"        inl_yield(n, &s, 0x{nxt_pc:04X}u, 0x{op:02X}u); return 1;")
+
+    lines.append("}")
+    return "\n".join(lines)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--rom", type=Path, default=DEFAULT_ROM)
     ap.add_argument("--write-leaf", type=Path, default=None)
     ap.add_argument("--write-dag", type=Path, default=None)
+    ap.add_argument("--write-inline", type=Path, default=None)
     args = ap.parse_args()
 
     rom_prg = args.rom.read_bytes()[16:]
@@ -423,28 +755,35 @@ def main():
 
     leaves = []
     dags = []
+    inlines = []
     reasons = {}
     for b, st, en, name in linked:
         dec, why = decode_span(rom_prg, b, st, en)
-        if not dec:
-            reasons[why] = reasons.get(why, 0) + 1
+        if dec:
+            insns, targets = dec
+            simple = analyze_simple_leaf(insns, targets, b, st, en)
+            if simple:
+                simple["name"] = name
+                leaves.append(simple)
+            else:
+                dags.append((b, st, en, name, insns, targets))
             continue
-        insns, targets = dec
-        simple = analyze_simple_leaf(insns, targets, b, st, en)
-        if simple:
-            simple["name"] = name
-            leaves.append(simple)
+        idec, iwhy = decode_inline_span(rom_prg, b, st, en)
+        if idec:
+            insns, targets, int_jsr_rets, has_loop, max_step_cyc = idec
+            inlines.append((b, st, en, name, insns, targets, int_jsr_rets, has_loop, max_step_cyc))
         else:
-            dags.append((b, st, en, name, insns, targets))
+            reasons[iwhy] = reasons.get(iwhy, 0) + 1
 
     print(f"Tier 1A simple straight-line leaves: {len(leaves)}")
     print(f"Tier 1B DAG & full-flag leaves:      {len(dags)}")
-    print(f"Total auto-generated contracts:      {len(leaves) + len(dags)} (+ 18 hand-written = {len(leaves) + len(dags) + 18})")
+    print(f"Tier 2B-1 inline pure loops/stack:   {len(inlines)}")
+    print(f"Total auto-generated contracts:      {len(leaves) + len(dags) + len(inlines)} (+ 18 hand-written = {len(leaves) + len(dags) + len(inlines) + 18})")
     by_bank = {}
-    for b, *_ in dags:
+    for b, *_ in inlines:
         by_bank[b] = by_bank.get(b, 0) + 1
-    print("  Tier 1B by bank:", dict(sorted(by_bank.items())))
-    print("  Top rejections:", sorted(reasons.items(), key=lambda kv: -kv[1])[:10])
+    print("  Tier 2B-1 by bank:", dict(sorted(by_bank.items())))
+    print("  Remaining rejections:", sorted(reasons.items(), key=lambda kv: -kv[1])[:10])
 
     if args.write_leaf:
         out = [
@@ -483,6 +822,23 @@ def main():
         reg_lines.append("#endif")
         args.write_dag.write_text("\n".join(reg_lines) + "\n", encoding="utf-8", newline="\n")
         print(f"Wrote {len(dags)} Tier 1B DAG entries to {args.write_dag}")
+
+    if args.write_inline:
+        inlines.sort(key=lambda r: (r[0], r[1]))
+        inl_lines = [
+            "/* Auto-generated by tools/m6/m15_gen_contracts.py -- DO NOT EDIT BY HAND.",
+            " * Tier 2B-1 inline-timed exact pure RAM/ROM routines (loops, stack, internal JSR, tail exits).",
+            " * Contains ZERO ROM data bytes (runtime rom_read); verified by m15_contracts + 1P/2P m15_lockstep. */",
+            "#ifdef M15_INLINE_FUNCS",
+        ]
+        for b, st, en, name, insns, targets, int_jsr_rets, has_loop, max_step_cyc in inlines:
+            inl_lines.append(emit_inline_fn(b, st, en, name, insns, targets, int_jsr_rets, has_loop))
+        inl_lines.append("#elif defined(M15_INLINE_TABLE)")
+        for b, st, en, name, insns, targets, int_jsr_rets, has_loop, max_step_cyc in inlines:
+            inl_lines.append(f"    {{ ENTRY({b}, 0x{st:04X}u), 0x{en:04X}u, {max_step_cyc}u, inl_b{b}_{st:04X} }}, /* {name} */")
+        inl_lines.append("#endif")
+        args.write_inline.write_text("\n".join(inl_lines) + "\n", encoding="utf-8", newline="\n")
+        print(f"Wrote {len(inlines)} Tier 2B-1 inline entries to {args.write_inline}")
 
 
 if __name__ == "__main__":

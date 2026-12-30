@@ -84,12 +84,16 @@ static void init_tables(void)
             g_entry_id[b_i][ri->start - 0x8000u] = (int16_t)i;
             if ((ri->flags & M15_FLAG_HAS_C) && ri->fn) {
                 g_dispatch[b_i][ri->start - 0x8000u] = ri->fn;
-                if (!m15_has_contract(ri))
-                    continue;
-                if (ri->flags & M15_FLAG_PURE)
-                    g_hook_map_pure[ri->start] = 1;
-                if (ri->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE))
+                if (m15_has_contract(ri)) {
+                    if (ri->flags & M15_FLAG_PURE)
+                        g_hook_map_pure[ri->start] = 1;
+                    if (ri->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE))
+                        g_hook_map_all[ri->start] = 1;
+                } else if (m15_has_inline(ri)) {
+                    if (ri->flags & M15_FLAG_PURE)
+                        g_hook_map_pure[ri->start] = 1;
                     g_hook_map_all[ri->start] = 1;
+                }
             }
         }
     }
@@ -451,6 +455,22 @@ static int on_m15_hook(void *ctx, Cpu *cpu)
         return 0;
     if (g_m15_mode == 0 && !(ri->flags & M15_FLAG_PURE))
         return 0;
+
+    if (!m15_has_contract(ri)) {
+        if (!m15_has_inline(ri))
+            return 0;
+        if (cpu->exec_hook || g_mod_watch_map) {
+            for (unsigned addr = pc; addr <= ri->end; ++addr)
+                if (is_mod_watched(cpu, (uint16_t)addr))
+                    return 0;
+        }
+        if (m15_exec_inline(nes, ri)) {
+            g_stat_c_calls++;
+            return 1;
+        }
+        return 0;
+    }
+
     if (g_m15_mode != 0 && !(ri->flags & (M15_FLAG_LIVE_SAFE | M15_FLAG_GAMEPLAY_SAFE)))
         return 0;
 

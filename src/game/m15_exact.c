@@ -148,6 +148,171 @@ static const M15DagDesc *find_dag(const M15RoutInfo *ri)
     return NULL;
 }
 
+/* ---- Tier 2B-1: inline-timed exact pure RAM/ROM routines (loops, stack, internal JSR, tail exits) ---- */
+
+typedef struct M15Inl {
+    uint8_t a, x, y, s;
+    uint8_t c, z, v, n, fl_rest;
+    unsigned cyc, ins;
+} M15Inl;
+
+static void inl_init(M15Inl *s, const Nes *n)
+{
+    s->a = n->cpu.a;
+    s->x = n->cpu.x;
+    s->y = n->cpu.y;
+    s->s = n->cpu.s;
+    s->c = (n->cpu.p & CPU_C) != 0;
+    s->z = (n->cpu.p & CPU_Z) != 0;
+    s->v = (n->cpu.p & CPU_V) != 0;
+    s->n = (n->cpu.p & CPU_N) != 0;
+    s->fl_rest = (uint8_t)(n->cpu.p & 0x3Cu);
+    s->cyc = 0;
+    s->ins = 0;
+}
+
+#if defined(_MSC_VER)
+__declspec(noinline)
+#endif
+static void inl_nz(M15Inl *s, uint8_t val)
+{
+    s->z = val == 0;
+    s->n = val >> 7;
+}
+
+static void inl_adc(M15Inl *s, uint8_t v)
+{
+    unsigned sum = (unsigned)s->a + v + s->c;
+    s->v = (~(s->a ^ v) & (s->a ^ sum) & 0x80u) != 0;
+    s->c = sum > 0xFFu;
+    s->a = (uint8_t)sum;
+    inl_nz(s, s->a);
+}
+
+static void inl_cmp(M15Inl *s, uint8_t reg, uint8_t v)
+{
+    s->c = reg >= v;
+    inl_nz(s, (uint8_t)(reg - v));
+}
+
+static inline uint8_t inl_rd(const Nes *n, uint8_t bank, uint16_t addr)
+{
+    return addr < 0x2000u ? n->ram[addr & 0x7FFu] : rom_read(n->rom, bank, addr);
+}
+
+static int inl_izy_addr(const Nes *n, const M15Inl *s, uint8_t zp, int is_store,
+                        uint16_t *ea_out, unsigned *pg_out)
+{
+    uint16_t lo = n->ram[zp];
+    uint16_t hi = n->ram[(uint8_t)(zp + 1u)];
+    uint16_t base = (uint16_t)(lo | (hi << 8));
+    uint16_t ea = (uint16_t)(base + s->y);
+    unsigned pg = ((base & 0xFF00u) != (ea & 0xFF00u)) ? 1u : 0u;
+    if ((base & 0xFF00u) >= 0x2000u && (base & 0xFF00u) < 0x8000u)
+        return 0;
+    if (is_store ? (ea >= 0x2000u) : (ea >= 0x2000u && ea < 0x8000u))
+        return 0;
+    *ea_out = ea;
+    *pg_out = pg;
+    return 1;
+}
+
+static void inl_commit_regs(Nes *n, const M15Inl *s)
+{
+    Cpu *c = &n->cpu;
+    c->a = s->a;
+    c->x = s->x;
+    c->y = s->y;
+    c->s = s->s;
+    c->p = (uint8_t)(s->fl_rest | (s->c ? CPU_C : 0) | (s->z ? CPU_Z : 0) |
+                     (s->v ? CPU_V : 0) | (s->n ? CPU_N : 0));
+    c->p_before = c->p;
+    cpu_add_cycles(c, (int)s->cyc);
+    if (c->tick_hook)
+        c->tick_hook(n, c);
+    c->instructions += s->ins;
+}
+
+static void inl_yield(Nes *n, const M15Inl *s, uint16_t next_pc, uint8_t last_op)
+{
+    Cpu *c = &n->cpu;
+    inl_commit_regs(n, s);
+    c->pc = next_pc;
+    c->last_op = last_op;
+}
+
+static void inl_rts(Nes *n, const M15Inl *s)
+{
+    Cpu *c = &n->cpu;
+    uint8_t lo, hi;
+    inl_commit_regs(n, s);
+    lo = cpu_bus_read(c, (uint16_t)(0x100u | ++c->s));
+    hi = cpu_bus_read(c, (uint16_t)(0x100u | ++c->s));
+    c->pc = (uint16_t)((((uint16_t)hi << 8) | lo) + 1u);
+    c->last_op = 0x60;
+}
+
+typedef int (*M15InlineFn)(Nes *n, unsigned limit_cyc);
+
+typedef struct M15InlineDesc {
+    unsigned key;
+    uint16_t end;
+    uint16_t max_step_cyc;
+    M15InlineFn fn;
+} M15InlineDesc;
+
+#define M15_INLINE_FUNCS
+#include "m15_inline_contracts.inc"
+#undef M15_INLINE_FUNCS
+
+static const M15InlineDesc generated_inlines[] = {
+#define M15_INLINE_TABLE
+#include "m15_inline_contracts.inc"
+#undef M15_INLINE_TABLE
+};
+
+static const M15InlineDesc *find_inline(const M15RoutInfo *ri)
+{
+    unsigned key = ENTRY(ri->bank, ri->start);
+    unsigned lo = 0, hi = (unsigned)(sizeof generated_inlines / sizeof generated_inlines[0]);
+    while (lo < hi) {
+        unsigned mid = lo + (hi - lo) / 2u;
+        if (generated_inlines[mid].key < key)
+            lo = mid + 1u;
+        else if (generated_inlines[mid].key > key)
+            hi = mid;
+        else
+            return generated_inlines[mid].end == ri->end ? &generated_inlines[mid] : NULL;
+    }
+    return NULL;
+}
+
+int m15_has_inline(const M15RoutInfo *ri)
+{
+    return find_inline(ri) != NULL;
+}
+
+int m15_exec_inline(Nes *n, const M15RoutInfo *ri)
+{
+    const M15InlineDesc *d = find_inline(ri);
+    int32_t eff_budget;
+    unsigned ppu_cyc, apu_cyc, avail_cyc;
+    if (!d || n->cpu.budget <= 0)
+        return 0;
+    eff_budget = n->cpu.budget;
+    if (n->ppu.model == PPU_MODEL_NEW && n->ppu.sl >= 1 && n->ppu.sl < 240)
+        eff_budget += (240 - n->ppu.sl) * 341 * 16;
+    else if (n->ppu.model == PPU_MODEL_OLD && !n->ppu.dead_frames &&
+             n->ppu.scanline >= 1 && n->ppu.scanline < 239)
+        eff_budget += (238 - n->ppu.scanline) * 341 * 16;
+    ppu_cyc = (unsigned)(eff_budget / CPU_CYCLE_UNITS);
+    apu_cyc = nes_batch_tick_limit(n);
+    avail_cyc = ppu_cyc < apu_cyc ? ppu_cyc : apu_cyc;
+    if (avail_cyc < d->max_step_cyc)
+        return 0;
+    return d->fn(n, avail_cyc - d->max_step_cyc);
+}
+
 static const M15LeafDesc *find_leaf(const M15RoutInfo *ri)
 {
     unsigned key = ENTRY(ri->bank, ri->start);
