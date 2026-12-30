@@ -4386,6 +4386,7 @@ void b0_arm_entity_5a2_and_flag_4b2_bit5(M6 *m) {
     uint8_t state = RAM(ent_flags_4b2 + m->x);
     state |= 0x20;
     RAM(ent_flags_4b2 + m->x) = state;
+    m->a = state;
 }
 
 /* process_entity_movement (bank 0 $9726-$97A2) */
@@ -11562,6 +11563,7 @@ void b0_set_entity_state_and_facing(M6 *m) {
     // Set the entity's state and player direction from Y
     RAM(ent_counter_4df + idx) = m->y;
     RAM(ent_field_4ee + idx) = m->y;
+    m->a = m->y;
 }
 
 /* calc_entity_z_diff_and_set_vel_y (bank 0 $BFDB-$C040) */
@@ -21042,7 +21044,8 @@ void b0_init_stage2_ship_entity_state(M6 *m) {
     RAM(ent_z + m->x) = 0x40;
 
     // Copy temporary X value to the entity's actual X position
-    RAM(ent_x + m->x) = RAM(ent_timer_584 + m->x);
+    m->a = RAM(ent_timer_584 + m->x);
+    RAM(ent_x + m->x) = m->a;
 }
 
 /* sub_f204 (bank 0 $F204-$F2AF) */

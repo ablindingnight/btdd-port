@@ -6,7 +6,7 @@
 
 typedef struct M15Path {
     unsigned cycles, instructions; /* including RTS */
-    enum { NZ_LIFT, NZ_A, NZ_VALUE } nz_source;
+    enum { NZ_LIFT, NZ_A, NZ_X, NZ_Y, NZ_VALUE } nz_source;
     uint8_t nz_value;
     int carry, overflow; /* -1 = use the lift's flag */
 } M15Path;

@@ -7,6 +7,28 @@
 
 #define ENTRY(b, addr) (((unsigned)(b) << 16) | (addr))
 
+typedef struct {
+    unsigned key, end, cycles, instructions;
+    int nz_source;
+    uint16_t nz_arg;
+    int carry, overflow;
+    unsigned pg_count;
+    struct { uint8_t reg, base_lo; } pg[4]; /* reg: 1=X, 2=Y */
+} M15LeafDesc;
+
+static const M15LeafDesc generated_leaves[] = {
+#include "m15_leaf_contracts.inc"
+};
+
+static const M15LeafDesc *find_leaf(const M15RoutInfo *ri)
+{
+    unsigned key = ENTRY(ri->bank, ri->start);
+    for (unsigned i = 0; i < sizeof generated_leaves / sizeof generated_leaves[0]; ++i)
+        if (generated_leaves[i].key == key)
+            return generated_leaves[i].end == ri->end ? &generated_leaves[i] : NULL;
+    return NULL;
+}
+
 int m15_has_contract(const M15RoutInfo *ri)
 {
     /* Check the extent as well as the bank, including after re-export. */
@@ -24,7 +46,7 @@ int m15_has_contract(const M15RoutInfo *ri)
     for (unsigned i = 0; i < sizeof reviewed / sizeof reviewed[0]; ++i)
         if (reviewed[i].key == ENTRY(ri->bank, ri->start))
             return reviewed[i].end == ri->end;
-    return 0;
+    return find_leaf(ri) != NULL;
 }
 
 static void cost(M15Path *p, unsigned cycles, unsigned instructions)
@@ -212,6 +234,21 @@ static void timing(const Nes *n, const M15RoutInfo *ri, M15Path *p)
     case ENTRY(6, 0xE59A):
         cost(p, 14, 4);
         break;
+    default: {
+        const M15LeafDesc *d = find_leaf(ri);
+        if (d) {
+            unsigned cyc = d->cycles;
+            for (unsigned i = 0; i < d->pg_count; ++i) {
+                unsigned idx = d->pg[i].reg == 1u ? x : (unsigned)n->cpu.y;
+                cyc += ((unsigned)d->pg[i].base_lo + idx) >> 8;
+            }
+            p->nz_source = d->nz_source;
+            p->carry = d->carry;
+            p->overflow = d->overflow;
+            cost(p, cyc, d->instructions);
+        }
+        break;
+    }
     }
 }
 
@@ -237,7 +274,10 @@ int m15_plan(const Nes *n, const M15RoutInfo *ri, M15Path *path)
 void m15_live_out(M6 *m, const M15Path *path)
 {
     if (path->nz_source != NZ_LIFT) {
-        uint8_t value = path->nz_source == NZ_A ? m->a : path->nz_value;
+        uint8_t value = path->nz_source == NZ_A ? m->a
+                      : path->nz_source == NZ_X ? m->x
+                      : path->nz_source == NZ_Y ? m->y
+                      : path->nz_value;
         m->z = value == 0;
         m->n = value >> 7;
     }
