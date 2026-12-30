@@ -17,6 +17,7 @@
  * Strictly ROM-free original C code: reads level map dimensions from Nes.rom at runtime.
  * Off by default (and blocked in online netplay like all MOD_LOGIC mods). */
 #include "mods.h"
+#include "game/btdd_views.h"
 #include <stdint.h>
 
 #define WIDEPLAY_W       424
@@ -24,27 +25,16 @@
 #define T_MAP_LO         0xA4D5u
 #define T_MAP_HI         0xA4E2u
 
-#define RAM_STAGE        0x0010u
 #define RAM_MODE_14      0x0014u
-#define RAM_TRANS_0D     0x000Du
 #define RAM_CUR_SLOT     0x0088u
-#define RAM_CAM_X_LO     0x008Du
-#define RAM_CAM_X_HI     0x008Eu
-#define RAM_SCROLLGATE   0x00A9u
 #define RAM_BLOCKS_LO    0x00BCu
 #define RAM_BLOCKS_HI    0x00BDu
 #define RAM_MAP_COLS     0x00BEu
 #define RAM_ST5_CA       0x00CAu
 #define RAM_ST5_CB       0x00CBu
-#define RAM_ST5_SUB      0x00EAu
 
-#define ENT_TYPE         0x03C2u
-#define ENT_SPRITE_FRAME 0x03D1u
-#define ENT_X_HI         0x03EFu
-#define ENT_X_LO         0x03FEu
 #define ENT_POS_X        0x0485u
 #define ENT_FLAGS_4A3    0x04A3u
-#define ENT_MOVE_DIR     0x0557u
 #define ENT_SPEED        0x0566u
 #define ENT_STATE_575    0x0575u
 
@@ -56,14 +46,14 @@ int wideplay_viewport(const Nes *nes, int *out_view_x, int *out_map_px)
 
     if (!(mods_display_flags() & MODS_DISPLAY_WIDESCREEN))
         return 0;
-    if (ram[RAM_MODE_14] != 0x80u || ram[RAM_TRANS_0D] == 0xFEu)
+    if (ram[RAM_MODE_14] != 0x80u || btdd_level_id(ram) == 0xFEu)
         return 0;
-    idx = ram[RAM_STAGE];
+    idx = btdd_stage_id(ram);
     /* Title/menu ($00), Stage 3 vertical shaft ($02), Stage 4 space ($04), Stage 2 256px-looping rooms ($05) */
     if (idx == 0x00 || idx == 0x02 || idx == 0x04 || idx == 0x05)
         return 0;
-    if (ram[RAM_ST5_SUB] && !(ram[RAM_ST5_SUB] & 0x80u))
-        idx = ram[RAM_ST5_SUB] + 9;
+    if (btdd_stage5_subarea(ram) && !(btdd_stage5_subarea(ram) & 0x80u))
+        idx = btdd_stage5_subarea(ram) + 9;
     if (idx < 0 || idx > 12)
         return 0;
 
@@ -77,7 +67,7 @@ int wideplay_viewport(const Nes *nes, int *out_view_x, int *out_map_px)
     if (map_px < WIDEPLAY_W)
         return 0;
 
-    camx = (int)(ram[RAM_CAM_X_LO] | ((unsigned)ram[RAM_CAM_X_HI] << 8));
+    camx = (int)btdd_cam_x16(ram);
     view_x = camx - WIDEPLAY_MARGIN;
     if (view_x < 0)
         view_x = 0;
@@ -100,27 +90,23 @@ int wideplay_active(const Nes *nes)
 void wideplay_leave(Nes *nes)
 {
     uint8_t *r = nes->ram;
-    unsigned cam = r[RAM_CAM_X_LO] | ((unsigned)r[RAM_CAM_X_HI] << 8);
+    uint16_t cam = btdd_cam_x16(r);
     if (!wideplay_active(nes))
         return;
     for (unsigned s = 0; s < 2; ++s) {
-        unsigned wx = r[ENT_X_LO + s] | ((unsigned)r[ENT_X_HI + s] << 8);
-        int dx = (int16_t)(wx - cam);
-        if (!r[ENT_TYPE + s] || (dx >= 22 && dx <= 237))
+        int32_t dx = btdd_ent_rel_x(r, s);
+        if (!btdd_ent_type(r, s) || (dx >= 22 && dx <= 237))
             continue;
-        wx = cam + (dx < 22 ? 22u : 237u);
-        r[ENT_X_LO + s] = (uint8_t)wx;
-        r[ENT_X_HI + s] = (uint8_t)(wx >> 8);
-        r[ENT_POS_X + s] = (uint8_t)(wx - cam);
+        btdd_ent_set_world_x_and_pos(r, s, (uint16_t)(cam + (dx < 22 ? 22u : 237u)));
     }
 }
 
 static int entity_in_wide_view(const Nes *nes, uint8_t slot)
 {
     int view_x = 0, map_px = 0, wx;
-    if (slot >= 15u || !wideplay_viewport(nes, &view_x, &map_px))
+    if (slot >= BTDD_ENT_SLOTS || !wideplay_viewport(nes, &view_x, &map_px))
         return 0;
-    wx = (int)(int16_t)(nes->ram[ENT_X_LO + slot] | ((unsigned)nes->ram[ENT_X_HI + slot] << 8));
+    wx = (int)(int16_t)btdd_ent_x16(nes->ram, slot);
     return wx >= view_x - 16 && wx < view_x + WIDEPLAY_W + 16;
 }
 
@@ -129,19 +115,19 @@ static void wideplay_clamp_x(Nes *nes, Cpu *cpu, int value)
 {
     uint8_t *ram = nes->ram;
     uint8_t slot = cpu->x;
-    uint8_t stage = ram[RAM_STAGE];
-    int camx = (int)(ram[RAM_CAM_X_LO] | ((unsigned)ram[RAM_CAM_X_HI] << 8));
+    uint8_t stage = btdd_stage_id(ram);
+    int camx = (int)btdd_cam_x16(ram);
     int view_x = 0, map_px = 0;
     int wx, min_wx, max_wx, gate_wx;
     int clamped = 0;
     (void)value;
 
-    if (slot >= 15u)
+    if (slot >= BTDD_ENT_SLOTS)
         slot = ram[RAM_CUR_SLOT];
-    if (slot >= 15u)
+    if (slot >= BTDD_ENT_SLOTS)
         return;
 
-    wx = (int)(int16_t)(ram[ENT_X_LO + slot] | ((unsigned)ram[ENT_X_HI + slot] << 8));
+    wx = (int)(int16_t)btdd_ent_x16(ram, slot);
 
     if (wideplay_viewport(nes, &view_x, &map_px)) {
         min_wx = view_x + 22;
@@ -165,7 +151,7 @@ static void wideplay_clamp_x(Nes *nes, Cpu *cpu, int value)
                 clamped = 1;
             }
         } else {
-            ram[RAM_SCROLLGATE] = rom_read(nes->rom, 0, (uint16_t)(0x9C7Fu + stage));
+            ram[0x00A9u] = rom_read(nes->rom, 0, (uint16_t)(0x9C7Fu + stage));
         }
     }
 
@@ -180,13 +166,12 @@ static void wideplay_clamp_x(Nes *nes, Cpu *cpu, int value)
     }
 
     if (clamped) {
-        ram[ENT_X_LO + slot] = (uint8_t)(wx & 0xFF);
-        ram[ENT_X_HI + slot] = (uint8_t)((wx >> 8) & 0xFF);
+        btdd_ent_set_x16(ram, slot, (uint16_t)wx);
         /* Match $9D6F (clear_entity_flag_and_set_speed) + $9CC1..$9CD4 */
         ram[ENT_FLAGS_4A3 + slot] &= 0xEFu;
-        if (ram[ENT_SPEED + slot] > 0x80u)
+        if (btdd_ent_speed(ram, slot) > 0x80u)
             ram[ENT_SPEED + slot] = 0x80u;
-        if (slot >= 2u || (stage != 0x02u && !(ram[ENT_MOVE_DIR + slot] & 0x78u)))
+        if (slot >= 2u || (stage != 0x02u && !(btdd_ent_move_dir(ram, slot) & 0x78u)))
             ram[ENT_SPEED + slot] = 0x01u;
     }
 
@@ -198,20 +183,18 @@ static void wideplay_clamp_x(Nes *nes, Cpu *cpu, int value)
 static void wideplay_saturate_pos_x(Nes *nes, Cpu *cpu, int value)
 {
     uint8_t *ram = nes->ram;
-    int view_x = 0, map_px = 0, camx, s;
+    int view_x = 0, map_px = 0, s;
     (void)cpu;
     (void)value;
 
     if (!wideplay_viewport(nes, &view_x, &map_px))
         return;
 
-    camx = (int)(ram[RAM_CAM_X_LO] | ((unsigned)ram[RAM_CAM_X_HI] << 8));
     for (s = 0; s < 2; s++) {
-        int wx, sx;
-        if (!ram[ENT_TYPE + (unsigned)s])
+        int32_t sx;
+        if (!btdd_ent_type(ram, (unsigned)s))
             continue;
-        wx = (int)(int16_t)(ram[ENT_X_LO + (unsigned)s] | ((unsigned)ram[ENT_X_HI + (unsigned)s] << 8));
-        sx = wx - camx;
+        sx = btdd_ent_rel_x(ram, (unsigned)s);
         if (sx < 0)
             ram[ENT_POS_X + (unsigned)s] = 0x01u;
         else if (sx >= 256)
@@ -287,7 +270,7 @@ static void wideplay_despawn_offscreen(Nes *nes, Cpu *cpu, int value)
         slot = nes->ram[RAM_CUR_SLOT];
     if (slot >= 15u)
         return;
-    if (nes->ram[ENT_SPRITE_FRAME + slot] != 0 && (nes->ram[ENT_FLAGS_4A3 + slot] & 0x80u) != 0 &&
+    if (btdd_ent_frame(nes->ram, slot) != 0 && (btdd_ent_flags_a(nes->ram, slot) & 0x80u) != 0 &&
         !entity_in_wide_view(nes, slot)) {
         cpu->x = slot;
         cpu_call(cpu, 0xEE43u, 200000);

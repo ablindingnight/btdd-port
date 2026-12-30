@@ -3,70 +3,34 @@
  * Reads the player's ROM through Nes.rom at run time (bank 5 level tables, bank 6 sprite tables);
  * no game data is stored here. */
 #include "wide.h"
+#include "game/btdd_formats.h"
+#include "game/btdd_views.h"
 #include <string.h>
 
-/* bank 5 level tables (DATA_FORMATS.md section 1): block set lo/hi, attributes lo/hi, map lo/hi, by level */
-#define T_BLOCKS_LO 0xA4A1
-#define T_BLOCKS_HI 0xA4AE
-#define T_ATTR_LO 0xA4BB
-#define T_ATTR_HI 0xA4C8
-#define T_MAP_LO 0xA4D5
-#define T_MAP_HI 0xA4E2
-
-typedef struct Level {
-    int ok;
-    uint16_t map, blocks, attr; /* CPU addresses (bank 5) or RAM addresses (< $0800) */
-    int cols, rows;
-} Level;
+typedef BtddLevelMap Level;
 
 static uint8_t byte_at(const Nes *n, uint16_t addr)
 {
-    if (addr < 0x0800)
-        return n->ram[addr];
-    if (addr >= 0x8000)
-        return n->rom->prg[5][addr - 0x8000];
-    return 0;
-}
-
-static uint8_t b5(const Nes *n, uint16_t addr)
-{
-    return n->rom->prg[5][addr - 0x8000];
+    return btdd_b5_or_ram(n->rom, n->ram, addr);
 }
 
 static Level level_of(const Nes *n)
 {
-    Level L;
-    int idx = n->ram[0x10];
-    memset(&L, 0, sizeof L);
-    if (n->ram[0xEA] && !(n->ram[0xEA] & 0x80))
-        idx = n->ram[0xEA] + 9; /* stage-5 sub-areas (as bank 5 sub_a305) */
-    if (idx < 0 || idx > 12)
-        return L;
-    L.map = (uint16_t)(b5(n, (uint16_t)(T_MAP_LO + idx)) | b5(n, (uint16_t)(T_MAP_HI + idx)) << 8);
-    L.blocks = (uint16_t)(n->ram[0xBC] | n->ram[0xBD] << 8); /* live pointers set by bank 5 sub_a452 */
-    L.attr = (uint16_t)(n->ram[0xBA] | n->ram[0xBB] << 8);
-    L.cols = n->ram[0xBE];
-    if (!L.cols || L.blocks < 0x8000 || L.attr < 0x8000)
-        return L;
-    if (L.map < 0x0800) /* level 4: map in RAM $0600-$067F */
-        L.rows = (0x0680 - L.map) / L.cols;
-    else if (L.map >= 0x8000 && L.blocks > L.map) /* the map is followed by its block set */
-        L.rows = (L.blocks - L.map) / L.cols;
-    L.ok = L.rows > 0;
-    return L;
+    return btdd_level_map_open(n->rom, n->ram);
 }
 
 /* Background palette index of world pixel (wx, wy), or -1 outside the map; *opaque = pattern pixel not 0. */
 static int map_pixel_o(const Nes *n, const Level *L, int wx, int wy, int *opaque)
 {
-    int bc = wx >> 5, br = wy >> 5, tile, row, bit, pix, q, attr;
-    uint8_t block;
+    int bc = wx >> 5, br = wy >> 5, block, tile, row, bit, pix, q, attr;
     unsigned addr;
     const Ppu *p = &n->ppu;
-    if (wx < 0 || wy < 0 || bc >= L->cols || br >= L->rows)
+    if (wx < 0 || wy < 0)
         return -1;
-    block = byte_at(n, (uint16_t)(L->map + br * L->cols + bc));
-    tile = byte_at(n, (uint16_t)(L->blocks + block * 16 + ((wy >> 3) & 3) * 4 + ((wx >> 3) & 3)));
+    block = btdd_level_map_block(n->rom, n->ram, L, bc, br);
+    if (block < 0)
+        return -1;
+    tile = btdd_level_map_tile(n->rom, n->ram, L, block, (wx >> 3) & 3, (wy >> 3) & 3);
     row = wy & 7;
     bit = 7 - (wx & 7);
     addr = (((unsigned)p->ctrl & 0x10u) << 8) + (unsigned)tile * 16 + (unsigned)row;
@@ -74,7 +38,7 @@ static int map_pixel_o(const Nes *n, const Level *L, int wx, int wy, int *opaque
     *opaque = pix != 0;
     if (!pix)
         return p->pal[0] & 0x3F;
-    attr = byte_at(n, (uint16_t)(L->attr + block));
+    attr = btdd_level_map_attr(n->rom, n->ram, L, block);
     q = ((wy >> 4) & 1) * 2 + ((wx >> 4) & 1);
     return p->pal[((attr >> (q * 2)) & 3) << 2 | pix] & 0x3F;
 }
@@ -83,6 +47,57 @@ static int map_pixel(const Nes *n, const Level *L, int wx, int wy)
 {
     int o;
     return map_pixel_o(n, L, wx, wy, &o);
+}
+
+/* Stage 2 ($10 == 5) 96px dynamic scrolling strip pixel via Bank 5 $9E71 screen-sequence remap. */
+static int stage2_strip_pixel_o(const Nes *n, const Level *L, int wx, int strip_y, int camy, int *opaque)
+{
+    int mx = 0, my = 0;
+    if (!btdd_stage2_strip_coords(n->rom, wx, strip_y, camy, &mx, &my))
+        return -1;
+    return map_pixel_o(n, L, mx, my, opaque);
+}
+
+static int stage2_line_match(const Nes *n, const Screen *s, const Level *L, int camx, int camy, int y, int strip_y,
+                             int step)
+{
+    int x, hit = 0, all = 0, o = 0;
+    if (y < 0 || y >= PPU_H)
+        return 0;
+    for (x = 16; x < 240; x += step) {
+        int m = stage2_strip_pixel_o(n, L, camx + x, strip_y, camy, &o);
+        all++;
+        if (m >= 0 && m == (s->bg_idx[y][x] & 0x3F))
+            hit++;
+    }
+    return all ? hit * 1000 / all : 0;
+}
+
+static int stage2_frame_match(const Nes *n, const Screen *s, const Level *L, int camx, int camy, int y0, int step)
+{
+    static const int strip_samples[6] = {4, 20, 36, 52, 68, 84};
+    int i, sum = 0;
+    for (i = 0; i < 6; i++)
+        sum += stage2_line_match(n, s, L, camx, camy, y0 + strip_samples[i], strip_samples[i], step);
+    return sum / 6;
+}
+
+static int stage2_nonbg_hits(const Nes *n, const Screen *s, const Level *L, int camx, int camy, int y0)
+{
+    static const int strip_samples[6] = {4, 20, 36, 52, 68, 84};
+    int i, x, hits = 0, o = 0;
+    uint8_t bg0 = n->ppu.pal[0] & 0x3F;
+    for (i = 0; i < 6; i++) {
+        int y = y0 + strip_samples[i];
+        if (y < 0 || y >= PPU_H)
+            continue;
+        for (x = 16; x < 240; x += 8) {
+            int p = s->bg_idx[y][x] & 0x3F;
+            if (p != bg0 && stage2_strip_pixel_o(n, L, camx + x, strip_samples[i], camy, &o) == p)
+                hits++;
+        }
+    }
+    return hits;
 }
 
 /* The background the PPU drew at (x, y), palette index (from Screen.bg_idx so rewind frames calibrate cleanly too). */
@@ -160,9 +175,9 @@ static int frame_nonbg_hits(const Nes *n, const Screen *s, const Level *L, int c
     return hits;
 }
 
-static int compute_viewport(const WideState *ws, const Level *L, int camx, int *out_win_x)
+static int compute_viewport(const WideState *ws, const Level *L, int is_stage2, int camx, int *out_win_x)
 {
-    int map_px = L->cols * 32;
+    int map_px = is_stage2 ? (int)(BTDD_STAGE2_SCREENS * 256u) : (L->cols * 32);
     int view_x = camx - WIDE_MARGIN;
     int win_x = WIDE_MARGIN;
     if (ws->clamp_edges && map_px >= WIDE_W) {
@@ -203,18 +218,20 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
 {
     static uint8_t widened[PPU_H], bg_opaque[PPU_H * WIDE_W];
     Level L = level_of(n);
-    int camx = n->ram[0x8D] | n->ram[0x8E] << 8;
-    int camy = (int16_t)(n->ram[0x8F] | n->ram[0x90] << 8);
+    int is_stage2 = (btdd_stage_id(n->ram) == 0x05u);
+    int camx = (int)btdd_cam_x16(n->ram);
+    int camy = (int)(int16_t)btdd_cam_y16(n->ram);
     int y, x, best = -1, best_dy = 0, best_dx = 0, dy, hud_end;
     int win_x = WIDE_MARGIN, view_x = camx - WIDE_MARGIN;
     int hide_left8 = !(n->ppu.mask & 0x02);
 
     /* Align camx to the exact horizontal scroll X the PPU actually rendered on scanline 120 (RAM $8D/$8E
      * is updated mid-frame for the NEXT frame, so using raw RAM lags/leads s->idx by 1-2px while walking
-     * and causes horizontal tearing at x=win_x and x=win_x+256). */
+     * and up to 8px on the Stage 2 speeder bike). */
     if (s->play_scroll_valid) {
         int diff = (int)(int8_t)((s->play_scroll_x - (camx & 0xFF)) & 0xFF);
-        if (diff >= -8 && diff <= 8)
+        int lim = is_stage2 ? 12 : 8;
+        if (diff >= -lim && diff <= lim)
             camx += diff;
     }
 
@@ -222,7 +239,7 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
     ws->margin_entities = 0;
     memset(widened, 0, sizeof widened);
     memset(bg_opaque, 0, sizeof bg_opaque);
-    ws->level = (int)n->ram[0x10] | ((int)(n->ram[0xEA] & 0x7Fu) << 4);
+    ws->level = (int)btdd_stage_id(n->ram) | ((int)(btdd_stage5_subarea(n->ram) & 0x7Fu) << 4);
     ws->map_cols = L.cols;
     ws->map_rows = L.rows;
     ws->win_x = WIDE_MARGIN;
@@ -236,10 +253,10 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
         ws->last_level = ws->level;
     }
 
-    /* Fast reject for title screen, cutscenes, transitions, rendering off, Stage 2 ($05: 8-col 256px-looping
-     * rooms packed side-by-side in Bank 5), or 256px-wide stages (Stage 3 vertical shaft / Stage 4 space). */
-    if (!L.ok || !(n->ppu.mask & 0x08) || n->ram[0x14] != 0x80 || n->ram[0x0D] == 0xFE || L.map < 0x8000 ||
-        L.cols * 32 <= PPU_W || n->ram[0x10] == 0x05) {
+    /* Fast reject for title screen, cutscenes, transitions, rendering off, or 256px-wide stages
+     * (Stage 3 vertical shaft / Stage 4 space). */
+    if (!L.ok || !(n->ppu.mask & 0x08) || n->ram[0x14] != 0x80 || btdd_level_id(n->ram) == 0xFEu ||
+        L.map_addr < 0x8000u || L.cols * 32 <= PPU_W) {
         for (y = 0; y < PPU_H; y++) {
             memset(out[y], 0x0F, WIDE_MARGIN);
             memcpy(out[y] + WIDE_MARGIN, s->idx[y], PPU_W);
@@ -248,6 +265,154 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
         ws->calib_match = 0;
         memset(ws->track, 0, sizeof ws->track);
         memset(ws->ghosts, 0, sizeof ws->ghosts);
+        return;
+    }
+
+    /* Stage 2 ($10 == 5: Blag Alley + Speeder Bike Tunnel + Big Blag):
+     *   - y = 0..hud_end-1: status bar
+     *   - y = hud_end..y0-1: 256px-periodic upper parallax band (tile-repeated live BG)
+     *   - y = y0..y0+95: 96px dynamic scrolling wall/corridor/tunnel (true 16:9 Bank 5 $9E71 map reconstruction!)
+     *   - y = y0+96..239: 256px-periodic lower floor/railing/track (tile-repeated live BG) */
+    if (is_stage2) {
+        int y0_guess = ws->have_dy ? ws->dy : 61;
+        best = stage2_frame_match(n, s, &L, camx + ws->dx, camy, y0_guess, 4);
+        best_dy = y0_guess;
+        best_dx = ws->dx;
+        if (best < 990) {
+            int dx, y0;
+            for (dx = 0; dx <= 4 && best < 995; dx = dx > 0 ? -dx : -dx + 1) {
+                for (y0 = 54; y0 <= 70 && best < 995; y0++) {
+                    int m = stage2_frame_match(n, s, &L, camx + dx, camy, y0, 4);
+                    if (m > best) {
+                        best = m;
+                        best_dy = y0;
+                        best_dx = dx;
+                    }
+                }
+            }
+        }
+        if (!ws->have_dy && best >= 900 && stage2_nonbg_hits(n, s, &L, camx + best_dx, camy, best_dy) < 20)
+            best = 0;
+        ws->calib_match = best;
+        if (best < 900) {
+            for (y = 0; y < PPU_H; y++) {
+                memset(out[y], 0x0F, WIDE_MARGIN);
+                memcpy(out[y] + WIDE_MARGIN, s->idx[y], PPU_W);
+                memset(out[y] + WIDE_MARGIN + PPU_W, 0x0F, WIDE_MARGIN);
+            }
+            memset(ws->track, 0, sizeof ws->track);
+            memset(ws->ghosts, 0, sizeof ws->ghosts);
+            return;
+        }
+        ws->dy = best_dy;
+        ws->dx = best_dx;
+        ws->have_dy = 1;
+        camx += best_dx;
+
+        view_x = compute_viewport(ws, &L, 1, camx, &win_x);
+        ws->win_x = win_x;
+        ws->view_x = view_x;
+
+        for (y = 0; y < PPU_H; y++) {
+            if (win_x > 0)
+                memset(out[y], 0x0F, (size_t)win_x);
+            memcpy(out[y] + win_x, s->idx[y], PPU_W);
+            if (win_x + PPU_W < WIDE_W)
+                memset(out[y] + win_x + PPU_W, 0x0F, (size_t)(WIDE_W - win_x - PPU_W));
+        }
+
+        hud_end = (int)n->ppu.oam[0] + 1;
+        if (hud_end < 24 || hud_end > 36)
+            hud_end = 32;
+        ws->hud_lines = hud_end;
+
+        for (y = hud_end; y < PPU_H; y++) {
+            int in_strip = (y >= best_dy && y < best_dy + 96);
+            ws->lines_widened++;
+            widened[y] = 1;
+            if (in_strip) {
+                int sy = y - best_dy;
+                const uint8_t *bg = s->bg_idx[y];
+                for (x = 0; x < win_x; x++) {
+                    int o = 0, m = stage2_strip_pixel_o(n, &L, view_x + x, sy, camy, &o);
+                    out[y][x] = (uint8_t)(m < 0 ? 0x0F : m);
+                    bg_opaque[y * WIDE_W + x] = (uint8_t)(m >= 0 && o);
+                }
+                for (x = 0; x < PPU_W; x++)
+                    bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)!(bg[x] & 0x40u);
+                if (hide_left8) {
+                    for (x = 0; x < 8; x++) {
+                        int o = 0, m = stage2_strip_pixel_o(n, &L, camx + x, sy, camy, &o);
+                        if (m >= 0)
+                            out[y][win_x + x] = (uint8_t)m;
+                        bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)(m >= 0 && o);
+                    }
+                }
+                if (ws->clamp_edges && win_x + PPU_W < WIDE_W) {
+                    for (x = PPU_W - 16; x < PPU_W; x++) {
+                        int o = 0, m = stage2_strip_pixel_o(n, &L, camx + x, sy, camy, &o);
+                        if (m >= 0 && !s->spr_mask[y][x])
+                            out[y][win_x + x] = (uint8_t)m;
+                        bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)(m >= 0 && o);
+                    }
+                }
+                for (x = 0; x < PPU_W; x++)
+                    if (s->spr_mask[y][x])
+                        bg_opaque[y * WIDE_W + win_x + x] |= 2u;
+                for (x = win_x + PPU_W; x < WIDE_W; x++) {
+                    int o = 0, m = stage2_strip_pixel_o(n, &L, view_x + x, sy, camy, &o);
+                    out[y][x] = (uint8_t)(m < 0 ? 0x0F : m);
+                    bg_opaque[y * WIDE_W + x] = (uint8_t)(m >= 0 && o);
+                }
+            } else {
+                /* Upper parallax window (y < best_dy) and lower 256px-periodic floor/railing (y >= best_dy + 96) */
+                const uint8_t *bg_c = s->bg_idx[y];
+                const uint8_t *fb = n->ppu.fb + y * PPU_W;
+                for (x = 0; x < win_x; x++) {
+                    int rx = (x - win_x) & 0xFF;
+                    if (hide_left8 && rx < 8)
+                        rx += 64;
+                    out[y][x] = bg_c[rx] & 0x3Fu;
+                    bg_opaque[y * WIDE_W + x] = (uint8_t)!(fb[rx] & 0x40u);
+                }
+                for (x = 0; x < PPU_W; x++) {
+                    bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)!(fb[x] & 0x40u);
+                    if (s->spr_mask[y][x])
+                        bg_opaque[y * WIDE_W + win_x + x] |= 2u;
+                }
+                if (hide_left8) {
+                    for (x = 0; x < 8; x++) {
+                        out[y][win_x + x] = bg_c[x + 64] & 0x3Fu;
+                        bg_opaque[y * WIDE_W + win_x + x] = (uint8_t)!(fb[x + 64] & 0x40u);
+                    }
+                }
+                for (x = win_x + PPU_W; x < WIDE_W; x++) {
+                    int rx = (x - win_x) & 0xFF;
+                    if (hide_left8 && rx < 8)
+                        rx += 64;
+                    out[y][x] = bg_c[rx] & 0x3Fu;
+                    bg_opaque[y * WIDE_W + x] = (uint8_t)!(fb[rx] & 0x40u);
+                }
+            }
+        }
+        if (ws->sprites)
+            ws->margin_entities = draw_margin_sprites(ws, n, camx, out, widened, bg_opaque);
+        if (ws->hud && ws->lines_widened) {
+            for (y = 0; y < hud_end; y++) {
+                const uint8_t *bg = s->bg_idx[y];
+                uint8_t fill = bg[0] & 0x3Fu;
+                memset(out[y], fill, WIDE_W);
+                for (x = 0; x < PPU_W / 2; x++) {
+                    out[y][x] = bg[x] & 0x3Fu;
+                    out[y][WIDE_W - PPU_W / 2 + x] = bg[PPU_W / 2 + x] & 0x3Fu;
+                }
+                for (x = 0; x < PPU_W; x++) {
+                    if (s->spr_mask[y][x])
+                        out[y][win_x + x] = s->idx[y][x] & 0x3Fu;
+                }
+            }
+        }
+        ws->last_camx = camx;
         return;
     }
 
@@ -314,7 +479,7 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
     ws->have_dy = 1;
     camx += best_dx;
 
-    view_x = compute_viewport(ws, &L, camx, &win_x);
+    view_x = compute_viewport(ws, &L, 0, camx, &win_x);
     ws->win_x = win_x;
     ws->view_x = view_x;
 
@@ -505,7 +670,7 @@ void wide_render(WideState *ws, const Nes *n, const Screen *s, uint8_t out[PPU_H
 static int is_standard_metasprite_type(const Nes *n, uint8_t ent_type)
 {
     uint8_t spec = B6(n, SPECIAL_ENT_TABLE + ent_type);
-    return spec == 0x00 || spec == 0x24 || spec == 0x18;
+    return spec == 0x00 || spec == 0x24 || spec == 0x18 || spec == 0x1E;
 }
 
 static void draw_tile_in_margin(const Ppu *p, const uint8_t *chr16, int tile, int x, int y, uint8_t attr, int pal_sel,
@@ -674,8 +839,9 @@ typedef struct WideSprItem {
 } WideSprItem;
 
 static uint16_t draw_entity_group(const Nes *n, int slot, uint8_t id, int flags, int flip, uint8_t char_id, int ax,
-                                  int ay, uint8_t base, uint16_t rec, int win_x, int clip_mode, int hide_left8,
-                                  uint8_t out[PPU_H][WIDE_W], const uint8_t *widened, const uint8_t *bg_opaque)
+                                  int ay, uint8_t base, uint16_t rec, int win_x, int view_x, int apply_st6_pillars,
+                                  uint8_t ent_y_lo, int clip_mode, int hide_left8, uint8_t out[PPU_H][WIDE_W],
+                                  const uint8_t *widened, const uint8_t *bg_opaque)
 {
     WideSprItem items[64];
     int k, count, n_items = 0, is_player_seq = 0, face_cnt = 0;
@@ -728,6 +894,8 @@ static uint16_t draw_entity_group(const Nes *n, int slot, uint8_t id, int flags,
         attr = (base_attr & 0x80) ? (uint8_t)(B6(n, rec++) ^ flags) : base_attr;
         x = flip ? ax - x : ax + x;
         y = ay - y + 1; /* OAM Y is one line above the picture */
+        if (apply_st6_pillars && btdd_stage6_red_hall_pillar_behind(n->rom, ent_y_lo, view_x + x))
+            attr |= 0x20u;
         pal_sel = (is_player_seq && k < face_cnt) ? (int)face_pal : (attr & 3);
         items[n_items].tile = t;
         items[n_items].x = x;
@@ -759,27 +927,27 @@ static int oam_has_near(const uint8_t oam[256], int sx, int sy)
 }
 
 static void draw_entity_raw(const Nes *n, int slot, uint8_t etype, uint8_t id, uint8_t flags_in, uint8_t char_id,
-                            int ox, int sy, int win_x, int clip_mode, int clamp_edges, int hide_left8,
+                            int ox, int sy, int win_x, int view_x, int clip_mode, int clamp_edges, int hide_left8,
                             uint8_t out[PPU_H][WIDE_W], const uint8_t *widened, const uint8_t *bg_opaque)
 {
     int flags = flags_in & 0x63, flip = flags & 0x40;
+    int apply_st6_pillars = 0;
+    uint8_t ent_y_lo = (slot >= 0 && slot < 15) ? n->ram[0x041C + slot] : 0xFFu;
     uint16_t rec, next_rec;
     uint8_t base;
     int ax, ay;
     if (!id)
         return;
-    if (etype == 0x5B || etype == 0x26) {
-        if (id >= REC_MAX_ALT)
-            return;
-        rec = (uint16_t)(B6(n, REC_LO_ALT + id) | B6(n, REC_HI_ALT + id) << 8);
+    if (slot >= 2 && B6(n, SPECIAL_ENT_TABLE + etype) == 0x1Eu) {
+        /* Bank 6 $8AFB (spec == $1E): frame - $1C into ALT table ($C2F6/$C319) + $A2DE red-hall pillar behind-BG */
+        rec = btdd_metasprite_record_addr(n->rom, BTDD_MSPR_ALT, (uint8_t)(id - 0x1Cu));
+        apply_st6_pillars = 1;
+    } else if (etype == 0x5B || etype == 0x26) {
+        rec = btdd_metasprite_record_addr(n->rom, BTDD_MSPR_ALT, id);
     } else if (slot < 2) {
-        if (id >= REC_MAX_PLAYER)
-            return;
-        rec = (uint16_t)(B6(n, REC_LO_PLAYER + id) | B6(n, REC_HI_PLAYER + id) << 8);
+        rec = btdd_metasprite_record_addr(n->rom, BTDD_MSPR_PLAYER, id);
     } else {
-        if (id >= REC_MAX_ENEMY)
-            return;
-        rec = (uint16_t)(B6(n, REC_LO_ENEMY + id) | B6(n, REC_HI_ENEMY + id) << 8);
+        rec = btdd_metasprite_record_addr(n->rom, BTDD_MSPR_ENEMY, id);
     }
     if (rec < 0x8000 || rec > 0xFFFB)
         return;
@@ -795,17 +963,17 @@ static void draw_entity_raw(const Nes *n, int slot, uint8_t etype, uint8_t id, u
     }
     ay = sy + (int8_t)B6(n, rec + 1);
     base = B6(n, rec + 2);
-    next_rec = draw_entity_group(n, slot, id, flags, flip, char_id, ax, ay, base, (uint16_t)(rec + 3), win_x,
-                                 clip_mode, hide_left8, out, widened, bg_opaque);
+    next_rec = draw_entity_group(n, slot, id, flags, flip, char_id, ax, ay, base, (uint16_t)(rec + 3), win_x, view_x,
+                                 apply_st6_pillars, ent_y_lo, clip_mode, hide_left8, out, widened, bg_opaque);
     /* bank 6 @L8D03..@L8D1A: player Smash Hit frames ($1A / $1E) append a second sprite group right after the first */
     if (slot < 2 && (id == 0x1A || id == 0x1E) && next_rec >= 0x8000)
-        draw_entity_group(n, slot, id, flags, flip, char_id, ax, ay, base, next_rec, win_x, clip_mode, hide_left8,
-                          out, widened, bg_opaque);
+        draw_entity_group(n, slot, id, flags, flip, char_id, ax, ay, base, next_rec, win_x, view_x, 0, ent_y_lo,
+                          clip_mode, hide_left8, out, widened, bg_opaque);
 }
 
 /* Bank 6 @L8C38..@L8CF8: held weapon / stick / dynamite overlay for players (ent_flags_4b2 & 0x20) */
 static void draw_player_weapon_raw(const Nes *n, int slot, uint8_t id, uint8_t flags_in, uint8_t char_id, int ox,
-                                   int sy, int win_x, int clip_mode, int clamp_edges, int hide_left8,
+                                   int sy, int win_x, int view_x, int clip_mode, int clamp_edges, int hide_left8,
                                    uint8_t out[PPU_H][WIDE_W], const uint8_t *widened, const uint8_t *bg_opaque)
 {
     uint8_t wtype, attr, tile;
@@ -815,8 +983,8 @@ static void draw_player_weapon_raw(const Nes *n, int slot, uint8_t id, uint8_t f
         return;
     if (id >= 0x26 && id < 0x29) {
         /* Bank 6 @L8C15: $26 -> $AE, $27 -> $AF, $28 -> $B0 (clc; adc #$88) */
-        draw_entity_raw(n, slot, 0, (uint8_t)((id - 0x26) + 0xAE), flags_in, char_id, ox, sy, win_x, clip_mode,
-                        clamp_edges, hide_left8, out, widened, bg_opaque);
+        draw_entity_raw(n, slot, 0, (uint8_t)((id - 0x26) + 0xAE), flags_in, char_id, ox, sy, win_x, view_x,
+                        clip_mode, clamp_edges, hide_left8, out, widened, bg_opaque);
         return;
     }
     wtype = n->ram[0x05B9 + slot];
@@ -946,8 +1114,8 @@ static int draw_margin_sprites(WideState *ws, const Nes *n, int camx, uint8_t ou
             continue;
         }
         draw_entity_shadow_raw(n, ox, g->wy, g->height, g->flags, win_x, 1, hide_left8, out, widened, bg_opaque);
-        draw_entity_raw(n, g->slot, g->etype, g->frame_id, g->flags, g->char_id, ox, g->wy - (int)g->height, win_x, 1,
-                        0, hide_left8, out, widened, bg_opaque);
+        draw_entity_raw(n, g->slot, g->etype, g->frame_id, g->flags, g->char_id, ox, g->wy - (int)g->height, win_x,
+                        view_x, 1, 0, hide_left8, out, widened, bg_opaque);
         drawn++;
     }
 
@@ -994,10 +1162,7 @@ static int draw_margin_sprites(WideState *ws, const Nes *n, int camx, uint8_t ou
                 /* Bank 6 $80BC -> $87E3: single sprite tile + $DD shadow */
                 draw_single_tile_shadow_raw(n, slot, ox, sy_ground, sy_anchor, win_x, clip_mode, hide_left8, out,
                                             widened, bg_opaque);
-            } else if (spec == 0x1E) {
-                /* Bank 6 $80C8 -> $8AFB uses dedicated $8D38 + $A2DE table (not enemy $C093); omit speculative draw */
-                continue;
-            } else if (spec == 0x00 || spec == 0x24 || spec == 0x18) {
+            } else if (spec == 0x00 || spec == 0x24 || spec == 0x18 || spec == 0x1E) {
                 /* Bank 6 $A381 (spec $24 / type $4F): when ent_timer_584 bit 7 is set, Bank 6 applies a
                  * diagonal OAM clip pass after drawing; skip speculative margin extension while clipping. */
                 if (spec == 0x24 && (n->ram[0x0584 + slot] & 0x80u))
@@ -1005,11 +1170,11 @@ static int draw_margin_sprites(WideState *ws, const Nes *n, int camx, uint8_t ou
                 draw_entity_shadow_raw(n, ox, sy_ground, n->ram[0x0476 + slot], eflags, win_x, clip_mode, hide_left8,
                                        out, widened, bg_opaque);
                 draw_entity_raw(n, slot, etype, n->ram[0x03D1 + slot], eflags, n->ram[0x05F0 + slot], ox, sy_anchor,
-                                win_x, clip_mode, ws->clamp_edges, hide_left8, out, widened, bg_opaque);
+                                win_x, view_x, clip_mode, ws->clamp_edges, hide_left8, out, widened, bg_opaque);
                 if (slot < 2)
                     draw_player_weapon_raw(n, slot, n->ram[0x03D1 + slot], eflags, n->ram[0x05F0 + slot], ox,
-                                           sy_anchor, win_x, clip_mode, ws->clamp_edges, hide_left8, out, widened,
-                                           bg_opaque);
+                                           sy_anchor, win_x, view_x, clip_mode, ws->clamp_edges, hide_left8, out,
+                                           widened, bg_opaque);
             } else {
                 continue; /* custom OAM drawer in bank 6 ($8041 != 0): $03D1 is not a $C093 metasprite ID */
             }
@@ -1029,7 +1194,7 @@ static void debug_dump(const Nes *n, const Level *L)
     int camx = n->ram[0x8D] | n->ram[0x8E] << 8, camy = (int16_t)(n->ram[0x8F] | n->ram[0x90] << 8);
     int tx = ((camx >> 3) + 16) & 31, bc, br, sub, best = 0, bbc = -1, bbr = -1, bsub = 0, off;
     fprintf(stderr, "wide debug: level %02X EA %02X cam %d,%d BE %d map $%04X blocks $%04X attr $%04X rows %d $89=%02X\n",
-            n->ram[0x10], n->ram[0xEA], camx, camy, L->cols, L->map, L->blocks, L->attr, L->rows, n->ram[0x89]);
+            n->ram[0x10], n->ram[0xEA], camx, camy, L->cols, L->map_addr, L->blocks_addr, L->attr_addr, L->rows, n->ram[0x89]);
     for (bc = 0; bc < L->cols; bc++)
         for (sub = 0; sub < 4; sub++)
             for (off = -40; off < 40; off++) {
@@ -1040,8 +1205,8 @@ static void debug_dump(const Nes *n, const Level *L)
                     br = wty >> 2;
                     if (wty < 0 || br >= L->rows)
                         continue;
-                    block = byte_at(n, (uint16_t)(L->map + br * L->cols + bc));
-                    if (byte_at(n, (uint16_t)(L->blocks + block * 16 + (wty & 3) * 4 + sub)) == nt[ty * 32 + tx])
+                    block = byte_at(n, (uint16_t)(L->map_addr + br * L->cols + bc));
+                    if (byte_at(n, (uint16_t)(L->blocks_addr + block * 16 + (wty & 3) * 4 + sub)) == nt[ty * 32 + tx])
                         hit++;
                 }
                 if (hit > best) {

@@ -14,29 +14,18 @@
  * walks it right back into the fight. Original C code written for this port; off by default for 100% NES
  * bug-for-bug accuracy. */
 #include "mods.h"
+#include "../game/btdd_views.h"
 #include <stdint.h>
 
-#define RAM_STAGE      0x0010u
-#define RAM_CAM_X_LO   0x008Du
-#define RAM_CAM_X_HI   0x008Eu
-#define RAM_SCROLLGATE 0x00A9u
-#define ENT_TYPE       0x03C2u
-#define ENT_X_HI       0x03EFu
-#define ENT_X_LO       0x03FEu
-#define ENT_POS_X      0x0485u
 #define ENT_FLAGS_4A3  0x04A3u
 #define ENT_FLAGS_4B2  0x04B2u
-#define ENT_GRAB_539   0x0539u
-#define ENT_KNOCK_548  0x0548u
-#define ENT_DIR_557    0x0557u
-#define ENT_STATE_575  0x0575u
 
 extern int wideplay_viewport(const Nes *nes, int *out_view_x, int *out_map_px);
 
 static void fix_offscreen_enemies(Nes *nes, Cpu *cpu, int value)
 {
     uint8_t *ram = nes->ram;
-    uint8_t stage = ram[RAM_STAGE];
+    uint8_t stage = btdd_stage_id(ram);
     int cam_x, s;
     int view_x = 0, map_px = 0;
     int dash_r = 272, dash_l = -16;
@@ -49,7 +38,7 @@ static void fix_offscreen_enemies(Nes *nes, Cpu *cpu, int value)
     if (stage == 0x00u || stage == 0x04u)
         return;
 
-    cam_x = ((int)ram[RAM_CAM_X_HI] << 8) | (int)ram[RAM_CAM_X_LO];
+    cam_x = (int)btdd_cam_x16(ram);
 
     /* Only widen pull thresholds when the synchronized/offline `wideplay` logic mod is active AND
      * this stage actually has a widened 424px viewport (excludes 4:3 stages $02/$05 and all online
@@ -70,26 +59,27 @@ static void fix_offscreen_enemies(Nes *nes, Cpu *cpu, int value)
             pull_l_trig = pull_l_dst - 24;
     }
 
-    for (s = 2; s < 15; s++) {
-        uint8_t et = ram[ENT_TYPE + (unsigned)s];
-        int ex, dx;
+    for (s = 2; s < (int)BTDD_ENT_SLOTS; s++) {
+        uint8_t et = btdd_ent_type(ram, (unsigned)s);
+        int dx;
         if (et != 0x09u && et != 0x0Fu)
             continue;
-        if (ram[ENT_STATE_575 + (unsigned)s] != 0 || ram[ENT_GRAB_539 + (unsigned)s] != 0)
+        if (btdd_ent_state_575(ram, (unsigned)s) != 0 || btdd_ent_grab(ram, (unsigned)s) != 0)
             continue;
 
         /* Fix 1: Getting knocked back cancels a Williams dash instead of leaving dash bits armed off-screen. */
-        if (et == 0x09u && ram[ENT_KNOCK_548 + (unsigned)s] != 0 && (ram[ENT_FLAGS_4B2 + (unsigned)s] & 0x02u)) {
+        if (et == 0x09u && btdd_ent_knock(ram, (unsigned)s) != 0 &&
+            (btdd_ent_flags_b(ram, (unsigned)s) & 0x02u)) {
             ram[ENT_FLAGS_4B2 + (unsigned)s] &= 0xFDu;
             ram[ENT_FLAGS_4A3 + (unsigned)s] &= 0xEFu;
         }
 
-        ex = ((int)ram[ENT_X_HI + (unsigned)s] << 8) | (int)ram[ENT_X_LO + (unsigned)s];
-        dx = (int)(int16_t)(ex - cam_x);
+        dx = (int)btdd_ent_rel_x(ram, (unsigned)s);
 
         /* Also cancel any dash already running away from the viewport off-screen. */
-        if (et == 0x09u && (ram[ENT_FLAGS_4A3 + (unsigned)s] & 0x80u) && (ram[ENT_FLAGS_4B2 + (unsigned)s] & 0x02u)) {
-            uint8_t dir = ram[ENT_DIR_557 + (unsigned)s];
+        if (et == 0x09u && (btdd_ent_flags_a(ram, (unsigned)s) & 0x80u) &&
+            (btdd_ent_flags_b(ram, (unsigned)s) & 0x02u)) {
+            uint8_t dir = btdd_ent_move_dir(ram, (unsigned)s);
             if ((dx > dash_r && (dir & 0x80u) == 0) || (dx < dash_l && (dir & 0x80u) != 0)) {
                 ram[ENT_FLAGS_4B2 + (unsigned)s] &= 0xFDu;
                 ram[ENT_FLAGS_4A3 + (unsigned)s] &= 0xEFu;
@@ -98,19 +88,15 @@ static void fix_offscreen_enemies(Nes *nes, Cpu *cpu, int value)
 
         /* Fix 2: During a scroll-locked wave, pull any runaway enemy far off-screen back to the edge
          * so its normal AI (including Walker $BF02) walks straight back into the fight. */
-        if (ram[RAM_SCROLLGATE] != 0 && ram[ENT_KNOCK_548 + (unsigned)s] == 0) {
+        if (btdd_scroll_gate(ram) != 0 && btdd_ent_knock(ram, (unsigned)s) == 0) {
             if (dx > pull_r_trig) {
-                int nx = cam_x + pull_r_dst; /* ent_pos_x bit 7 = 0 -> Walker & Williams walk LEFT */
-                ram[ENT_X_HI + (unsigned)s] = (uint8_t)((nx >> 8) & 0xFF);
-                ram[ENT_X_LO + (unsigned)s] = (uint8_t)(nx & 0xFF);
-                ram[ENT_POS_X + (unsigned)s] = (uint8_t)((nx - cam_x) & 0xFF);
+                uint16_t nx = (uint16_t)(cam_x + pull_r_dst); /* ent_pos_x bit 7 = 0 -> walk LEFT */
+                btdd_ent_set_world_x_and_pos(ram, (unsigned)s, nx);
                 ram[ENT_FLAGS_4B2 + (unsigned)s] &= 0xFDu;
                 ram[ENT_FLAGS_4A3 + (unsigned)s] &= 0xEFu;
             } else if (dx < pull_l_trig) {
-                int nx = cam_x + pull_l_dst; /* ent_pos_x bit 7 = 1 -> Walker & Williams walk RIGHT */
-                ram[ENT_X_HI + (unsigned)s] = (uint8_t)((nx >> 8) & 0xFF);
-                ram[ENT_X_LO + (unsigned)s] = (uint8_t)(nx & 0xFF);
-                ram[ENT_POS_X + (unsigned)s] = (uint8_t)((nx - cam_x) & 0xFF);
+                uint16_t nx = (uint16_t)(cam_x + pull_l_dst); /* ent_pos_x bit 7 = 1 -> walk RIGHT */
+                btdd_ent_set_world_x_and_pos(ram, (unsigned)s, nx);
                 ram[ENT_FLAGS_4B2 + (unsigned)s] &= 0xFDu;
                 ram[ENT_FLAGS_4A3 + (unsigned)s] &= 0xEFu;
             }
@@ -129,19 +115,18 @@ static void fix_wideplay_walker_dir(Nes *nes, Cpu *cpu, int value)
 {
     uint8_t *ram = nes->ram;
     uint8_t s = cpu->x;
-    int view_x = 0, map_px = 0, cam_x, ex, dx;
+    int view_x = 0, map_px = 0;
+    int32_t dx;
     (void)value;
-    if (!(cpu->a & 0x80u) || s >= 15u)
+    if (!(cpu->a & 0x80u) || s >= BTDD_ENT_SLOTS)
         return;
     if (!mods_enabled(mods_find("wideplay")) || !wideplay_viewport(nes, &view_x, &map_px))
         return;
-    cam_x = ((int)ram[RAM_CAM_X_HI] << 8) | (int)ram[RAM_CAM_X_LO];
-    ex = ((int)ram[ENT_X_HI + s] << 8) | (int)ram[ENT_X_LO + s];
-    dx = (int)(int16_t)(ex - cam_x);
+    dx = btdd_ent_rel_x(ram, s);
     if (dx >= 256)
-        cpu->a = (uint8_t)((ram[ENT_POS_X + s] ^ 0x80u) & 0x80u); /* Y = $80 -> walk LEFT inward */
+        cpu->a = (uint8_t)((btdd_ent_pos_x(ram, s) ^ 0x80u) & 0x80u); /* Y = $80 -> walk LEFT inward */
     else if (dx < 0)
-        cpu->a = (uint8_t)(ram[ENT_POS_X + s] & 0x80u); /* Y = $00 -> walk RIGHT inward */
+        cpu->a = (uint8_t)(btdd_ent_pos_x(ram, s) & 0x80u); /* Y = $00 -> walk RIGHT inward */
 }
 
 static const ModHook hooks[] = {

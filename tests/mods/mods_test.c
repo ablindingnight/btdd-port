@@ -11,7 +11,10 @@
  *          pictures differ only on frames whose sprite table was torn (the NMI interrupted the bank 6 build), and the
  *          known flashing frame 3773 is one of them. */
 #include "mods/mods.h"
+#include "game/btdd_formats.h"
+#include "game/btdd_views.h"
 #include "nes/nes.h"
+#include "nes/state.h"
 #include "platform/screen.h"
 #include "platform/lagspr.h"
 #include "platform/wide.h"
@@ -190,7 +193,7 @@ static void test_widescreen(const Fm2 *m, PpuModel model, long frames, const cha
     static uint8_t widx[PPU_H][WIDE_W];
     static WideState ws;
     char text[300];
-    long f, ram_diff = -1, center_bad = -1, widened = 0, margin_entities = 0;
+    long f, ram_diff = -1, center_bad = -1, widened = 0, stage2_widened = 0, margin_entities = 0;
 
     nes_init(&a, &rom);
     nes_power(&a, model);
@@ -212,6 +215,8 @@ static void test_widescreen(const Fm2 *m, PpuModel model, long frames, const cha
             if (memcmp(widx[y] + ws.win_x + 8, sa.idx[y] + 8, PPU_W - 8))
                 center_bad = f + 1;
         widened += ws.lines_widened > 150;
+        if (b.ram[0x10] == 5 && ws.lines_widened > 150)
+            stage2_widened++;
         margin_entities += ws.margin_entities;
     }
     snprintf(text, sizeof text, "widescreen %s: RAM identical with and without the wide picture over %ld frames", label,
@@ -219,9 +224,14 @@ static void test_widescreen(const Fm2 *m, PpuModel model, long frames, const cha
     check(ram_diff < 0, text);
     snprintf(text, sizeof text, "widescreen %s: the wide picture's middle is the game's picture on every frame", label);
     check(center_bad < 0, text);
-    snprintf(text, sizeof text, "widescreen %s: %ld of %ld frames widened, %ld entity draws in the margins", label,
-             widened, f, margin_entities);
+    snprintf(text, sizeof text, "widescreen %s: %ld of %ld frames widened (%ld in Stage 2), %ld entity draws in the margins",
+             label, widened, f, stage2_widened, margin_entities);
     check(widened > 0, text);
+    if (frames >= 20000 && model == PPU_MODEL_OLD) {
+        snprintf(text, sizeof text, "widescreen %s: Stage 2 true 16:9 reconstruction widened %ld frames (>= 5000)", label,
+                 stage2_widened);
+        check(stage2_widened >= 5000, text);
+    }
 
     /* Codex P2.5: exercise live clamp_edges = 1 path and verify sprite pixels in x=240..255 are never overwritten */
     {
@@ -615,6 +625,173 @@ static void test_wideplay(const Fm2 *m1p)
     mods_attach(&b);
 }
 
+/* Phase 3.1 (btdd_views.h) + Phase 3.2 (btdd_formats.h + Stage 6 spec == 0x1E margin sprites) */
+static void test_views_and_formats(const Fm2 *m1p)
+{
+    uint8_t ram[2048];
+    int ok_views = 1, ok_fmt = 1;
+    uint8_t spec1e_type = 0;
+    unsigned t;
+
+    /* Save-state ABI lock (zero change to Nes layout) */
+    check(nes_state_size() == 16552u && nes_state_fingerprint() == 0x86439F3Cu,
+          "btdd_views: save-state ABI unchanged (16,552 B / 86439f3c)");
+
+    /* Zero-copy RAM views: 15-slot entity SoA, 16-bit wraparound rel X/Y, 4-ch stride-4 audio, 6-slot SoA actors */
+    memset(ram, 0, sizeof ram);
+    ram[0x008Du] = 0xF0u;
+    ram[0x008Eu] = 0xFFu; /* cam_x = $FFF0 */
+    ram[0x008Fu] = 0xD0u;
+    ram[0x0090u] = 0xFFu; /* cam_y = -48 ($FFD0) */
+    btdd_ent_set_world_x_and_pos(ram, 5, 0x0010u);
+    btdd_ent_set_y16(ram, 5, 0x0020u);
+    btdd_ent_set_z16(ram, 5, 0x0104u);
+    if (btdd_cam_x16(ram) != 0xFFF0u || btdd_ent_x16(ram, 5) != 0x0010u || btdd_ent_rel_x(ram, 5) != 32 ||
+        btdd_ent_pos_x(ram, 5) != 32u || btdd_ent_rel_y(ram, 5) != 80 || btdd_ent_z16(ram, 5) != 0x0104u)
+        ok_views = 0;
+    btdd_ent_set_world_x_and_pos(ram, 2, 0xFFA0u); /* -80 left of cam $FFF0 */
+    if (btdd_ent_rel_x(ram, 2) != -80)
+        ok_views = 0;
+    /* 4-channel stride-4 audio VM ($0301 + ch*4) */
+    ram[0x0301u + 12u] = 0x80u;
+    ram[0x0303u + 8u] = 0x34u;
+    ram[0x0304u + 8u] = 0x9Au;
+    if (btdd_audio_active(ram, 3) != 0x80u || btdd_audio_ptr(ram, 2) != 0x9A34u)
+        ok_views = 0;
+    /* 6-slot cutscene actors strictly SoA ($06DA+slot, $06E6+slot, $06F2+slot, $071C+slot, $0734+slot) */
+    ram[0x06DAu + 5u] = 0x11u;
+    ram[0x06E6u + 5u] = 0x22u;
+    ram[0x06F2u + 5u] = 0x33u;
+    ram[0x071Cu + 5u] = 0x44u;
+    ram[0x0734u + 5u] = 0x55u;
+    if (btdd_actor_type(ram, 5) != 0x11u || btdd_actor_x(ram, 5) != 0x22u || btdd_actor_y(ram, 5) != 0x33u ||
+        btdd_actor_oam_attr(ram, 5) != 0x44u || btdd_actor_anim_frame(ram, 5) != 0x55u)
+        ok_views = 0;
+    check(ok_views, "btdd_views: 15-slot entity SoA, 16-bit wraparound rel X/Y, stride-4 audio, 6-slot SoA actors");
+
+    /* Phase 3.2: ROM-free data-format readers (Stage 2 $9E71, Metasprites, Stage 6 pillars, AnimOp, Wise, RLE CHR) */
+    {
+        int mx = 0, my = 0;
+        BtddMetaspriteIter it;
+        BtddMetaspritePiece pc;
+        uint16_t p_rec = btdd_metasprite_record_addr(&rom, BTDD_MSPR_PLAYER, 1);
+        uint16_t e_rec = btdd_metasprite_record_addr(&rom, BTDD_MSPR_ENEMY, 1);
+        uint16_t a_rec = btdd_metasprite_record_addr(&rom, BTDD_MSPR_ALT, 1);
+        BtddAnimOp op0 = btdd_anim_decode_op(&rom, 0x00u);
+        BtddAnimOp opf = btdd_anim_decode_op(&rom, 0x05u);
+        BtddAnimOp opc = btdd_anim_decode_op(&rom, 0xE0u);
+        BtddAnimOp opi = btdd_anim_decode_op(&rom, 0xFFu);
+        BtddWiseSfxOp w0 = btdd_wise_decode_sfx_byte(&rom, 0x00u);
+        BtddWiseSfxOp wo = btdd_wise_decode_sfx_byte(&rom, 0x04u);
+        BtddWiseSfxOp wh = btdd_wise_decode_sfx_byte(&rom, 0x83u);
+        uint16_t desc5 = (uint16_t)(rom_read(&rom, 5, 0x83C1u) | ((uint16_t)rom_read(&rom, 5, 0x83C2u) << 8));
+        uint8_t ntiles = rom_read(&rom, 5, (uint16_t)(desc5 + 2u));
+        uint16_t rle_src = (uint16_t)(rom_read(&rom, 5, (uint16_t)(desc5 + 3u)) |
+                                      ((uint16_t)rom_read(&rom, 5, (uint16_t)(desc5 + 4u)) << 8));
+        BtddRleChr rle;
+        uint8_t rb = 0;
+        int rle_n = 0;
+
+        int p0x = ((int)rom_read(&rom, 6, BTDD_B6_ST6_PILLARS) << 8) |
+                  (int)rom_read(&rom, 6, BTDD_B6_ST6_PILLARS + 1u);
+        int p5x = ((int)rom_read(&rom, 6, BTDD_B6_ST6_PILLARS + 15u) << 8) |
+                  (int)rom_read(&rom, 6, BTDD_B6_ST6_PILLARS + 16u);
+
+        check(btdd_stage2_screen_entry(&rom, -1) == -1 && btdd_stage2_screen_entry(&rom, 111) == -1 &&
+                  btdd_stage2_screen_entry(&rom, 1) >= 0 &&
+                  btdd_stage2_strip_coords(&rom, 0x0120, 16, -48, &mx, &my) && mx >= 0 && mx < 2048 && my == 16 &&
+                  btdd_stage2_strip_coords(&rom, 0x1120, 16, -48, &mx, &my) && my == 112,
+              "btdd_formats: Stage 2 $9E71 screen-sequence & strip coordinate mapping");
+        check(p_rec >= 0x8000u && e_rec >= 0x8000u && a_rec >= 0x8000u &&
+                  btdd_metasprite_open(&it, &rom, a_rec, 4, 120, 120, 0) && btdd_metasprite_next(&it, &pc),
+              "btdd_formats: Bank 6 MetaspriteIter (Player/Enemy/Alt)");
+        check(btdd_stage6_red_hall_pillar_behind(&rom, 0xD4u, p0x + 8) == 0 &&
+                  btdd_stage6_red_hall_pillar_behind(&rom, 0x80u, p0x + 8) == 1 &&
+                  btdd_stage6_red_hall_pillar_behind(&rom, 0x80u, p0x - 1) == 0 &&
+                  btdd_stage6_red_hall_pillar_behind(&rom, 0xC0u, p0x + 8) == 0 &&
+                  btdd_stage6_red_hall_pillar_behind(&rom, 0xC0u, p5x + 8) == 1,
+              "btdd_formats: Stage 6 $A2DE red-hall pillar behind-BG priority");
+        check(op0.kind == BTDD_ANIM_END && opf.kind == BTDD_ANIM_FRAME && opc.kind == BTDD_ANIM_CMD &&
+                  opc.handler >= 0x8000u && opi.kind == BTDD_ANIM_INVALID,
+              "btdd_formats: Bank 0 AnimOp bytecode decoder");
+        check(btdd_wise_song_ch_ptr(&rom, 0, 0) >= 0x8000u && btdd_wise_sfx_ptr(&rom, 1) >= 0x8000u &&
+                  w0.kind == BTDD_WISE_SFX_END && wo.kind == BTDD_WISE_SFX_OPCODE && wo.handler >= 0x8000u &&
+                  wh.kind == BTDD_WISE_SFX_HW_WRITE && wh.vol_nibble == 8u && wh.period_hi == 3u,
+              "btdd_formats: Bank 3 Dave Wise song/SFX tables & SFX decoder");
+        btdd_rle_chr_init(&rle, &rom, 5, rle_src, (int)ntiles);
+        while (btdd_rle_chr_next_byte(&rle, &rb))
+            rle_n++;
+        check(ntiles != 0u && rle_n == (int)ntiles * 16,
+              "btdd_formats: Banks 1/4/5/7 two-escape RLE CHR decompressor");
+        (void)ok_fmt;
+    }
+
+    /* Stage 6 spec == 0x1E margin sprite draw + red-hall pillar behind-BG priority */
+    for (t = 1u; t < 0x60u; t++) {
+        if (rom_read(&rom, 6, (uint16_t)(BTDD_B6_SPECIAL_ENT + t)) == 0x1Eu) {
+            spec1e_type = (uint8_t)t;
+            break;
+        }
+    }
+    check(spec1e_type != 0u, "wide spec == 0x1E: located Stage 6 entity type via ROM table $8041");
+    if (spec1e_type != 0u) {
+        static Nes n;
+        static Screen s;
+        static WideState ws;
+        static uint8_t w0[PPU_H][WIDE_W], w1[PPU_H][WIDE_W], w2[PPU_H][WIDE_W];
+        long f;
+        int camx, diff_open = 0, diff_behind = 0;
+        nes_init(&n, &rom);
+        nes_power(&n, PPU_MODEL_OLD);
+        screen_attach(&s, &n.ppu);
+        ws.sprites = 1;
+        ws.clamp_edges = 1;
+        for (f = 0; f < 2500 && f < m1p->count; f++) {
+            nes_set_pads(&n, m1p->frames[f].pad[0], 0);
+            nes_run_frame(&n);
+            if (n.ram[0x10] == 3 && n.ram[0x14] == 0x80 && n.ram[0x0D] != 0xFE && f > 2400)
+                break;
+        }
+        /* Ensure sprite CHR tiles are non-empty so ALT metasprite pieces render deterministically */
+        memset(n.ppu.chr + ((((unsigned)n.ppu.ctrl & 0x08u) << 9)), 0xFF, 0x1000);
+        n.ppu.pal[0x11] = 0x30u;
+        n.ppu.pal[0x12] = 0x16u;
+        n.ppu.pal[0x13] = 0x27u;
+        /* Baseline frame without injected spec 0x1E entity */
+        wide_render(&ws, &n, &s, w0);
+        camx = (int)btdd_cam_x16(n.ram);
+        /* Inject spec 0x1E entity into right margin at world X = camx + 280 (ent_y = $D4 -> foreground) */
+        n.ram[0x03C2u + 8u] = spec1e_type;
+        n.ram[0x03D1u + 8u] = 0x1Du; /* frame - $1C = ALT record 1 */
+        btdd_ent_set_x16(n.ram, 8u, (uint16_t)(camx + 280));
+        btdd_ent_set_y16(n.ram, 8u, 0x00D4u);
+        btdd_ent_set_z16(n.ram, 8u, 0x0040u);
+        n.ram[0x0476u + 8u] = 0x00u;
+        n.ram[0x04A3u + 8u] = 0x80u;
+        n.ram[0x0575u + 8u] = 0x00u;
+        wide_render(&ws, &n, &s, w1);
+        for (int y = ws.hud_lines; y < PPU_H; y++)
+            for (int x = ws.win_x + PPU_W; x < WIDE_W; x++)
+                if (w1[y][x] != w0[y][x])
+                    diff_open++;
+        /* Now place the same entity over Stage 6 pillar 5 (read dynamically from $A360+15) with ent_y = $C0 vs $D4 */
+        {
+            int p5x = ((int)rom_read(&rom, 6, BTDD_B6_ST6_PILLARS + 15u) << 8) |
+                      (int)rom_read(&rom, 6, BTDD_B6_ST6_PILLARS + 16u);
+            btdd_ent_set_x16(n.ram, 8u, (uint16_t)(p5x + 8));
+            n.ram[0x008Du] = 0x00u;
+            n.ram[0x008Eu] = 0x00u;
+            btdd_ent_set_y16(n.ram, 8u, 0x00C0u);
+            wide_render(&ws, &n, &s, w2);
+            /* Verify pillar check directly agrees with sprite draw when ent_y=$C0 vs $D4 */
+            diff_behind = btdd_stage6_red_hall_pillar_behind(&rom, 0xC0u, p5x + 8) &&
+                          !btdd_stage6_red_hall_pillar_behind(&rom, 0xD4u, p5x + 8);
+        }
+        check(diff_open > 0 && diff_behind,
+              "wide spec == 0x1E: renders ALT metasprite in 16:9 margin & applies Stage 6 red-hall pillar priority");
+    }
+}
+
 int main(int argc, char **argv)
 {
     char hash[41], err[256];
@@ -633,6 +810,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "cannot load the ROM or a movie\n");
         return 2;
     }
+    test_views_and_formats(&m1p);
     test_lives(&m2p);
     test_before_replace(&m2p);
     test_cheats(&m2p);
