@@ -2903,7 +2903,7 @@ static int run_host_selftest(void)
                  "P1 rebase & stall: 99 ms stall emits 1 present; 120->144 Hz rebase emits 1 present");
     }
 
-    /* 10. RecompLauncher integration: rom_load_mem validation + RECOMPLAUNCHER_DATA/MODE precedence */
+    /* 10-11. RecompLauncher integration: rom_load_mem validation + partial btdd.cfg env defaults */
     {
         static uint8_t fake_rom[ROM_FILE_BYTES];
         static Rom tmp_rom;
@@ -2917,6 +2917,45 @@ static int run_host_selftest(void)
         RomResult r_hs = rom_load_mem(fake_rom, sizeof fake_rom, &tmp_rom, tmp_sha);
         HOST_CHK(r_sz == ROM_ERR_SIZE && r_hd == ROM_ERR_HEADER && r_hs == ROM_ERR_HASH,
                  "RecompLauncher rom_load_mem: rejects bad size, bad iNES header, and non-USA hash");
+    }
+    {
+        char tdir[512], tcfg[600];
+        const char *tmp_base = getenv("TEMP");
+        Config tc;
+        FILE *tf;
+        int ok_partial = 0, ok_explicit = 0;
+        if (!tmp_base || !tmp_base[0])
+            tmp_base = getenv("TMPDIR");
+        if (!tmp_base || !tmp_base[0])
+            tmp_base = "/tmp";
+        snprintf(tdir, sizeof tdir, "%s/btdd_rl_hosttest_%llu", tmp_base, (unsigned long long)SDL_GetTicksNS());
+        SDL_CreateDirectory(tdir);
+        snprintf(tcfg, sizeof tcfg, "%s/btdd.cfg", tdir);
+        tf = fopen(tcfg, "w");
+        if (tf) {
+            fprintf(tf, "rom = sample.nes\n");
+            fclose(tf);
+            config_set_dir(NULL);
+            SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "RECOMPLAUNCHER_DATA", tdir, true);
+            SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "RECOMPLAUNCHER_MODE", "bigpicture", true);
+            SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "RECOMPLAUNCHER_PAD", "xbox", true);
+            if (config_load(&tc) == 0)
+                ok_partial = (tc.fullscreen == 1 && tc.pad_layout == 1 && strcmp(tc.rom, "sample.nes") == 0);
+        }
+        tf = fopen(tcfg, "w");
+        if (tf) {
+            fprintf(tf, "rom = sample.nes\nfullscreen = 0\npad_layout = nes\n");
+            fclose(tf);
+            if (config_load(&tc) == 0)
+                ok_explicit = (tc.fullscreen == 0 && tc.pad_layout == 0);
+        }
+        SDL_UnsetEnvironmentVariable(SDL_GetEnvironment(), "RECOMPLAUNCHER_DATA");
+        SDL_UnsetEnvironmentVariable(SDL_GetEnvironment(), "RECOMPLAUNCHER_MODE");
+        SDL_UnsetEnvironmentVariable(SDL_GetEnvironment(), "RECOMPLAUNCHER_PAD");
+        remove(tcfg);
+        SDL_RemovePath(tdir);
+        HOST_CHK(ok_partial && ok_explicit,
+                 "RecompLauncher partial btdd.cfg: applies bigpicture/xbox defaults while honoring explicit keys");
     }
 
     free(prev_pixels);

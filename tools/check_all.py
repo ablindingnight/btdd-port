@@ -647,6 +647,19 @@ def gate_py_test(rel_path, extra_args=None, req_exe=None):
     return g
 
 
+def gate_host_selftest(build):
+    def g():
+        p = exe(build, 'btdd_play')
+        if not os.path.isfile(p):
+            return 'SKIP', 'btdd_play not built'
+        env = dict(os.environ, SDL_AUDIODRIVER='dummy', SDL_VIDEODRIVER='dummy', SDL_RENDER_DRIVER='software')
+        code, o = run([p, '--selftest-host'], env=env)
+        lines = o.strip().splitlines()
+        ok = code == 0 and 'FAIL' not in o and 'PASS' in o
+        return ('PASS' if ok else 'FAIL'), (lines[-1] if lines else 'exit %d' % code)[:180]
+    return g
+
+
 def gate_audit():
     code, o = run([sys.executable, os.path.join(REPO, 'tools', 'release_audit.py')])
     line = [l for l in o.splitlines() if l.startswith('release_audit')]
@@ -713,9 +726,15 @@ def main():
                   ('m15-lockstep-1p', gate_m15_lockstep(m, M1P, REF1P, 'new')),
                   ('m15-lockstep-2p', gate_m15_lockstep(m, M2P, REF2P, 'old')),
                   ('hdpack-test', gate_simple_exe(m, 'hdpack_test', 'PASS')),
+                  ('audio-dsp-test', gate_simple_exe(m, 'audio_dsp_test', 'PASS')),
+                  ('pace-test', gate_simple_exe(m, 'pace_test', 'PASS')),
+                  ('host-selftest', gate_host_selftest(m)),
                   ('update-test', gate_simple_exe(m, 'update_test', 'PASS')),
                   ('update-flow', gate_simple_exe(m, 'update_flow_test', 'PASS')),
                   ('discovery-test', gate_simple_exe(m, 'discovery_test', '')),
+                  ('recomplauncher', gate_py_test(os.path.join('tests', 'platform', 'test_recomplauncher.py'),
+                                                  [exe(m, 'btdd_play'), exe(m, 'PondToPavement'), ROM],
+                                                  req_exe=exe(m, 'btdd_play'))),
                   ('online-setup', gate_py_test(os.path.join('tests', 'net', 'test_online_setup.py'),
                                                 [exe(m, 'btdd_play'), ROM], req_exe=exe(m, 'btdd_play'))),
                   ('mixed-display', gate_py_test(os.path.join('tests', 'net', 'test_mixed_display.py'),

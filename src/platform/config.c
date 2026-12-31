@@ -316,8 +316,8 @@ static int file_exists(const char *path)
 
 static void apply_launcher_env_defaults(Config *c)
 {
-    const char *mode = getenv("RECOMPLAUNCHER_MODE");
-    const char *pad = getenv("RECOMPLAUNCHER_PAD");
+    const char *mode = SDL_getenv("RECOMPLAUNCHER_MODE");
+    const char *pad = SDL_getenv("RECOMPLAUNCHER_PAD");
     if (mode && !SDL_strcasecmp(mode, "bigpicture"))
         c->fullscreen = 1;
     if (pad && (!SDL_strcasecmp(pad, "xbox") || !SDL_strcasecmp(pad, "playstation")))
@@ -326,8 +326,8 @@ static void apply_launcher_env_defaults(Config *c)
 
 int config_load(Config *c)
 {
-    const char *rl_data = getenv("RECOMPLAUNCHER_DATA");
-    const char *btdd_dir = getenv("BTDD_CONFIG_DIR");
+    const char *rl_data = SDL_getenv("RECOMPLAUNCHER_DATA");
+    const char *btdd_dir = SDL_getenv("BTDD_CONFIG_DIR");
     const char *dir = cfg_dir_override[0] ? cfg_dir_override
                       : (rl_data && rl_data[0]) ? rl_data
                       : (btdd_dir && btdd_dir[0]) ? btdd_dir
@@ -335,6 +335,11 @@ int config_load(Config *c)
     const char *base = SDL_GetBasePath();
     char *pref;
     config_defaults(c);
+    /* Apply RecompLauncher session defaults BEFORE reading btdd.cfg so a partial config
+     * pre-created by the launcher (e.g. containing only rom = ...) still honors
+     * RECOMPLAUNCHER_MODE=bigpicture and RECOMPLAUNCHER_PAD, while explicit keys saved
+     * by the player or launcher Settings always override them in read_file(). */
+    apply_launcher_env_defaults(c);
     if (dir && dir[0]) {
         size_t n = strlen(dir);
         const char *sep = (n > 0 && (dir[n - 1] == '/' || dir[n - 1] == '\\')) ? "" : "/";
@@ -342,7 +347,6 @@ int config_load(Config *c)
         snprintf(c->path, sizeof c->path, "%s%sbtdd.cfg", dir, sep);
         if (read_file(c, c->path) == 0)
             return 0;
-        apply_launcher_env_defaults(c);
         return write_file(c, c->path);
     }
     if (base) {
@@ -351,10 +355,8 @@ int config_load(Config *c)
         if (read_file(c, c->path) == 0)
             return 0;
         snprintf(marker, sizeof marker, "%sportable.txt", base);
-        if (file_exists(marker)) {
-            apply_launcher_env_defaults(c);
+        if (file_exists(marker))
             return write_file(c, c->path);
-        }
     }
     pref = SDL_GetPrefPath(NULL, "btdd");
     if (!pref)
@@ -363,6 +365,5 @@ int config_load(Config *c)
     SDL_free(pref);
     if (read_file(c, c->path) == 0)
         return 0;
-    apply_launcher_env_defaults(c);
     return write_file(c, c->path);
 }

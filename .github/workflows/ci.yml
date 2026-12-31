@@ -70,6 +70,8 @@ jobs:
           done
           echo "== btdd_play --selftest-host"
           SDL_AUDIODRIVER=dummy "$dir/btdd_play.exe" --selftest-host
+          echo "== test_recomplauncher.py (ROM-free)"
+          python tests/platform/test_recomplauncher.py "$dir/btdd_play.exe" "$dir/PondToPavement.exe"
           python tools/m6/test_m6_lint.py
           python tools/m6/test_m6_lift.py
           python tools/m6/test_m6_clean.py
@@ -156,6 +158,8 @@ jobs:
           SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/PondToPavement --ui-test
           echo "== btdd_play --selftest-host (dummy audio driver)"
           SDL_AUDIODRIVER=dummy ./build/btdd_play --selftest-host
+          echo "== test_recomplauncher.py (ROM-free)"
+          python3 tests/platform/test_recomplauncher.py ./build/btdd_play ./build/PondToPavement
       - name: Stage portable Linux archive (Steam Deck / Batocera / ARM handhelds)
         run: |
           echo "== Shared libraries & max GLIBC symbol required:"
