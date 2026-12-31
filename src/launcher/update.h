@@ -67,6 +67,7 @@ typedef struct Update {
 #endif
 
 /* Pure parsing & comparison helpers (unit-tested without network). */
+int update_managed_externally(void); /* 1 when launched by RecompLauncher (RECOMPLAUNCHER=1): self-updates disabled */
 int update_parse(const char *json, char *tag, size_t len);
 int update_parse_release(const char *json, UpdatePlatform plat, UpdateRelease *out);
 int update_parse_sha256sums(const char *txt, const char *filename, char hex[65]);

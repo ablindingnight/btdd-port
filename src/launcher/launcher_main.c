@@ -551,10 +551,18 @@ int main(int argc, char **argv)
             update_arg = "";
         else if (!strcmp(argv[i], "--fullscreen"))
             fullscreen = 1;
-        else if (!strcmp(argv[i], "--rom") && i + 1 < argc)
+        else if ((!strcmp(argv[i], "--rom") || !strcmp(argv[i], "--game")) && i + 1 < argc)
             rom_arg = argv[++i];
-        else if (!strcmp(argv[i], "--config-dir") && i + 1 < argc)
+        else if (!strncmp(argv[i], "--rom=", 6))
+            rom_arg = argv[i] + 6;
+        else if (!strncmp(argv[i], "--game=", 7))
+            rom_arg = argv[i] + 7;
+        else if ((!strcmp(argv[i], "--config-dir") || !strcmp(argv[i], "--data")) && i + 1 < argc)
             config_set_dir(argv[++i]);
+        else if (!strncmp(argv[i], "--config-dir=", 13))
+            config_set_dir(argv[i] + 13);
+        else if (!strncmp(argv[i], "--data=", 7))
+            config_set_dir(argv[i] + 7);
     }
     if (!rom_arg) {
         const char *env_rom = getenv("BTDD_ROM");
@@ -564,6 +572,10 @@ int main(int argc, char **argv)
     console_setup(want_console); /* GUI program: print to the starting terminal (or --console) */
     if (update_arg && !update_arg[0]) {
         static Update u;
+        if (update_managed_externally()) {
+            printf("updates disabled (managed by RecompLauncher)\n");
+            return 0;
+        }
         update_init(&u, ".");
         update_start(&u, 1);
         update_wait(&u);
@@ -895,12 +907,12 @@ int main(int argc, char **argv)
     SDL_DestroyWindow(win);
     SDL_Quit();
 #ifdef __linux__
-    if (a->upd.pending_install[0]) {
+    if (a->upd.pending_install[0] && !update_managed_externally()) {
         if (game_active || update_linux_apply(a->upd.exe_dir, a->upd.pending_install) != 0)
             return 1;
     }
 #elif defined(_WIN32)
-    if (a->upd.pending_install[0]) {
+    if (a->upd.pending_install[0] && !update_managed_externally()) {
         if (game_active || update_win_apply(a->upd.exe_dir, a->upd.pending_install) != 0)
             return 1;
     }

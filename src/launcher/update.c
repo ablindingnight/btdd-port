@@ -342,6 +342,12 @@ static void parts(const char *v, long out[3])
     }
 }
 
+int update_managed_externally(void)
+{
+    const char *rl = getenv("RECOMPLAUNCHER");
+    return rl && strcmp(rl, "1") == 0;
+}
+
 int update_newer(const char *theirs, const char *ours)
 {
     long a[3], b[3];
@@ -757,7 +763,7 @@ void update_init(Update *u, const char *exe_dir)
 void update_start(Update *u, int manual)
 {
     int ph;
-    if (u->th)
+    if (update_managed_externally() || u->th)
         return;
     if (u->lock)
         SDL_LockMutex(u->lock);
@@ -796,13 +802,15 @@ int update_finished(Update *u)
 
 int update_can_upgrade(const Update *u)
 {
+    if (update_managed_externally())
+        return 0;
     return u && update_detect_platform(u->exe_dir) != UPD_PLAT_NONE;
 }
 
 int update_start_upgrade(Update *u)
 {
     int ph;
-    if (!u || u->th || update_detect_platform(u->exe_dir) == UPD_PLAT_NONE)
+    if (update_managed_externally() || !u || u->th || update_detect_platform(u->exe_dir) == UPD_PLAT_NONE)
         return -1;
     if (u->lock)
         SDL_LockMutex(u->lock);

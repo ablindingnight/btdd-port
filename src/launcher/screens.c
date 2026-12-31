@@ -1119,15 +1119,21 @@ static void draw_graphics(void)
             char dir[1024];
             const char *base = SDL_GetBasePath();
             char *pref = SDL_GetPrefPath(NULL, "btdd");
+            const char *roots[3];
+            int nr = 0, r;
             npacks = 0;
-            if (base) {
-                snprintf(dir, sizeof dir, "%shdpacks", base);
+            if (a->data_dir[0]) {
+                snprintf(dir, sizeof dir, "%s/hdpacks", a->data_dir);
                 npacks += hdpack_scan_dir(dir, packs + npacks, HDPACK_MAX_PACKS - npacks);
             }
-            if (pref && npacks < HDPACK_MAX_PACKS) {
+            if (base)
+                roots[nr++] = base;
+            if (pref)
+                roots[nr++] = pref;
+            for (r = 0; r < nr && npacks < HDPACK_MAX_PACKS; r++) {
                 char tmp[HDPACK_MAX_PACKS][128];
                 int k, j, m;
-                snprintf(dir, sizeof dir, "%shdpacks", pref);
+                snprintf(dir, sizeof dir, "%shdpacks", roots[r]);
                 m = hdpack_scan_dir(dir, tmp, HDPACK_MAX_PACKS);
                 for (k = 0; k < m && npacks < HDPACK_MAX_PACKS; k++) {
                     int dup = 0;
@@ -2261,7 +2267,10 @@ static void draw_about(void)
             SDL_OpenURL("https://github.com/ablindingnight/btdd-port");
     }
     y += 54;
-    {
+    if (update_managed_externally()) {
+        kit_text_wrap(FONT_BODY, 16, x, y, PR - x - 20, 20,
+                      "RecompLauncher keeps this up to date.", P->text_dim, 1);
+    } else {
         int ph = UPD_IDLE;
         uint64_t done = 0, total = 0;
         char st[160], note[200];

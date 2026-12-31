@@ -20,6 +20,8 @@ typedef enum RomResult {
 
 /* Loads and verifies the user's ROM. On ROM_ERR_HASH, sha1_hex (41 bytes) still receives the file's hash. */
 RomResult rom_load(const char *path, Rom *rom, char sha1_hex[41]);
+/* Verifies and loads a whole .nes ROM already in memory (e.g. extracted from a .zip). */
+RomResult rom_load_mem(const uint8_t *buf, size_t len, Rom *rom, char sha1_hex[41]);
 const char *rom_result_text(RomResult r);
 /* 1 if `file` (a whole .nes file) is the supported USA dump (SHA-1 of the whole file). */
 int rom_is_usa(const uint8_t *file, size_t len);

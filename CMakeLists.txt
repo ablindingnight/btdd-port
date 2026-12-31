@@ -486,7 +486,7 @@ if(BTDD_SDL)
 
     # M2: the game in a window
     add_executable(btdd_play WIN32 src/platform/play_main.c src/platform/console.c src/platform/config.c src/platform/video.c src/platform/pixfont.c src/platform/gpu.c
-                             src/platform/menu.c src/platform/audio_dsp.c src/platform/pace.c src/platform/udp.c src/platform/upnp.c src/platform/discovery.c src/launcher/stb_impl.c)
+                             src/platform/menu.c src/platform/audio_dsp.c src/platform/pace.c src/platform/udp.c src/platform/upnp.c src/platform/discovery.c src/launcher/unzip.c src/launcher/stb_impl.c)
     target_include_directories(btdd_play PRIVATE third_party/stb)
     target_link_libraries(btdd_play PRIVATE libminiupnpc-static)
     target_compile_definitions(btdd_play PRIVATE MINIUPNP_STATICLIB)

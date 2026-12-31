@@ -1,6 +1,9 @@
 /* ROM-free unit tests for the launcher Check & Upgrade engine (SHA-256, host allowlist, GitHub JSON asset
  * selection for Windows Setup / Windows Portable / Linux x86_64 / Linux aarch64, SHA256SUMS fallback,
  * version comparison, and unzip_extract_all Zip-Slip protection). Optional `--live` queries GitHub live. */
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include "launcher/unzip.h"
 #include "launcher/update.h"
 #include "platform/http_get.h"
@@ -105,6 +108,27 @@ int main(int argc, char **argv)
               update_blocks_play(UPD_VERIFYING) && update_blocks_play(UPD_APPLYING) &&
               update_blocks_play(UPD_READY_TO_QUIT),
           "cached metadata through handoff excludes Play");
+
+    /* 0. RecompLauncher external update management gate (RECOMPLAUNCHER=1 disables all self-updates) */
+    {
+#ifdef _WIN32
+        _putenv_s("RECOMPLAUNCHER", "");
+        check(!update_managed_externally(), "update_managed_externally is false when RECOMPLAUNCHER unset");
+        _putenv_s("RECOMPLAUNCHER", "0");
+        check(!update_managed_externally(), "update_managed_externally is false when RECOMPLAUNCHER=0");
+        _putenv_s("RECOMPLAUNCHER", "1");
+        check(update_managed_externally(), "update_managed_externally is true when RECOMPLAUNCHER=1");
+        _putenv_s("RECOMPLAUNCHER", "");
+#else
+        unsetenv("RECOMPLAUNCHER");
+        check(!update_managed_externally(), "update_managed_externally is false when RECOMPLAUNCHER unset");
+        setenv("RECOMPLAUNCHER", "0", 1);
+        check(!update_managed_externally(), "update_managed_externally is false when RECOMPLAUNCHER=0");
+        setenv("RECOMPLAUNCHER", "1", 1);
+        check(update_managed_externally(), "update_managed_externally is true when RECOMPLAUNCHER=1");
+        unsetenv("RECOMPLAUNCHER");
+#endif
+    }
 
     /* 1. SHA-256 NIST vectors */
     sha256_init(&s);

@@ -314,9 +314,24 @@ static int file_exists(const char *path)
     return SDL_GetPathInfo(path, &pi) && pi.type == SDL_PATHTYPE_FILE;
 }
 
+static void apply_launcher_env_defaults(Config *c)
+{
+    const char *mode = getenv("RECOMPLAUNCHER_MODE");
+    const char *pad = getenv("RECOMPLAUNCHER_PAD");
+    if (mode && !SDL_strcasecmp(mode, "bigpicture"))
+        c->fullscreen = 1;
+    if (pad && (!SDL_strcasecmp(pad, "xbox") || !SDL_strcasecmp(pad, "playstation")))
+        c->pad_layout = 1;
+}
+
 int config_load(Config *c)
 {
-    const char *dir = cfg_dir_override[0] ? cfg_dir_override : getenv("BTDD_CONFIG_DIR");
+    const char *rl_data = getenv("RECOMPLAUNCHER_DATA");
+    const char *btdd_dir = getenv("BTDD_CONFIG_DIR");
+    const char *dir = cfg_dir_override[0] ? cfg_dir_override
+                      : (rl_data && rl_data[0]) ? rl_data
+                      : (btdd_dir && btdd_dir[0]) ? btdd_dir
+                      : NULL;
     const char *base = SDL_GetBasePath();
     char *pref;
     config_defaults(c);
@@ -327,6 +342,7 @@ int config_load(Config *c)
         snprintf(c->path, sizeof c->path, "%s%sbtdd.cfg", dir, sep);
         if (read_file(c, c->path) == 0)
             return 0;
+        apply_launcher_env_defaults(c);
         return write_file(c, c->path);
     }
     if (base) {
@@ -335,8 +351,10 @@ int config_load(Config *c)
         if (read_file(c, c->path) == 0)
             return 0;
         snprintf(marker, sizeof marker, "%sportable.txt", base);
-        if (file_exists(marker))
+        if (file_exists(marker)) {
+            apply_launcher_env_defaults(c);
             return write_file(c, c->path);
+        }
     }
     pref = SDL_GetPrefPath(NULL, "btdd");
     if (!pref)
@@ -345,5 +363,6 @@ int config_load(Config *c)
     SDL_free(pref);
     if (read_file(c, c->path) == 0)
         return 0;
+    apply_launcher_env_defaults(c);
     return write_file(c, c->path);
 }

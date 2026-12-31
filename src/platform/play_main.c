@@ -46,6 +46,7 @@
 #include "platform/screen.h"
 #include "platform/lagspr.h"
 #include "platform/wide.h"
+#include "launcher/unzip.h"
 #include "rom/rom.h"
 #include "rom/sha256.h"
 #include "runtime/fm2.h"
@@ -276,14 +277,42 @@ static uint32_t *sdl_load_hdpack_png(const char *path, int *w, int *h, void *use
     return out;
 }
 
-static void load_hdpack(const char *pack_name)
+static int config_dir_of(const Config *cfg, char *out, size_t len)
 {
-    char dir[1024], err[256];
+    const char *slash = NULL, *p;
+    size_t n;
+    if (!cfg || !cfg->path[0])
+        return 0;
+    for (p = cfg->path; *p; p++)
+        if (*p == '/' || *p == '\\')
+            slash = p;
+    if (!slash)
+        return 0;
+    n = (size_t)(slash - cfg->path);
+    if (n == 0 || n + 1 >= len)
+        return 0;
+    memcpy(out, cfg->path, n);
+    out[n] = 0;
+    return 1;
+}
+
+static void load_hdpack(const Config *cfg)
+{
+    char dir[1024], cdir[960], err[256];
+    const char *pack_name = cfg ? cfg->hd_pack : NULL;
     const char *base;
     char *pref;
     hdpack_free(&hdpack);
+    err[0] = 0;
     if (!pack_name || !pack_name[0])
         return;
+    if (config_dir_of(cfg, cdir, sizeof cdir)) {
+        snprintf(dir, sizeof dir, "%s/hdpacks/%s", cdir, pack_name);
+        if (hdpack_load(&hdpack, dir, sdl_load_hdpack_png, NULL, err, sizeof err) == 0) {
+            SDL_Log("hdpack: loaded \"%s\" (%dx, %d tiles)", hdpack.name, hdpack.scale, hdpack.count);
+            return;
+        }
+    }
     base = SDL_GetBasePath();
     if (base) {
         snprintf(dir, sizeof dir, "%shdpacks/%s", base, pack_name);
@@ -302,6 +331,48 @@ static void load_hdpack(const char *pack_name)
         }
     }
     SDL_Log("hdpack: could not load \"%s\" (%s)", pack_name, err[0] ? err : "not found");
+}
+
+static RomResult load_rom_or_zip(const char *path, Rom *out_rom, char sha1_hex[41])
+{
+    FILE *f;
+    uint8_t sig[4];
+    long size;
+    uint8_t *zbuf, *nes_buf = NULL;
+    size_t nes_len = 0;
+    char zname[256];
+    int zr;
+    RomResult rr;
+
+    if (!path || !path[0])
+        return ROM_ERR_OPEN;
+    f = fopen(path, "rb");
+    if (!f)
+        return ROM_ERR_OPEN;
+    if (fread(sig, 1, 4, f) != 4 || sig[0] != 'P' || sig[1] != 'K' || sig[2] != 3 || sig[3] != 4) {
+        fclose(f);
+        return rom_load(path, out_rom, sha1_hex);
+    }
+    if (fseek(f, 0, SEEK_END) != 0 || (size = ftell(f)) <= 0 || size > 4L * 1024 * 1024 || fseek(f, 0, SEEK_SET) != 0) {
+        fclose(f);
+        return ROM_ERR_SIZE;
+    }
+    zbuf = (uint8_t *)malloc((size_t)size);
+    if (!zbuf || fread(zbuf, 1, (size_t)size, f) != (size_t)size) {
+        free(zbuf);
+        fclose(f);
+        return ROM_ERR_OPEN;
+    }
+    fclose(f);
+    zr = unzip_first_nes(zbuf, (size_t)size, &nes_buf, &nes_len, zname, sizeof zname);
+    free(zbuf);
+    if (zr != 0 || !nes_buf) {
+        free(nes_buf);
+        return ROM_ERR_HEADER;
+    }
+    rr = rom_load_mem(nes_buf, nes_len, out_rom, sha1_hex);
+    free(nes_buf);
+    return rr;
 }
 
 /* ---- APU: owned by Nes (nes_enable_apu); the frame loop collects its samples ---- */
@@ -1751,24 +1822,30 @@ static void add_back(Menu *m)
 static char menu_hdpacks[HDPACK_MAX_PACKS][128];
 static int menu_hdpacks_n = -1;
 
-static void scan_menu_hdpacks(void)
+static void scan_menu_hdpacks(const Config *cfg)
 {
-    char dir[1024];
+    char dir[1024], cdir[960];
     const char *base;
     char *pref;
+    const char *roots[2];
+    int nr = 0, r;
     if (menu_hdpacks_n >= 0)
         return;
     menu_hdpacks_n = 0;
-    base = SDL_GetBasePath();
-    if (base) {
-        snprintf(dir, sizeof dir, "%shdpacks", base);
+    if (config_dir_of(cfg, cdir, sizeof cdir)) {
+        snprintf(dir, sizeof dir, "%s/hdpacks", cdir);
         menu_hdpacks_n += hdpack_scan_dir(dir, menu_hdpacks + menu_hdpacks_n, HDPACK_MAX_PACKS - menu_hdpacks_n);
     }
+    base = SDL_GetBasePath();
     pref = SDL_GetPrefPath(NULL, "btdd");
-    if (pref && menu_hdpacks_n < HDPACK_MAX_PACKS) {
+    if (base)
+        roots[nr++] = base;
+    if (pref)
+        roots[nr++] = pref;
+    for (r = 0; r < nr && menu_hdpacks_n < HDPACK_MAX_PACKS; r++) {
         char tmp[HDPACK_MAX_PACKS][128];
         int k, j, m;
-        snprintf(dir, sizeof dir, "%shdpacks", pref);
+        snprintf(dir, sizeof dir, "%shdpacks", roots[r]);
         m = hdpack_scan_dir(dir, tmp, HDPACK_MAX_PACKS);
         for (k = 0; k < m && menu_hdpacks_n < HDPACK_MAX_PACKS; k++) {
             int dup = 0;
@@ -1859,7 +1936,7 @@ static void build_page(Menu *m, PlayCtx *c)
                  "whole-number line height when it fills within 15%");
         menu_add(m, ITEM_CHOICE, ID_CROP, "Overscan crop", c->cfg->crop ? "8 px" : "off",
                  "hide 8 lines top and bottom, as most TVs did");
-        scan_menu_hdpacks();
+        scan_menu_hdpacks(c->cfg);
         menu_add(m, ITEM_CHOICE, ID_HDPACK, "Sprite pack", c->cfg->hd_pack[0] ? c->cfg->hd_pack : "off",
                  menu_hdpacks_n > 0 ? "Mesen-HD pack in hdpacks/ (applies live)"
                                     : "drop packs into hdpacks/ folder");
@@ -2295,7 +2372,7 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
         break;
     case ID_HDPACK: {
         int cur = -1, k;
-        scan_menu_hdpacks();
+        scan_menu_hdpacks(c->cfg);
         if (menu_hdpacks_n <= 0)
             break;
         for (k = 0; k < menu_hdpacks_n; k++)
@@ -2306,7 +2383,7 @@ static void menu_apply(PlayCtx *c, MenuEvent ev, int id, int dir)
             cfg->hd_pack[0] = 0;
         else
             snprintf(cfg->hd_pack, sizeof cfg->hd_pack, "%s", menu_hdpacks[cur]);
-        load_hdpack(cfg->hd_pack);
+        load_hdpack(cfg);
         smooth_reset_history();
         make_picture(c->video, cfg);
         c->dirty = 1;
@@ -2603,13 +2680,20 @@ static int arg_int(const char *s, int lo, int hi)
     return v < lo ? lo : v > hi ? hi : v;
 }
 
-static int fail(const char *what)
+static int fail_code(int code, const char *what)
 {
+    const char *rl = getenv("RECOMPLAUNCHER");
     fprintf(stderr, "%s\n", what);
     fflush(stderr);
-    if (!console_has_output()) /* double-clicked: nobody sees stderr, so a box (never for tests or the launcher) */
+    /* double-clicked: nobody sees stderr, so a box (never for tests, launcher, or RecompLauncher) */
+    if (!console_has_output() && !(rl && strcmp(rl, "1") == 0))
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "btdd", what, NULL);
-    return 1;
+    return code;
+}
+
+static int fail(const char *what)
+{
+    return fail_code(1, what);
 }
 
 static int run_host_selftest(void)
@@ -2819,6 +2903,22 @@ static int run_host_selftest(void)
                  "P1 rebase & stall: 99 ms stall emits 1 present; 120->144 Hz rebase emits 1 present");
     }
 
+    /* 10. RecompLauncher integration: rom_load_mem validation + RECOMPLAUNCHER_DATA/MODE precedence */
+    {
+        static uint8_t fake_rom[ROM_FILE_BYTES];
+        static Rom tmp_rom;
+        char tmp_sha[41];
+        memset(fake_rom, 0, sizeof fake_rom);
+        RomResult r_sz = rom_load_mem(fake_rom, 16, &tmp_rom, tmp_sha);
+        RomResult r_hd = rom_load_mem(fake_rom, sizeof fake_rom, &tmp_rom, tmp_sha);
+        memcpy(fake_rom, "NES\x1A", 4);
+        fake_rom[4] = ROM_BANKS * 2;
+        fake_rom[6] = 7 << 4;
+        RomResult r_hs = rom_load_mem(fake_rom, sizeof fake_rom, &tmp_rom, tmp_sha);
+        HOST_CHK(r_sz == ROM_ERR_SIZE && r_hd == ROM_ERR_HEADER && r_hs == ROM_ERR_HASH,
+                 "RecompLauncher rom_load_mem: rejects bad size, bad iNES header, and non-USA hash");
+    }
+
     free(prev_pixels);
     prev_pixels = NULL;
     free(blend_pixels);
@@ -2864,8 +2964,12 @@ int main(int argc, char **argv)
         int want_console = 0;
         for (i = 1; i < argc; i++) {
             want_console |= !strcmp(argv[i], "--console");
-            if (!strcmp(argv[i], "--config-dir") && i + 1 < argc)
+            if ((!strcmp(argv[i], "--config-dir") || !strcmp(argv[i], "--data")) && i + 1 < argc)
                 config_set_dir(argv[++i]);
+            else if (!strncmp(argv[i], "--config-dir=", 13))
+                config_set_dir(argv[i] + 13);
+            else if (!strncmp(argv[i], "--data=", 7))
+                config_set_dir(argv[i] + 7);
         }
         console_setup(want_console);
     }
@@ -2885,10 +2989,16 @@ int main(int argc, char **argv)
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--console"))
             ; /* handled above */
-        else if (!strcmp(argv[i], "--config-dir") && i + 1 < argc)
+        else if ((!strcmp(argv[i], "--config-dir") || !strcmp(argv[i], "--data")) && i + 1 < argc)
             i++; /* handled above */
-        else if (!strcmp(argv[i], "--rom") && i + 1 < argc)
+        else if (!strncmp(argv[i], "--config-dir=", 13) || !strncmp(argv[i], "--data=", 7))
+            ; /* handled above */
+        else if ((!strcmp(argv[i], "--rom") || !strcmp(argv[i], "--game")) && i + 1 < argc)
             snprintf(cfg.rom, sizeof cfg.rom, "%s", argv[++i]);
+        else if (!strncmp(argv[i], "--rom=", 6))
+            snprintf(cfg.rom, sizeof cfg.rom, "%s", argv[i] + 6);
+        else if (!strncmp(argv[i], "--game=", 7))
+            snprintf(cfg.rom, sizeof cfg.rom, "%s", argv[i] + 7);
         else if (!strcmp(argv[i], "--movie") && i + 1 < argc)
             movie_path = argv[++i];
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc)
@@ -2989,12 +3099,12 @@ int main(int argc, char **argv)
     if (!cfg.rom[0]) {
         snprintf(msg, sizeof msg, "No ROM given. Pass the path to your Battletoads-Double Dragon (USA).nes "
                                   "on the command line or set rom = ... in\n%s", cfg.path);
-        return fail(msg);
+        return fail_code(20, msg);
     }
-    rr = rom_load(cfg.rom, &rom, hash);
+    rr = load_rom_or_zip(cfg.rom, &rom, hash);
     if (rr != ROM_OK) {
         snprintf(msg, sizeof msg, "%s:\n%s", cfg.rom, rom_result_text(rr));
-        return fail(msg);
+        return fail_code(21, msg);
     }
     if (movie_path) {
         if (fm2_load(movie_path, &movie, msg, sizeof msg) != 0)
@@ -3004,7 +3114,7 @@ int main(int argc, char **argv)
     }
     mods_finish_options();
     load_palette(cfg.palette);
-    load_hdpack(cfg.hd_pack);
+    load_hdpack(&cfg);
     screen_set_no_sprite_limit(mods_display_flags() & MODS_DISPLAY_NO_SPRITE_LIMIT);
     screen_set_lag_sprite_fix(mods_display_flags() & MODS_DISPLAY_LAG_SPRITES);
     {

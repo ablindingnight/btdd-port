@@ -164,12 +164,16 @@ static void ini_write(App *a, const char *sha)
 static void app_update_due(App *a)
 {
     long long now = (long long)time(NULL);
+    if (update_managed_externally())
+        return;
     if (a->updates == 1 && !a->demo && !a->upd.th && (now - a->update_last >= 86400 || now < a->update_last))
         update_start(&a->upd, 0);
 }
 
 int app_update_available(const App *a)
 {
+    if (update_managed_externally())
+        return 0;
     return a->update_tag[0] && update_newer(a->update_tag, LAUNCHER_VERSION);
 }
 
@@ -185,6 +189,10 @@ void app_set_updates(App *a, int on)
 
 void app_check_updates_now(App *a)
 {
+    if (update_managed_externally()) {
+        app_toast(a, "RecompLauncher keeps this up to date");
+        return;
+    }
     if (a->demo) {
         app_toast(a, "Update checks are disabled in demo mode");
         return;
@@ -202,6 +210,10 @@ void app_check_updates_now(App *a)
 
 void app_start_upgrade(App *a)
 {
+    if (update_managed_externally()) {
+        app_toast(a, "RecompLauncher keeps this up to date");
+        return;
+    }
     if (a->demo) {
         app_toast(a, "Upgrades are disabled in demo mode");
         return;
@@ -239,7 +251,7 @@ void app_init(App *a, const char *argv0, int demo)
     }
     update_init(&a->upd, a->exe_dir);
 #ifdef _WIN32
-    if (!demo)
+    if (!demo && !update_managed_externally())
         update_win_cleanup_stale(a->exe_dir);
 #endif
     snprintf(p, sizeof p, "%s" SEP "fonts" SEP "Bangers-Regular.ttf", a->exe_dir);
