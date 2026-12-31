@@ -93,6 +93,7 @@ def stage(bin_dir, dest):
         shutil.copy2(f, lic)
     shutil.copy2(os.path.join(REPO, 'docs', 'HOW_TO_PLAY.txt'), os.path.join(dest, 'How to play.txt'))
     shutil.copy2(os.path.join(REPO, 'docs', 'PLAY_ONLINE.md'), os.path.join(dest, 'Play online.txt'))
+    shutil.copy2(os.path.join(REPO, 'recomplauncher.json'), os.path.join(dest, 'recomplauncher.json'))
     guide = os.path.join(REPO, 'docs', 'BATOCERA_AND_HANDHELDS.md')
     if os.path.isfile(guide):
         shutil.copy2(guide, os.path.join(dest, 'BATOCERA_AND_HANDHELDS.md'))
