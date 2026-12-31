@@ -247,6 +247,54 @@ def main():
             check(rm1.returncode == 0 and rm2.returncode == 0 and 'rom-check: ok:' in rm2.stdout,
                   'macOS AppleDouble __MACOSX/._*.nes entries ignored in both btdd_play and PondToPavement')
 
+            # Codex P3.1/P3.2: exact 4 MiB ZIP boundary & multi-ROM ZIP consistency across player and launcher
+            zmulti1 = os.path.join(tmp, 'multi_valid_first.zip')
+            with zipfile.ZipFile(zmulti1, 'w', zipfile.ZIP_DEFLATED) as zf:
+                zf.write(rom_path, 'USA.nes')
+                zf.writestr('other.nes', b'NES\x1a' + b'\x00' * 32)
+            zmulti2 = os.path.join(tmp, 'multi_dummy_first.zip')
+            with zipfile.ZipFile(zmulti2, 'w', zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr('other.nes', b'NES\x1a' + b'\x00' * 32)
+                zf.write(rom_path, 'USA.nes')
+            rm_p1 = run_bin([play_exe, '--rom', zmulti1, '--frames', '2', '--no-audio', '--no-log'],
+                            env={'RECOMPLAUNCHER': '1', 'RECOMPLAUNCHER_DATA': d_mac})
+            rm_p2 = run_bin([play_exe, '--rom', zmulti2, '--frames', '2', '--no-audio', '--no-log'],
+                            env={'RECOMPLAUNCHER': '1', 'RECOMPLAUNCHER_DATA': d_mac})
+            rm_l1 = run_bin([launcher_exe, '--rom-check', zmulti1],
+                            env={'RECOMPLAUNCHER': '1', 'RECOMPLAUNCHER_DATA': d_mac})
+            check(rm_p1.returncode == 21 and rm_p2.returncode == 21 and 'rom-check: zip-many:' in rm_l1.stdout,
+                  'multi-ROM .zip rejected consistently by both btdd_play and PondToPavement regardless of order')
+
+            # Exact 4,194,304 vs 4,194,305 byte archive cap consistency
+            def make_sized_zip(path, target_size):
+                rom_bytes = open(rom_path, 'rb').read()
+                with zipfile.ZipFile(path, 'w', zipfile.ZIP_STORED) as zf:
+                    zf.writestr('USA.nes', rom_bytes)
+                    zf.writestr('pad.txt', b'')
+                base_sz = os.path.getsize(path)
+                pad_len = target_size - base_sz
+                assert pad_len >= 0
+                with zipfile.ZipFile(path, 'w', zipfile.ZIP_STORED) as zf:
+                    zf.writestr('USA.nes', rom_bytes)
+                    zf.writestr('pad.txt', b'x' * pad_len)
+                assert os.path.getsize(path) == target_size
+
+            z4m = os.path.join(tmp, 'exact_4mib.zip')
+            z4m1 = os.path.join(tmp, 'over_4mib.zip')
+            make_sized_zip(z4m, 4 * 1024 * 1024)
+            make_sized_zip(z4m1, 4 * 1024 * 1024 + 1)
+            r4_p = run_bin([play_exe, '--rom', z4m, '--frames', '3', '--no-audio', '--no-log'],
+                           env={'RECOMPLAUNCHER': '1', 'RECOMPLAUNCHER_DATA': d_mac})
+            r4_l = run_bin([launcher_exe, '--rom-check', z4m],
+                           env={'RECOMPLAUNCHER': '1', 'RECOMPLAUNCHER_DATA': d_mac})
+            r5_p = run_bin([play_exe, '--rom', z4m1, '--frames', '3', '--no-audio', '--no-log'],
+                           env={'RECOMPLAUNCHER': '1', 'RECOMPLAUNCHER_DATA': d_mac})
+            r5_l = run_bin([launcher_exe, '--rom-check', z4m1],
+                           env={'RECOMPLAUNCHER': '1', 'RECOMPLAUNCHER_DATA': d_mac})
+            check(r4_p.returncode == 0 and 'rom-check: ok:' in r4_l.stdout and
+                  r5_p.returncode == 21 and 'rom-check: zip-bad:' in r5_l.stdout,
+                  '4 MiB ZIP boundary (4,194,304 ok / 4,194,305 rejected) matches across player and launcher')
+
             # RECOMPLAUNCHER_DATA beats portable.txt next to btdd_play
             d_inst = os.path.join(tmp, 'portable_inst')
             os.makedirs(d_inst)

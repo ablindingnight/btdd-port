@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define UNZIP_MAX_ARCHIVE_BYTES (4u * 1024u * 1024u)
+
 /* Returns 0 and a malloc'd buffer (free it) on success; -1 not a zip / damaged, -2 unsupported entry,
  * -3 no .nes inside. `name` receives the entry's file name. */
 int unzip_first_nes(const uint8_t *zip, size_t len, uint8_t **out, size_t *out_len, char *name, size_t name_len);

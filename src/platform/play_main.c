@@ -362,7 +362,8 @@ static RomResult load_rom_or_zip(const char *path, Rom *out_rom, char sha1_hex[4
         fclose(f);
         return rom_load(path, out_rom, sha1_hex);
     }
-    if (fseek(f, 0, SEEK_END) != 0 || (size = ftell(f)) <= 0 || size > 4L * 1024 * 1024 || fseek(f, 0, SEEK_SET) != 0) {
+    if (fseek(f, 0, SEEK_END) != 0 || (size = ftell(f)) <= 0 || (size_t)size > UNZIP_MAX_ARCHIVE_BYTES ||
+        fseek(f, 0, SEEK_SET) != 0) {
         fclose(f);
         return ROM_ERR_SIZE;
     }
@@ -373,6 +374,10 @@ static RomResult load_rom_or_zip(const char *path, Rom *out_rom, char sha1_hex[4
         return ROM_ERR_OPEN;
     }
     fclose(f);
+    if (unzip_count_nes(zbuf, (size_t)size) != 1) {
+        free(zbuf);
+        return ROM_ERR_HEADER;
+    }
     zr = unzip_first_nes(zbuf, (size_t)size, &nes_buf, &nes_len, zname, sizeof zname);
     free(zbuf);
     if (zr != 0 || !nes_buf) {

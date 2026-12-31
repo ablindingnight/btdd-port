@@ -66,20 +66,25 @@ RomCheck romcheck_file(const char *path, char *title, size_t tlen, char *hint, s
     RomCheck r;
     if (!buf)
         r = RC_OPEN;
-    else if (pl > 4 && !SDL_strcasecmp(path + pl - 4, ".zip")) {
-        int count = unzip_count_nes(buf, n);
-        if (count < 0)
+    else if ((pl > 4 && !SDL_strcasecmp(path + pl - 4, ".zip")) ||
+             (n >= 4 && buf[0] == 'P' && buf[1] == 'K' && buf[2] == 3 && buf[3] == 4)) {
+        if (n > UNZIP_MAX_ARCHIVE_BYTES)
             r = RC_ZIP_BAD;
-        else if (count == 0)
-            r = RC_ZIP_EMPTY;
-        else if (count > 1)
-            r = RC_ZIP_MANY;
         else {
-            uint8_t *rom = NULL;
-            size_t rn = 0;
-            char name[200];
-            r = unzip_first_nes(buf, n, &rom, &rn, name, sizeof name) == 0 ? check_bytes(rom, rn) : RC_ZIP_BAD;
-            free(rom);
+            int count = unzip_count_nes(buf, n);
+            if (count < 0)
+                r = RC_ZIP_BAD;
+            else if (count == 0)
+                r = RC_ZIP_EMPTY;
+            else if (count > 1)
+                r = RC_ZIP_MANY;
+            else {
+                uint8_t *rom = NULL;
+                size_t rn = 0;
+                char name[200];
+                r = unzip_first_nes(buf, n, &rom, &rn, name, sizeof name) == 0 ? check_bytes(rom, rn) : RC_ZIP_BAD;
+                free(rom);
+            }
         }
     } else
         r = check_bytes(buf, n);

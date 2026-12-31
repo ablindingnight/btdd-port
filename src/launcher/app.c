@@ -351,7 +351,8 @@ static RomResult load_rom_or_zip(const char *path, Rom *rom, char sha[41])
         fclose(f);
         return rom_load(path, rom, sha);
     }
-    if (fseek(f, 0, SEEK_END) != 0 || (size = ftell(f)) <= 0 || size > 4L * 1024 * 1024 || fseek(f, 0, SEEK_SET) != 0) {
+    if (fseek(f, 0, SEEK_END) != 0 || (size = ftell(f)) <= 0 || (size_t)size > UNZIP_MAX_ARCHIVE_BYTES ||
+        fseek(f, 0, SEEK_SET) != 0) {
         fclose(f);
         return ROM_ERR_SIZE;
     }
@@ -400,8 +401,12 @@ void app_check_rom(App *a)
         a->rom_ok = 1;
         snprintf(a->rom_msg, sizeof a->rom_msg, "SHA-1 ok");
         a->rom_hint[0] = 0;
-    } else /* plain words: what is wrong and what to do */
-        romcheck_file(a->cfg.rom, a->rom_msg, sizeof a->rom_msg, a->rom_hint, sizeof a->rom_hint);
+    } else { /* plain words: what is wrong and what to do */
+        if (romcheck_file(a->cfg.rom, a->rom_msg, sizeof a->rom_msg, a->rom_hint, sizeof a->rom_hint) == RC_OK) {
+            snprintf(a->rom_msg, sizeof a->rom_msg, "%s", rom_result_text(r));
+            a->rom_hint[0] = 0;
+        }
+    }
     a->first_run_done = a->rom_ok && !strcmp(done_sha, a->rom_sha1);
     if (a->first_run_done) {
         int i;
