@@ -1,0 +1,326 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Pond to Pavement (Battletoads & Double Dragon)",
+  "repo": "ablindingnight/btdd-port",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Your copy of Battletoads & Double Dragon (USA, NES) (.nes or .zip)",
+      "help": "USA NES cartridge dump in iNES format (262,160 bytes), plain .nes or inside a .zip.",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": ["nes", "zip"]
+        }
+      ],
+      "dumps": [
+        {
+          "name": "USA",
+          "size": 262160,
+          "crc32": "26de4e7b"
+        }
+      ]
+    }
+  ],
+  "start": {
+    "program": ["btdd_play.exe", "btdd_play"],
+    "args": ["--rom", "{input:game}"],
+    "opens": "game"
+  },
+  "saves": [
+    "{data}/states",
+    "{data}/btdd.cfg"
+  ],
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [
+        { "path": "{data}/btdd.cfg" }
+      ],
+      "game_path": "rom"
+    }
+  ],
+  "folders": {
+    "saves": [
+      { "path": "{data}/states" }
+    ],
+    "mods": [
+      { "path": "{data}/hdpacks" }
+    ],
+    "logs": [
+      { "path": "{data}" }
+    ]
+  },
+  "actions": [
+    {
+      "id": "saves",
+      "label": "Open Saves Folder",
+      "help": "Your save state slots (F6/F7 and 0-9 in game).",
+      "open": "saves"
+    },
+    {
+      "id": "mods",
+      "label": "Open Mods Folder",
+      "help": "Drop Mesen-HD-compatible sprite pack folders (with hires.txt) here, then select them in-game under Graphics -> Sprite pack.",
+      "open": "mods"
+    }
+  ],
+  "looks": {
+    "lines": 240
+  },
+  "system": {
+    "linux": {
+      "glibc": "2.34"
+    }
+  },
+  "exit_codes": {
+    "20": "No ROM was provided. Pick your Battletoads & Double Dragon (USA) NES ROM in Easy Setup.",
+    "21": "That file is not the supported Battletoads & Double Dragon (USA) NES ROM (262,160 bytes, iNES mapper 7). Pick your USA dump again."
+  },
+  "groups": [
+    { "id": "Display" },
+    { "id": "Graphics" },
+    { "id": "Audio" },
+    { "id": "Controls" },
+    { "id": "Gameplay" },
+    { "id": "Advanced", "advanced": true }
+  ],
+  "settings": [
+    {
+      "id": "fullscreen",
+      "label": "Window",
+      "group": "Display",
+      "help": "Fill the whole screen or run in a resizable window (F11 switches in game).",
+      "choices": [
+        { "label": "Windowed", "set": { "fullscreen": "0" } },
+        { "label": "Fullscreen", "set": { "fullscreen": "1" } }
+      ],
+      "defaults": { "fullscreen": "0" }
+    },
+    {
+      "id": "scale",
+      "label": "Window size",
+      "group": "Display",
+      "help": "Integer scale of the game window in Windowed mode.",
+      "choices": [
+        { "label": "2x", "set": { "scale": "2" } },
+        { "label": "3x", "set": { "scale": "3" } },
+        { "label": "4x", "set": { "scale": "4" } },
+        { "label": "5x", "set": { "scale": "5" } },
+        { "label": "6x", "set": { "scale": "6" } }
+      ],
+      "defaults": { "scale": "3", "fullscreen": "0" },
+      "when": { "fullscreen": "0" }
+    },
+    {
+      "id": "aspect",
+      "label": "Aspect ratio",
+      "group": "Display",
+      "help": "8:7 is the authentic NES pixel shape; 4:3 matches a CRT television (F2 switches in game).",
+      "choices": [
+        { "label": "8:7 (NES)", "set": { "aspect": "8:7" } },
+        { "label": "4:3 (TV)", "set": { "aspect": "4:3" } },
+        { "label": "Square pixels", "set": { "aspect": "square" } },
+        { "label": "Stretch", "set": { "aspect": "stretch" } }
+      ],
+      "defaults": { "aspect": "8:7" }
+    },
+    {
+      "id": "widescreen",
+      "label": "Widescreen 16:9",
+      "group": "Display",
+      "help": "Pure-visual 424x240 16:9 viewport with margin sprites and wide HUD; core gameplay stays authentic (F10 in game).",
+      "choices": [
+        { "label": "Off (4:3)", "set": { "mod_widescreen": "off", "mod_widesprites": "off", "mod_widehud": "off" } },
+        { "label": "On (16:9)", "set": { "mod_widescreen": "on", "mod_widesprites": "on", "mod_widehud": "on" } }
+      ],
+      "defaults": { "mod_widescreen": "off", "mod_widesprites": "off", "mod_widehud": "off" }
+    },
+    {
+      "id": "present_rate",
+      "label": "Refresh rate",
+      "group": "Display",
+      "help": "Display pacing on high-refresh monitors (game physics always stay locked at authentic 60 Hz).",
+      "choices": [
+        { "label": "Auto", "set": { "present_rate": "auto" } },
+        { "label": "60 Hz", "set": { "present_rate": "60" } },
+        { "label": "Match display", "set": { "present_rate": "match" } },
+        { "label": "Unlocked (VRR)", "set": { "present_rate": "unlocked" } }
+      ],
+      "defaults": { "present_rate": "auto" }
+    },
+    {
+      "id": "smooth_motion",
+      "label": "Smooth motion",
+      "group": "Display",
+      "help": "Blends between 60 Hz frames on 90/120/144 Hz screens for smoother scrolling (adds 1 frame of latency).",
+      "choices": [
+        { "label": "Off", "set": { "smooth_motion": "0" } },
+        { "label": "On", "set": { "smooth_motion": "1" } }
+      ],
+      "defaults": { "smooth_motion": "0" }
+    },
+    {
+      "id": "overscan_crop",
+      "label": "Overscan crop",
+      "group": "Display",
+      "help": "Hides 8 scanlines at the top and bottom of the screen, as most CRT TVs did.",
+      "choices": [
+        { "label": "Off", "set": { "overscan_crop": "0" } },
+        { "label": "On (8 px)", "set": { "overscan_crop": "1" } }
+      ],
+      "defaults": { "overscan_crop": "0" }
+    },
+    {
+      "id": "look",
+      "label": "Picture style",
+      "group": "Graphics",
+      "help": "Built-in Direct3D 12 / Vulkan shader preset (F3 cycles presets in game).",
+      "choices": [
+        { "label": "Sharp (SDL)", "set": { "video": "sdl", "filter": "sharp" } },
+        { "label": "Sharp (GPU)", "set": { "video": "gpu", "shader": "sharp" } },
+        { "label": "Nearest (GPU)", "set": { "video": "gpu", "shader": "nearest" } },
+        { "label": "CRT", "set": { "video": "gpu", "shader": "crt" } },
+        { "label": "CRT + Composite", "set": { "video": "gpu", "shader": "crt-composite" } },
+        { "label": "MMPX pixel art", "set": { "video": "gpu", "shader": "mmpx" } },
+        { "label": "xBR smooth", "set": { "video": "gpu", "shader": "xbr" } },
+        { "label": "Smooth CRT", "set": { "video": "gpu", "shader": "smooth-crt" } }
+      ],
+      "defaults": { "video": "sdl", "filter": "sharp", "shader": "sharp" }
+    },
+    {
+      "id": "nolimit",
+      "label": "No sprite flicker",
+      "group": "Graphics",
+      "help": "Removes the NES 8-sprites-per-scanline limit without changing gameplay (F8 in game).",
+      "choices": [
+        { "label": "Off (authentic)", "set": { "mod_nolimit": "off" } },
+        { "label": "On", "set": { "mod_nolimit": "on" } }
+      ],
+      "defaults": { "mod_nolimit": "off" }
+    },
+    {
+      "id": "lagfix",
+      "label": "Lag sprite fix",
+      "group": "Graphics",
+      "help": "Hides half-updated sprites when the original game logic runs late on busy frames.",
+      "choices": [
+        { "label": "Off (authentic)", "set": { "mod_lagfix": "off" } },
+        { "label": "On", "set": { "mod_lagfix": "on" } }
+      ],
+      "defaults": { "mod_lagfix": "off" }
+    },
+    {
+      "id": "volume",
+      "label": "Volume",
+      "group": "Audio",
+      "help": "Master audio volume.",
+      "slider": {
+        "key": "volume",
+        "min": 0,
+        "max": 1,
+        "step": 0.05,
+        "format": "%.2f"
+      },
+      "defaults": { "volume": "1.00" }
+    },
+    {
+      "id": "audio_tone",
+      "label": "Audio tone",
+      "group": "Audio",
+      "help": "Authentic matches a front-loader NES; Warm softens highs like a CRT TV; Crisp widens bass and treble.",
+      "choices": [
+        { "label": "Authentic NES", "set": { "audio_tone": "authentic" } },
+        { "label": "Warm TV", "set": { "audio_tone": "warm" } },
+        { "label": "Crisp", "set": { "audio_tone": "crisp" } }
+      ],
+      "defaults": { "audio_tone": "authentic" }
+    },
+    {
+      "id": "audio_dsp",
+      "label": "Clean audio DSP",
+      "group": "Audio",
+      "help": "Optional band-limited low-pass filter, DC blocker and soft limiter on the host audio output.",
+      "choices": [
+        { "label": "Off (direct APU)", "set": { "audio_dsp": "off" } },
+        { "label": "Clean", "set": { "audio_dsp": "clean" } }
+      ],
+      "defaults": { "audio_dsp": "off" }
+    },
+    {
+      "id": "pad_layout",
+      "label": "Controller face layout",
+      "group": "Controls",
+      "help": "NES maps Jump to East and Attack to South; Xbox / Deck maps Jump to South and Attack to West.",
+      "choices": [
+        { "label": "NES (East/South)", "set": { "pad_layout": "nes" } },
+        { "label": "Xbox / Deck (South/West)", "set": { "pad_layout": "deck" } }
+      ],
+      "defaults": { "pad_layout": "nes" }
+    },
+    {
+      "id": "pad_handheld_shortcuts",
+      "label": "Shoulder shortcuts",
+      "group": "Controls",
+      "help": "L1 rewinds, R1 fast-forwards, and L1+R1 opens the in-game menu during local play.",
+      "choices": [
+        { "label": "On", "set": { "pad_handheld_shortcuts": "1" } },
+        { "label": "Off", "set": { "pad_handheld_shortcuts": "0" } }
+      ],
+      "defaults": { "pad_handheld_shortcuts": "1" }
+    },
+    {
+      "id": "rewind_seconds",
+      "label": "Rewind buffer",
+      "group": "Gameplay",
+      "help": "How far Backspace or L1 can rewind gameplay in local play (about 1 MB per second).",
+      "choices": [
+        { "label": "Off", "set": { "rewind_seconds": "0" } },
+        { "label": "10 seconds", "set": { "rewind_seconds": "10" } },
+        { "label": "30 seconds", "set": { "rewind_seconds": "30" } },
+        { "label": "60 seconds", "set": { "rewind_seconds": "60" } },
+        { "label": "2 minutes", "set": { "rewind_seconds": "120" } },
+        { "label": "5 minutes", "set": { "rewind_seconds": "300" } }
+      ],
+      "defaults": { "rewind_seconds": "60" }
+    },
+    {
+      "id": "mod_lives",
+      "label": "Starting lives",
+      "group": "Gameplay",
+      "help": "Start and continue with extra lives instead of the cartridge's default 3 (F9 toggles in game).",
+      "choices": [
+        { "label": "3 (original)", "set": { "mod_lives": "off" } },
+        { "label": "5 lives", "set": { "mod_lives": "5" } },
+        { "label": "7 lives", "set": { "mod_lives": "7" } },
+        { "label": "9 lives", "set": { "mod_lives": "9" } }
+      ],
+      "defaults": { "mod_lives": "off" }
+    },
+    {
+      "id": "mod_softlockfix",
+      "label": "Off-screen enemy softlock fix",
+      "group": "Gameplay",
+      "help": "Prevents the original 1993 Stage 1 bug where a runaway off-screen enemy can stall a wave.",
+      "choices": [
+        { "label": "Off (authentic)", "set": { "mod_softlockfix": "off" } },
+        { "label": "On", "set": { "mod_softlockfix": "on" } }
+      ],
+      "defaults": { "mod_softlockfix": "off" }
+    },
+    {
+      "id": "ppu",
+      "label": "PPU timing model",
+      "group": "Advanced",
+      "help": "Old matches FCEUX timing (default); New uses dot-level PPU timing.",
+      "choices": [
+        { "label": "Old (default)", "set": { "ppu": "old" } },
+        { "label": "New", "set": { "ppu": "new" } }
+      ],
+      "defaults": { "ppu": "old" }
+    }
+  ]
+}
