@@ -2,9 +2,10 @@
  *
  * Strictly OUTSIDE deterministic NES simulation and save states:
  *   - Game logic & physics remain locked at authentic NTSC 60.0988 Hz (zero Nes/M15/netplay changes).
- *   - On 90 Hz (Steam Deck OLED), 120 Hz, 144 Hz, or VRR displays, uses ONE unified presentation
- *     deadline across both simulation and idle-wait iterations, skipping elapsed deadlines
- *     arithmetically (zero catch-up bursts) with optional monotonic ARGB temporal smoothing. */
+ *   - On 90 Hz (Steam Deck OLED), 120 Hz, 144 Hz, or VRR displays, uses ONE unified phase-preserving
+ *     presentation deadline across simulation and idle-wait iterations: emits one submission per
+ *     deadline with elapsed periods skipped arithmetically (avoiding catch-up bursts), plus optional
+ *     monotonic ARGB temporal smoothing. */
 #ifndef BTDD_PACE_H
 #define BTDD_PACE_H
 

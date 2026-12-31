@@ -96,6 +96,7 @@ static void audio_submit_block(SDL_AudioStream *st, float *buf, size_t count, in
                                int rate_target_bytes, int check_empty)
 {
     int queued;
+    AudioDsp tmp;
     if (!st || !buf || !count)
         return;
     queued = SDL_GetAudioStreamQueued(st);
@@ -107,10 +108,15 @@ static void audio_submit_block(SDL_AudioStream *st, float *buf, size_t count, in
             SDL_SetAudioStreamFrequencyRatio(st, audio_dsp_rate_ratio(queued, rate_target_bytes));
         return;
     }
-    audio_dsp_process(&audio_dsp, buf, count);
+    /* Process on a scratch copy and commit only if SDL accepts the block so failed enqueues
+     * never inflate processed/fade counters or split a continuous skip gap (Codex R2 P3). */
+    tmp = audio_dsp;
+    audio_dsp_process(&tmp, buf, count);
     if (rate_target_bytes > 0)
         SDL_SetAudioStreamFrequencyRatio(st, audio_dsp_rate_ratio(queued, rate_target_bytes));
-    if (!SDL_PutAudioStreamData(st, buf, (int)(count * sizeof(float))))
+    if (SDL_PutAudioStreamData(st, buf, (int)(count * sizeof(float))))
+        audio_dsp = tmp;
+    else
         audio_dsp_note_skipped(&audio_dsp, count, 1);
 }
 
@@ -2773,6 +2779,28 @@ static int run_host_selftest(void)
         HOST_CHK(SDL_GetAudioStreamQueued(st) == 0 && SDL_GetAudioStreamFrequencyRatio(st) == 1.0f &&
                      audio_dsp.stats.queue_discontinuities == d_pre,
                  "P2-3 reset from empty 0.995x stream: restores 1.000x ratio without double-counting gap");
+
+        /* Codex R2 P3: accept -> reject -> reject -> accept via real SDL rejection (odd 799 floats on stereo input) */
+        {
+            SDL_AudioSpec stereo = {SDL_AUDIO_F32, 2, AUDIO_RATE};
+            SDL_ClearAudioStream(st);
+            audio_dsp_init(&audio_dsp, AUDIO_RATE, AUDIO_DSP_CLEAN);
+            for (int i = 0; i < 799; i++)
+                blk[i] = 0.25f;
+            audio_submit_block(st, blk, 799, 0, 0, 0); /* accept #1 */
+            SDL_SetAudioStreamFormat(st, &stereo, &spec);
+            audio_submit_block(st, blk, 799, 0, 0, 0); /* reject #1 (partial frame) */
+            audio_submit_block(st, blk, 799, 0, 0, 0); /* reject #2 (same continuous gap) */
+            SDL_SetAudioStreamFormat(st, &spec, &spec);
+            for (int i = 0; i < 799; i++)
+                blk[i] = 0.25f;
+            audio_submit_block(st, blk, 799, 0, 0, 0); /* accept #2 (1 delivered recovery fade) */
+            HOST_CHK(SDL_GetAudioStreamQueued(st) == 2 * 799 * (int)sizeof(float) &&
+                         audio_dsp.stats.samples_processed == 2u * 799u &&
+                         audio_dsp.stats.skipped_samples == 2u * 799u &&
+                         audio_dsp.stats.queue_discontinuities == 1 && audio_dsp.stats.fades_applied == 1,
+                     "P3 SDL rejection: accept/reject/reject/accept conserves processed+skipped with 1 gap & 1 fade");
+        }
 
         SDL_DestroyAudioStream(st);
     }
