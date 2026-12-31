@@ -255,7 +255,18 @@ static uint32_t zip_crc32(const uint8_t *data, size_t len)
 
 static int ends_with_nes(const uint8_t *name, size_t n)
 {
-    return n > 4 && name[n - 4] == '.' && (name[n - 3] | 32) == 'n' && (name[n - 2] | 32) == 'e' && (name[n - 1] | 32) == 's';
+    size_t s = 0, j;
+    if (n <= 4 || name[n - 4] != '.' || (name[n - 3] | 32) != 'n' || (name[n - 2] | 32) != 'e' || (name[n - 1] | 32) != 's')
+        return 0;
+    /* Ignore macOS Finder AppleDouble metadata entries (__MACOSX/..., ._*.nes) */
+    if (n >= 9 && memcmp(name, "__MACOSX", 8) == 0 && (name[8] == '/' || name[8] == '\\'))
+        return 0;
+    for (j = 0; j < n; j++)
+        if (name[j] == '/' || name[j] == '\\')
+            s = j + 1;
+    if (n - s >= 2 && name[s] == '.' && name[s + 1] == '_')
+        return 0;
+    return 1;
 }
 
 int unzip_first_nes(const uint8_t *zip, size_t len, uint8_t **out, size_t *out_len, char *name, size_t name_len)
@@ -271,9 +282,12 @@ int unzip_first_nes(const uint8_t *zip, size_t len, uint8_t **out, size_t *out_l
     }
     n_entries = rd16(zip + eocd + 10);
     cd = rd32(zip + eocd + 16);
+    if (cd > len)
+        return -1;
     for (i = cd, k = 0; k < n_entries; k++) {
         uint32_t method, crc, csize, usize, nlen, xlen, clen, lho;
-        if (i + 46 > len || rd32(zip + i) != 0x02014b50)
+        size_t step;
+        if (len - i < 46u || rd32(zip + i) != 0x02014b50)
             return -1;
         method = rd16(zip + i + 10);
         crc = rd32(zip + i + 16);
@@ -283,7 +297,8 @@ int unzip_first_nes(const uint8_t *zip, size_t len, uint8_t **out, size_t *out_l
         xlen = rd16(zip + i + 30);
         clen = rd16(zip + i + 32);
         lho = rd32(zip + i + 42);
-        if (i + 46 + nlen > len)
+        step = (size_t)46u + (size_t)nlen + (size_t)xlen + (size_t)clen;
+        if (step > len - i)
             return -1;
         if (ends_with_nes(zip + i + 46, nlen) && usize > 0 && usize < 16u * 1024 * 1024) {
             size_t data, lh_extra, got = 0;
@@ -325,14 +340,14 @@ int unzip_first_nes(const uint8_t *zip, size_t len, uint8_t **out, size_t *out_l
             *out_len = got;
             return 0;
         }
-        i += 46 + nlen + xlen + clen;
+        i += step;
     }
     return -3; /* no .nes inside */
 }
 
 int unzip_count_nes(const uint8_t *zip, size_t len)
 {
-    size_t eocd, i, n_entries, k;
+    size_t eocd, i, cd, n_entries, k;
     int count = 0;
     if (len < 22)
         return -1;
@@ -343,17 +358,22 @@ int unzip_count_nes(const uint8_t *zip, size_t len)
             return -1;
     }
     n_entries = rd16(zip + eocd + 10);
-    for (i = rd32(zip + eocd + 16), k = 0; k < n_entries; k++) {
+    cd = rd32(zip + eocd + 16);
+    if (cd > len)
+        return -1;
+    for (i = cd, k = 0; k < n_entries; k++) {
         uint32_t nlen, xlen, clen;
-        if (i + 46 > len || rd32(zip + i) != 0x02014b50)
+        size_t step;
+        if (len - i < 46u || rd32(zip + i) != 0x02014b50)
             return -1;
         nlen = rd16(zip + i + 28);
         xlen = rd16(zip + i + 30);
         clen = rd16(zip + i + 32);
-        if (i + 46 + nlen > len)
+        step = (size_t)46u + (size_t)nlen + (size_t)xlen + (size_t)clen;
+        if (step > len - i)
             return -1;
         count += ends_with_nes(zip + i + 46, nlen);
-        i += 46 + nlen + xlen + clen;
+        i += step;
     }
     return count;
 }

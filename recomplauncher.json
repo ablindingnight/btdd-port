@@ -78,7 +78,7 @@
   },
   "exit_codes": {
     "20": "No ROM was provided. Pick your Battletoads & Double Dragon (USA) NES ROM in Easy Setup.",
-    "21": "That file is not the supported Battletoads & Double Dragon (USA) NES ROM (262,160 bytes, iNES mapper 7). Pick your USA dump again."
+    "21": "Could not open or verify that file as the supported Battletoads & Double Dragon (USA) NES ROM (262,160 bytes, iNES mapper 7). Pick your USA dump again."
   },
   "groups": [
     { "id": "Display" },
@@ -134,10 +134,10 @@
       "group": "Display",
       "help": "Pure-visual 424x240 16:9 viewport with margin sprites and wide HUD; core gameplay stays authentic (F10 in game).",
       "choices": [
-        { "label": "Off (4:3)", "set": { "mod_widescreen": "off", "mod_widesprites": "off", "mod_widehud": "off" } },
+        { "label": "Off (4:3)", "set": { "mod_widescreen": "off" } },
         { "label": "On (16:9)", "set": { "mod_widescreen": "on", "mod_widesprites": "on", "mod_widehud": "on" } }
       ],
-      "defaults": { "mod_widescreen": "off", "mod_widesprites": "off", "mod_widehud": "off" }
+      "defaults": { "mod_widescreen": "off" }
     },
     {
       "id": "present_rate",

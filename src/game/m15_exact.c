@@ -279,6 +279,7 @@ static int inl_mmio_wr(Nes *n, M15Inl *s, uint16_t addr, uint8_t val, unsigned i
     cpu_add_cycles(c, (int)d);
     if (c->tick_hook)
         c->tick_hook(n, c);
+    c->bus = (uint8_t)(addr >> 8);
     cpu_bus_write(c, addr, val);
     s->bus = c->bus;
     return (c->irq != 0) || ((addr == 0x4015u || addr == 0x4017u) && n->apu_on);
@@ -437,13 +438,16 @@ static unsigned m15_inline_avail_cyc(const Nes *n, int is_mmio)
      * inl_need_ppu_sync(), and across VBlank strictly after dot 20 NMI check (sl 241 dot>=21..260)
      * strictly before status clear at (sl 260, dot 340). */
     if (n->ppu.model == PPU_MODEL_NEW && !n->ppu.dead_frames) {
+        /* ppu_new.c increments p->dot modulo 341 BEFORE cpu_run(1) and increments p->sl AFTER
+         * the 341st dot (i = 340), so dot == 0 during the final dot of every scanline means 341. */
+        int eff_dot = n->ppu.dot == 0 ? 341 : n->ppu.dot;
         if (n->ppu.sl >= 1 && n->ppu.sl < 240) {
-            int rem_dots = (239 - n->ppu.sl) * 341 + (340 - n->ppu.dot);
+            int rem_dots = (239 - n->ppu.sl) * 341 + (340 - eff_dot);
             if (rem_dots > 0)
                 eff_budget += rem_dots * 16;
         } else if (n->ppu.sl >= 241 && n->ppu.sl <= 260 &&
-                   (n->ppu.sl > 241 || n->ppu.dot >= 21)) {
-            int rem_dots = (260 - n->ppu.sl) * 341 + (338 - n->ppu.dot);
+                   (n->ppu.sl > 241 || eff_dot >= 21)) {
+            int rem_dots = (260 - n->ppu.sl) * 341 + (338 - eff_dot);
             if (rem_dots > 0)
                 eff_budget += rem_dots * 16;
         }
@@ -522,7 +526,20 @@ int m15_exec_ram_streamer(Nes *n, uint16_t pc, const uint8_t *mod_watch_map)
         addrs[k] = ea;
     }
 
-    avail_cyc = m15_inline_avail_cyc(n, 1);
+    /* Common admission check for ALL streamer entry/continuation PCs ($0782..$07FF):
+     * On PPU_MODEL_NEW visible lines (sl < 241), active rendering must defer and forced-blank
+     * writes must stay strictly within the current single-slice budget so draw_tile() /
+     * fetch_sprites() never observe early pal[0], nt_page, or chr[] mutations. */
+    if (n->ppu.model == PPU_MODEL_NEW && !n->ppu.dead_frames && n->ppu.sl < 241) {
+        unsigned ppu_cyc, apu_cyc;
+        if ((n->ppu.mask & 0x18u) || n->cpu.budget <= 0)
+            return 0;
+        ppu_cyc = (unsigned)(n->cpu.budget / CPU_CYCLE_UNITS);
+        apu_cyc = nes_batch_tick_limit(n);
+        avail_cyc = ppu_cyc < apu_cyc ? ppu_cyc : apu_cyc;
+    } else {
+        avail_cyc = m15_inline_avail_cyc(n, 1);
+    }
     inl_init(&s, n);
     bank = (uint8_t)(n->prg_bank & 7);
 
@@ -530,15 +547,13 @@ int m15_exec_ram_streamer(Nes *n, uint16_t pc, const uint8_t *mod_watch_map)
         uint16_t map_in = (uint16_t)(r[0x0785] | ((uint16_t)r[0x0786] << 8));
         if (avail_cyc < 6u)
             return 0;
-        if (n->ppu.model == PPU_MODEL_NEW && n->ppu.sl < 241 && (n->ppu.mask & 0x18u))
-            return 0;
         inl_begin(&s, 0xA9u); s.a = r[0x0783]; s.bus = s.a; inl_nz(&s, s.a); s.cyc += 2u; s.ins += 1u;
         inl_begin(&s, 0x8Du); (void)inl_mmio_wr(n, &s, map_in, s.a, 4u); s.ins += 1u;
         inl_yield(n, &s, 0x0787u);
         return 1;
     }
     if (pc == 0x0787u) {
-        if (avail_cyc < 20u || (n->ppu.model == PPU_MODEL_NEW && n->ppu.sl < 241 && (n->ppu.mask & 0x18u)))
+        if (avail_cyc < 20u)
             return 0;
         inl_begin(&s, 0xA5u); s.a = r[r[0x0788]]; s.bus = s.a; inl_nz(&s, s.a); s.cyc += 3u; s.ins += 1u;
         inl_begin(&s, 0x8Du); (void)inl_mmio_wr(n, &s, 0x2006u, s.a, 4u); s.ins += 1u;
@@ -555,7 +570,7 @@ int m15_exec_ram_streamer(Nes *n, uint16_t pc, const uint8_t *mod_watch_map)
         goto stream_loop;
     }
     if (pc >= 0x0795u && pc < 0x07F5u && ((pc - 0x0795u) % 6u) == 0u) {
-        if (avail_cyc < 9u || (n->ppu.model == PPU_MODEL_NEW && n->ppu.sl < 241 && (n->ppu.mask & 0x18u)))
+        if (avail_cyc < 9u)
             return 0;
         k = (unsigned)(pc - 0x0795u) / 6u;
 stream_loop:

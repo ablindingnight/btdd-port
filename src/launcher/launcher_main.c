@@ -645,6 +645,13 @@ int main(int argc, char **argv)
         return fails || !app_ready(a) ? 1 : 0;
     }
     if (launch) {
+        if (rom_arg && rom_arg[0] && !demo && (strcmp(a->cfg.rom, rom_arg) != 0 || !app_ready(a))) {
+            app_set_rom(a, rom_arg);
+            if (a->worker) {
+                SDL_WaitThread(a->worker, NULL);
+                a->worker = NULL;
+            }
+        }
         rc = app_ready(a) ? app_launch_game(a, "Play (from --launch-game)", NULL) : 1;
         if (rc)
             SDL_Log("not ready: pick and check the ROM in the launcher first");

@@ -296,6 +296,13 @@ static int config_dir_of(const Config *cfg, char *out, size_t len)
     return 1;
 }
 
+static int data_dir_isolated(void)
+{
+    const char *rl = SDL_getenv("RECOMPLAUNCHER_DATA");
+    const char *bd = SDL_getenv("BTDD_CONFIG_DIR");
+    return config_get_dir() != NULL || (rl && rl[0]) || (bd && bd[0]);
+}
+
 static void load_hdpack(const Config *cfg)
 {
     char dir[1024], cdir[960], err[256];
@@ -321,13 +328,15 @@ static void load_hdpack(const Config *cfg)
             return;
         }
     }
-    pref = SDL_GetPrefPath(NULL, "btdd");
-    if (pref) {
-        snprintf(dir, sizeof dir, "%shdpacks/%s", pref, pack_name);
-        SDL_free(pref);
-        if (hdpack_load(&hdpack, dir, sdl_load_hdpack_png, NULL, err, sizeof err) == 0) {
-            SDL_Log("hdpack: loaded \"%s\" (%dx, %d tiles)", hdpack.name, hdpack.scale, hdpack.count);
-            return;
+    if (!data_dir_isolated()) {
+        pref = SDL_GetPrefPath(NULL, "btdd");
+        if (pref) {
+            snprintf(dir, sizeof dir, "%shdpacks/%s", pref, pack_name);
+            SDL_free(pref);
+            if (hdpack_load(&hdpack, dir, sdl_load_hdpack_png, NULL, err, sizeof err) == 0) {
+                SDL_Log("hdpack: loaded \"%s\" (%dx, %d tiles)", hdpack.name, hdpack.scale, hdpack.count);
+                return;
+            }
         }
     }
     SDL_Log("hdpack: could not load \"%s\" (%s)", pack_name, err[0] ? err : "not found");
@@ -1837,7 +1846,7 @@ static void scan_menu_hdpacks(const Config *cfg)
         menu_hdpacks_n += hdpack_scan_dir(dir, menu_hdpacks + menu_hdpacks_n, HDPACK_MAX_PACKS - menu_hdpacks_n);
     }
     base = SDL_GetBasePath();
-    pref = SDL_GetPrefPath(NULL, "btdd");
+    pref = data_dir_isolated() ? NULL : SDL_GetPrefPath(NULL, "btdd");
     if (base)
         roots[nr++] = base;
     if (pref)
@@ -3119,7 +3128,7 @@ int main(int argc, char **argv)
         else if (argv[i][0] != '-')
             snprintf(cfg.rom, sizeof cfg.rom, "%s", argv[i]);
         else
-            return fail("usage: btdd_play [ROM] [--rom FILE] [--config-dir DIR] [--movie X.fm2] [--frames N] [--ppu old|new] "
+            return fail("usage: btdd_play [ROM] [--rom FILE | --game FILE] [--config-dir DIR | --data DIR] [--movie X.fm2] [--frames N] [--ppu old|new] "
                         "[--scale S] [--fullscreen] [--no-audio] [--dump-ram out.bin] [--mod ID[=N]] [--selftest-gamepad] "
                         "[--selftest-states] [--console] | online: [--host [PORT]] [--join IP:PORT] [--join-code CODE] "
                         "[--net-delay 0-3] [--host-loopback [PORT]] [--net-loopback] [--selftest-netpad [late]] [--window-shot PNG MS]");
@@ -3135,15 +3144,19 @@ int main(int argc, char **argv)
         SDL_Log("could not read or create btdd.cfg; using defaults");
     else
         SDL_Log("settings: %s", cfg.path);
-    if (!cfg.rom[0]) {
-        snprintf(msg, sizeof msg, "No ROM given. Pass the path to your Battletoads-Double Dragon (USA).nes "
-                                  "on the command line or set rom = ... in\n%s", cfg.path);
-        return fail_code(20, msg);
-    }
-    rr = load_rom_or_zip(cfg.rom, &rom, hash);
-    if (rr != ROM_OK) {
-        snprintf(msg, sizeof msg, "%s:\n%s", cfg.rom, rom_result_text(rr));
-        return fail_code(21, msg);
+    {
+        const char *rl_env = SDL_getenv("RECOMPLAUNCHER");
+        int rl_mode = rl_env && strcmp(rl_env, "1") == 0;
+        if (!cfg.rom[0]) {
+            snprintf(msg, sizeof msg, "No ROM given. Pass the path to your Battletoads-Double Dragon (USA).nes "
+                                      "on the command line or set rom = ... in\n%s", cfg.path);
+            return fail_code(rl_mode ? 20 : 1, msg);
+        }
+        rr = load_rom_or_zip(cfg.rom, &rom, hash);
+        if (rr != ROM_OK) {
+            snprintf(msg, sizeof msg, "%s:\n%s", cfg.rom, rom_result_text(rr));
+            return fail_code(rl_mode ? 21 : 1, msg);
+        }
     }
     if (movie_path) {
         if (fm2_load(movie_path, &movie, msg, sizeof msg) != 0)

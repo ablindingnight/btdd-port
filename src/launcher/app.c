@@ -331,6 +331,52 @@ void app_save_settings(App *a)
         app_toast(a, "Could not save settings");
 }
 
+static RomResult load_rom_or_zip(const char *path, Rom *rom, char sha[41])
+{
+    FILE *f;
+    uint8_t sig[4];
+    long size;
+    uint8_t *zbuf, *nes_buf = NULL;
+    size_t nes_len = 0;
+    char zname[256];
+    int zr;
+    RomResult rr;
+
+    if (!path || !path[0])
+        return ROM_ERR_OPEN;
+    f = fopen(path, "rb");
+    if (!f)
+        return ROM_ERR_OPEN;
+    if (fread(sig, 1, 4, f) != 4 || sig[0] != 'P' || sig[1] != 'K' || sig[2] != 3 || sig[3] != 4) {
+        fclose(f);
+        return rom_load(path, rom, sha);
+    }
+    if (fseek(f, 0, SEEK_END) != 0 || (size = ftell(f)) <= 0 || size > 4L * 1024 * 1024 || fseek(f, 0, SEEK_SET) != 0) {
+        fclose(f);
+        return ROM_ERR_SIZE;
+    }
+    zbuf = (uint8_t *)malloc((size_t)size);
+    if (!zbuf || fread(zbuf, 1, (size_t)size, f) != (size_t)size) {
+        free(zbuf);
+        fclose(f);
+        return ROM_ERR_OPEN;
+    }
+    fclose(f);
+    if (unzip_count_nes(zbuf, (size_t)size) != 1) {
+        free(zbuf);
+        return ROM_ERR_HEADER;
+    }
+    zr = unzip_first_nes(zbuf, (size_t)size, &nes_buf, &nes_len, zname, sizeof zname);
+    free(zbuf);
+    if (zr != 0 || !nes_buf) {
+        free(nes_buf);
+        return ROM_ERR_HEADER;
+    }
+    rr = rom_load_mem(nes_buf, nes_len, rom, sha);
+    free(nes_buf);
+    return rr;
+}
+
 void app_check_rom(App *a)
 {
     Rom *rom;
@@ -347,7 +393,7 @@ void app_check_rom(App *a)
     rom = (Rom *)malloc(sizeof *rom);
     if (!rom)
         return;
-    r = rom_load(a->cfg.rom, rom, sha);
+    r = load_rom_or_zip(a->cfg.rom, rom, sha);
     free(rom);
     snprintf(a->rom_sha1, sizeof a->rom_sha1, "%s", sha);
     if (r == ROM_OK) {
@@ -614,7 +660,7 @@ static int SDLCALL worker(void *ud)
         char sha[41] = "";
         set_step(a, STEP_CHECK, STEP_RUN, 0.2f, "Booting to the title and verifying native C engine");
         log_line(log, "# step: %s\n", "self-check M15 native vs reference (600 frames)");
-        if (!rom || !ref || !nat || rom_load(a->cfg.rom, rom, sha) != ROM_OK) {
+        if (!rom || !ref || !nat || load_rom_or_zip(a->cfg.rom, rom, sha) != ROM_OK) {
             set_step(a, STEP_CHECK, STEP_FAIL, 0, "Could not load ROM for self-check");
             check_failed = 1;
         } else {

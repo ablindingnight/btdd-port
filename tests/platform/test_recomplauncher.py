@@ -118,6 +118,11 @@ def check_manifest(rom_path):
                 unknown_keys.add(k)
     check(not unknown_keys, f'all manifest settings keys exist in config.c / mods.c (unknown={sorted(unknown_keys)})')
 
+    # Verify widescreen Off choice matches post-F10 toggle-off state (Carbon P2-5)
+    ws = [s for s in doc.get('settings', []) if s.get('id') == 'widescreen']
+    check(len(ws) == 1 and ws[0]['choices'][0].get('set') == {'mod_widescreen': 'off'},
+          'manifest widescreen Off choice matches post-F10 in-game toggle-off state')
+
     if rom_path and os.path.isfile(rom_path):
         data = open(rom_path, 'rb').read()
         crc = f'{zlib.crc32(data) & 0xFFFFFFFF:08x}'
@@ -146,11 +151,13 @@ def main():
 
     tmp = tempfile.mkdtemp(prefix='btdd_rl_reg_')
     try:
-        # Missing ROM -> exit 20
+        # Missing ROM -> exit 20 under RECOMPLAUNCHER=1, exit 1 standalone
         d_miss = os.path.join(tmp, 'missing')
         r = run_bin([play_exe, '--no-audio', '--no-log'],
                     env={'RECOMPLAUNCHER': '1', 'RECOMPLAUNCHER_DATA': d_miss})
-        check(r.returncode == 20, f'missing ROM returns exit code 20 (got {r.returncode})')
+        check(r.returncode == 20, f'missing ROM under RECOMPLAUNCHER=1 returns exit code 20 (got {r.returncode})')
+        r_sa = run_bin([play_exe, '--config-dir', d_miss, '--no-audio', '--no-log'])
+        check(r_sa.returncode == 1, f'missing ROM standalone returns unchanged exit code 1 (got {r_sa.returncode})')
 
         # Bad .nes -> exit 21
         d_bad = os.path.join(tmp, 'bad')
@@ -177,6 +184,7 @@ def main():
                     env={'RECOMPLAUNCHER': '1', 'RECOMPLAUNCHER_DATA': d_bad})
         check(r.returncode == 21, f'corrupt zip returns exit code 21 (got {r.returncode})')
 
+        # Verify corrupt PK header exit code 21 done; run ROM-backed checks when provided
         if rom_path and os.path.isfile(rom_path):
             # RECOMPLAUNCHER_DATA beats BTDD_CONFIG_DIR + bigpicture/xbox fresh defaults
             d_c = os.path.join(tmp, 'c_data')
@@ -209,6 +217,35 @@ def main():
                         env={'RECOMPLAUNCHER': '1', 'RECOMPLAUNCHER_DATA': d_z})
             check(r.returncode == 0 and os.path.isfile(os.path.join(d_z, 'btdd.log')),
                   'zipped USA .nes ROM runs cleanly via --game=<zip>')
+
+            # Configured ZIP in btdd.cfg works in BOTH btdd_play AND PondToPavement --selftest (Codex P2.3 / Carbon P2-4)
+            d_lzip = os.path.join(tmp, 'lzip_data')
+            os.makedirs(d_lzip)
+            with open(os.path.join(d_lzip, 'btdd.cfg'), 'w', encoding='utf-8') as f:
+                f.write(f'rom = {zrom}\n')
+            r_lz = run_bin([launcher_exe, '--selftest'],
+                           env={'RECOMPLAUNCHER': '1', 'RECOMPLAUNCHER_DATA': d_lzip})
+            cfg_after = open(os.path.join(d_lzip, 'btdd.cfg'), encoding='utf-8').read()
+            check(r_lz.returncode == 0 and 'ready: yes' in r_lz.stdout and zrom in cfg_after,
+                  'PondToPavement --selftest accepts configured .zip in btdd.cfg and preserves archive path')
+
+            # macOS Finder AppleDouble .zip archives in both entry orders (Carbon P2-3)
+            zmac1 = os.path.join(tmp, 'mac_meta_first.zip')
+            with zipfile.ZipFile(zmac1, 'w', zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr('__MACOSX/._USA.nes', b'\x00\x05\x16\x07' + b'\x00' * 208)
+                zf.write(rom_path, 'USA.nes')
+            zmac2 = os.path.join(tmp, 'mac_finder_order.zip')
+            with zipfile.ZipFile(zmac2, 'w', zipfile.ZIP_DEFLATED) as zf:
+                zf.write(rom_path, 'USA.nes')
+                zf.writestr('__MACOSX/._USA.nes', b'\x00\x05\x16\x07' + b'\x00' * 208)
+                zf.writestr('._USA.nes', b'\x00\x05\x16\x07' + b'\x00' * 208)
+            d_mac = os.path.join(tmp, 'mac_data')
+            rm1 = run_bin([play_exe, '--rom', zmac1, '--frames', '3', '--no-audio', '--no-log'],
+                          env={'RECOMPLAUNCHER': '1', 'RECOMPLAUNCHER_DATA': d_mac})
+            rm2 = run_bin([launcher_exe, '--rom-check', zmac2],
+                          env={'RECOMPLAUNCHER': '1', 'RECOMPLAUNCHER_DATA': d_mac})
+            check(rm1.returncode == 0 and rm2.returncode == 0 and 'rom-check: ok:' in rm2.stdout,
+                  'macOS AppleDouble __MACOSX/._*.nes entries ignored in both btdd_play and PondToPavement')
 
             # RECOMPLAUNCHER_DATA beats portable.txt next to btdd_play
             d_inst = os.path.join(tmp, 'portable_inst')

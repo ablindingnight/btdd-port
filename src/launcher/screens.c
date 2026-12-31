@@ -243,6 +243,8 @@ static void update_banner(App *a, float by)
         return;
     }
 
+    if (update_managed_externally())
+        return;
     if (a->updates < 0 && !app_update_available(a)) {
         It y = item(596, by + 13, 102, 40), n = item(708, by + 13, 102, 40);
         theme_box(60, by, 760, 66, P->panel, 3, 5);
@@ -1118,7 +1120,10 @@ static void draw_graphics(void)
         if (npacks < 0) {
             char dir[1024];
             const char *base = SDL_GetBasePath();
-            char *pref = SDL_GetPrefPath(NULL, "btdd");
+            const char *rl_d = SDL_getenv("RECOMPLAUNCHER_DATA");
+            const char *bt_d = SDL_getenv("BTDD_CONFIG_DIR");
+            int isolated = config_get_dir() != NULL || (rl_d && rl_d[0]) || (bt_d && bt_d[0]);
+            char *pref = isolated ? NULL : SDL_GetPrefPath(NULL, "btdd");
             const char *roots[3];
             int nr = 0, r;
             npacks = 0;

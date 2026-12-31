@@ -320,7 +320,8 @@ static void apply_launcher_env_defaults(Config *c)
     const char *pad = SDL_getenv("RECOMPLAUNCHER_PAD");
     if (mode && !SDL_strcasecmp(mode, "bigpicture"))
         c->fullscreen = 1;
-    if (pad && (!SDL_strcasecmp(pad, "xbox") || !SDL_strcasecmp(pad, "playstation")))
+    if (pad && (!SDL_strcasecmp(pad, "xbox") || !SDL_strcasecmp(pad, "playstation") ||
+                !SDL_strcasecmp(pad, "deck") || !SDL_strcasecmp(pad, "steam")))
         c->pad_layout = 1;
 }
 
