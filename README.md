@@ -3,6 +3,8 @@
 [![CI](https://github.com/ablindingnight/btdd-port/actions/workflows/ci.yml/badge.svg)](https://github.com/ablindingnight/btdd-port/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
+<a href="https://recomplauncher.com/game/btdd-port"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 A native PC port of ***Battletoads & Double Dragon: The Ultimate Team*** (USA, NES, 1993) — **playable start to finish across all 7 stages** (1-player and 2-player local or online co-op), powered by our standalone **M15 C11 game engine** (`src/game/`) built directly from our companion byte-identical disassembly ([`btdd-decomp`](https://github.com/ablindingnight/btdd-decomp)).
 
 > **ROM Policy:** This repository contains **zero** copyrighted Nintendo, Rare, or Tradewest ROM data. Graphics, music, text, and level tables are read at run time from your own legally backed-up USA `.nes` cartridge (see [`docs/ROM_POLICY.md`](docs/ROM_POLICY.md) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)).
