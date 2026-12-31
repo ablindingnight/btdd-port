@@ -153,7 +153,7 @@ static const M15DagDesc *find_dag(const M15RoutInfo *ri)
 typedef struct M15Inl {
     uint8_t a, x, y, s;
     uint8_t c, z, v, n, fl_rest;
-    uint8_t bus, last_op, p_before;
+    uint8_t bus, last_op, p_before, tail_pen;
     unsigned cyc, flushed, ins;
 } M15Inl;
 
@@ -167,6 +167,7 @@ static inline void inl_begin(M15Inl *s, uint8_t op)
 {
     s->p_before = inl_pack_p(s);
     s->last_op = op;
+    s->tail_pen = 0;
 }
 
 static void inl_init(M15Inl *s, const Nes *n)
@@ -183,6 +184,7 @@ static void inl_init(M15Inl *s, const Nes *n)
     s->bus = n->cpu.bus;
     s->last_op = n->cpu.last_op;
     s->p_before = n->cpu.p_before;
+    s->tail_pen = 0;
     s->cyc = 0;
     s->flushed = 0;
     s->ins = 0;
@@ -232,6 +234,24 @@ static int inl_izy_addr(const Nes *n, const M15Inl *s, uint8_t zp, int is_store,
     *ea_out = ea;
     *pg_out = pg;
     return 1;
+}
+
+static int inl_izx_addr(const Nes *n, const M15Inl *s, uint8_t zp, int is_store, uint16_t *ea_out)
+{
+    uint8_t ptr = (uint8_t)(zp + s->x);
+    uint16_t lo = n->ram[ptr];
+    uint16_t hi = n->ram[(uint8_t)(ptr + 1u)];
+    uint16_t ea = (uint16_t)(lo | (hi << 8));
+    if (is_store ? (ea >= 0x2000u) : (ea >= 0x2000u && ea < 0x8000u))
+        return 0;
+    *ea_out = ea;
+    return 1;
+}
+
+static inline int inl_need_ppu_sync(const Nes *n, const M15Inl *s)
+{
+    return n->ppu.model == PPU_MODEL_NEW && n->ppu.sl < 241 &&
+           n->cpu.budget <= (int32_t)(s->cyc * CPU_CYCLE_UNITS);
 }
 
 static uint8_t inl_mmio_rd(Nes *n, M15Inl *s, uint16_t addr, unsigned insn_cyc, uint8_t hi_bus)
@@ -292,9 +312,13 @@ static void inl_commit_regs(Nes *n, const M15Inl *s)
     c->bus = s->bus;
     c->last_op = s->last_op;
     if (s->cyc) {
-        cpu_add_cycles(c, (int)s->cyc);
+        unsigned pre = s->cyc - s->tail_pen;
+        if (pre)
+            cpu_add_cycles(c, (int)pre);
         if (c->tick_hook)
             c->tick_hook(n, c);
+        if (s->tail_pen)
+            cpu_add_cycles(c, (int)s->tail_pen);
     }
     c->instructions += s->ins;
 }
@@ -316,12 +340,27 @@ static void inl_rts(Nes *n, M15Inl *s)
     c->pc = (uint16_t)((((uint16_t)hi << 8) | lo) + 1u);
 }
 
+static void inl_rti(Nes *n, M15Inl *s)
+{
+    Cpu *c = &n->cpu;
+    uint8_t p_, lo, hi;
+    inl_begin(s, 0x40u);
+    inl_commit_regs(n, s);
+    p_ = cpu_bus_read(c, (uint16_t)(0x100u | ++c->s));
+    c->p = p_;
+    c->p_before = p_;
+    lo = cpu_bus_read(c, (uint16_t)(0x100u | ++c->s));
+    hi = cpu_bus_read(c, (uint16_t)(0x100u | ++c->s));
+    c->pc = (uint16_t)(((uint16_t)hi << 8) | lo);
+}
+
 typedef int (*M15InlineFn)(Nes *n, unsigned limit_cyc, uint16_t entry_pc);
 
 typedef struct M15InlineDesc {
     unsigned key;
     uint16_t end;
     uint16_t max_step_cyc;
+    uint16_t entry_step_cyc;
     uint8_t is_mmio;
     M15InlineFn fn;
 } M15InlineDesc;
@@ -331,6 +370,7 @@ typedef struct M15ContDesc {
     uint16_t span_start;
     uint16_t span_end;
     uint16_t max_step_cyc;
+    uint16_t entry_step_cyc;
     uint8_t is_pure;
     uint8_t is_mmio;
     M15InlineFn fn;
@@ -388,14 +428,26 @@ static unsigned m15_inline_avail_cyc(const Nes *n, int is_mmio)
 {
     int32_t eff_budget = n->cpu.budget;
     unsigned ppu_cyc, apu_cyc;
+    (void)is_mmio;
     if (eff_budget <= 0)
         return 0;
-    /* Only extend across visible scanlines on PPU_MODEL_NEW (dot-exact scheduler).
-     * PPU_MODEL_OLD inline routines stay strictly within the current CPU slice so variable-length
-     * inline execution can never cross a scanline boundary and land inside the FIX_PIXEL / sprite-0
-     * lookahead window (dots 265..271) of a future line. */
-    if (!is_mmio && n->ppu.model == PPU_MODEL_NEW && n->ppu.sl >= 1 && n->ppu.sl < 240)
-        eff_budget += (240 - n->ppu.sl) * 341 * 16;
+    /* PPU_MODEL_OLD inline routines stay strictly within the current CPU slice so variable-length
+     * inline execution can never cross a scanline boundary into FIX_PIXEL (dots 265..271).
+     * PPU_MODEL_NEW extends across visible lines (sl 1..239) with exact per-PPU-op dot sync via
+     * inl_need_ppu_sync(), and across VBlank strictly after dot 20 NMI check (sl 241 dot>=21..260)
+     * strictly before status clear at (sl 260, dot 340). */
+    if (n->ppu.model == PPU_MODEL_NEW && !n->ppu.dead_frames) {
+        if (n->ppu.sl >= 1 && n->ppu.sl < 240) {
+            int rem_dots = (239 - n->ppu.sl) * 341 + (340 - n->ppu.dot);
+            if (rem_dots > 0)
+                eff_budget += rem_dots * 16;
+        } else if (n->ppu.sl >= 241 && n->ppu.sl <= 260 &&
+                   (n->ppu.sl > 241 || n->ppu.dot >= 21)) {
+            int rem_dots = (260 - n->ppu.sl) * 341 + (338 - n->ppu.dot);
+            if (rem_dots > 0)
+                eff_budget += rem_dots * 16;
+        }
+    }
     ppu_cyc = (unsigned)(eff_budget / CPU_CYCLE_UNITS);
     apu_cyc = nes_batch_tick_limit(n);
     return ppu_cyc < apu_cyc ? ppu_cyc : apu_cyc;
@@ -413,9 +465,9 @@ int m15_exec_inline(Nes *n, const M15RoutInfo *ri)
     if (!d)
         return 0;
     avail_cyc = m15_inline_avail_cyc(n, d->is_mmio);
-    if (avail_cyc < d->max_step_cyc)
+    if (avail_cyc < d->entry_step_cyc)
         return 0;
-    return d->fn(n, avail_cyc - d->max_step_cyc, ri->start);
+    return d->fn(n, avail_cyc > d->max_step_cyc ? avail_cyc - d->max_step_cyc : 0u, ri->start);
 }
 
 void m15_register_cont_hooks(uint8_t *hook_pure, uint8_t *hook_all)
@@ -426,6 +478,159 @@ void m15_register_cont_hooks(uint8_t *hook_pure, uint8_t *hook_all)
         if (generated_conts[i].is_pure)
             hook_pure[pc] = 1;
     }
+    /* Register entry and per-pair continuation PCs for the $0782-$07FF RAM CHR streamer. */
+    hook_all[0x0782u] = 1;
+    hook_all[0x0787u] = 1;
+    for (unsigned k = 0; k < 16u; ++k)
+        hook_all[0x0795u + k * 6u] = 1;
+    hook_all[0x07F5u] = 1;
+    hook_all[0x07FAu] = 1;
+    hook_all[0x07FFu] = 1;
+}
+
+int m15_exec_ram_streamer(Nes *n, uint16_t pc, const uint8_t *mod_watch_map)
+{
+    const uint8_t *r = n->ram;
+    uint16_t addrs[16];
+    unsigned avail_cyc, k;
+    uint8_t bank;
+    M15Inl s;
+
+    if (pc < 0x0782u || pc > 0x07FFu)
+        return 0;
+    if (n->cpu.exec_hook || mod_watch_map) {
+        for (unsigned a = 0x0782u; a <= 0x07FFu; ++a)
+            if ((n->cpu.exec_hook && n->cpu.exec_watch[a]) || (mod_watch_map && mod_watch_map[a]))
+                return 0;
+    }
+    /* Validate 6502 opcode skeleton in live RAM (zero embedded ROM bytes). */
+    if (r[0x0782] != 0xA9u || r[0x0784] != 0x8Du || r[0x0786] < 0x80u ||
+        r[0x0787] != 0xA5u || r[0x0789] != 0x8Du || r[0x078A] != 0x06u || r[0x078B] != 0x20u ||
+        r[0x078C] != 0xA5u || r[0x078E] != 0x8Du || r[0x078F] != 0x06u || r[0x0790] != 0x20u ||
+        r[0x0791] != 0xA9u || r[0x0793] != 0x18u || r[0x0794] != 0xAAu ||
+        r[0x07F5] != 0x69u || r[0x07F7] != 0xAAu || r[0x07F8] != 0xD0u || r[0x07F9] != 0x9Bu ||
+        r[0x07FA] != 0xA9u || r[0x07FC] != 0x8Du || r[0x07FE] < 0x80u || r[0x07FF] != 0x60u)
+        return 0;
+    for (k = 0; k < 16u; ++k) {
+        unsigned b = 0x0795u + k * 6u;
+        uint16_t ea;
+        if (r[b] != 0xBCu || r[b + 3u] != 0x8Cu || r[b + 4u] != 0x07u || r[b + 5u] != 0x20u)
+            return 0;
+        ea = (uint16_t)(r[b + 1u] | ((uint16_t)r[b + 2u] << 8));
+        if (ea >= 0x1F00u && ea < 0x8000u)
+            return 0;
+        addrs[k] = ea;
+    }
+
+    avail_cyc = m15_inline_avail_cyc(n, 1);
+    inl_init(&s, n);
+    bank = (uint8_t)(n->prg_bank & 7);
+
+    if (pc == 0x0782u) {
+        uint16_t map_in = (uint16_t)(r[0x0785] | ((uint16_t)r[0x0786] << 8));
+        if (avail_cyc < 6u)
+            return 0;
+        if (n->ppu.model == PPU_MODEL_NEW && n->ppu.sl < 241 && (n->ppu.mask & 0x18u))
+            return 0;
+        inl_begin(&s, 0xA9u); s.a = r[0x0783]; s.bus = s.a; inl_nz(&s, s.a); s.cyc += 2u; s.ins += 1u;
+        inl_begin(&s, 0x8Du); (void)inl_mmio_wr(n, &s, map_in, s.a, 4u); s.ins += 1u;
+        inl_yield(n, &s, 0x0787u);
+        return 1;
+    }
+    if (pc == 0x0787u) {
+        if (avail_cyc < 20u || (n->ppu.model == PPU_MODEL_NEW && n->ppu.sl < 241 && (n->ppu.mask & 0x18u)))
+            return 0;
+        inl_begin(&s, 0xA5u); s.a = r[r[0x0788]]; s.bus = s.a; inl_nz(&s, s.a); s.cyc += 3u; s.ins += 1u;
+        inl_begin(&s, 0x8Du); (void)inl_mmio_wr(n, &s, 0x2006u, s.a, 4u); s.ins += 1u;
+        inl_begin(&s, 0xA5u); s.a = r[r[0x078D]]; s.bus = s.a; inl_nz(&s, s.a); s.cyc += 3u; s.ins += 1u;
+        inl_begin(&s, 0x8Du); (void)inl_mmio_wr(n, &s, 0x2006u, s.a, 4u); s.ins += 1u;
+        inl_begin(&s, 0xA9u); s.a = r[0x0792]; s.bus = s.a; inl_nz(&s, s.a); s.cyc += 2u; s.ins += 1u;
+        inl_begin(&s, 0x18u); s.c = 0; s.bus = 0x18u; s.cyc += 2u; s.ins += 1u;
+        inl_begin(&s, 0xAAu); s.x = s.a; inl_nz(&s, s.x); s.bus = 0xAAu; s.cyc += 2u; s.ins += 1u;
+        if (n->cpu.irq || s.cyc + s.flushed + 9u > avail_cyc) {
+            inl_yield(n, &s, 0x0795u);
+            return 1;
+        }
+        k = 0;
+        goto stream_loop;
+    }
+    if (pc >= 0x0795u && pc < 0x07F5u && ((pc - 0x0795u) % 6u) == 0u) {
+        if (avail_cyc < 9u || (n->ppu.model == PPU_MODEL_NEW && n->ppu.sl < 241 && (n->ppu.mask & 0x18u)))
+            return 0;
+        k = (unsigned)(pc - 0x0795u) / 6u;
+stream_loop:
+        for (; k < 16u; ++k) {
+            uint16_t base_a = addrs[k];
+            uint16_t ea = (uint16_t)(base_a + s.x);
+            unsigned pg = ((unsigned)(base_a & 0xFFu) + s.x) >> 8;
+            if (s.cyc + s.flushed + 9u > avail_cyc) {
+                inl_yield(n, &s, (uint16_t)(0x0795u + k * 6u));
+                return 1;
+            }
+            inl_begin(&s, 0xBCu);
+            s.y = inl_rd(n, bank, ea);
+            s.bus = s.y;
+            inl_nz(&s, s.y);
+            s.cyc += 4u + pg;
+            s.ins += 1u;
+            inl_begin(&s, 0x8Cu);
+            (void)inl_mmio_wr(n, &s, 0x2007u, s.y, 4u);
+            s.ins += 1u;
+            if (n->cpu.irq) {
+                inl_yield(n, &s, (uint16_t)(0x0795u + (k + 1u) * 6u));
+                return 1;
+            }
+        }
+        if (s.cyc + s.flushed + 7u > avail_cyc) {
+            inl_yield(n, &s, 0x07F5u);
+            return 1;
+        }
+        goto step_f5;
+    }
+    if (pc == 0x07F5u) {
+        if (avail_cyc < 7u)
+            return 0;
+step_f5:
+        inl_begin(&s, 0x69u); inl_adc(&s, r[0x07F6]); s.bus = r[0x07F6]; s.cyc += 2u; s.ins += 1u;
+        inl_begin(&s, 0xAAu); s.x = s.a; inl_nz(&s, s.x); s.bus = 0xAAu; s.cyc += 2u; s.ins += 1u;
+        inl_begin(&s, 0xD0u); s.ins += 1u;
+        if (!s.z) {
+            s.bus = 0x9Bu;
+            s.cyc += 3u;
+            s.tail_pen = 1u;
+            if (s.cyc + s.flushed + 9u <= avail_cyc) {
+                k = 0;
+                goto stream_loop;
+            }
+            inl_yield(n, &s, 0x0795u);
+            return 1;
+        }
+        s.bus = 0xD0u;
+        s.cyc += 2u;
+        if (s.cyc + s.flushed + 6u > avail_cyc) {
+            inl_yield(n, &s, 0x07FAu);
+            return 1;
+        }
+        goto step_fa;
+    }
+    if (pc == 0x07FAu) {
+        if (avail_cyc < 6u)
+            return 0;
+step_fa: {
+            uint16_t map_out = (uint16_t)(r[0x07FD] | ((uint16_t)r[0x07FE] << 8));
+            inl_begin(&s, 0xA9u); s.a = r[0x07FB]; s.bus = s.a; inl_nz(&s, s.a); s.cyc += 2u; s.ins += 1u;
+            inl_begin(&s, 0x8Du); (void)inl_mmio_wr(n, &s, map_out, s.a, 4u); s.ins += 1u;
+            inl_yield(n, &s, 0x07FFu);
+            return 1;
+        }
+    }
+    if (pc == 0x07FFu) {
+        if (avail_cyc < 6u)
+            return 0;
+        s.cyc += 6u; s.ins += 1u; inl_rts(n, &s);
+        return 1;
+    }
+    return 0;
 }
 
 int m15_exec_cont(Nes *n, uint16_t pc, int pure_only, const uint8_t *mod_watch_map)
@@ -440,9 +645,9 @@ int m15_exec_cont(Nes *n, uint16_t pc, int pure_only, const uint8_t *mod_watch_m
                 return 0;
     }
     avail_cyc = m15_inline_avail_cyc(n, d->is_mmio);
-    if (avail_cyc < d->max_step_cyc)
+    if (avail_cyc < d->entry_step_cyc)
         return 0;
-    return d->fn(n, avail_cyc - d->max_step_cyc, pc);
+    return d->fn(n, avail_cyc > d->max_step_cyc ? avail_cyc - d->max_step_cyc : 0u, pc);
 }
 
 static const M15LeafDesc *find_leaf(const M15RoutInfo *ri)
@@ -459,7 +664,7 @@ int m15_has_contract(const M15RoutInfo *ri)
     /* Check the extent as well as the bank, including after re-export. */
     static const struct { unsigned key, end; } reviewed[] = {
         {ENTRY(0, 0x83EB), 0x83F9}, {ENTRY(0, 0x84A6), 0x84BF},
-        {ENTRY(0, 0x8550), 0x855E}, {ENTRY(0, 0x8609), 0x8623},
+        {ENTRY(0, 0x8550), 0x855E},
         {ENTRY(0, 0x8624), 0x8637}, {ENTRY(0, 0x8F6A), 0x9039},
         {ENTRY(0, 0xA702), 0xA705}, {ENTRY(0, 0xEE2D), 0xEE42},
         {ENTRY(0, 0xFFEB), 0xFFF1}, {ENTRY(3, 0x8C4A), 0x8C5D},
@@ -521,11 +726,6 @@ static void timing(const Nes *n, const M15RoutInfo *ri, M15Path *p)
             p->nz_value = (uint8_t)(r[level_load_step] - 4);
             cost(p, 14, 4);
         }
-        break;
-    case ENTRY(0, 0x8609):
-        p->nz_source = NZ_VALUE;
-        p->nz_value = 255; /* final DEX */
-        cost(p, 163, 46);
         break;
     case ENTRY(0, 0x8624):
     case ENTRY(3, 0x8C4A):

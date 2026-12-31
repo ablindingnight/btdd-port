@@ -526,8 +526,16 @@ static int on_m15_hook(void *ctx, Cpu *cpu)
     M15Path path;
     uint8_t lo, hi;
 
-    if (pc < 0x8000u || cpu->insn_hook || nes->watch_hook || cpu->jammed || cpu->irq)
+    if (cpu->insn_hook || nes->watch_hook || cpu->jammed || cpu->irq)
         return 0;
+    if (pc < 0x8000u) {
+        if (g_m15_mode != 0 && pc >= 0x0782u && pc <= 0x07FFu &&
+            m15_exec_ram_streamer(nes, pc, g_mod_watch_map)) {
+            g_stat_c_calls++;
+            return 1;
+        }
+        return 0;
+    }
     if (pc == 0xFFCB)
         return try_far_call_trampoline(nes, cpu);
     if (pc == 0xFFDF)

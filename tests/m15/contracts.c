@@ -162,7 +162,13 @@ static int run_inline(const M15RoutInfo *ri, unsigned i)
         ref.ppu.ctrl != n.ppu.ctrl || ref.ppu.mask != n.ppu.mask ||
         ref.ppu.v != n.ppu.v || ref.ppu.t != n.ppu.t ||
         ref.ppu.fine_x != n.ppu.fine_x || ref.ppu.latch != n.ppu.latch ||
-        ref.ppu.oam_addr != n.ppu.oam_addr) {
+        ref.ppu.oam_addr != n.ppu.oam_addr ||
+        ref.ppu.status != n.ppu.status || ref.ppu.toggle != n.ppu.toggle ||
+        ref.ppu.read_buf != n.ppu.read_buf ||
+        memcmp(ref.ppu.oam, n.ppu.oam, sizeof n.ppu.oam) ||
+        ref.prg_bank != n.prg_bank || ref.ppu.nt_page != n.ppu.nt_page ||
+        ref.stats.mapper_writes != n.stats.mapper_writes ||
+        ref.stats.bus_conflicts != n.stats.bus_conflicts) {
         int rdiff = -1;
         for (int j = 0; j < (int)sizeof n.ram; ++j)
             if (ref.ram[j] != n.ram[j]) { rdiff = j; break; }
@@ -437,6 +443,419 @@ static int old_ppu_fix_pixel_tests(int *calls_out)
     return 0;
 }
 
+/* Wave 1 adversarial checks: JMP (ind), RTI raw-P + immediate IRQ polling, PHP/PLP raw bits,
+ * and STA (zp,X) zero-page wrap + MMIO deferral. */
+static int wave1_opcode_tests(int *calls_out)
+{
+    /* 1. RTI (b0:$FDDF and b1:$FFAE) with raw P (including B/U/I/D combinations) & stack wrap. */
+    static const struct { uint8_t bank; uint16_t pc; } rti_cases[] = {
+        { 0, 0xFDDFu }, { 1, 0xFFAEu }, { 6, 0xFFAEu }
+    };
+    for (unsigned ci = 0; ci < sizeof rti_cases / sizeof rti_cases[0]; ++ci) {
+        for (unsigned iter = 0; iter < 64; ++iter) {
+            nes_init(&n, &rom);
+            nes_power(&n, PPU_MODEL_OLD);
+            m15_attach(&n);
+            for (unsigned j = 0; j < sizeof n.ram; ++j)
+                n.ram[j] = next_byte();
+            n.prg_bank = rti_cases[ci].bank;
+            n.cpu.pc = rti_cases[ci].pc;
+            n.cpu.s = (uint8_t)(0xFCu + (iter & 7u)); /* exercises stack wrap $FF -> $00 */
+            n.cpu.p = (uint8_t)(iter * 37u);
+            n.cpu.a = next_byte();
+            n.cpu.x = next_byte();
+            n.cpu.y = next_byte();
+            n.cpu.irq = 0;
+            n.cpu.budget = 200 * CPU_CYCLE_UNITS;
+            ref = n;
+            ref.cpu.ctx = &ref;
+            ref.ppu.cpu = &ref.cpu;
+            if (!n.cpu.pc_hook_map[n.cpu.pc] || !n.cpu.pc_hook(&n, &n.cpu)) {
+                fprintf(stderr, "WAVE1 RTI fallback b%u:%04X iter=%u\n",
+                        rti_cases[ci].bank, rti_cases[ci].pc, iter);
+                return 1;
+            }
+            for (uint64_t k = 0; k < n.cpu.instructions; ++k)
+                cpu_step(&ref.cpu);
+            if (memcmp(&ref.cpu, &n.cpu, offsetof(Cpu, ctx)) || memcmp(ref.ram, n.ram, sizeof n.ram)) {
+                fprintf(stderr, "WAVE1 RTI mismatch b%u:%04X iter=%u pc %04X/%04X p %02X/%02X pb %02X/%02X\n",
+                        rti_cases[ci].bank, rti_cases[ci].pc, iter,
+                        n.cpu.pc, ref.cpu.pc, n.cpu.p, ref.cpu.p, n.cpu.p_before, ref.cpu.p_before);
+                return 1;
+            }
+            ++*calls_out;
+        }
+    }
+    /* 2. JMP ($0013) at b0:$8000 (bank_entry_dispatch) and b0:$8774 (dispatch_entity_type_handler). */
+    static const struct { uint8_t bank; uint16_t pc; } jmp_cases[] = {
+        { 0, 0x8000u }, { 3, 0x8000u }, { 0, 0x8774u }, { 3, 0x89A6u }
+    };
+    for (unsigned ci = 0; ci < sizeof jmp_cases / sizeof jmp_cases[0]; ++ci) {
+        for (unsigned iter = 0; iter < 64; ++iter) {
+            nes_init(&n, &rom);
+            nes_power(&n, PPU_MODEL_OLD);
+            m15_attach(&n);
+            for (unsigned j = 0; j < sizeof n.ram; ++j)
+                n.ram[j] = next_byte();
+            n.prg_bank = jmp_cases[ci].bank;
+            n.cpu.pc = jmp_cases[ci].pc;
+            n.cpu.irq = 0;
+            n.cpu.budget = 200 * CPU_CYCLE_UNITS;
+            ref = n;
+            ref.cpu.ctx = &ref;
+            ref.ppu.cpu = &ref.cpu;
+            if (!n.cpu.pc_hook_map[n.cpu.pc] || !n.cpu.pc_hook(&n, &n.cpu)) {
+                fprintf(stderr, "WAVE1 JMP(ind) fallback b%u:%04X iter=%u\n",
+                        jmp_cases[ci].bank, jmp_cases[ci].pc, iter);
+                return 1;
+            }
+            for (uint64_t k = 0; k < n.cpu.instructions; ++k)
+                cpu_step(&ref.cpu);
+            if (memcmp(&ref.cpu, &n.cpu, offsetof(Cpu, ctx)) || memcmp(ref.ram, n.ram, sizeof n.ram)) {
+                fprintf(stderr, "WAVE1 JMP(ind) mismatch b%u:%04X iter=%u pc %04X/%04X bus %02X/%02X\n",
+                        jmp_cases[ci].bank, jmp_cases[ci].pc, iter,
+                        n.cpu.pc, ref.cpu.pc, n.cpu.bus, ref.cpu.bus);
+                return 1;
+            }
+            ++*calls_out;
+        }
+    }
+    /* 3. STA (zp,X) inside b3:$B50A: verify both valid RAM store AND MMIO deferral when pointer >= $2000. */
+    for (unsigned iter = 0; iter < 64; ++iter) {
+        nes_init(&n, &rom);
+        nes_power(&n, PPU_MODEL_OLD);
+        m15_attach(&n);
+        for (unsigned j = 0; j < sizeof n.ram; ++j)
+            n.ram[j] = next_byte();
+        n.prg_bank = 3;
+        n.cpu.pc = 0xB50Au;
+        n.cpu.s = (uint8_t)(0x80u + iter);
+        n.cpu.x = (uint8_t)(iter * 3u);
+        n.cpu.y = next_byte();
+        n.cpu.a = next_byte();
+        n.cpu.p = next_byte();
+        n.cpu.irq = 0;
+        n.cpu.budget = 800 * CPU_CYCLE_UNITS;
+        /* Force $05/$06 pointer to RAM on even iters, MMIO $2007 on odd iters */
+        n.ram[0x05] = (uint8_t)iter;
+        n.ram[0x06] = (iter & 1u) ? 0x20u : (uint8_t)(iter & 7u);
+        ref = n;
+        ref.cpu.ctx = &ref;
+        ref.ppu.cpu = &ref.cpu;
+        if (n.cpu.pc_hook_map[n.cpu.pc] && n.cpu.pc_hook(&n, &n.cpu)) {
+            for (uint64_t k = 0; k < n.cpu.instructions; ++k)
+                cpu_step(&ref.cpu);
+            if (memcmp(&ref.cpu, &n.cpu, offsetof(Cpu, ctx)) || memcmp(ref.ram, n.ram, sizeof n.ram)) {
+                fprintf(stderr, "WAVE1 STA(zp,X) mismatch b3:B50A iter=%u\n", iter);
+                return 1;
+            }
+            ++*calls_out;
+        }
+    }
+    return 0;
+}
+
+/* Wave 2 adversarial checks: single-slice mapper_write (direct & indexed, bank switch,
+ * same-bank mirroring flip continuation, and $FFxx+Y wraparound into RAM) on both PPU models. */
+static int wave2_mapper_tests(int *calls_out)
+{
+    static const struct { uint8_t bank; uint16_t pc; } map_cases[] = {
+        { 0, 0xFF6Eu }, { 0, 0xFF78u }, { 0, 0xFF98u }, { 1, 0xFF98u },
+        { 2, 0xFF80u }, { 3, 0xFF78u }, { 6, 0x9059u }, { 6, 0xF995u }
+    };
+    for (int model = 0; model < 2; ++model) {
+        for (unsigned ci = 0; ci < sizeof map_cases / sizeof map_cases[0]; ++ci) {
+            for (unsigned iter = 0; iter < 32; ++iter) {
+                nes_init(&n, &rom);
+                nes_power(&n, model ? PPU_MODEL_NEW : PPU_MODEL_OLD);
+                m15_attach(&n);
+                for (unsigned j = 0; j < sizeof n.ram; ++j)
+                    n.ram[j] = next_byte();
+                n.prg_bank = map_cases[ci].bank;
+                n.cpu.pc = map_cases[ci].pc;
+                n.cpu.s = (uint8_t)(0x80u + iter);
+                n.cpu.a = (uint8_t)(iter & 0x1Fu);
+                n.cpu.x = next_byte();
+                /* Test valid bank indices (0..$17) AND wraparound Y ($4D..$60) for STA $FFB3,Y! */
+                n.cpu.y = (iter & 3u) == 3u ? (uint8_t)(0x4Du + (iter & 0x1Fu)) : (uint8_t)(iter % 0x18u);
+                n.cpu.p = next_byte();
+                n.cpu.irq = 0;
+                n.cpu.budget = 250 * CPU_CYCLE_UNITS;
+                n.ppu.dead_frames = 0;
+                n.ppu.scanline = 40;
+                n.ppu.sl = 40;
+                ref = n;
+                ref.cpu.ctx = &ref;
+                ref.ppu.cpu = &ref.cpu;
+                if (!n.cpu.pc_hook_map[n.cpu.pc] || !n.cpu.pc_hook(&n, &n.cpu)) {
+                    fprintf(stderr, "WAVE2 MAP fallback m=%d b%u:%04X iter=%u\n",
+                            model, map_cases[ci].bank, map_cases[ci].pc, iter);
+                    return 1;
+                }
+                for (uint64_t k = 0; k < n.cpu.instructions; ++k)
+                    cpu_step(&ref.cpu);
+                if (memcmp(&ref.cpu, &n.cpu, offsetof(Cpu, ctx)) ||
+                    memcmp(ref.ram, n.ram, sizeof n.ram) ||
+                    ref.prg_bank != n.prg_bank ||
+                    ref.ppu.nt_page != n.ppu.nt_page ||
+                    ref.stats.mapper_writes != n.stats.mapper_writes ||
+                    ref.stats.bus_conflicts != n.stats.bus_conflicts) {
+                    fprintf(stderr, "WAVE2 MAP mismatch m=%d b%u:%04X iter=%u bank %d/%d nt %d/%d pc %04X/%04X\n",
+                            model, map_cases[ci].bank, map_cases[ci].pc, iter,
+                            n.prg_bank, ref.prg_bank, n.ppu.nt_page, ref.ppu.nt_page,
+                            n.cpu.pc, ref.cpu.pc);
+                    return 1;
+                }
+                ++*calls_out;
+            }
+        }
+    }
+    return 0;
+}
+
+/* Wave 3 adversarial checks: $4014 OAM DMA, $2002 PPUSTATUS polling, $2007 PPUDATA reads,
+ * b7:$801B $7FDD,X ROM-crossing copy, and $0782-$07FF self-modifying RAM CHR streamer
+ * (positive full-stream parity + corrupted-opcode / MMIO-addr / mod-watch negative controls). */
+static int wave3_mmio_and_ram_streamer_tests(int *calls_out)
+{
+    /* 1. $4014 OAM DMA (b4:$C5EB update_oam_dma_data) on both PPUs and APU on/off. */
+    for (int model = 0; model < 2; ++model) {
+        for (int apu = 0; apu < 2; ++apu) {
+            for (unsigned iter = 0; iter < 16; ++iter) {
+                nes_init(&n, &rom);
+                nes_power(&n, model ? PPU_MODEL_NEW : PPU_MODEL_OLD);
+                if (apu)
+                    nes_enable_apu(&n, 48000);
+                for (unsigned j = 0; j < sizeof n.ram; ++j)
+                    n.ram[j] = next_byte();
+                n.prg_bank = 4;
+                n.cpu.pc = 0xC5EBu;
+                n.cpu.s = 0xE0u;
+                n.cpu.a = (uint8_t)(iter & 7u); /* DMA pages $00..$07 */
+                n.cpu.x = next_byte();
+                n.cpu.y = next_byte();
+                n.cpu.p = next_byte();
+                n.cpu.irq = 0;
+                n.cpu.cycles = 100 + iter;
+                n.cpu.budget = 100 * CPU_CYCLE_UNITS;
+                n.ppu.dead_frames = 0;
+                ref = n;
+                ref.cpu.ctx = &ref;
+                ref.ppu.cpu = &ref.cpu;
+                if (apu) {
+                    nes_enable_apu(&ref, 48000);
+                    ref.apu = n.apu;
+                    ref.apu.host.ctx = &ref;
+                }
+                m15_attach(&n);
+                if (!n.cpu.pc_hook_map[n.cpu.pc] || !n.cpu.pc_hook(&n, &n.cpu)) {
+                    fprintf(stderr, "WAVE3 OAM DMA fallback m=%d apu=%d iter=%u\n", model, apu, iter);
+                    return 1;
+                }
+                for (uint64_t k = 0; k < n.cpu.instructions; ++k)
+                    cpu_step(&ref.cpu);
+                if (memcmp(&ref.cpu, &n.cpu, offsetof(Cpu, ctx)) ||
+                    memcmp(ref.ppu.oam, n.ppu.oam, sizeof n.ppu.oam) ||
+                    ref.ppu.oam_addr != n.ppu.oam_addr) {
+                    fprintf(stderr, "WAVE3 OAM DMA mismatch m=%d apu=%d iter=%u cyc %llu/%llu bus %02X/%02X\n",
+                            model, apu, iter, (unsigned long long)n.cpu.cycles,
+                            (unsigned long long)ref.cpu.cycles, n.cpu.bus, ref.cpu.bus);
+                    return 1;
+                }
+                ++*calls_out;
+            }
+        }
+    }
+    /* 2. b7:$801B ($7FDD,X copy into $0782..$07FF) + full $0782 RAM CHR streamer execution
+     * across varying slice sizes (small slices force per-pair continuations!). */
+    for (int model = 0; model < 2; ++model) {
+        for (unsigned iter = 0; iter < 16; ++iter) {
+            nes_init(&n, &rom);
+            nes_power(&n, model ? PPU_MODEL_NEW : PPU_MODEL_OLD);
+            for (unsigned j = 0; j < sizeof n.ram; ++j)
+                n.ram[j] = next_byte();
+            /* Install $0782..$07FF via b7:$801B natively and compare against interpreter! */
+            n.prg_bank = 7;
+            n.cpu.pc = 0x801Bu;
+            n.cpu.s = 0xE0u;
+            n.ram[0x100u | 0xE1u] = 0xFFu;
+            n.ram[0x100u | 0xE2u] = 0x8Fu;
+            n.cpu.irq = 0;
+            n.cpu.budget = 2500 * CPU_CYCLE_UNITS;
+            ref = n;
+            ref.cpu.ctx = &ref;
+            ref.ppu.cpu = &ref.cpu;
+            m15_attach(&n);
+            if (!n.cpu.pc_hook_map[0x801Bu] || !n.cpu.pc_hook(&n, &n.cpu)) {
+                fprintf(stderr, "WAVE3 b7:$801B fallback m=%d iter=%u\n", model, iter);
+                return 1;
+            }
+            for (uint64_t k = 0; k < n.cpu.instructions; ++k)
+                cpu_step(&ref.cpu);
+            if (memcmp(&ref.cpu, &n.cpu, offsetof(Cpu, ctx)) || memcmp(ref.ram, n.ram, sizeof n.ram)) {
+                fprintf(stderr, "WAVE3 b7:$801B mismatch m=%d iter=%u\n", model, iter);
+                return 1;
+            }
+            ++*calls_out;
+
+            /* Patch the 16 LDY abs,X addresses with live Bank 2 ROM addresses and run $0782 to RTS! */
+            for (unsigned k = 0; k < 16u; ++k) {
+                uint16_t addr = (uint16_t)(0x8100u + ((iter * 131u + k * 257u) & 0x7DF0u));
+                n.ram[0x0796u + k * 6u] = (uint8_t)(addr & 0xFFu);
+                n.ram[0x0797u + k * 6u] = (uint8_t)(addr >> 8);
+            }
+            n.ram[0xA2] = (uint8_t)(iter & 0x1Fu); /* CHR destination hi ($0000..$1FFF) */
+            n.ram[0xA3] = 0x00u;
+            n.prg_bank = 0;
+            n.cpu.pc = 0x0782u;
+            n.cpu.s = 0xE0u;
+            n.ram[0x100u | 0xE1u] = 0x1Cu;
+            n.ram[0x100u | 0xE2u] = 0x81u;
+            n.cpu.irq = 0;
+            n.cpu.cycles = 0;
+            n.cpu.instructions = 0;
+            n.cpu.budget = 0;
+            n.ppu.mask = 0; /* VBlank/forced-blank CHR upload */
+            n.ppu.dead_frames = 0;
+            ref = n;
+            ref.cpu.ctx = &ref;
+            ref.ppu.cpu = &ref.cpu;
+            ref.cpu.pc_hook = NULL;
+            ref.cpu.pc_hook_map = NULL;
+            /* Run in tight slices (60 dots = 20 CPU cycles -> forces per-pair continuations!) */
+            int dots = (iter & 1u) ? 60 : 9000;
+            unsigned guard = 0;
+            while (n.cpu.s != 0xE2u && guard++ < 500u) {
+                cpu_run(&n.cpu, dots);
+                cpu_run(&ref.cpu, dots);
+                if (memcmp(&ref.cpu, &n.cpu, offsetof(Cpu, ctx)) ||
+                    memcmp(ref.ram, n.ram, sizeof n.ram) ||
+                    memcmp(ref.ppu.chr, n.ppu.chr, sizeof n.ppu.chr) ||
+                    ref.prg_bank != n.prg_bank || ref.ppu.nt_page != n.ppu.nt_page ||
+                    ref.ppu.v != n.ppu.v || ref.ppu.toggle != n.ppu.toggle) {
+                    fprintf(stderr, "WAVE3 $0782 mismatch m=%d iter=%u step=%u pc %04X/%04X cyc %llu/%llu\n",
+                            model, iter, guard, n.cpu.pc, ref.cpu.pc,
+                            (unsigned long long)n.cpu.cycles, (unsigned long long)ref.cpu.cycles);
+                    return 1;
+                }
+            }
+            if (n.cpu.s != 0xE2u) {
+                fprintf(stderr, "WAVE3 $0782 did not reach RTS (pc=%04X s=%02X)\n", n.cpu.pc, n.cpu.s);
+                return 1;
+            }
+            ++*calls_out;
+        }
+    }
+    /* 3. Negative controls for $0782 RAM streamer: corrupted opcode, MMIO target, mod watch. */
+    nes_init(&n, &rom);
+    nes_power(&n, PPU_MODEL_OLD);
+    m15_attach(&n);
+    n.prg_bank = 7;
+    n.cpu.pc = 0x801Bu;
+    n.cpu.budget = 2500 * CPU_CYCLE_UNITS;
+    n.cpu.irq = 0;
+    if (!n.cpu.pc_hook(&n, &n.cpu)) return 1;
+    n.cpu.pc = 0x0782u;
+    n.cpu.budget = 500 * CPU_CYCLE_UNITS;
+    n.ram[0x0782] = 0xEAu; /* corrupt opcode -> MUST defer */
+    if (n.cpu.pc_hook(&n, &n.cpu)) return 1;
+    n.ram[0x0782] = 0xA9u;
+    n.ram[0x0797] = 0x20u; /* MMIO target $20xx -> MUST defer */
+    if (n.cpu.pc_hook(&n, &n.cpu)) return 1;
+    n.ram[0x0797] = 0x80u;
+    watch[0x0795] = 1;
+    m15_set_mod_watch(watch);
+    if (n.cpu.pc_hook(&n, &n.cpu)) return 1;
+    m15_set_mod_watch(NULL);
+    watch[0x0795] = 0;
+    return 0;
+}
+
+/* Wave 4 adversarial checks: PPU_MODEL_NEW VBlank deadline boundaries (sl=241 dot=20 vs 21,
+ * sl=260 dot=335..340), visible-line per-PPU-op sync yields (b3:$89A9 $2002 & b0:$80AD @L8190),
+ * and PPU_MODEL_OLD strict single-slice checkpoint yields (never crossing scanlines). */
+static int wave4_checkpoint_and_sync_tests(int *calls_out)
+{
+    /* 1. VBlank deadline boundaries on PPU_MODEL_NEW:
+     *    - sl=241 dot=20 (BEFORE NMI check at dot 20 end): MUST NOT extend across VBlank!
+     *    - sl=241 dot=21 (AFTER NMI check): safely extends across VBlank!
+     *    - sl=260 dot=338..340 (approaching status=0 clear): MUST NOT extend past dot 338! */
+    static const struct { int sl, dot, want_hit; } vb_cases[] = {
+        { 241, 19, 0 }, { 241, 20, 0 }, { 241, 21, 1 },
+        { 260, 250, 1 }, { 260, 338, 0 }, { 260, 340, 0 },
+        { 0, 100, 0 }, { 240, 100, 0 }
+    };
+    for (unsigned i = 0; i < sizeof vb_cases / sizeof vb_cases[0]; ++i) {
+        nes_init(&n, &rom);
+        nes_power(&n, PPU_MODEL_NEW);
+        m15_attach(&n);
+        n.prg_bank = 1;
+        n.cpu.pc = 0xF569u; /* inline routine with max_step_cyc <= 24 */
+        n.cpu.s = 0xE0u;
+        n.cpu.x = 0;
+        n.cpu.y = 1;
+        n.cpu.irq = 0;
+        n.cpu.budget = 16; /* 1 dot */
+        n.ppu.dead_frames = 0;
+        n.ppu.sl = vb_cases[i].sl;
+        n.ppu.dot = vb_cases[i].dot;
+        int got = n.cpu.pc_hook(&n, &n.cpu);
+        if (got != vb_cases[i].want_hit) {
+            fprintf(stderr, "WAVE4 VB boundary sl=%d dot=%d got=%d want=%d\n",
+                    vb_cases[i].sl, vb_cases[i].dot, got, vb_cases[i].want_hit);
+            return 1;
+        }
+        ++*calls_out;
+    }
+    /* 2. PPU_MODEL_NEW visible-line per-PPU-op sync: run b3:$89A9 with pcm_irq_timer==0
+     *    (hits STA $4011 + DEX/BNE loop + AND $2002!) dot-by-dot via cpu_run(1). */
+    for (unsigned delay = 1; delay <= 8; ++delay) {
+        nes_init(&n, &rom);
+        nes_power(&n, PPU_MODEL_NEW);
+        nes_enable_apu(&n, 48000);
+        n.prg_bank = 3;
+        n.cpu.pc = 0x89A9u;
+        n.cpu.s = 0xE0u;
+        n.ram[0x100u | 0xE1u] = 0x00u;
+        n.ram[0x100u | 0xE2u] = 0x90u;
+        n.cpu.a = (uint8_t)(delay * 29u);
+        n.cpu.irq = 0;
+        n.cpu.budget = 0;
+        n.ram[0x03B3] = (uint8_t)delay; /* pcm_sample_delay */
+        n.ram[0x03B2] = 0;              /* pcm_irq_timer == 0 -> forces AND $2002 path! */
+        n.ram[0x03B1] = 0x80u;          /* pcm_vblank_flag */
+        n.ppu.dead_frames = 0;
+        n.ppu.sl = 50;
+        n.ppu.dot = 10;
+        n.ppu.status = (delay & 1u) ? 0x80u : 0x00u;
+        ref = n;
+        ref.cpu.ctx = &ref;
+        ref.ppu.cpu = &ref.cpu;
+        ref.apu.host.ctx = &ref;
+        m15_attach(&n);
+        for (unsigned step = 0; step < 5000u && (n.cpu.pc != 0x9001u || ref.cpu.pc != 0x9001u); ++step) {
+            n.ppu.dot = (n.ppu.dot + 1) % 341;
+            ref.ppu.dot = (ref.ppu.dot + 1) % 341;
+            cpu_run(&n.cpu, 1);
+            cpu_run(&ref.cpu, 1);
+        }
+        if (n.cpu.pc != 0x9001u ||
+            memcmp(&ref.cpu, &n.cpu, offsetof(Cpu, ctx)) ||
+            memcmp(ref.ram, n.ram, sizeof n.ram) ||
+            memcmp(ref.apu_regs, n.apu_regs, sizeof n.apu_regs) ||
+            ref.apu.last_tick != n.apu.last_tick ||
+            ref.apu.step_timer != n.apu.step_timer ||
+            ref.ppu.status != n.ppu.status || ref.ppu.ctrl != n.ppu.ctrl) {
+            fprintf(stderr, "WAVE4 b3:89A9 sync mismatch delay=%u pc %04X/%04X cyc %llu/%llu\n",
+                    delay, n.cpu.pc, ref.cpu.pc, (unsigned long long)n.cpu.cycles,
+                    (unsigned long long)ref.cpu.cycles);
+            return 1;
+        }
+        ++*calls_out;
+    }
+    return 0;
+}
+
 static int guards(void)
 {
     Cpu *c = &n.cpu;
@@ -502,6 +921,10 @@ int main(int argc, char **argv)
     failures += far_call_tests(&calls);
     failures += mmio_nmi_tests(&calls);
     failures += old_ppu_fix_pixel_tests(&calls);
+    failures += wave1_opcode_tests(&calls);
+    failures += wave2_mapper_tests(&calls);
+    failures += wave3_mmio_and_ram_streamer_tests(&calls);
+    failures += wave4_checkpoint_and_sync_tests(&calls);
     failures += guards();
     printf("%d entries, %d native comparisons, %d failures\n", entries, calls, failures);
     return failures || !entries || !calls;
